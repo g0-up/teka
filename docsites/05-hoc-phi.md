@@ -1,0 +1,91 @@
+# Học phí
+
+[← Mục lục](README.md)
+
+Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình gồm ba bước, ứng với ba trang trong nhóm **Học phí**:
+
+1. **[Chốt sổ](#chốt-sổ):** đối soát số buổi và học phí của từng học sinh, rồi chốt kỳ và tạo phiếu thu.
+2. **[Gửi thông báo](#gửi-thông-báo):** gửi thông báo học phí và nhắc nợ cho phụ huynh qua Zalo.
+3. **[Thu tiền](#thu-tiền):** ghi nhận các khoản phụ huynh đã đóng.
+
+## Chốt sổ
+
+Đường dẫn: `/billing`.
+
+![Chốt sổ tháng](images/billing.png)
+
+**Chọn kỳ**
+- Dùng các nút tháng ở góc phải trên, ví dụ **Tháng 11/2026** và **Tháng 10/2026**.
+- Nhãn dưới tiêu đề cho biết kỳ đang mở hay đã chốt.
+
+**Điều kiện chốt sổ**
+- Teka chỉ cho chốt sổ khi **mọi buổi học đã qua trong kỳ đều đã được điểm danh**.
+- Nếu còn buổi thiếu, khung đỏ **Chưa thể chốt sổ** liệt kê số buổi còn thiếu theo từng lớp.
+- Bấm **Điểm danh buổi còn thiếu (N)** để chuyển sang trang [Điểm danh](02-day-hoc.md#điểm-danh).
+
+**Bảng đối soát học phí**
+- Khi đủ điều kiện, bảng hiện số buổi tính tiền và số tiền của từng học sinh.
+- Muốn điều chỉnh một dòng, bấm **Sửa thủ công** rồi **Lưu điều chỉnh**.
+
+**Chốt kỳ**
+- Thanh dưới cùng hiện tổng tiền phải thu và nút **Chốt kỳ & tạo phiếu thu**.
+- Teka hỏi xác nhận "Chốt sổ kỳ này?" trước khi chốt.
+- Sau khi chốt, phiếu thu được tạo cho từng phụ huynh, và bạn có thể chuyển sang bước gửi thông báo.
+
+> Sau khi chốt, nếu điểm danh lại một buổi trong kỳ đó, số tiền đã chốt có thể thay đổi. Teka sẽ cảnh báo trước khi bạn xác nhận.
+
+## Gửi thông báo
+
+Đường dẫn: `/reports`.
+
+![Chọn kỳ gửi thông báo](images/reports.png)
+
+1. Chọn kỳ cần gửi.
+   - Các kỳ được nhóm theo từng giáo viên, mỗi kỳ ghi trạng thái **Đang mở** hoặc **Đã chốt**.
+   - Chủ trung tâm thấy kỳ của mọi giáo viên trong trung tâm.
+2. Trang gửi thông báo của kỳ đó mở ra, với hai tab ở góc phải trên:
+   - **Thông báo học phí**
+   - **Nhắc nợ**
+
+**Tab Thông báo học phí**
+
+![Gửi thông báo học phí](images/notifications.png)
+
+- **Số phụ huynh** và **số đã gửi trên tổng**.
+- Chọn cách gửi:
+  - **Zalo thủ công:** Teka soạn sẵn tin. Bạn bấm **Sao chép tất cả chưa gửi** rồi dán vào Zalo.
+  - **Gửi qua Zalo (tự động):** Teka gửi thẳng từ tài khoản Zalo của bạn. Cách này cần kết nối Zalo còn hiệu lực. Nếu phiên đã hết hạn, bấm **Quét lại mã**.
+- Bấm **Tạo thông báo học phí** để sinh tin nhắn cho kỳ.
+- Trạng thái từng tin: **Chờ gửi**, **Đã gửi**, **Đã nhận**, hoặc **Không gửi được**.
+- Nếu lượt gửi tự động bị gián đoạn, bấm **Gửi tiếp** để gửi nốt những tin còn lại.
+
+**Tab Nhắc nợ**
+
+![Gửi nhắc nợ](images/notifications-reminder.png)
+
+- Giao diện giống tab Thông báo học phí, nhưng chỉ dành cho phụ huynh còn nợ.
+- Bấm **Tạo nhắc nợ** để sinh tin nhắc.
+
+## Thu tiền
+
+Đường dẫn: `/collections`.
+
+![Thu tiền theo phụ huynh](images/collections.png)
+
+**Đầu trang** tóm tắt **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ.
+
+**Hai cách xem**
+- **Theo phụ huynh:** mỗi dòng là một phụ huynh cùng các khoản của họ.
+- **Theo lớp:** chọn lớp để xem tình hình đóng tiền của học sinh trong lớp.
+
+  ![Thu tiền theo lớp](images/collections-by-class.png)
+
+**Lọc theo trạng thái:** **Tất cả**, **Chưa đóng**, **Đóng thiếu**, **Đã đóng**.
+
+**Ghi nhận một khoản đã thu**
+1. Bấm **Ghi nhận thu** trên dòng của phụ huynh.
+2. Nhập số tiền và chọn **Hình thức**: Tiền mặt, Chuyển khoản, hoặc Khác.
+3. Bấm **Ghi nhận**.
+4. Nếu một khoản cần chia cho nhiều học sinh hoặc nhiều lớp, dùng **Phân bổ** rồi **Cập nhật phân bổ**.
+
+Phụ huynh cũng có thể tự chuyển khoản qua mã QR trên trang phụ huynh. Mã QR được tạo từ thông tin tài khoản nhận học phí trong [Hồ sơ giáo viên](README.md#hồ-sơ-giáo-viên).
