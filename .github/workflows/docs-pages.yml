@@ -1,0 +1,45 @@
+# Publishes the Vietnamese user guide in docsites/ to GitHub Pages.
+# Jekyll renders the Markdown (README.md is the home page); the site is
+# public at https://g0-up.github.io/teka/.
+name: Docs Pages
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "docsites/**"
+      - ".github/workflows/docs-pages.yml"
+  workflow_dispatch:
+
+# One deployment at a time; never cancel a deploy that is already running.
+concurrency:
+  group: docs-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docsites
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

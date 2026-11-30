@@ -1,0 +1,72 @@
+# Hướng dẫn sử dụng Teka
+
+Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung tâm. Bạn dùng Teka để điểm danh, theo dõi sổ lớp, quản lý học sinh và lớp học, soạn học liệu, chốt học phí và gửi thông báo cho phụ huynh.
+
+Địa chỉ truy cập: <https://teka-web.cauchuyenlaptrinh.com>
+
+> **Lưu ý về ảnh minh họa:** Ảnh được chụp từ một tài khoản chủ trung tâm đang hoạt động. Tên người, số điện thoại, số tiền và địa chỉ IP trong ảnh đã được làm mờ có chủ đích. Màn hình của bạn sẽ hiển thị dữ liệu thật.
+
+## Mục lục
+
+| Nhóm trên thanh bên | Các trang | Tài liệu |
+|---|---|---|
+| — | Đăng nhập, Quên mật khẩu, Hồ sơ giáo viên | Trang này |
+| Tổng quan | Tổng quan | [01-tong-quan.md](01-tong-quan.md) |
+| Dạy học | Điểm danh, Sổ lớp | [02-day-hoc.md](02-day-hoc.md) |
+| Lớp học | Học sinh, Danh mục lớp, Lời mời nhận lớp | [03-lop-hoc.md](03-lop-hoc.md) |
+| Học liệu | Lộ trình học, Khóa học, Kho học liệu | [04-hoc-lieu.md](04-hoc-lieu.md) |
+| Học phí | Chốt sổ, Gửi thông báo, Thu tiền | [05-hoc-phi.md](05-hoc-phi.md) |
+| Trung tâm | Duyệt giáo án, Nhật ký hoạt động, Công việc, Phân quyền vai trò, Cài đặt trung tâm | [06-trung-tam.md](06-trung-tam.md) |
+
+## Bố cục chung
+
+- **Thanh bên trái:** chứa logo, thẻ tài khoản (tên và vai trò, ví dụ "Chủ trung tâm") và menu chia theo nhóm.
+  - Bấm vào thẻ tài khoản để mở **Hồ sơ giáo viên**.
+- **Vùng nội dung bên phải:** gồm tiêu đề trang và một dòng mô tả ngắn. Các nút thao tác chính (ví dụ "+ Thêm học sinh") nằm ở góc phải phía trên.
+- **Menu theo quyền:** menu chỉ hiện những mục mà vai trò của bạn được phép xem. Giáo viên, học vụ hay trợ giảng có thể thấy ít mục hơn chủ trung tâm (xem [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò)).
+
+## Đăng nhập
+
+![Màn hình đăng nhập](images/login.png)
+
+1. Mở địa chỉ Teka trên trình duyệt.
+2. Nhập **Số điện thoại** đã đăng ký (ví dụ `0912345678`) và **Mật khẩu**.
+3. Bấm **Đăng nhập**. Teka chuyển bạn tới trang **Tổng quan**.
+
+Nếu quên mật khẩu, bấm liên kết **Quên mật khẩu?** ngay dưới nút đăng nhập.
+
+## Quên mật khẩu
+
+![Màn hình quên mật khẩu](images/forgot-password.png)
+
+1. Nhập số điện thoại bạn dùng để đăng nhập.
+2. Bấm **Gửi liên kết đặt lại**.
+3. Mở liên kết nhận được và đặt mật khẩu mới.
+
+## Hồ sơ giáo viên
+
+![Hồ sơ giáo viên](images/profile.png)
+
+Thông tin trong hồ sơ xuất hiện trên tin nhắn học phí và trang dành cho phụ huynh.
+
+**Thông tin cá nhân**
+- Chỉnh **Tên hiển thị**, **Môn dạy** và **Số điện thoại (Zalo)**.
+- Phụ huynh nhận thông báo học phí từ số Zalo này.
+
+**Xem trước chân tin nhắn Zalo**
+- Khung màu xanh bên phải cho thấy chữ ký sẽ được gắn vào cuối tin nhắn.
+- Thay đổi hồ sơ chỉ áp dụng cho các lần gửi sau. Tin đã gửi không đổi.
+
+**Kết nối Zalo**
+- Bấm **Quét lại mã** để đăng nhập Zalo khi phiên đã hết hạn. Khi đã kết nối, Teka có thể gửi thông báo học phí hàng loạt từ chính tài khoản của bạn.
+- Bấm **Ngắt kết nối** để gỡ liên kết.
+
+**Tài khoản nhận học phí**
+- Nhập Ngân hàng, Số tài khoản và Chủ tài khoản.
+- Teka dùng thông tin này để sinh mã QR chuyển khoản trên trang phụ huynh.
+
+**Dữ liệu của bạn**
+- Teka chỉ lưu tên, ngày nhập học và lớp của học sinh.
+- Xóa học sinh sẽ xóa thật dữ liệu cá nhân. Bản ghi tài chính được giữ lại ở dạng ẩn danh.
+- Liên kết phụ huynh hết hiệu lực sau khi thanh toán, hoặc sau 90 ngày.
+- Bấm **Tải toàn bộ dữ liệu (.xlsx)** để xuất toàn bộ dữ liệu ra Excel.

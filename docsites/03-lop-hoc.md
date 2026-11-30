@@ -1,0 +1,202 @@
+# Lớp học
+
+[← Mục lục](README.md)
+
+Nhóm **Lớp học** quản lý hồ sơ học sinh, người liên hệ (phụ huynh) và danh mục lớp của trung tâm. Nhóm gồm ba trang:
+
+- [Học sinh](#học-sinh)
+- [Danh mục lớp](#danh-mục-lớp)
+- [Lời mời nhận lớp](#lời-mời-nhận-lớp)
+
+## Học sinh
+
+Đường dẫn: `/students`. Teka chỉ lưu họ tên, ngày nhập học, lớp và người liên hệ của học sinh, không thu thập thêm thông tin nào khác.
+
+Các nút ở góc phải phía trên:
+
+- **Nhập từ Excel**: nhập hàng loạt (xem [bên dưới](#nhập-từ-file-excel)).
+- **+ Ghi danh học sinh** (ở tab Theo lớp): đưa học sinh có sẵn vào lớp đang chọn.
+- **+ Thêm học sinh**: tạo hồ sơ học sinh mới.
+
+### Tab "Tất cả"
+
+![Danh sách tất cả học sinh](images/students.png)
+
+- Hiện toàn bộ học sinh, kèm người liên hệ và số điện thoại.
+- Nhãn bên phải mỗi dòng là lớp của học sinh.
+- Ô **Tìm theo tên học sinh** để lọc danh sách.
+- Mỗi dòng có hai nút:
+  - **Sửa**: đổi thông tin học sinh.
+  - **Xoá**: xóa thật dữ liệu cá nhân của học sinh. Bản ghi tài chính được giữ ở dạng ẩn danh.
+
+### Tab "Theo lớp"
+
+![Học sinh theo lớp](images/students-by-class.png)
+
+1. Chọn một lớp trong hàng nút lớp (có ô **Tìm lớp...**).
+2. Bảng hiện học sinh của lớp đó với các cột:
+   - người liên hệ;
+   - ngày nhập học;
+   - số buổi đã học trong tháng (cột **Buổi T…**).
+
+### Tab "Chưa vào lớp"
+
+![Học sinh chưa vào lớp](images/students-unenrolled.png)
+
+Liệt kê học sinh đã có hồ sơ nhưng chưa được ghi danh vào lớp nào. Dùng tab này để kiểm tra và xếp lớp cho các em.
+
+### Tab "Người liên hệ"
+
+![Danh sách người liên hệ](images/students-contacts.png)
+
+Mỗi thẻ là một người liên hệ (thường là phụ huynh), gồm:
+
+- tên và số điện thoại;
+- tài khoản Zalo đã ghép (chip màu xanh);
+- số học sinh mà người này phụ trách;
+- **Còn nợ** trong tháng đang chọn ở ô **Công nợ tháng**.
+
+Các thao tác:
+
+- **Thêm người liên hệ**: tạo người liên hệ mới.
+- **Tự động ghép Zalo**: ghép người liên hệ với tài khoản Zalo theo số điện thoại. Chức năng này cần kết nối Zalo trước ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên).
+
+### Chi tiết học sinh
+
+![Chi tiết học sinh](images/student-detail.png)
+
+Bấm vào tên học sinh để mở trang chi tiết.
+
+- **Phần đầu:** tên, nhãn ghi danh (ví dụ "vào lớp đúng ngày khai giảng"), người liên hệ, cùng hai nút **Sửa** và **Xoá**.
+- **Mục Ghi danh:** liệt kê các lớp học sinh đang học, kèm ngày vào lớp và học phí.
+  - **Ghi danh vào lớp**: thêm học sinh vào một lớp khác.
+  - **Kết thúc ghi danh**: cho học sinh rời một lớp.
+
+### Chi tiết người liên hệ
+
+![Chi tiết người liên hệ](images/contact-detail.png)
+
+- **Phần đầu:** tên và số điện thoại, nút **Sửa**.
+- **Thẻ Zalo:** trạng thái phiên Zalo. Nếu phiên hết hạn, bấm **Quét lại mã**.
+- **Mục Học sinh:** các học sinh do người này phụ trách, kèm lớp của từng em. Bấm **Thêm học sinh** để gắn thêm.
+
+### Nhập từ file Excel
+
+![Nhập từ file Excel](images/students-import.png)
+
+Bạn có thể tạo hàng loạt lớp, lịch học, phụ huynh, học sinh và ghi danh từ một file. Nhập lại cùng một file sẽ không tạo bản ghi trùng, vì Teka nhận ra những dòng đã có.
+
+1. Bấm **Tải file mẫu**. File mẫu có 2 sheet là **Lop** và **HocSinh**.
+   - Giữ nguyên tên sheet và dòng tiêu đề.
+   - Dòng 2 là dòng ví dụ, hệ thống bỏ qua. Nhập dữ liệu thật từ **dòng 3** trở đi.
+   - Cột **SĐT giáo viên** có thể để trống. Khi đó lớp thuộc về chủ trung tâm.
+2. Ở mục **Chọn file đã điền**, chọn file `.xlsx` tối đa 2 MB.
+3. Bấm **Kiểm tra** để xem trước lỗi và các dòng sẽ được tạo.
+4. Bấm **Nhập dữ liệu** để ghi vào hệ thống.
+
+## Danh mục lớp
+
+Đường dẫn: `/classes`. Trang này dùng để theo dõi, tổ chức và quản lý mọi lớp học của trung tâm.
+
+![Danh mục lớp](images/classes.png)
+
+**Bộ lọc**
+- Theo ngày học (**Tất cả các ngày**), theo ca (**Tất cả ca**) và ô tìm theo tên hoặc mã lớp.
+- Các chip trạng thái kèm số lượng: Tất cả, Sắp khai giảng, Đang học, Đã kết thúc, Lưu trữ, Cần tuyển sinh.
+
+**Bảng lớp**
+- Các cột: STT, Lớp học (tên và mã), Lịch học hàng tuần, Gắn thẻ, Trạng thái, Ngày bắt đầu, Ngày kết thúc.
+- Mỗi dòng có hai nút: **Sửa** và **Mở** (vào trang chi tiết lớp).
+
+**Nút ở góc phải trên**
+- **+ Lớp học**: tạo lớp mới.
+- Nút làm mới (↻): tải lại danh sách.
+
+### Chi tiết lớp
+
+Phần đầu trang hiện:
+
+- tên lớp và trạng thái (ví dụ **Đang học**);
+- **Mã lớp**, kèm nút **Sao chép**;
+- nút **Sửa lớp**.
+
+Nội dung lớp chia thành 6 tab.
+
+#### Tab Thông tin
+
+![Chi tiết lớp – tab Thông tin](images/class-detail.png)
+
+- **Lịch học hàng tuần:** các buổi trong tuần, giờ học và thời lượng.
+- **Thông tin vận hành:** công tắc **Cần tuyển sinh**, thẻ và ghi chú. Bấm **Sửa thông tin vận hành** để thay đổi.
+- **Đội ngũ giảng dạy:**
+  - Giáo viên của lớp.
+  - Nút **+ Mời GV** để mời giáo viên khác.
+  - Danh sách **Lời mời đang mở**.
+- **Nhân sự lớp:**
+  - Các vai Giáo viên, Học vụ và Trợ giảng. Nhãn vàng (ví dụ **Thiếu Học vụ**) báo vai còn trống.
+  - **+ Thêm học vụ** và **+ Thêm trợ giảng** để gán người.
+  - **Bàn giao lớp** để chuyển lớp cho giáo viên khác.
+
+#### Tab Học viên
+
+![Chi tiết lớp – tab Học viên](images/class-students.png)
+
+- Danh sách học viên gồm phụ huynh, điện thoại và ngày vào lớp.
+- Bấm **Thêm học viên** để ghi danh thêm.
+
+#### Tab Buổi học
+
+![Chi tiết lớp – tab Buổi học](images/class-sessions.png)
+
+- Toàn bộ buổi học của lớp (số buổi ghi trong tiêu đề), với các cột: Ngày, Giờ, Trạng thái, Học viên, Buổi mẫu, Nguồn.
+- Các trạng thái:
+  - **Đã diễn ra**
+  - **Sắp diễn ra**
+  - **Đã huỷ** (kèm lý do)
+- Liên kết **Sổ đầu bài** và **Điểm danh** ở góc phải dẫn sang trang tương ứng của lớp.
+
+#### Tab Chat
+
+![Chi tiết lớp – tab Chat](images/class-chat.png)
+
+- Kênh nhắn tin nội bộ cho đội ngũ của lớp (giáo viên, học vụ, trợ giảng). Tin nhắn không đồng bộ sang Zalo.
+- Gõ nội dung vào ô **Nhắn cho đội ngũ lớp...** rồi bấm **Gửi**.
+
+#### Tab Bài tập và Tài liệu
+
+![Chi tiết lớp – tab Bài tập](images/class-homework.png)
+
+![Chi tiết lớp – tab Tài liệu](images/class-documents.png)
+
+- Hai tab này hiện bài tập và tài liệu của từng buổi, lấy từ chương trình mẫu mà lớp đang áp dụng.
+- Nếu lớp chưa áp dụng chương trình mẫu, hãy áp dụng ở tab **Thông tin** trước. Xem thêm [Kho học liệu](04-hoc-lieu.md#kho-học-liệu).
+
+### Sửa lớp
+
+![Sửa lớp](images/class-edit.png)
+
+Bấm **Sửa lớp** để mở hộp thoại chỉnh sửa. Thay đổi được áp dụng ngay, nhưng lịch đã điểm danh không bị đổi.
+
+Hộp thoại có các mục ở cột trái:
+
+- **Thông tin lớp học:**
+  - Tên lớp, Khóa học, Mã lớp.
+  - Học phí mỗi buổi. Mặc định lấy theo giá của khóa học.
+  - Thẻ: Ưu tiên, Online, Lớp ghép, Thí điểm.
+- **Liên kết lớp:** chọn lớp trước và lớp sau. Lớp sau sẽ nhận lớp này làm lớp trước, và mỗi lớp chỉ có một lớp sau.
+- **Hình thức học**, **Lịch học hàng tuần**, **Nguồn lực dự kiến** và **Thông tin bổ sung**.
+
+Bấm **Lưu thay đổi** để lưu, hoặc **Hủy** để đóng mà không lưu.
+
+## Lời mời nhận lớp
+
+Đường dẫn: `/class-invitations`. Khi được mời vào một lớp, giáo viên phải xác nhận trước thì lớp mới xuất hiện trong mục Đội ngũ giảng dạy.
+
+![Lời mời nhận lớp](images/class-invitations.png)
+
+- Lọc theo trạng thái: **Tất cả**, **Chờ xác nhận**, **Đã nhận**, **Từ chối**.
+- **Nếu bạn là người được mời:** bấm **Chấp nhận** hoặc **Từ chối**.
+- **Nếu bạn là chủ trung tâm hoặc người gửi lời mời:**
+  - **Nhắc lại**: gửi lại lời nhắc cho người được mời.
+  - **Hủy**: thu hồi lời mời.
+  - **Xác nhận** (nút **GV nhận lớp** hoặc **Phân công**): chính thức phân công người đó vào lớp sau khi họ đã chấp nhận.

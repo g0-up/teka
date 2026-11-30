@@ -1,0 +1,19 @@
+# Jekyll config for the user guide published to GitHub Pages by
+# .github/workflows/docs-pages.yml. README.md becomes the home page and
+# relative .md links are rewritten to .html by the default Pages plugins.
+title: Hướng dẫn sử dụng Teka
+description: Tài liệu hướng dẫn sử dụng ứng dụng quản lý lớp học Teka
+lang: vi
+theme: jekyll-theme-primer
+
+markdown: kramdown
+kramdown:
+  # GFM-style heading ids keep Vietnamese diacritics, so the in-page
+  # anchors (e.g. #điểm-danh) match what GitHub renders for the same files.
+  input: GFM
+
+# Publish only the rendered HTML, not a second raw copy of each .md file.
+optional_front_matter:
+  remove_originals: true
+readme_index:
+  remove_originals: true
