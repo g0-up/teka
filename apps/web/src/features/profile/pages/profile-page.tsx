@@ -17,7 +17,7 @@ import { profileFormSchema, type ProfileFormInput } from "../schemas/profile-sch
 const DATA_PROMISES = [
   "Chỉ lưu tên, ngày nhập học và lớp của học sinh",
   "Xoá học sinh là xoá thật dữ liệu cá nhân — chỉ giữ bản ghi tài chính ẩn danh",
-  "Link phụ huynh hết hiệu lực sau khi thanh toán hoặc 90 ngày",
+  "Không có trang công khai cho phụ huynh — tin nhắn học phí chỉ ghi số tiền",
 ];
 
 /**
@@ -79,9 +79,7 @@ export function ProfilePage() {
   return (
     <div>
       <h1 className="font-display text-[26px] font-extrabold text-ink-900">Hồ sơ giáo viên</h1>
-      <p className="mt-1 text-[14px] text-ink-500">
-        Thông tin này hiện trên tin nhắn học phí và trang phụ huynh.
-      </p>
+      <p className="mt-1 text-[14px] text-ink-500">Thông tin này hiện trên tin nhắn học phí.</p>
 
       <div className="mt-[18px] flex flex-wrap items-start gap-5">
         <form
@@ -139,7 +137,8 @@ export function ProfilePage() {
               Tài khoản nhận học phí
             </p>
             <p className="mt-0.5 text-[12.5px] text-ink-500">
-              Dùng để sinh mã QR chuyển khoản trên trang phụ huynh.
+              Tin nhắn học phí chưa kèm thông tin này — trung tâm tự gửi thông tin chuyển khoản cho
+              phụ huynh.
             </p>
             <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
               <Field>

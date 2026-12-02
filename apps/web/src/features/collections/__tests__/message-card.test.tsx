@@ -15,7 +15,6 @@ const baseRow: BulkSendRow = {
   purpose: "statements",
   status: "queued",
   message_text: "Kính gửi phụ huynh",
-  url: "/s/token",
   collapsed: false,
 };
 

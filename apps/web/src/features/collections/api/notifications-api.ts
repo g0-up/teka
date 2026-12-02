@@ -44,7 +44,7 @@ export interface ListNotificationsParams {
 
 /**
  * `GET /billing-periods/:id/notifications` — delivery bookkeeping only, no
- * `message_text`/`url`: the backend never persists rendered text (see
+ * `message_text`: the backend never persists rendered text (see
  * `notificationRowSchema`'s doc comment). Used to read back sent/queued
  * status after reload; the message body itself only ever comes from a fresh
  * `bulkSendNotifications` call. Unlike the other list endpoints this one is

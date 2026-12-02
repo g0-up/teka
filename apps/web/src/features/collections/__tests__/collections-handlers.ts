@@ -276,7 +276,6 @@ interface StoredNotification {
   sent_at: string | null;
   created_at: string;
   message_text: string;
-  url: string;
 }
 
 interface StoredRun {
@@ -379,7 +378,6 @@ export function seedRunMidFlight() {
     sent_at: new Date().toISOString(),
     created_at: new Date().toISOString(),
     message_text: messageTextFor(contactSingleChildOwing.id, "statements"),
-    url: `/statements/${contactSingleChildOwing.id}?period=${fixturePeriod.id}`,
   };
   const queued: StoredNotification = {
     id: nextId("notification-"),
@@ -394,7 +392,6 @@ export function seedRunMidFlight() {
     sent_at: null,
     created_at: new Date().toISOString(),
     message_text: messageTextFor(contactTwoChildrenOwing.id, "statements"),
-    url: `/statements/${contactTwoChildrenOwing.id}?period=${fixturePeriod.id}`,
   };
   store.notifications.push(delivered, queued);
   store.run = {
@@ -423,7 +420,6 @@ export function seedOldRunFailure(reason: string) {
     sent_at: null,
     created_at: new Date().toISOString(),
     message_text: messageTextFor(contactUnderpaid.id, "statements"),
-    url: `/statements/${contactUnderpaid.id}?period=${fixturePeriod.id}`,
   });
 }
 
@@ -757,7 +753,6 @@ export const collectionsHandlers = [
         sent_at: null,
         created_at: new Date().toISOString(),
         message_text: messageTextFor(row.contact_id, body.purpose),
-        url: `/statements/${row.contact_id}?period=${fixturePeriod.id}`,
       };
       store.notifications.push(record);
       if (mapped) {
@@ -772,7 +767,7 @@ export const collectionsHandlers = [
         purpose: record.purpose,
         status: record.status,
         message_text: record.message_text,
-        url: record.url,
+        url: "",
         collapsed: false,
       };
     });

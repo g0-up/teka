@@ -224,7 +224,9 @@ export const bulkSendRowSchema = z.object({
   purpose: notificationPurposeSchema,
   status: notificationStatusSchema,
   message_text: z.string(),
-  url: z.string(),
+  // Deprecated: messages no longer carry a statement link. The API still
+  // sends "" for one release and will then drop the field.
+  url: z.string().optional(),
   collapsed: z.boolean(),
 });
 
