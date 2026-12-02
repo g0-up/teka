@@ -50,6 +50,24 @@ SET total_due = current_charge + adjustment_total,
     updated_at = now()
 WHERE opening_balance <> 0;
 
+-- Luật cũ của billing đánh paid cả khi total_due <= 0 (đã thu rồi bị điều
+-- chỉnh âm hết phần phí), kể cả ở phiếu không có opening_balance mà câu trên
+-- bỏ qua. Áp cùng luật cho mọi phiếu đã phát hành còn lệch, để status lưu
+-- trong DB khớp với luật mới ngay sau deploy thay vì chờ lần recalc kế tiếp.
+UPDATE invoices
+SET status = CASE
+        WHEN paid_amount >= total_due AND total_due > 0 THEN 'paid'
+        WHEN paid_amount > 0 THEN 'partially_paid'
+        ELSE 'issued'
+    END,
+    updated_at = now()
+WHERE status IN ('issued', 'partially_paid', 'paid')
+  AND status <> CASE
+        WHEN paid_amount >= total_due AND total_due > 0 THEN 'paid'
+        WHEN paid_amount > 0 THEN 'partially_paid'
+        ELSE 'issued'
+    END;
+
 ALTER TABLE invoices
     ADD CONSTRAINT invoices_total_due_check
     CHECK (total_due = current_charge + adjustment_total);

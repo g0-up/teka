@@ -131,8 +131,9 @@ an invoice now carries only its own period's debt
 (`total_due = current_charge + adjustment_total`); an earlier period's unpaid
 balance stays on that period's invoice instead of being copied into the next
 one's `opening_balance`. The migration recomputes `total_due` and `status` for
-every invoice whose `opening_balance` is non-zero and keeps the column's
-values, which the payment allocation rebuild shipped in the same release uses
+every invoice whose `opening_balance` is non-zero, brings the status of every
+other issued, partially paid or paid invoice in line with the same rule (an
+invoice with nothing due is never `paid`), and keeps the column's values, which the payment allocation rebuild shipped in the same release uses
 to find affected contacts: those with an issued, partially paid or paid
 invoice whose `opening_balance` is non-zero. A balance carried only on a
 draft or a void moved no money, so its contact is left alone.

@@ -3460,6 +3460,15 @@ func TestInvoiceTotalExcludesOpeningBalance(t *testing.T) {
 	novInv := insertInvoice(novID, f.studentID, 500_000, 1_000_000, 1_500_000, 1_000_000, "partially_paid")
 	// A student who left after October only got an opening-balance invoice.
 	openingOnly := insertInvoice(novID, departedID, 300_000, 0, 300_000, 0, "issued")
+	// October was paid, then a -500k adjustment cancelled its whole charge.
+	// The old billing rule left it paid although nothing is due on it, and
+	// with no opening balance the total itself needs no change.
+	zeroedID := uuid.New()
+	require.NoError(t, db.Exec(
+		`INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+		                       opening_balance, current_charge, adjustment_total, total_due, paid_amount, status)
+		 VALUES (?, ?, ?, ?, ?, ?, 'Bé', 'Chị Hoa', 0, 500000, -500000, 0, 500000, 'paid')`,
+		zeroedID, f.teacherID, f.centerID, octID, departedID, f.contactID).Error)
 
 	type invoiceState struct {
 		OpeningBalance int64
@@ -3482,6 +3491,8 @@ func TestInvoiceTotalExcludesOpeningBalance(t *testing.T) {
 		"November keeps only its own charge, the opening value stays, and 1.000k paid settles it")
 	require.Equal(t, invoiceState{300_000, 0, "issued"}, readInvoice(openingOnly),
 		"an opening-only invoice owes nothing of its own and is never marked paid")
+	require.Equal(t, invoiceState{0, 0, "partially_paid"}, readInvoice(zeroedID),
+		"an invoice with nothing due is never paid, even without an opening balance")
 
 	insertMismatched := func(total int64) error {
 		return db.Exec(
@@ -3499,8 +3510,12 @@ func TestInvoiceTotalExcludesOpeningBalance(t *testing.T) {
 	require.Equal(t, invoiceState{300_000, 300_000, "issued"}, readInvoice(openingOnly))
 	require.ErrorContains(t, insertMismatched(200_000), `"invoices_check"`)
 
+	require.Equal(t, invoiceState{0, 0, "partially_paid"}, readInvoice(zeroedID),
+		"down never marks an invoice with nothing due paid again")
+
 	require.NoError(t, m.Migrate(39), "re-applying after a down must find the restored CHECK")
 	require.Equal(t, invoiceState{500_000, 1_000_000, "paid"}, readInvoice(novInv))
+	require.Equal(t, invoiceState{0, 0, "partially_paid"}, readInvoice(zeroedID))
 }
 
 func TestLibraryBankFieldsBackfill(t *testing.T) {
