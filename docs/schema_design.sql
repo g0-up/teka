@@ -403,7 +403,10 @@ CREATE TABLE invoices (
     -- đọc được. Nếu chỉ có FK thì xoá xong phiếu thu trở thành vô danh.
     student_name        VARCHAR(100) NOT NULL,
     contact_name        VARCHAR(100) NOT NULL,
-    opening_balance     BIGINT      NOT NULL DEFAULT 0,  -- nợ cũ mang sang
+    -- Không còn dùng: nợ kỳ trước ở lại trên phiếu của kỳ đó, không chép
+    -- sang phiếu kỳ sau. Giữ giá trị cũ để lệnh dựng lại phân bổ đọc; drop ở
+    -- một release sau.
+    opening_balance     BIGINT      NOT NULL DEFAULT 0,
     current_charge      BIGINT      NOT NULL DEFAULT 0,  -- phát sinh kỳ này
     adjustment_total    BIGINT      NOT NULL DEFAULT 0,  -- điều chỉnh tay (+/-)
     total_due           BIGINT      NOT NULL DEFAULT 0,
@@ -425,7 +428,8 @@ CREATE TABLE invoices (
     CONSTRAINT uq_invoices     UNIQUE (period_id, student_id),
     CONSTRAINT uq_invoices_cid UNIQUE (id, center_id),
     CHECK (paid_amount >= 0),
-    CHECK (total_due = opening_balance + current_charge + adjustment_total),
+    CONSTRAINT invoices_total_due_check
+        CHECK (total_due = current_charge + adjustment_total),
     CHECK (status <> 'void' OR voided_at IS NOT NULL)
 );
 CREATE INDEX idx_invoices_contact_period ON invoices(contact_id, period_id);

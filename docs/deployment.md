@@ -126,6 +126,26 @@ release that removes the public statement page overwrites every
   only steps the recorded version back to 37, so the old hashes stay
   overwritten), then deploy the old image.
 
+**Per-period invoice totals (`000039_invoice_total_excludes_opening_balance`)**:
+an invoice now carries only its own period's debt
+(`total_due = current_charge + adjustment_total`); an earlier period's unpaid
+balance stays on that period's invoice instead of being copied into the next
+one's `opening_balance`. The migration recomputes `total_due` and `status` for
+every invoice whose `opening_balance` is non-zero and keeps the column's
+values, which the payment allocation rebuild shipped in the same release uses
+to find affected contacts.
+
+- Stop the API before this migration runs and keep it stopped until the
+  allocation rebuild has been applied, so nobody sees an invoice whose
+  existing allocations still follow the old totals.
+- Back up the database right before `migrate up`.
+- Rollback before the rebuild is applied: `migrate down 1`, then deploy the
+  old image.
+- Rollback after the rebuild is applied: restore that backup. Never run
+  `migrate down` at this point — the down migration adds `opening_balance`
+  back into `total_due` while the allocations already follow the new model,
+  so every affected total would be wrong.
+
 ## Topology
 
 ```
