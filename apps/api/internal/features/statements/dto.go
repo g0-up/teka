@@ -18,9 +18,9 @@ type StatementResponse struct {
 	// see the Statement model.
 	ClassID  *uuid.UUID `json:"class_id"`
 	TotalDue int64      `json:"total_due"`
-	// URL is always empty: parents no longer receive a statement link. Kept
-	// on the wire for one release so a browser tab still running the previous
-	// web build, which requires the field, keeps parsing the response.
+	// URL is always empty: parents no longer receive a statement link. The
+	// field stays on the wire until the deprecated response fields are
+	// removed together in a later release.
 	//
 	// Deprecated: always "", will be removed from the response.
 	URL           string     `json:"url"`

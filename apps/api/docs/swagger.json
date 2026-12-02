@@ -25712,7 +25712,7 @@
                     "type": "integer"
                 },
                 "url": {
-                    "description": "URL is always empty: parents no longer receive a statement link. Kept\non the wire for one release so a browser tab still running the previous\nweb build, which requires the field, keeps parsing the response.\n\nDeprecated: always \"\", will be removed from the response.",
+                    "description": "URL is always empty: parents no longer receive a statement link. The\nfield stays on the wire until the deprecated response fields are\nremoved together in a later release.\n\nDeprecated: always \"\", will be removed from the response.",
                     "type": "string"
                 },
                 "view_count": {
