@@ -155,6 +155,66 @@ func TestClassLifecycleWritesReconcileSessions(t *testing.T) {
 	})
 }
 
+// A write that waited on the class lock applies its request to the row as
+// it stands when the lock is granted: an archive committed in the meantime
+// survives an edit that saves the row whole, and a handoff committed in the
+// meantime neither turns an owner's write into a 404 nor leaves the
+// reconciler anchored on the previous teacher.
+func TestClassWritesApplyToTheRowCommittedBeforeTheirLock(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("Update keeps a concurrent archive", func(t *testing.T) {
+		svc, repo, _, owner, class := reconcileSetup(t)
+		repo.beforeLock = func() { repo.classes[class.ID].Status = StatusArchived }
+		req := UpdateClassRequest{Name: "Toán 8A", StartDate: "2026-01-05", DefaultUnitPrice: int64Ptr(150_000)}
+		got, err := svc.Update(ctx, owner, class.ID, req)
+		if err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if got.Status != StatusArchived || repo.classes[class.ID].Status != StatusArchived {
+			t.Fatalf("an edit must not un-archive the class, got %q stored %q", got.Status, repo.classes[class.ID].Status)
+		}
+		if repo.classes[class.ID].Name != "Toán 8A" {
+			t.Fatalf("the edit itself must still land, got name %q", repo.classes[class.ID].Name)
+		}
+	})
+
+	monday := int16(1)
+	writes := map[string]func(svc *Service, sc authctx.Scope, class *Class) error{
+		"Archive": func(svc *Service, sc authctx.Scope, class *Class) error {
+			_, err := svc.Archive(ctx, sc, class.ID)
+			return err
+		},
+		"Delete": func(svc *Service, sc authctx.Scope, class *Class) error {
+			return svc.Delete(ctx, sc, class.ID)
+		},
+		"Update": func(svc *Service, sc authctx.Scope, class *Class) error {
+			_, err := svc.Update(ctx, sc, class.ID, UpdateClassRequest{Name: class.Name, StartDate: "2026-01-05", EndDate: "2026-03-31", DefaultUnitPrice: int64Ptr(150_000)})
+			return err
+		},
+		"UpdateSchedule": func(svc *Service, sc authctx.Scope, class *Class) error {
+			_, err := svc.UpdateSchedule(ctx, sc, class.ID, class.Schedules[0].ID, UpdateScheduleRequest{Weekday: &monday, StartTime: "09:00", DurationMin: 60, EffectiveFrom: "2026-01-05"})
+			return err
+		},
+		"DeleteSchedule": func(svc *Service, sc authctx.Scope, class *Class) error {
+			return svc.DeleteSchedule(ctx, sc, class.ID, class.Schedules[0].ID)
+		},
+	}
+	for name, write := range writes {
+		t.Run(name+" after a handoff", func(t *testing.T) {
+			svc, repo, rec, owner, class := reconcileSetup(t)
+			successor := id.New()
+			repo.beforeLock = func() { repo.classes[class.ID].TeacherID = successor }
+			if err := write(svc, owner, class); err != nil {
+				t.Fatalf("an owner's write must not fail because the class changed hands while it waited: %v", err)
+			}
+			if len(rec.calls) != 1 || rec.calls[0].anchor.TeacherID != successor {
+				t.Fatalf("reconcile must be anchored on the class's current teacher %s, got %+v", successor, rec.calls)
+			}
+		})
+	}
+}
+
 func TestReconcileFailureFailsTheWrite(t *testing.T) {
 	svc, _, rec, owner, class := reconcileSetup(t)
 	rec.err = errors.New("boom")

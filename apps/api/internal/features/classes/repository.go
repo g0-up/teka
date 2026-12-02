@@ -164,6 +164,13 @@ type Repository interface {
 	// and two such writes would deadlock when each then asks for the
 	// exclusive lock reconciliation needs. ErrNotFound when missing.
 	LockAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error)
+	// LockScoped is LockAnchored for a caller holding a scope instead of the
+	// class's anchor: FOR UPDATE on the live class row the scope reaches.
+	// Locking before reading means the row returned is the one committed
+	// last — a write that applies a request to it cannot undo a concurrent
+	// archive — and a handoff that landed in between cannot turn the lookup
+	// into a false 404. ErrNotFound when missing or out of scope.
+	LockScoped(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error)
 	// ListSchedulesAnchored returns every live schedule row of the class
 	// under its own anchor, whatever its effective range — the full
 	// timetable session reconciliation compares against.
@@ -883,6 +890,20 @@ func (r *gormRepository) ScheduleExists(ctx context.Context, a authctx.Anchor, c
 func (r *gormRepository) LockAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error) {
 	var class Class
 	err := r.anchored(ctx, a).
+		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Take(&class, "classes.id = ?", classID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &class, nil
+}
+
+func (r *gormRepository) LockScoped(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error) {
+	var class Class
+	err := r.scoped(ctx, sc).
 		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
 		Take(&class, "classes.id = ?", classID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

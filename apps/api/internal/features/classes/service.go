@@ -429,24 +429,57 @@ func (s *Service) StudentCounts(ctx context.Context, sc authctx.Scope, classIDs 
 }
 
 // Update edits the class's own fields; status and schedules have their own
-// endpoints.
+// endpoints. The row is saved whole, so it is locked and re-read before the
+// request is applied: a status or field committed by a concurrent write
+// (an archive, say) is what gets saved back, never an older copy.
 func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUID, req UpdateClassRequest) (*Class, error) {
-	class, err := s.repo.GetByID(ctx, sc, classID)
+	var class *Class
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		// The class is resolved before the body is validated, so a caller
+		// outside the class's scope gets 404 whatever they send.
+		if _, err := s.repo.LockScoped(ctx, sc, classID); err != nil {
+			return err
+		}
+		var err error
+		if class, err = s.repo.GetByID(ctx, sc, classID); err != nil {
+			return err
+		}
+		return s.applyUpdate(ctx, class, req)
+	})
 	if err != nil {
-		return nil, translate(err)
+		code := ""
+		if class != nil {
+			code = class.Code
+		}
+		return nil, translate(codeConflictOr(err, code))
 	}
+	return class, nil
+}
+
+// applyUpdate applies req to class, read under its row lock, saves it, and
+// re-plans the class's future sessions when its window moved. It runs on the
+// caller's transaction.
+func (s *Service) applyUpdate(ctx context.Context, class *Class, req UpdateClassRequest) error {
 	startDate, err := parseDate("start_date", req.StartDate)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	endDate, err := parseDatePtr("end_date", req.EndDate)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := validateDateRange(startDate, endDate); err != nil {
-		return nil, err
+		return err
 	}
-	anchor := authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}
+	var studyMode string
+	if req.StudyMode != nil {
+		studyMode = strings.TrimSpace(*req.StudyMode)
+		if studyMode != StudyModeScheduled && studyMode != StudyModeSelfPaced {
+			return apperror.Invalid("validation failed",
+				map[string]string{"study_mode": "must be one of: scheduled, self_paced"})
+		}
+	}
+	anchor := classAnchor(class)
 	// Only a window change moves which dates the timetable produces.
 	windowChanged := !sameDate(&class.StartDate, &startDate) || !sameDate(class.EndDate, endDate)
 	class.Name = req.Name
@@ -459,7 +492,7 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 	if req.Code != nil && strings.TrimSpace(*req.Code) != "" {
 		code, err := s.resolveCode(ctx, anchor, req.Code, class.ID)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		class.Code = code
 	}
@@ -478,7 +511,7 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 	if req.ParentClassID != nil {
 		parentID, err := s.resolveParentClass(ctx, anchor, req.ParentClassID, class.ID)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		class.ParentClassID = parentID
 	}
@@ -486,60 +519,44 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 		class.Room = *req.Room
 	}
 	if req.StudyMode != nil {
-		mode := strings.TrimSpace(*req.StudyMode)
-		if mode != StudyModeScheduled && mode != StudyModeSelfPaced {
-			return nil, apperror.Invalid("validation failed",
-				map[string]string{"study_mode": "must be one of: scheduled, self_paced"})
-		}
-		class.StudyMode = mode
+		class.StudyMode = studyMode
 	}
-	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if windowChanged {
-			if _, err := s.repo.LockAnchored(ctx, anchor, class.ID); err != nil {
-				return err
-			}
-		}
-		if req.CourseID != nil {
-			// Resolved under the same transaction as the write so the
-			// share lock on the course holds until the class row lands.
-			course, err := s.resolveCourse(ctx, anchor, req.CourseID, class.CourseID)
-			if err != nil {
-				return err
-			}
-			class.Course, class.CourseID = course, nil
-			if course != nil {
-				class.CourseID = &course.ID
-			}
-		}
-		var nextChildID *uuid.UUID
-		nextChanged := false
-		if req.NextClassID != nil {
-			childID, changed, err := s.resolveNextClassLink(ctx, anchor, req.NextClassID, class.ID)
-			if err != nil {
-				return err
-			}
-			nextChildID, nextChanged = childID, changed
-		}
-		if err := s.repo.Update(ctx, class); err != nil {
+	if req.CourseID != nil {
+		// Resolved under the same transaction as the write so the share
+		// lock on the course holds until the class row lands.
+		course, err := s.resolveCourse(ctx, anchor, req.CourseID, class.CourseID)
+		if err != nil {
 			return err
 		}
-		if nextChanged {
-			// Same transaction as the class row: a next-class link must
-			// never be observable as half-applied.
-			if err := s.repo.LinkNextClass(ctx, anchor, class.ID, nextChildID); err != nil {
-				return err
-			}
-			class.NextClassID = nextChildID
+		class.Course, class.CourseID = course, nil
+		if course != nil {
+			class.CourseID = &course.ID
 		}
-		if windowChanged {
-			return s.reconcileSessions(ctx, anchor, class)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, translate(codeConflictOr(err, class.Code))
 	}
-	return class, nil
+	var nextChildID *uuid.UUID
+	nextChanged := false
+	if req.NextClassID != nil {
+		childID, changed, err := s.resolveNextClassLink(ctx, anchor, req.NextClassID, class.ID)
+		if err != nil {
+			return err
+		}
+		nextChildID, nextChanged = childID, changed
+	}
+	if err := s.repo.Update(ctx, class); err != nil {
+		return err
+	}
+	if nextChanged {
+		// Same transaction as the class row: a next-class link must never
+		// be observable as half-applied.
+		if err := s.repo.LinkNextClass(ctx, anchor, class.ID, nextChildID); err != nil {
+			return err
+		}
+		class.NextClassID = nextChildID
+	}
+	if windowChanged {
+		return s.reconcileSessions(ctx, anchor, class)
+	}
+	return nil
 }
 
 // resolveCourse turns a request's course_id into the center's course row:
@@ -686,17 +703,14 @@ func (s *Service) Stats(ctx context.Context, sc authctx.Scope, today time.Time, 
 // transaction; generation never re-creates them for an archived class.
 func (s *Service) Archive(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error) {
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockScoped(ctx, sc, classID)
+		if err != nil {
+			return err
+		}
 		if err := s.repo.Archive(ctx, sc, classID); err != nil {
 			return err
 		}
-		class, err := s.repo.GetByID(ctx, sc, classID)
-		if err != nil {
-			return err
-		}
-		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
-		if err != nil {
-			return err
-		}
+		locked.Status = StatusArchived
 		return s.reconcileSessions(ctx, classAnchor(locked), locked)
 	})
 	if err != nil {
@@ -709,24 +723,22 @@ func (s *Service) Archive(ctx context.Context, sc authctx.Scope, classID uuid.UU
 // enrolled in refuses with 409 and points at archiving instead — soft delete
 // would leave live enrollments dangling on an invisible class.
 func (s *Service) Delete(ctx context.Context, sc authctx.Scope, classID uuid.UUID) error {
-	class, err := s.repo.GetByID(ctx, sc, classID)
-	if err != nil {
-		return translate(err)
-	}
-	open, err := s.repo.CountOpenEnrollments(ctx, sc, classID)
-	if err != nil {
-		return err
-	}
-	if open > 0 {
-		appErr := apperror.Conflict(fmt.Sprintf(
-			"class has %d open enrollment(s); archive the class instead of deleting it", open))
-		appErr.Err = ErrHasOpenEnrollments
-		return appErr
-	}
 	return translate(s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
+		}
+		// Counted under the class lock: a new enrollment's foreign-key
+		// check waits on it, so none can slip in between count and delete.
+		open, err := s.repo.CountOpenEnrollments(ctx, sc, classID)
+		if err != nil {
+			return err
+		}
+		if open > 0 {
+			appErr := apperror.Conflict(fmt.Sprintf(
+				"class has %d open enrollment(s); archive the class instead of deleting it", open))
+			appErr.Err = ErrHasOpenEnrollments
+			return appErr
 		}
 		if err := s.repo.SoftDelete(ctx, sc, classID); err != nil {
 			return err
@@ -793,32 +805,31 @@ func (s *Service) AddScheduleAnchored(ctx context.Context, a authctx.Anchor, cla
 // the row by setting effective_to. Real timetable changes should close the
 // old row and add a new one.
 func (s *Service) UpdateSchedule(ctx context.Context, sc authctx.Scope, classID, scheduleID uuid.UUID, req UpdateScheduleRequest) (*Schedule, error) {
-	schedule, err := s.repo.GetSchedule(ctx, sc, classID, scheduleID)
-	if err != nil {
-		return nil, translate(err)
-	}
-	effectiveFrom, err := parseDate("effective_from", req.EffectiveFrom)
-	if err != nil {
-		return nil, err
-	}
-	effectiveTo, err := parseDatePtr("effective_to", req.EffectiveTo)
-	if err != nil {
-		return nil, err
-	}
-	schedule.Weekday = *req.Weekday
-	schedule.StartTime = TimeOfDay(req.StartTime)
-	schedule.DurationMin = req.DurationMin
-	schedule.EffectiveFrom = effectiveFrom
-	schedule.EffectiveTo = effectiveTo
-	class, err := s.repo.GetByID(ctx, sc, classID)
-	if err != nil {
-		return nil, translate(err)
-	}
-	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+	var schedule *Schedule
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
 		}
+		// Read under the class lock, which every schedule write takes, so
+		// the row saved back whole is the one committed last. Resolved
+		// before the body is validated, so an out-of-scope caller gets 404.
+		if schedule, err = s.repo.GetSchedule(ctx, sc, classID, scheduleID); err != nil {
+			return err
+		}
+		effectiveFrom, err := parseDate("effective_from", req.EffectiveFrom)
+		if err != nil {
+			return err
+		}
+		effectiveTo, err := parseDatePtr("effective_to", req.EffectiveTo)
+		if err != nil {
+			return err
+		}
+		schedule.Weekday = *req.Weekday
+		schedule.StartTime = TimeOfDay(req.StartTime)
+		schedule.DurationMin = req.DurationMin
+		schedule.EffectiveFrom = effectiveFrom
+		schedule.EffectiveTo = effectiveTo
 		if err := s.repo.UpdateSchedule(ctx, schedule); err != nil {
 			return err
 		}
@@ -833,12 +844,8 @@ func (s *Service) UpdateSchedule(ctx context.Context, sc authctx.Scope, classID,
 // DeleteSchedule soft-deletes a timetable row and reconciles the class's
 // sessions in the same transaction.
 func (s *Service) DeleteSchedule(ctx context.Context, sc authctx.Scope, classID, scheduleID uuid.UUID) error {
-	class, err := s.repo.GetByID(ctx, sc, classID)
-	if err != nil {
-		return translate(err)
-	}
 	return translate(s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
 		}
