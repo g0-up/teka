@@ -63,10 +63,10 @@ Thông tin trong hồ sơ xuất hiện trên tin nhắn học phí và trang d�
 
 **Tài khoản nhận học phí**
 - Nhập Ngân hàng, Số tài khoản và Chủ tài khoản.
-- Teka dùng thông tin này để sinh mã QR chuyển khoản trên trang phụ huynh.
+- Tin nhắn học phí chưa kèm thông tin này. Trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
 
 **Dữ liệu của bạn**
 - Teka chỉ lưu tên, ngày nhập học và lớp của học sinh.
 - Xóa học sinh sẽ xóa thật dữ liệu cá nhân. Bản ghi tài chính được giữ lại ở dạng ẩn danh.
-- Liên kết phụ huynh hết hiệu lực sau khi thanh toán, hoặc sau 90 ngày.
+- Không có trang công khai cho phụ huynh. Tin nhắn học phí chỉ ghi số tiền, không kèm đường link.
 - Bấm **Tải toàn bộ dữ liệu (.xlsx)** để xuất toàn bộ dữ liệu ra Excel.

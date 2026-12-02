@@ -56,6 +56,7 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
   - **Zalo thủ công:** Teka soạn sẵn tin. Bạn bấm **Sao chép tất cả chưa gửi** rồi dán vào Zalo.
   - **Gửi qua Zalo (tự động):** Teka gửi thẳng từ tài khoản Zalo của bạn. Cách này cần kết nối Zalo còn hiệu lực. Nếu phiên đã hết hạn, bấm **Quét lại mã**.
 - Bấm **Tạo thông báo học phí** để sinh tin nhắn cho kỳ.
+- Tin nhắn chỉ ghi số tiền của từng học sinh và tổng cộng, không kèm đường link.
 - Trạng thái từng tin: **Chờ gửi**, **Đã gửi**, **Đã nhận**, hoặc **Không gửi được**.
 - Nếu lượt gửi tự động bị gián đoạn, bấm **Gửi tiếp** để gửi nốt những tin còn lại.
 
@@ -88,4 +89,4 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 3. Bấm **Ghi nhận**.
 4. Nếu một khoản cần chia cho nhiều học sinh hoặc nhiều lớp, dùng **Phân bổ** rồi **Cập nhật phân bổ**.
 
-Phụ huynh cũng có thể tự chuyển khoản qua mã QR trên trang phụ huynh. Mã QR được tạo từ thông tin tài khoản nhận học phí trong [Hồ sơ giáo viên](README.md#hồ-sơ-giáo-viên).
+Teka không gửi mã QR hay trang thanh toán cho phụ huynh. Phụ huynh chuyển khoản theo thông tin tài khoản mà trung tâm tự gửi, rồi bạn ghi nhận khoản thu như trên.

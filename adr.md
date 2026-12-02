@@ -1228,3 +1228,50 @@ Target của plan yêu cầu đo route chunk `< 30 KB` gzip bằng
 treemap ở đây. Thiết kế vẫn tuân mục tiêu về mặt cấu trúc: route lazy-load, layout
 công khai không import code dashboard, client `axios` riêng không interceptor.
 Cần đo lại `stats.html` trong CI/máy dev trước khi phát hành production.
+
+## 2026-12-02 — Gỡ trang phiếu học phí công khai, link token, mã QR và cấu hình ngân hàng chung
+
+Thay thế các quyết định cũ về trang phiếu công khai: 404 trung lập cho token
+(mục ngày 2026-08-04 về `/public/statements`), mã VietQR dựng từ `API_BANK_*`
+và việc thêm `API_BANK_*` vào env và compose. Các mục cũ giữ nguyên để lưu lịch
+sử.
+
+**Bối cảnh.** Web đã gỡ trang `/s/:token` từ trước, nhưng API vẫn đăng ký
+`GET /public/statements/:token` và `/public/statements/:token/qr.png`. Hai
+route này trả dữ liệu học sinh cho bất kỳ ai cầm token, không cần đăng nhập.
+Token là HMAC tất định theo `STATEMENTS_TOKEN_KEY`, nên nếu chỉ gỡ route thì
+một lần revert sẽ làm mọi link đã gửi trong 90 ngày gần nhất sống lại. Mã QR
+dùng một tài khoản ngân hàng chung cho cả hệ thống qua `API_BANK_*`, không phải
+tài khoản của từng trung tâm.
+
+**Quyết định.**
+- Gỡ hẳn hai route công khai. Đường dẫn cũ trả 404 vì route không còn được
+  đăng ký. `middleware/logger.go` vẫn giữ `sanitizePath`, vì link cũ còn có thể
+  bị gọi và token không được lọt vào log.
+- Migration `000038_invalidate_statement_tokens` ghi đè mọi `token_hash` bằng
+  sha256 của giá trị ngẫu nhiên. Down là no-op: hash cũ không khôi phục được,
+  và đó là chủ đích. Statement mới nhận `token_hash` là sha256 của 32 byte
+  ngẫu nhiên từ `crypto/rand`; cột vẫn giữ để thoả ràng buộc `NOT NULL` và
+  unique index.
+- Gỡ `STATEMENTS_TOKEN_KEY`, `API_BANK_*`, `qr.go`, phần render công khai và
+  các method repository chỉ phục vụ trang đó. Giữ
+  `API_STATEMENTS_PUBLIC_BASE_URL`, vì link mời thành viên và link đặt lại mật
+  khẩu còn dùng.
+- Tin nhắn học phí chỉ ghi số tiền từng học sinh và dòng tổng cộng, không còn
+  dòng "Chi tiết từng buổi" kèm link.
+- Phụ huynh chuyển khoản theo thông tin tài khoản mà trung tâm tự gửi. Teka
+  không sinh mã QR cho phụ huynh.
+- Field `url` trên `StatementResponse` và trên dòng kết quả gửi hàng loạt vẫn
+  được trả về với giá trị `""` (deprecated) trong release này. Web đổi `url`
+  thành optional ngay, để tab đang mở với bản web cũ không lỗi parse rồi gửi
+  trùng. Release sau mới bỏ field khỏi API.
+
+**Hệ quả.**
+- Link trong các tin đã gửi trước đây trả 404. Trang web của link đó đã bị gỡ
+  từ trước nên tình hình không tệ hơn.
+- Revert code không làm link cũ sống lại, vì hash đã bị ghi đè.
+- Env production có thể còn `API_STATEMENTS_TOKEN_KEY` và `API_BANK_*`. Config
+  không đọc các biến này nữa nên API vẫn khởi động; người vận hành tự dọn
+  `.env.production`.
+- Tài khoản ngân hàng theo từng trung tâm và tự đối soát VietQR nằm ngoài phạm
+  vi quyết định này.

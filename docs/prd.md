@@ -163,6 +163,8 @@ Không thu thập: ảnh, ngày sinh đầy đủ, địa chỉ, trường đang
 
 Quyết định: nội dung tóm tắt nằm **ngay trong tin nhắn Zalo**, chi tiết nằm sau link. Không chọn một trong hai.
 
+> **Cập nhật 02/12/2026:** Lớp 2 (link chi tiết, token, mã QR) đã bị gỡ khỏi code và mọi token đã phát bị vô hiệu. Tin nhắn chỉ ghi số tiền, không kèm link; phụ huynh chuyển khoản theo thông tin trung tâm tự gửi. Phần dưới giữ nguyên để lưu lại quyết định ban đầu. Xem ADR "Gỡ trang phiếu học phí công khai" trong `adr.md`.
+
 **Đơn vị của báo cáo là người liên hệ, không phải học sinh.** Một tin nhắn, một link, một tổng số tiền — bất kể phụ huynh có bao nhiêu con và bao nhiêu lớp.
 
 *Lớp 1 — tin nhắn Zalo (phụ huynh không cần bấm gì):* với mỗi con, một dòng gồm tên con, số buổi học, số buổi vắng, thành tiền. Cuối cùng là nợ cũ và **tổng phải đóng của cả gia đình**.
