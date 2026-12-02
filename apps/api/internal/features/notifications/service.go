@@ -458,7 +458,6 @@ func (s *Service) renderMessage(cf statements.ContactFigures) (text string, coll
 		ContactName:     cf.ContactName,
 		PeriodLabel:     cf.PeriodLabel,
 		Children:        children,
-		OpeningBalance:  cf.OpeningBalance,
 		AdjustmentTotal: cf.AdjustmentTotal,
 		TotalDue:        cf.TotalDue,
 		Outstanding:     cf.Outstanding,

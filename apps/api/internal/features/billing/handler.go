@@ -155,10 +155,10 @@ func (h *Handler) get(c *gin.Context) {
 
 // preview computes the chốt sổ review screen for a period without writing
 // anything (R4): every student with their per-class session counts,
-// amounts, carried debt, and a grand total.
+// amounts, adjustments, and a grand total.
 //
 //	@Summary		Preview a billing period
-//	@Description	Pure read — never creates or updates invoices. Every student with a billable session or carried debt from the previous closed period appears once with one line per class.
+//	@Description	Pure read — never creates or updates invoices. Every student with a billable session (or an adjusted invoice) this period appears once with one line per class. Each total covers this period only; opening_balance and total_opening are deprecated and always 0.
 //	@Tags			billing
 //	@Produce		json
 //	@Param			id	path		string	true	"billing period id"

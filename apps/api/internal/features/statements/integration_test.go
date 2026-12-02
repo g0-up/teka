@@ -234,8 +234,8 @@ func TestGenerateTwiceKeepsSameIDAndTokenRefreshesTotalDue(t *testing.T) {
 	// A billing adjustment changes the contact's total_due without touching
 	// the statement directly, so the second Generate call has something real
 	// to refresh. adjustment_total and total_due move together — the table's
-	// own CHECK constraint requires total_due = opening_balance +
-	// current_charge + adjustment_total.
+	// own CHECK constraint requires total_due = current_charge +
+	// adjustment_total.
 	var invoiceRow struct{ ID uuid.UUID }
 	require.NoError(t, db.Table("invoices").Select("id").
 		Where("teacher_id = ? AND contact_id = ? AND period_id = ?", teacher.ID, contact.ID, period.ID).

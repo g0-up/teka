@@ -208,15 +208,14 @@ func addContact(repo *fakeRepository, teacherID uuid.UUID) uuid.UUID {
 	return contactID
 }
 
-func addCandidate(repo *fakeRepository, contactID uuid.UUID, inv fakeInvoice, opening int64) uuid.UUID {
+func addCandidate(repo *fakeRepository, contactID uuid.UUID, inv fakeInvoice) uuid.UUID {
 	invoiceID := id.New()
 	repo.invoices[invoiceID] = &inv
 	repo.candidates[contactID] = append(repo.candidates[contactID], Candidate{
-		InvoiceID:      invoiceID,
-		PeriodStart:    testPeriodStart,
-		OpeningBalance: opening,
-		TotalDue:       inv.TotalDue,
-		PaidAmount:     inv.PaidAmount,
+		InvoiceID:   invoiceID,
+		PeriodStart: testPeriodStart,
+		TotalDue:    inv.TotalDue,
+		PaidAmount:  inv.PaidAmount,
 	})
 	return invoiceID
 }
@@ -273,8 +272,8 @@ func TestRecordAllocatesAndRecalcsEveryTouchedInvoice(t *testing.T) {
 	teacherID := id.New()
 	contactID := addContact(repo, teacherID)
 	studentA, studentB := id.New(), id.New()
-	invA := addCandidate(repo, contactID, fakeInvoice{StudentID: studentA, StudentName: "An", TotalDue: 100_000}, 0)
-	invB := addCandidate(repo, contactID, fakeInvoice{StudentID: studentB, StudentName: "Bình", TotalDue: 150_000}, 0)
+	invA := addCandidate(repo, contactID, fakeInvoice{StudentID: studentA, StudentName: "An", TotalDue: 100_000})
+	invB := addCandidate(repo, contactID, fakeInvoice{StudentID: studentB, StudentName: "Bình", TotalDue: 150_000})
 
 	detail, err := svc.Record(ctx, scopeFor(teacherID), RecordPaymentRequest{
 		ContactID:  contactID,
@@ -392,8 +391,8 @@ func TestListPaymentsScopedToTeacherAndBatchesAllocations(t *testing.T) {
 	teacherA, teacherB := id.New(), id.New()
 	contactA := addContact(repo, teacherA)
 	contactB := addContact(repo, teacherB)
-	addCandidate(repo, contactA, fakeInvoice{StudentID: id.New(), StudentName: "An", TotalDue: 50_000}, 0)
-	addCandidate(repo, contactB, fakeInvoice{StudentID: id.New(), StudentName: "Bình", TotalDue: 50_000}, 0)
+	addCandidate(repo, contactA, fakeInvoice{StudentID: id.New(), StudentName: "An", TotalDue: 50_000})
+	addCandidate(repo, contactB, fakeInvoice{StudentID: id.New(), StudentName: "Bình", TotalDue: 50_000})
 
 	if _, err := svc.Record(ctx, scopeFor(teacherA), RecordPaymentRequest{ContactID: contactA, Amount: 50_000, Method: MethodCash, ReceivedOn: "2026-01-10"}); err != nil {
 		t.Fatalf("record A: %v", err)

@@ -101,26 +101,8 @@ func (f *fakeRepository) ListPeriodsClassRead(_ context.Context, _ authctx.Scope
 	return nil, 0, nil
 }
 
-func (f *fakeRepository) PreviousClosedPeriod(_ context.Context, a authctx.Anchor, before time.Time) (*Period, error) {
-	var best *Period
-	for _, p := range f.periods {
-		row := p
-		if row.TeacherID != a.TeacherID || row.Status != PeriodClosed || !row.PeriodEnd.Before(before) {
-			continue
-		}
-		if best == nil || row.PeriodEnd.After(best.PeriodEnd) {
-			best = &row
-		}
-	}
-	return best, nil
-}
-
 func (f *fakeRepository) TallyAttendance(_ context.Context, _ authctx.Anchor, _, _ time.Time) ([]AttendanceTally, error) {
 	return nil, nil
-}
-
-func (f *fakeRepository) OpeningBalances(_ context.Context, _ authctx.Anchor, _ uuid.UUID, _ []uuid.UUID) (map[uuid.UUID]int64, error) {
-	return map[uuid.UUID]int64{}, nil
 }
 
 func (f *fakeRepository) TeacherTimezone(_ context.Context, teacherID uuid.UUID) (string, error) {
@@ -138,10 +120,6 @@ func (f *fakeRepository) TeacherTimezone(_ context.Context, teacherID uuid.UUID)
 
 func (f *fakeRepository) AdjustmentTotals(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (map[uuid.UUID]int64, error) {
 	return map[uuid.UUID]int64{}, nil
-}
-
-func (f *fakeRepository) CarriedDebtStudents(_ context.Context, _ authctx.Anchor, _ uuid.UUID) ([]CarriedDebtStudent, error) {
-	return nil, nil
 }
 
 func (f *fakeRepository) UpsertInvoice(_ context.Context, _ *Invoice) error { return nil }

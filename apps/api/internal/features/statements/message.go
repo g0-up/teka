@@ -23,7 +23,6 @@ type MessageInput struct {
 	ContactName     string
 	PeriodLabel     string
 	Children        []ChildSummary
-	OpeningBalance  int64
 	AdjustmentTotal int64
 	TotalDue        int64
 	Outstanding     int64
@@ -44,7 +43,7 @@ func Build(in MessageInput, maxLen int) (text string, collapsed bool) {
 
 // render assembles the message body. When collapse is true, per-child lines
 // are replaced by a single summary line; every other line (greeting,
-// opening balance, adjustment, total) is unchanged.
+// adjustment, total) is unchanged.
 func render(in MessageInput, collapse bool) string {
 	var b strings.Builder
 
@@ -63,10 +62,6 @@ func render(in MessageInput, collapse bool) string {
 			b.WriteString(childLine(c))
 			b.WriteString("\n")
 		}
-	}
-
-	if in.OpeningBalance != 0 {
-		fmt.Fprintf(&b, "Nợ cũ: %s\n", formatMoney(in.OpeningBalance))
 	}
 
 	if in.AdjustmentTotal != 0 {

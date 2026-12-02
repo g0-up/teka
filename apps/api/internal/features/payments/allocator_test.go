@@ -131,29 +131,43 @@ func TestAllocateUnderpaymentWithinOnePeriodSplitsByEarlierClassStart(t *testing
 	}
 }
 
-// TestAllocateOpeningBalanceAcrossTwoInvoicesSettledBeforeCurrentCharge is the
-// core D8 assertion: with just enough money to cover both invoices' opening
-// balances and nothing more, the two-pass rule must spread it across both
-// opening balances rather than exhausting it on the first invoice's current
-// charge.
-func TestAllocateOpeningBalanceAcrossTwoInvoicesSettledBeforeCurrentCharge(t *testing.T) {
+// TestAllocateSinglePassSettlesOlderPeriodsBeforeNewerOnes pins the
+// per-period debt model: each invoice carries only its own period's debt, so
+// one FIFO pass settles October fully, then November, and leaves December
+// untouched — no slice of any invoice jumps the queue.
+func TestAllocateSinglePassSettlesOlderPeriodsBeforeNewerOnes(t *testing.T) {
 	t.Parallel()
-	invA := mustID("inv-opening-a")
-	invB := mustID("inv-opening-b")
+	oct := mustID("inv-oct")
+	nov := mustID("inv-nov")
+	dec := mustID("inv-dec")
 	candidates := []Candidate{
-		// TotalDue = opening_balance(50000) + current_charge(100000).
-		{InvoiceID: invA, PeriodStart: d("2026-01-01"), OpeningBalance: 50_000, TotalDue: 150_000, PaidAmount: 0},
-		{InvoiceID: invB, PeriodStart: d("2026-02-01"), OpeningBalance: 50_000, TotalDue: 150_000, PaidAmount: 0},
+		{InvoiceID: dec, PeriodStart: d("2026-12-01"), EarliestClassStart: dp("2026-09-01"), TotalDue: 400_000, PaidAmount: 0},
+		{InvoiceID: nov, PeriodStart: d("2026-11-01"), EarliestClassStart: dp("2026-09-01"), TotalDue: 1_000_000, PaidAmount: 0},
+		{InvoiceID: oct, PeriodStart: d("2026-10-01"), EarliestClassStart: dp("2026-09-01"), TotalDue: 500_000, PaidAmount: 0},
 	}
-	allocs, unallocated := Allocate(100_000, candidates)
-	assertInvariant(t, 100_000, allocs, unallocated)
+
+	allocs, unallocated := Allocate(1_000_000, candidates)
+	assertInvariant(t, 1_000_000, allocs, unallocated)
 	m := allocMap(allocs)
-	if m[invA] != 50_000 || m[invB] != 50_000 {
-		t.Fatalf("allocations = %+v, want both opening balances settled (50000 each), none touching current charge", m)
+	if m[oct] != 500_000 || m[nov] != 500_000 {
+		t.Fatalf("allocations = %+v, want oct=500000 (paid in full) nov=500000", m)
+	}
+	if _, touched := m[dec]; touched {
+		t.Fatalf("december must stay untouched while older periods still owe, got %+v", m)
+	}
+	if allocs[0].InvoiceID != oct || allocs[1].InvoiceID != nov {
+		t.Fatalf("allocations must come out oldest period first, got %+v", allocs)
+	}
+
+	allocs, unallocated = Allocate(1_500_000, candidates)
+	assertInvariant(t, 1_500_000, allocs, unallocated)
+	m = allocMap(allocs)
+	if m[oct] != 500_000 || m[nov] != 1_000_000 || unallocated != 0 {
+		t.Fatalf("allocations = %+v unallocated=%d, want oct and nov both settled exactly", m, unallocated)
 	}
 }
 
-func TestAllocateNilEarliestClassStartSortsLastInPassTwo(t *testing.T) {
+func TestAllocateNilEarliestClassStartSortsLast(t *testing.T) {
 	t.Parallel()
 	withDate := mustID("inv-with-class-date")
 	noLines := mustID("inv-no-lines")
@@ -188,51 +202,71 @@ func TestAllocateOverpaymentReturnsSurplusAsUnallocated(t *testing.T) {
 	}
 }
 
-// TestAllocatePartiallyPaidInvoiceHasOpeningUnpaidReducedCorrectly proves
-// opening_unpaid is derived from OpeningBalance-PaidAmount, not the raw
-// OpeningBalance: a naive implementation that ignored the prior payment would
-// let invoice A absorb the whole payment and starve invoice B, which also
-// has an unpaid opening balance.
-func TestAllocatePartiallyPaidInvoiceHasOpeningUnpaidReducedCorrectly(t *testing.T) {
+// TestAllocatePartiallyPaidInvoiceTakesOnlyItsRemainder proves an older
+// invoice already part-paid absorbs only what it still owes before the pass
+// moves on to the next period.
+func TestAllocatePartiallyPaidInvoiceTakesOnlyItsRemainder(t *testing.T) {
 	t.Parallel()
 	invA := mustID("inv-partially-paid-a")
-	invB := mustID("inv-full-opening-b")
+	invB := mustID("inv-unpaid-b")
 	candidates := []Candidate{
-		// opening_unpaid = 100000 - 60000 = 40000 (not the raw 100000).
-		// outstanding = 140000 - 60000 = 80000; rest_unpaid = 80000-40000 = 40000.
-		{InvoiceID: invA, PeriodStart: d("2026-01-01"), OpeningBalance: 100_000, TotalDue: 140_000, PaidAmount: 60_000},
-		// Pure opening-balance invoice, nothing paid yet.
-		{InvoiceID: invB, PeriodStart: d("2026-02-01"), OpeningBalance: 50_000, TotalDue: 50_000, PaidAmount: 0},
-	}
-	allocs, unallocated := Allocate(70_000, candidates)
-	assertInvariant(t, 70_000, allocs, unallocated)
-	m := allocMap(allocs)
-	if m[invA] != 40_000 {
-		t.Fatalf("invoice A allocation = %d, want 40000 (its reduced opening_unpaid)", m[invA])
-	}
-	if m[invB] != 30_000 {
-		t.Fatalf("invoice B allocation = %d, want 30000 (the remainder after A's opening_unpaid)", m[invB])
-	}
-}
-
-// TestAllocateNegativeAdjustmentTotalNeverYieldsNegativeAllocation proves a
-// discount large enough to push total_due below opening_balance never lets
-// opening_unpaid (or rest_unpaid) go negative or exceed the invoice's real
-// outstanding.
-func TestAllocateNegativeAdjustmentTotalNeverYieldsNegativeAllocation(t *testing.T) {
-	t.Parallel()
-	inv := mustID("inv-negative-adjustment")
-	candidates := []Candidate{
-		// current_charge=0, adjustment_total=-20000: total_due(80000) < opening_balance(100000).
-		{InvoiceID: inv, PeriodStart: d("2026-01-01"), OpeningBalance: 100_000, TotalDue: 80_000, PaidAmount: 0},
+		{InvoiceID: invA, PeriodStart: d("2026-01-01"), TotalDue: 140_000, PaidAmount: 60_000},
+		{InvoiceID: invB, PeriodStart: d("2026-02-01"), TotalDue: 50_000, PaidAmount: 0},
 	}
 	allocs, unallocated := Allocate(100_000, candidates)
 	assertInvariant(t, 100_000, allocs, unallocated)
-	if got := allocMap(allocs)[inv]; got != 80_000 {
-		t.Fatalf("invoice allocation = %d, want 80000 (capped at outstanding, never the raw opening_balance)", got)
+	m := allocMap(allocs)
+	if m[invA] != 80_000 {
+		t.Fatalf("invoice A allocation = %d, want 80000 (its remaining outstanding)", m[invA])
 	}
-	if unallocated != 20_000 {
-		t.Fatalf("unallocated = %d, want 20000", unallocated)
+	if m[invB] != 20_000 {
+		t.Fatalf("invoice B allocation = %d, want 20000 (the remainder after A)", m[invB])
+	}
+}
+
+// TestAllocateNegativeAdjustmentCapsAtReducedTotal proves an invoice whose
+// adjustment_total is negative takes only its reduced total_due, and the
+// rest of the payment flows on to the next period.
+func TestAllocateNegativeAdjustmentCapsAtReducedTotal(t *testing.T) {
+	t.Parallel()
+	discounted := mustID("inv-negative-adjustment")
+	next := mustID("inv-next-period")
+	candidates := []Candidate{
+		// current_charge=100000, adjustment_total=-20000: total_due=80000.
+		{InvoiceID: discounted, PeriodStart: d("2026-01-01"), TotalDue: 80_000, PaidAmount: 0},
+		{InvoiceID: next, PeriodStart: d("2026-02-01"), TotalDue: 100_000, PaidAmount: 0},
+	}
+	allocs, unallocated := Allocate(100_000, candidates)
+	assertInvariant(t, 100_000, allocs, unallocated)
+	m := allocMap(allocs)
+	if m[discounted] != 80_000 || m[next] != 20_000 {
+		t.Fatalf("allocations = %+v, want discounted=80000 next=20000", m)
+	}
+	if unallocated != 0 {
+		t.Fatalf("unallocated = %d, want 0", unallocated)
+	}
+}
+
+// TestAllocateOverpaidInvoiceClampsToZeroAndTakesNothing proves an invoice
+// already paid past its total (a negative adjustment posted after payment)
+// counts as owing 0, not a negative amount: it receives nothing and never
+// adds money back into the pass.
+func TestAllocateOverpaidInvoiceClampsToZeroAndTakesNothing(t *testing.T) {
+	t.Parallel()
+	overpaid := mustID("inv-overpaid-by-adjustment")
+	owed := mustID("inv-owed")
+	candidates := []Candidate{
+		{InvoiceID: overpaid, PeriodStart: d("2026-01-01"), TotalDue: 80_000, PaidAmount: 100_000},
+		{InvoiceID: owed, PeriodStart: d("2026-02-01"), TotalDue: 100_000, PaidAmount: 0},
+	}
+	allocs, unallocated := Allocate(60_000, candidates)
+	assertInvariant(t, 60_000, allocs, unallocated)
+	m := allocMap(allocs)
+	if _, touched := m[overpaid]; touched {
+		t.Fatalf("overpaid invoice must take nothing, got %+v", m)
+	}
+	if m[owed] != 60_000 || unallocated != 0 {
+		t.Fatalf("allocations = %+v unallocated=%d, want owed=60000 and nothing left over", m, unallocated)
 	}
 }
 
@@ -263,7 +297,7 @@ func TestAllocateZeroAmountAllocationsAreOmittedEntirely(t *testing.T) {
 func TestAllocateInvariantHoldsAcrossRandomizedAmounts(t *testing.T) {
 	t.Parallel()
 	candidates := []Candidate{
-		{InvoiceID: mustID("rand-a"), PeriodStart: d("2026-01-01"), OpeningBalance: 30_000, TotalDue: 130_000, PaidAmount: 10_000},
+		{InvoiceID: mustID("rand-a"), PeriodStart: d("2026-01-01"), TotalDue: 130_000, PaidAmount: 10_000},
 		{InvoiceID: mustID("rand-b"), PeriodStart: d("2026-01-01"), EarliestClassStart: dp("2026-01-05"), TotalDue: 90_000, PaidAmount: 0},
 		{InvoiceID: mustID("rand-c"), PeriodStart: d("2026-02-01"), TotalDue: 200_000, PaidAmount: 200_000},
 	}

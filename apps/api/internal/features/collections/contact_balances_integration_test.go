@@ -64,8 +64,8 @@ func TestContactOutstandingByMonthSumsEveryPeriodOfTheMonth(t *testing.T) {
 	closePeriod(memberScope, 2026, 1)
 	closePeriod(outsiderScope, 2026, 1)
 
-	// Settle before February closes, so nothing of January carries into it
-	// as an opening balance for the settled family.
+	// Settle before February closes; the settled family then owes nothing
+	// in either month.
 	_, err := paymentsSvc.Record(ctx, ownerScope, payments.RecordPaymentRequest{
 		ContactID: settled.ID, Amount: 100_000, Method: payments.MethodCash, ReceivedOn: "2026-01-20",
 	})
@@ -77,8 +77,8 @@ func TestContactOutstandingByMonthSumsEveryPeriodOfTheMonth(t *testing.T) {
 	require.Equal(t, []collections.ContactOutstanding{{ContactID: owing.ID, Outstanding: 300_000}}, rows,
 		"both teachers' January periods add up; February, the settled family and the other center stay out")
 
-	// February reads February's own invoices only (whatever January left
-	// unpaid is carried there as an opening balance, as on the board).
+	// February reads February's own invoices only: whatever January left
+	// unpaid stays on January's invoices and is never copied into February.
 	var febOutstanding int64
 	require.NoError(t, db.Raw(`SELECT COALESCE(SUM(total_due - paid_amount), 0) FROM invoices
 		WHERE period_id = ? AND contact_id = ? AND status <> 'void'`, febPeriodID, owing.ID).Scan(&febOutstanding).Error)

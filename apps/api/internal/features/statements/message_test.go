@@ -94,42 +94,24 @@ func TestBuildTwoChildren(t *testing.T) {
 	assertTotalLastAndNoLink(t, text)
 }
 
-func TestBuildOldDebtPresent(t *testing.T) {
+// TestBuildPrintsOnlyThisPeriodsFigures pins that the message carries this
+// period's own figures and nothing copied from an earlier one: each period's
+// debt stays on its own invoice, so there is no carried-debt line to print.
+func TestBuildPrintsOnlyThisPeriodsFigures(t *testing.T) {
 	in := MessageInput{
-		ContactName:    "Chị Lan",
-		PeriodLabel:    "08/2025",
-		Children:       []ChildSummary{{StudentName: "An", BillableCount: 8, AbsentCount: 0, Amount: 800000}},
-		OpeningBalance: 200000,
-		TotalDue:       1000000,
+		ContactName: "Anh Minh",
+		PeriodLabel: "08/2025",
+		Children:    []ChildSummary{{StudentName: "Chi", BillableCount: 4, AbsentCount: 0, Amount: 400000}},
+		TotalDue:    400000,
 	}
 
 	text, _ := Build(in, 1000)
 
-	if want := loadGolden(t, "old_debt_present"); text != want {
-		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, want)
-	}
-	if !strings.Contains(text, "Nợ cũ: 200.000 đ") {
-		t.Fatal("expected old debt line present")
-	}
-	assertTotalLastAndNoLink(t, text)
-}
-
-func TestBuildOldDebtZeroOmitsLine(t *testing.T) {
-	in := MessageInput{
-		ContactName:    "Anh Minh",
-		PeriodLabel:    "08/2025",
-		Children:       []ChildSummary{{StudentName: "Chi", BillableCount: 4, AbsentCount: 0, Amount: 400000}},
-		OpeningBalance: 0,
-		TotalDue:       400000,
-	}
-
-	text, _ := Build(in, 1000)
-
-	if want := loadGolden(t, "old_debt_zero"); text != want {
+	if want := loadGolden(t, "no_prior_debt"); text != want {
 		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, want)
 	}
 	if strings.Contains(text, "Nợ cũ") {
-		t.Fatal("expected no old debt line when opening balance is zero")
+		t.Fatal("the message must not print a carried-debt line")
 	}
 	assertTotalLastAndNoLink(t, text)
 }

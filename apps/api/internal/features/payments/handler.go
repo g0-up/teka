@@ -88,7 +88,7 @@ func queryDate(c *gin.Context, name string) (*time.Time, bool) {
 // that family's outstanding invoices per D8.
 //
 //	@Summary		Record payment
-//	@Description	Allocates the amount across the contact's outstanding invoices: opening balance across all of them before any current charge, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.
+//	@Description	Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.
 //	@Tags			payments
 //	@Accept			json
 //	@Produce		json

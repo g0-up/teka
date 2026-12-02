@@ -1074,3 +1074,124 @@ func TestRecordReverseAndReallocateSettleInvoicesFromAnotherMembersClosedPeriod(
 
 	assertLedgerInvariant(t, db, scOwner.CenterID)
 }
+
+// seedTwoClosedMonthsOfDebt bills one student 500_000 for January (two
+// sessions at 250_000) and 1_000_000 for February (four sessions), closing
+// both periods through billing. Each invoice carries only its own month.
+func seedTwoClosedMonthsOfDebt(t *testing.T, db *gorm.DB, billingSvc *billing.Service, teacherID, contactID uuid.UUID) (jan, feb billing.Invoice) {
+	t.Helper()
+	ctx := context.Background()
+	sc := testutil.ScopeFor(t, db, teacherID)
+	class := testutil.Class(t, db, teacherID, testutil.WithClassStartDate(date("2026-01-01")))
+	student := testutil.Student(t, db, teacherID, contactID)
+	enrollment := testutil.Enrollment(t, db, teacherID, student.ID, class.ID, date("2026-01-01"))
+	require.NoError(t, db.Model(enrollment).Update("unit_price", 250_000).Error)
+	for _, d := range []string{"2026-01-06", "2026-01-13", "2026-02-03", "2026-02-10", "2026-02-17", "2026-02-24"} {
+		sess := testutil.Session(t, db, teacherID, class.ID, date(d), testutil.WithSessionAttendanceConfirmed(time.Now()))
+		testutil.AttendanceRecord(t, db, teacherID, sess.ID, student.ID, enrollment.ID)
+	}
+
+	invoiceFor := func(month int) billing.Invoice {
+		period, err := billingSvc.EnsurePeriod(ctx, sc, 2026, month)
+		require.NoError(t, err)
+		_, err = billingSvc.Close(ctx, sc, period.ID)
+		require.NoError(t, err)
+		var inv billing.Invoice
+		require.NoError(t, db.Where("period_id = ? AND student_id = ?", period.ID, student.ID).Take(&inv).Error)
+		return inv
+	}
+	jan = invoiceFor(1)
+	feb = invoiceFor(2)
+	require.EqualValues(t, 500_000, jan.TotalDue)
+	require.EqualValues(t, 1_000_000, feb.TotalDue, "February must not carry January's unpaid 500_000")
+	return jan, feb
+}
+
+// TestPaymentSettlesTwoClosedMonthsOldestFirst is the end-to-end debt check
+// across billing and payments: January owes 500_000 and February 1_000_000.
+// Paying the full 1_500_000 clears both invoices exactly; paying 1_000_000
+// clears January first and leaves February owing 500_000. Before each period
+// carried only its own debt, the same 1_500_000 left February looking unpaid
+// because January's balance had been copied into it as well.
+func TestPaymentSettlesTwoClosedMonthsOldestFirst(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name           string
+		amount         int64
+		wantJanPaid    int64
+		wantFebPaid    int64
+		wantFebStatus  string
+		wantContactOwe int64
+	}{
+		{name: "full payment", amount: 1_500_000, wantJanPaid: 500_000, wantFebPaid: 1_000_000, wantFebStatus: billing.InvoicePaid, wantContactOwe: 0},
+		{name: "partial payment", amount: 1_000_000, wantJanPaid: 500_000, wantFebPaid: 500_000, wantFebStatus: billing.InvoicePartiallyPaid, wantContactOwe: 500_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			paymentsSvc, billingSvc, db := newIntegrationDeps(t)
+			ctx := context.Background()
+			_, teacher := testutil.Teacher(t, db)
+			contact := testutil.Contact(t, db, teacher.ID)
+			jan, feb := seedTwoClosedMonthsOfDebt(t, db, billingSvc, teacher.ID, contact.ID)
+
+			detail, err := paymentsSvc.Record(ctx, testutil.ScopeFor(t, db, teacher.ID), payments.RecordPaymentRequest{
+				ContactID: contact.ID, Amount: tc.amount, Method: payments.MethodTransfer, ReceivedOn: "2026-03-02",
+			})
+			require.NoError(t, err)
+			require.EqualValues(t, 0, detail.UnallocatedAmount)
+
+			var janAfter, febAfter billing.Invoice
+			require.NoError(t, db.Where("id = ?", jan.ID).Take(&janAfter).Error)
+			require.NoError(t, db.Where("id = ?", feb.ID).Take(&febAfter).Error)
+			require.EqualValues(t, tc.wantJanPaid, janAfter.PaidAmount)
+			require.Equal(t, billing.InvoicePaid, janAfter.Status, "January is the oldest debt and is settled first")
+			require.EqualValues(t, tc.wantFebPaid, febAfter.PaidAmount)
+			require.Equal(t, tc.wantFebStatus, febAfter.Status)
+			require.EqualValues(t, tc.wantContactOwe,
+				(janAfter.TotalDue-janAfter.PaidAmount)+(febAfter.TotalDue-febAfter.PaidAmount))
+
+			assertLedgerInvariant(t, db, teacher.CenterID)
+		})
+	}
+}
+
+// TestZeroTotalInvoiceIsNeverMarkedPaid pins the status rule billing and
+// payments share: an invoice adjusted down to total_due = 0 is never paid.
+// Billing's recompute leaves it partially_paid while money still sits on it,
+// and payments' recompute returns it to issued once that money is reversed
+// off — paid_amount 0 >= total_due 0 must not read as settled.
+func TestZeroTotalInvoiceIsNeverMarkedPaid(t *testing.T) {
+	t.Parallel()
+	paymentsSvc, billingSvc, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	_, teacher := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, teacher.ID)
+	contact := testutil.Contact(t, db, teacher.ID)
+	student := seedStudentWithSessions(t, db, teacher.ID, contact.ID, "Zero", date("2026-01-01"), 1)
+
+	period, err := billingSvc.EnsurePeriod(ctx, sc, 2026, 1)
+	require.NoError(t, err)
+	_, err = billingSvc.Close(ctx, sc, period.ID)
+	require.NoError(t, err)
+	invoice := getInvoice(t, db, teacher.ID, student)
+	require.EqualValues(t, 100_000, invoice.TotalDue)
+
+	payment, err := paymentsSvc.Record(ctx, sc, payments.RecordPaymentRequest{
+		ContactID: contact.ID, Amount: 40_000, Method: payments.MethodCash, ReceivedOn: "2026-01-20",
+	})
+	require.NoError(t, err)
+
+	_, adjusted, err := billingSvc.AddAdjustment(ctx, sc, invoice.ID, -100_000, "miễn học phí tháng 1")
+	require.NoError(t, err)
+	require.EqualValues(t, 0, adjusted.TotalDue)
+	require.Equal(t, billing.InvoicePartiallyPaid, adjusted.Status, "billing's recompute must not mark a zero-total invoice paid")
+
+	_, err = paymentsSvc.Reverse(ctx, sc, payment.Payment.ID, payments.ReverseRequest{Reason: "hoàn lại tiền đã thu"})
+	require.NoError(t, err)
+
+	reloaded := getInvoice(t, db, teacher.ID, student)
+	require.EqualValues(t, 0, reloaded.TotalDue)
+	require.EqualValues(t, 0, reloaded.PaidAmount)
+	require.Equal(t, billing.InvoiceIssued, reloaded.Status, "payments' recompute must not mark a zero-total invoice paid")
+	assertLedgerInvariant(t, db, teacher.CenterID)
+}

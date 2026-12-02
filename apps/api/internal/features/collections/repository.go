@@ -227,19 +227,18 @@ func (r *gormRepository) childInvoicesByContact(ctx context.Context, sc authctx.
 
 // classScanRow is the wire shape's exact projection for the by-class view.
 type classScanRow struct {
-	InvoiceID             uuid.UUID
-	StudentID             uuid.UUID
-	StudentName           string
-	ContactID             uuid.UUID
-	ContactName           string
-	ClassName             string
-	BillableCount         int
-	AbsentCount           int
-	LineAmount            int64
-	InvoiceOpeningBalance int64
-	InvoiceTotalDue       int64
-	InvoicePaidAmount     int64
-	InvoiceOutstanding    int64
+	InvoiceID          uuid.UUID
+	StudentID          uuid.UUID
+	StudentName        string
+	ContactID          uuid.UUID
+	ContactName        string
+	ClassName          string
+	BillableCount      int
+	AbsentCount        int
+	LineAmount         int64
+	InvoiceTotalDue    int64
+	InvoicePaidAmount  int64
+	InvoiceOutstanding int64
 }
 
 // classSortColumns whitelists the by-class view's sort key.
@@ -294,7 +293,7 @@ func (r *gormRepository) ClassCollections(ctx context.Context, sc authctx.Scope,
 		Select(`i.id AS invoice_id, i.student_id AS student_id, i.student_name AS student_name,
 			i.contact_id AS contact_id, i.contact_name AS contact_name,
 			il.class_name AS class_name, il.billable_count AS billable_count, il.absent_count AS absent_count,
-			il.amount AS line_amount, i.opening_balance AS invoice_opening_balance,
+			il.amount AS line_amount,
 			i.total_due AS invoice_total_due, i.paid_amount AS invoice_paid_amount,
 			(i.total_due - i.paid_amount) AS invoice_outstanding`).
 		Scopes(p.Scope).
@@ -306,20 +305,19 @@ func (r *gormRepository) ClassCollections(ctx context.Context, sc authctx.Scope,
 	rows := make([]ClassCollectionRow, len(scanned))
 	for i, sr := range scanned {
 		rows[i] = ClassCollectionRow{
-			InvoiceID:             sr.InvoiceID,
-			StudentID:             sr.StudentID,
-			StudentName:           sr.StudentName,
-			ContactID:             sr.ContactID,
-			ContactName:           sr.ContactName,
-			ClassName:             sr.ClassName,
-			BillableCount:         sr.BillableCount,
-			AbsentCount:           sr.AbsentCount,
-			LineAmount:            sr.LineAmount,
-			InvoiceOpeningBalance: sr.InvoiceOpeningBalance,
-			InvoiceTotalDue:       sr.InvoiceTotalDue,
-			InvoicePaidAmount:     sr.InvoicePaidAmount,
-			InvoiceOutstanding:    sr.InvoiceOutstanding,
-			PaymentStatus:         derivePaymentStatus(sr.InvoiceTotalDue, sr.InvoicePaidAmount),
+			InvoiceID:          sr.InvoiceID,
+			StudentID:          sr.StudentID,
+			StudentName:        sr.StudentName,
+			ContactID:          sr.ContactID,
+			ContactName:        sr.ContactName,
+			ClassName:          sr.ClassName,
+			BillableCount:      sr.BillableCount,
+			AbsentCount:        sr.AbsentCount,
+			LineAmount:         sr.LineAmount,
+			InvoiceTotalDue:    sr.InvoiceTotalDue,
+			InvoicePaidAmount:  sr.InvoicePaidAmount,
+			InvoiceOutstanding: sr.InvoiceOutstanding,
+			PaymentStatus:      derivePaymentStatus(sr.InvoiceTotalDue, sr.InvoicePaidAmount),
 		}
 	}
 	return rows, total, nil

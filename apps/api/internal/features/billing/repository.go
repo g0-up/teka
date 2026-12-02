@@ -53,20 +53,6 @@ var (
 	ErrClassNotFound = errors.New("class not found")
 )
 
-// CarriedDebtStudent is a previous-period debtor considered for the current
-// period's opening balance even when they have no attendance at all this
-// period — a student who quit mid-cycle but still owes money (PRD "học sinh
-// nghỉ hẳn giữa chu kỳ giữ lại nợ"). Contact/name fields resolve against the
-// student's *current* contact, matching the documented draft-follows-live-
-// contact behaviour (phase 2 Architecture).
-type CarriedDebtStudent struct {
-	StudentID   uuid.UUID
-	ContactID   uuid.UUID
-	StudentName string
-	ContactName string
-	Outstanding int64
-}
-
 // AttendanceSource is the slice of the attendance feature billing needs: the
 // batched billable/absent/present tally per enrollment for a date window.
 // *attendance.Service satisfies this. Declared here — a consumer-defined
@@ -131,12 +117,6 @@ type Repository interface {
 	// filter: a center holding several teachers' periods for the same month
 	// must never resolve to an arbitrary one.
 	GetPeriodByYearMonth(ctx context.Context, a authctx.Anchor, year, month int16) (*Period, error)
-	// PreviousClosedPeriod returns the most recently closed period whose
-	// period_end is strictly before `before` — the R3 carry-over source. A
-	// nil result with a nil error means there is no such period: the
-	// student's very first billing cycle, where opening_balance is
-	// legitimately zero, not a lookup failure.
-	PreviousClosedPeriod(ctx context.Context, a authctx.Anchor, before time.Time) (*Period, error)
 	// TallyAttendance assembles []AttendanceTally for one period window: one
 	// call into attendance.Service.TallyByEnrollment for the counts, zipped
 	// on enrollment_id with billing's own enrollment/student/contact/class
@@ -146,11 +126,6 @@ type Repository interface {
 	// period's own start/end directly rather than a periodID: every caller
 	// already holds the period row, so this never re-fetches it.
 	TallyAttendance(ctx context.Context, a authctx.Anchor, periodStart, periodEnd time.Time) ([]AttendanceTally, error)
-	// OpeningBalances reads the outstanding (total_due - paid_amount, clamped
-	// to 0) of each student's non-void invoice in prevPeriodID. A student
-	// with no invoice there is simply absent from the returned map — the
-	// caller treats a missing entry as zero.
-	OpeningBalances(ctx context.Context, a authctx.Anchor, prevPeriodID uuid.UUID, studentIDs []uuid.UUID) (map[uuid.UUID]int64, error)
 	// TeacherTimezone reads the IANA zone EnsurePeriod resolves
 	// period_start/period_end in. Keyed by a raw teacher id, not a scope: it
 	// is a direct FK lookup on an id the caller already resolved (self, or a
@@ -160,11 +135,6 @@ type Repository interface {
 	// per invoice for every invoice in periodID, keyed by invoice_id. An
 	// invoice absent from the result has no adjustments.
 	AdjustmentTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
-	// CarriedDebtStudents returns every student with outstanding debt
-	// (total_due - paid_amount > 0) on a non-void invoice in prevPeriodID —
-	// the set ComputePeriod must fold into Compute's input even when
-	// TallyAttendance has no row for them.
-	CarriedDebtStudents(ctx context.Context, a authctx.Anchor, prevPeriodID uuid.UUID) ([]CarriedDebtStudent, error)
 	// UpsertInvoice writes one row on the natural key uq_invoices
 	// (period_id, student_id): inserts when absent, refreshes the
 	// contact/name snapshots and money columns when the existing row is
@@ -206,7 +176,7 @@ type Repository interface {
 	// LockPeriod before reaching here, so this never re-checks WriteWide.
 	IssueDraftInvoices(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (int64, error)
 	// VoidInvoices bulk-updates every status='draft' invoice of periodID whose
-	// current_charge, opening_balance, and adjustment_total are all zero to
+	// current_charge and adjustment_total are both zero to
 	// status='void' with a fixed void_reason and voided_at=now(), returning the
 	// number of rows changed. Must run before IssueDraftInvoices, whose blanket
 	// WHERE status='draft' would otherwise also issue these. a must be the
@@ -253,11 +223,13 @@ type Repository interface {
 	// a is the closed period's own anchor, never the reconciling caller's.
 	AdjustmentsBySourcePeriod(ctx context.Context, a authctx.Anchor, studentID, periodID uuid.UUID) (int64, error)
 	// RecalcInvoiceTotals re-derives adjustment_total, total_due, and status
-	// from invoiceID's own current_charge/opening_balance/paid_amount plus a
-	// fresh SUM over its non-deleted adjustments, in one UPDATE ... FROM so
-	// the total_due CHECK can never observe a partial write. status only ever
-	// moves among issued/partially_paid/paid here — draft and void are left
-	// untouched, owned by Draft and VoidInvoice respectively. a is the
+	// from invoiceID's own current_charge/paid_amount plus a fresh SUM over
+	// its non-deleted adjustments, in one UPDATE ... FROM so the total_due
+	// CHECK can never observe a partial write. status only ever moves among
+	// issued/partially_paid/paid here, by the same rule payments'
+	// recalcInvoicePaidQuery applies — paid needs total_due > 0, so an
+	// invoice adjusted down to nothing is never marked paid. draft and void
+	// are left untouched, owned by Draft and VoidInvoice respectively. a is the
 	// invoice's own anchor — AddAdjustment already settled the write gate via
 	// GetInvoiceForWrite before calling this, so an owner adjusting a
 	// member's invoice recalculates the member's own row, never the owner's.
@@ -286,8 +258,8 @@ type Repository interface {
 	LiveBillableCounts(ctx context.Context, enrollmentIDs []uuid.UUID, period *Period) (map[uuid.UUID]int, error)
 	// SessionMeta resolves one class_sessions row's class_id, class name,
 	// session_date, and the class's own anchor directly against the table —
-	// the same direct-table-read precedent TallyAttendance and
-	// CarriedDebtStudents already use for another feature's metadata, kept
+	// the same direct-table-read precedent TallyAttendance already uses for
+	// another feature's metadata, kept
 	// out of a sessions.Service dependency so this package's constructor
 	// signature does not grow for one lookup. Center-scoped only, with no
 	// teacher_id filter: the confirming caller's write gate (settled in
@@ -298,9 +270,8 @@ type Repository interface {
 	// teacher's billing, never the assistant's.
 	SessionMeta(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (classID uuid.UUID, className string, sessionDate time.Time, sessionAnchor authctx.Anchor, err error)
 	// StudentSnapshot resolves one student's live contact id and
-	// student/contact display names — the same students+contacts join
-	// CarriedDebtStudents already performs, reused by ensureAdjustmentTarget
-	// to seed a brand-new draft invoice's name snapshots. a is the target
+	// student/contact display names, used by ensureAdjustmentTarget to seed a
+	// brand-new draft invoice's name snapshots. a is the target
 	// period's own anchor, never the reconciling caller's.
 	StudentSnapshot(ctx context.Context, a authctx.Anchor, studentID uuid.UUID) (contactID uuid.UUID, studentName, contactName string, err error)
 	// SessionAttendance passes through AttendanceSource.SessionAttendance —
@@ -551,22 +522,6 @@ func (r *gormRepository) GetPeriodByYearMonth(ctx context.Context, a authctx.Anc
 	return &p, nil
 }
 
-func (r *gormRepository) PreviousClosedPeriod(ctx context.Context, a authctx.Anchor, before time.Time) (*Period, error) {
-	var p Period
-	err := r.anchored(ctx, a).
-		Where("billing_periods.status = ?", PeriodClosed).
-		Where("billing_periods.period_end < ?", before).
-		Order("billing_periods.period_end DESC").
-		Take(&p).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
 // tallyMetadataRow is the enrollment/student/contact/class join billing owns
 // for TallyAttendance — who the enrollment belongs to and what to charge,
 // never a re-derivation of whether a session was billable.
@@ -647,33 +602,6 @@ func (r *gormRepository) TallyAttendance(ctx context.Context, a authctx.Anchor, 
 	return tallies, nil
 }
 
-func (r *gormRepository) OpeningBalances(ctx context.Context, a authctx.Anchor, prevPeriodID uuid.UUID, studentIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
-	out := make(map[uuid.UUID]int64, len(studentIDs))
-	if len(studentIDs) == 0 {
-		return out, nil
-	}
-	type row struct {
-		StudentID  uuid.UUID
-		TotalDue   int64
-		PaidAmount int64
-	}
-	q := r.invoiceAnchored(ctx, a).
-		Select("student_id, total_due, paid_amount").
-		Where("period_id = ? AND student_id IN ? AND status <> ?", prevPeriodID, studentIDs, InvoiceVoid)
-	var rows []row
-	if err := q.Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	for _, rr := range rows {
-		outstanding := rr.TotalDue - rr.PaidAmount
-		if outstanding < 0 {
-			outstanding = 0
-		}
-		out[rr.StudentID] = outstanding
-	}
-	return out, nil
-}
-
 func (r *gormRepository) TeacherTimezone(ctx context.Context, teacherID uuid.UUID) (string, error) {
 	var timezones []string
 	err := database.FromContext(ctx, r.db).
@@ -711,26 +639,6 @@ func (r *gormRepository) AdjustmentTotals(ctx context.Context, a authctx.Anchor,
 	return out, nil
 }
 
-func (r *gormRepository) CarriedDebtStudents(ctx context.Context, a authctx.Anchor, prevPeriodID uuid.UUID) ([]CarriedDebtStudent, error) {
-	// Joins to students/contacts (not invoices.contact_id/student_name) so
-	// the carried balance follows the student's live contact, matching the
-	// documented draft-time behaviour: only an issued invoice freezes the
-	// contact snapshot.
-	q := r.invoiceAnchored(ctx, a).
-		Select(`invoices.student_id AS student_id,
-			students.contact_id AS contact_id,
-			students.full_name AS student_name,
-			contacts.full_name AS contact_name,
-			(invoices.total_due - invoices.paid_amount) AS outstanding`).
-		Joins("JOIN students ON students.id = invoices.student_id AND students.center_id = invoices.center_id").
-		Joins("JOIN contacts ON contacts.id = students.contact_id AND contacts.center_id = students.center_id").
-		Where("invoices.period_id = ? AND invoices.status <> ? AND (invoices.total_due - invoices.paid_amount) > 0",
-			prevPeriodID, InvoiceVoid)
-	var rows []CarriedDebtStudent
-	err := q.Find(&rows).Error
-	return rows, err
-}
-
 // invoiceUpsertColumns are the invoice columns Draft is allowed to overwrite
 // on an existing row: contact/name snapshots and every money column. status,
 // paid_amount, void_reason, voided_at, and created_at never appear here — a
@@ -738,7 +646,7 @@ func (r *gormRepository) CarriedDebtStudents(ctx context.Context, a authctx.Anch
 // history.
 var invoiceUpsertColumns = []string{
 	"contact_id", "student_name", "contact_name",
-	"opening_balance", "current_charge", "adjustment_total", "total_due",
+	"current_charge", "adjustment_total", "total_due",
 }
 
 func (r *gormRepository) UpsertInvoice(ctx context.Context, inv *Invoice) error {
@@ -858,15 +766,16 @@ func (r *gormRepository) IssueDraftInvoices(ctx context.Context, a authctx.Ancho
 }
 
 // emptyInvoiceVoidReason is void_reason for step 5's void-empty rule: a
-// drafted invoice with zero current_charge, zero opening_balance, and zero
-// adjustment_total — a class with no billable sessions this period and no
-// carried debt (PRD §5).
-const emptyInvoiceVoidReason = "no charges or carried debt for this period"
+// drafted invoice with zero current_charge and zero adjustment_total — a
+// class with no billable sessions this period and nothing adjusted (PRD §5).
+// An earlier period's unpaid debt never lands here: it stays on that
+// period's own invoice.
+const emptyInvoiceVoidReason = "no charges for this period"
 
 func (r *gormRepository) VoidInvoices(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (int64, error) {
 	res := database.FromContext(ctx, r.db).
 		Model(&Invoice{}).
-		Where("center_id = ? AND teacher_id = ? AND period_id = ? AND status = ? AND current_charge = 0 AND opening_balance = 0 AND adjustment_total = 0",
+		Where("center_id = ? AND teacher_id = ? AND period_id = ? AND status = ? AND current_charge = 0 AND adjustment_total = 0",
 			a.CenterID, a.TeacherID, periodID, InvoiceDraft).
 		Updates(map[string]any{
 			"status":      InvoiceVoid,
@@ -967,11 +876,12 @@ func (r *gormRepository) RecalcInvoiceTotals(ctx context.Context, a authctx.Anch
 	res := database.FromContext(ctx, r.db).Exec(`
 		UPDATE invoices
 		SET adjustment_total = adj.total,
-		    total_due = invoices.opening_balance + invoices.current_charge + adj.total,
+		    total_due = invoices.current_charge + adj.total,
 		    status = CASE
 		        WHEN invoices.status IN (?, ?) THEN invoices.status
-		        WHEN invoices.paid_amount <= 0 THEN ?
-		        WHEN invoices.paid_amount < (invoices.opening_balance + invoices.current_charge + adj.total) THEN ?
+		        WHEN invoices.paid_amount >= (invoices.current_charge + adj.total)
+		             AND (invoices.current_charge + adj.total) > 0 THEN ?
+		        WHEN invoices.paid_amount > 0 THEN ?
 		        ELSE ?
 		    END,
 		    updated_at = now()
@@ -982,7 +892,7 @@ func (r *gormRepository) RecalcInvoiceTotals(ctx context.Context, a authctx.Anch
 		) adj
 		WHERE invoices.id = ? AND invoices.center_id = ? AND invoices.teacher_id = ?
 	`,
-		InvoiceDraft, InvoiceVoid, InvoiceIssued, InvoicePartiallyPaid, InvoicePaid,
+		InvoiceDraft, InvoiceVoid, InvoicePaid, InvoicePartiallyPaid, InvoiceIssued,
 		invoiceID, a.CenterID,
 		invoiceID, a.CenterID, a.TeacherID,
 	)

@@ -352,7 +352,6 @@ type ContactFigures struct {
 	ContactName     string
 	PeriodLabel     string
 	Children        []ChildFigures
-	OpeningBalance  int64
 	AdjustmentTotal int64
 	TotalDue        int64
 	Outstanding     int64
@@ -363,8 +362,9 @@ type ContactFigures struct {
 // ContactFigures per contact. Independent of how many contacts the period
 // has: this is always exactly one query, never one per contact — the
 // property notifications.Service.BulkSend's scale requirement depends on.
-// The sums it produces (opening balance, adjustments, total due,
-// outstanding) come straight off the invoices/invoice_lines snapshot.
+// The sums it produces (adjustments, total due, outstanding) come straight
+// off this period's own invoices/invoice_lines snapshot — each invoice
+// carries only its own period's debt.
 //
 // sc authorizes the call with reports oversight (owner or reports.send
 // holder may act on any teacher's period in the center; a plain member only
@@ -422,7 +422,6 @@ func assemblePeriodFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 			flushChild()
 			currentInvoiceID = row.InvoiceID
 			currentChild = &ChildFigures{StudentName: row.StudentName, Amount: row.CurrentCharge}
-			currentContact.OpeningBalance += row.OpeningBalance
 			currentContact.AdjustmentTotal += row.AdjustmentTotal
 			currentContact.TotalDue += row.TotalDue
 			currentContact.Outstanding += row.TotalDue - row.PaidAmount
@@ -465,8 +464,8 @@ func (s *Service) PeriodFiguresClass(ctx context.Context, sc authctx.Scope, peri
 // assembleClassFigures groups periodClassInvoiceLinesQuery's rows into one
 // ContactFigures per contact, mirroring assemblePeriodFigures' linear pass
 // but with class-copy money semantics: a child's Amount and the contact's
-// TotalDue are the CLASS lines' sum (never the invoice totals), opening
-// balance and adjustments stay zero (family-level money), and Outstanding is
+// TotalDue are the CLASS lines' sum (never the invoice totals), adjustments
+// stay zero (family-level money), and Outstanding is
 // all-or-nothing — the full class total while the family still owes anything
 // across the class's invoices (payments are recorded per family invoice,
 // never per class, so a partial figure would be an invention), zero once

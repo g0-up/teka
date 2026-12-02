@@ -26,7 +26,8 @@ type PeriodCompute struct {
 }
 
 // ComputePeriod runs the R3 formula for one billing period: attendance tally
-// + carried debt + adjustments in, one ComputedInvoice per student out. It is
+// + adjustments in, one ComputedInvoice per student out. No earlier period's
+// debt is copied in — it stays on that period's own invoice. It is
 // read-only — no repository method it calls writes anything — so Preview
 // calls it directly and Draft calls it before opening its transaction. sc
 // authorizes the initial GetPeriod; every subsequent repository call is
@@ -52,41 +53,6 @@ func computePeriod(ctx context.Context, repo Repository, a authctx.Anchor, perio
 	talliesByEnrollment := make(map[uuid.UUID]AttendanceTally, len(tallies))
 	for _, t := range tallies {
 		talliesByEnrollment[t.EnrollmentID] = t
-	}
-
-	prevPeriod, err := repo.PreviousClosedPeriod(ctx, a, period.PeriodStart)
-	if err != nil {
-		return nil, err
-	}
-
-	var carriedDebt []CarriedDebtStudent
-	openingBalances := map[uuid.UUID]int64{}
-	if prevPeriod != nil {
-		carriedDebt, err = repo.CarriedDebtStudents(ctx, a, prevPeriod.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		// Union of tally students and carried-debt students: OpeningBalances
-		// must be asked about every student who might need an opening
-		// balance, not only the ones with attendance this period — a
-		// fully-departed debtor has no tally row at all.
-		studentSet := make(map[uuid.UUID]struct{}, len(tallies)+len(carriedDebt))
-		for _, t := range tallies {
-			studentSet[t.StudentID] = struct{}{}
-		}
-		for _, c := range carriedDebt {
-			studentSet[c.StudentID] = struct{}{}
-		}
-		studentIDs := make([]uuid.UUID, 0, len(studentSet))
-		for sid := range studentSet {
-			studentIDs = append(studentIDs, sid)
-		}
-
-		openingBalances, err = repo.OpeningBalances(ctx, a, prevPeriod.ID, studentIDs)
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	existingInvoices, err := repo.ListInvoices(ctx, a, periodID)
@@ -116,43 +82,31 @@ func computePeriod(ctx context.Context, repo Repository, a authctx.Anchor, perio
 	}
 
 	// A student who already has an invoice for this period (an earlier
-	// draft) must be revisited even if this recompute finds no tally, no
-	// carried debt, and no adjustment for them — e.g. every attendance
-	// record behind their one line was corrected away. Compute only emits a
-	// ComputedInvoice for a student key present in tallies, opening, or
-	// adjustments, so force a zero entry through the adjustments map (a
-	// student already carrying a real adjustment is untouched by the ok
-	// check) so DraftPeriod's rewrite loop still reaches — and zeroes —
-	// their stale invoice_lines instead of leaving them stuck at their last
-	// computed amount.
+	// draft) must be revisited even if this recompute finds no tally and no
+	// adjustment for them — e.g. every attendance record behind their one
+	// line was corrected away. Compute only emits a ComputedInvoice for a
+	// student key present in tallies or adjustments, so force a zero entry
+	// through the adjustments map (a student already carrying a real
+	// adjustment is untouched by the ok check) so DraftPeriod's rewrite loop
+	// still reaches — and zeroes — their stale invoice_lines instead of
+	// leaving them stuck at their last computed amount.
 	for studentID := range existingByStudent {
 		if _, ok := adjustmentsByStudent[studentID]; !ok {
 			adjustmentsByStudent[studentID] = 0
 		}
 	}
 
-	invoices := Compute(tallies, openingBalances, adjustmentsByStudent)
+	invoices := Compute(tallies, adjustmentsByStudent)
 
-	// Compute's "extra" path (a student with no tally row — carried debt
-	// only, or an adjustment-only re-draft) leaves ContactID and both names
-	// zero-valued because Compute has no metadata source for them. Fill them
-	// in from the freshest source available: the carried-debt row's live
-	// contact first, falling back to this period's own existing invoice
-	// snapshot (an adjustment always implies an invoice already exists —
-	// invoice_adjustments.invoice_id is a required FK).
-	carriedDebtByStudent := make(map[uuid.UUID]CarriedDebtStudent, len(carriedDebt))
-	for _, c := range carriedDebt {
-		carriedDebtByStudent[c.StudentID] = c
-	}
+	// Compute's "extra" path (a student with no tally row — an
+	// adjustment-only re-draft) leaves ContactID and both names zero-valued
+	// because Compute has no metadata source for them. Fill them in from
+	// this period's own existing invoice snapshot (an adjustment always
+	// implies an invoice already exists — invoice_adjustments.invoice_id is a
+	// required FK).
 	for i := range invoices {
 		inv := &invoices[i]
 		if inv.ContactID != uuid.Nil {
-			continue
-		}
-		if cd, ok := carriedDebtByStudent[inv.StudentID]; ok {
-			inv.ContactID = cd.ContactID
-			inv.StudentName = cd.StudentName
-			inv.ContactName = cd.ContactName
 			continue
 		}
 		if existing, ok := existingByStudent[inv.StudentID]; ok {
@@ -223,7 +177,7 @@ func DraftPeriod(ctx context.Context, repo Repository, a authctx.Anchor, periodI
 		// A candidate id for a brand-new invoice never appears in
 		// adjustmentsByInvoice, so this correctly resolves to 0 for it.
 		adjustmentTotal := adjustmentsByInvoice[invoiceID]
-		totalDue := ci.OpeningBalance + ci.CurrentCharge + adjustmentTotal
+		totalDue := ci.CurrentCharge + adjustmentTotal
 
 		inv := &Invoice{
 			ID:              invoiceID,
@@ -234,7 +188,6 @@ func DraftPeriod(ctx context.Context, repo Repository, a authctx.Anchor, periodI
 			ContactID:       ci.ContactID,
 			StudentName:     ci.StudentName,
 			ContactName:     ci.ContactName,
-			OpeningBalance:  ci.OpeningBalance,
 			CurrentCharge:   ci.CurrentCharge,
 			AdjustmentTotal: adjustmentTotal,
 			TotalDue:        totalDue,

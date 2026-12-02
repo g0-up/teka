@@ -82,21 +82,26 @@ type PreviewLine struct {
 // PreviewInvoice is one student's computed fee for the period. InvoiceID is
 // null until Draft has persisted it.
 type PreviewInvoice struct {
-	InvoiceID       *uuid.UUID    `json:"invoice_id"`
-	StudentID       uuid.UUID     `json:"student_id"`
-	ContactID       uuid.UUID     `json:"contact_id"`
-	StudentName     string        `json:"student_name"`
-	ContactName     string        `json:"contact_name"`
-	Lines           []PreviewLine `json:"lines"`
-	OpeningBalance  int64         `json:"opening_balance"`
-	CurrentCharge   int64         `json:"current_charge"`
-	AdjustmentTotal int64         `json:"adjustment_total"`
-	TotalDue        int64         `json:"total_due"`
+	InvoiceID   *uuid.UUID    `json:"invoice_id"`
+	StudentID   uuid.UUID     `json:"student_id"`
+	ContactID   uuid.UUID     `json:"contact_id"`
+	StudentName string        `json:"student_name"`
+	ContactName string        `json:"contact_name"`
+	Lines       []PreviewLine `json:"lines"`
+	// OpeningBalance is deprecated and always 0: an earlier period's debt is
+	// no longer copied into this one. Kept for one release so a browser tab
+	// still running the previous web build keeps parsing the response.
+	OpeningBalance  int64 `json:"opening_balance"`
+	CurrentCharge   int64 `json:"current_charge"`
+	AdjustmentTotal int64 `json:"adjustment_total"`
+	TotalDue        int64 `json:"total_due"`
 }
 
 // PreviewTotals summarises a PreviewResponse across every student in it.
 type PreviewTotals struct {
-	StudentCount    int   `json:"student_count"`
+	StudentCount int `json:"student_count"`
+	// TotalOpening is deprecated and always 0, like
+	// PreviewInvoice.OpeningBalance.
 	TotalOpening    int64 `json:"total_opening"`
 	TotalCharge     int64 `json:"total_charge"`
 	TotalAdjustment int64 `json:"total_adjustment"`
@@ -104,7 +109,7 @@ type PreviewTotals struct {
 }
 
 // PreviewResponse is the chốt sổ review screen payload (R4): every student in
-// the period with their per-class session counts, amounts, carried debt, and
+// the period with their per-class session counts, amounts, adjustments, and
 // a grand total. GET /preview returns it unpersisted; POST /draft returns
 // the same shape after writing it, with invoice_id populated.
 type PreviewResponse struct {
@@ -154,13 +159,11 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 			StudentName:     ci.StudentName,
 			ContactName:     ci.ContactName,
 			Lines:           lines,
-			OpeningBalance:  ci.OpeningBalance,
 			CurrentCharge:   ci.CurrentCharge,
 			AdjustmentTotal: ci.AdjustmentTotal,
 			TotalDue:        ci.TotalDue,
 		})
 		totals.StudentCount++
-		totals.TotalOpening += ci.OpeningBalance
 		totals.TotalCharge += ci.CurrentCharge
 		totals.TotalAdjustment += ci.AdjustmentTotal
 		totals.TotalDue += ci.TotalDue
@@ -223,12 +226,14 @@ type VoidInvoiceRequest struct {
 // detail endpoint (with lines) is a later phase's concern; this is
 // deliberately the bare row.
 type InvoiceResponse struct {
-	ID              uuid.UUID  `json:"id"`
-	PeriodID        uuid.UUID  `json:"period_id"`
-	StudentID       uuid.UUID  `json:"student_id"`
-	ContactID       uuid.UUID  `json:"contact_id"`
-	StudentName     string     `json:"student_name"`
-	ContactName     string     `json:"contact_name"`
+	ID          uuid.UUID `json:"id"`
+	PeriodID    uuid.UUID `json:"period_id"`
+	StudentID   uuid.UUID `json:"student_id"`
+	ContactID   uuid.UUID `json:"contact_id"`
+	StudentName string    `json:"student_name"`
+	ContactName string    `json:"contact_name"`
+	// OpeningBalance is deprecated and always 0, like
+	// PreviewInvoice.OpeningBalance.
 	OpeningBalance  int64      `json:"opening_balance"`
 	CurrentCharge   int64      `json:"current_charge"`
 	AdjustmentTotal int64      `json:"adjustment_total"`
@@ -248,7 +253,6 @@ func FromInvoiceModel(inv *Invoice) InvoiceResponse {
 		ContactID:       inv.ContactID,
 		StudentName:     inv.StudentName,
 		ContactName:     inv.ContactName,
-		OpeningBalance:  inv.OpeningBalance,
 		CurrentCharge:   inv.CurrentCharge,
 		AdjustmentTotal: inv.AdjustmentTotal,
 		TotalDue:        inv.TotalDue,

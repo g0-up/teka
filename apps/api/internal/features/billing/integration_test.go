@@ -399,7 +399,7 @@ func TestDraftTwiceProducesNoDuplicateRows(t *testing.T) {
 // invoice_adjustments row created between two drafts is never touched by
 // UpsertInvoice/UpsertInvoiceLine, and that its amount is folded into
 // total_due on the next draft — the CHECK
-// total_due = opening_balance + current_charge + adjustment_total must hold.
+// total_due = current_charge + adjustment_total must hold.
 func TestDraftPreservesManualAdjustmentAndFoldsItIntoTotalDue(t *testing.T) {
 	t.Parallel()
 	svc, _, _, _, db := newIntegrationDeps(t)
@@ -854,47 +854,160 @@ func TestCloseVoidsInvoiceThatBecomesEmptyAfterAttendanceCorrection(t *testing.T
 	require.NotNil(t, voided.VoidedAt)
 }
 
-// TestCloseCarriesForwardOpeningBalanceFromPriorClosedPeriod proves R4/R3's
-// month-to-month link: a student who owes money from a closed period and has
-// zero new sessions the next period still gets an issued invoice — carried
-// debt alone is enough to keep the void-empty rule from firing.
-func TestCloseCarriesForwardOpeningBalanceFromPriorClosedPeriod(t *testing.T) {
-	t.Parallel()
-	svc, repo, _, _, db := newIntegrationDeps(t)
-	ctx := context.Background()
+// contactOutstanding is Σ (total_due - paid_amount) over a contact's
+// non-draft, non-void invoices: what the contact really still owes across
+// every period. Each period's debt lives only on its own invoice, so this sum
+// must equal the true debt exactly — never more.
+func contactOutstanding(t *testing.T, db *gorm.DB, contactID uuid.UUID) int64 {
+	t.Helper()
+	var total int64
+	require.NoError(t, db.Table("invoices").
+		Select("COALESCE(SUM(total_due - paid_amount), 0)").
+		Where("contact_id = ? AND status NOT IN ?", contactID, []string{billing.InvoiceDraft, billing.InvoiceVoid}).
+		Scan(&total).Error)
+	return total
+}
+
+// openingBalanceColumn reads invoices.opening_balance straight from the
+// table: the column is no longer mapped on billing.Invoice, and nothing may
+// write a non-zero value into it any more.
+func openingBalanceColumn(t *testing.T, db *gorm.DB, invoiceID uuid.UUID) int64 {
+	t.Helper()
+	var opening int64
+	require.NoError(t, db.Table("invoices").Select("opening_balance").
+		Where("id = ?", invoiceID).Scan(&opening).Error)
+	return opening
+}
+
+// debtFixture is one student in one class with a confirmed, billable
+// session on each given date — 100_000 per session at testutil's default
+// unit price.
+type debtFixture struct {
+	scope   authctx.Scope
+	contact uuid.UUID
+	student uuid.UUID
+}
+
+func seedDebtFixture(t *testing.T, db *gorm.DB, sessionDates ...string) debtFixture {
+	t.Helper()
 	_, teacher := testutil.Teacher(t, db)
 	sc := testutil.ScopeFor(t, db, teacher.ID)
 	contact := testutil.Contact(t, db, teacher.ID)
 	student := testutil.Student(t, db, teacher.ID, contact.ID)
 	class := testutil.Class(t, db, teacher.ID, testutil.WithClassStartDate(date("2026-01-01")))
 	enrollment := testutil.Enrollment(t, db, teacher.ID, student.ID, class.ID, date("2026-01-01"))
+	for _, d := range sessionDates {
+		sess := testutil.Session(t, db, teacher.ID, class.ID, date(d),
+			testutil.WithSessionAttendanceConfirmed(time.Now()))
+		testutil.AttendanceRecord(t, db, teacher.ID, sess.ID, student.ID, enrollment.ID)
+	}
+	return debtFixture{scope: sc, contact: contact.ID, student: student.ID}
+}
 
-	jan := testutil.Session(t, db, teacher.ID, class.ID, date("2026-01-06"),
-		testutil.WithSessionAttendanceConfirmed(time.Now()))
-	testutil.AttendanceRecord(t, db, teacher.ID, jan.ID, student.ID, enrollment.ID)
+// TestCloseKeepsEarlierUnpaidDebtOnItsOwnInvoice proves a later close never
+// copies an earlier period's unpaid balance: February's invoice carries only
+// February's own charge, January's stays where it is, and the contact's
+// outstanding across both equals the true debt instead of counting January
+// twice.
+func TestCloseKeepsEarlierUnpaidDebtOnItsOwnInvoice(t *testing.T) {
+	t.Parallel()
+	svc, repo, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db, "2026-01-06", "2026-02-03", "2026-02-10")
 
-	janPeriod, err := svc.EnsurePeriod(ctx, sc, 2026, 1)
+	janPeriod, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 1)
 	require.NoError(t, err)
-	janClose, err := svc.Close(ctx, sc, janPeriod.ID)
+	janClose, err := svc.Close(ctx, fx.scope, janPeriod.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, janClose.IssuedCount)
 	require.EqualValues(t, 100_000, janClose.TotalDue)
 
-	febPeriod, err := svc.EnsurePeriod(ctx, sc, 2026, 2)
+	febPeriod, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 2)
 	require.NoError(t, err)
-	febClose, err := svc.Close(ctx, sc, febPeriod.ID)
+	febClose, err := svc.Close(ctx, fx.scope, febPeriod.ID)
 	require.NoError(t, err)
-	require.EqualValues(t, 1, febClose.IssuedCount, "carried debt alone must still issue, never void")
-	require.EqualValues(t, 0, febClose.VoidedCount)
-	require.EqualValues(t, 100_000, febClose.TotalDue)
+	require.EqualValues(t, 1, febClose.IssuedCount)
+	require.EqualValues(t, 200_000, febClose.TotalDue, "February's close totals only February's own sessions")
 
-	febInvoices, err := repo.ListInvoices(ctx, sc.Self(), febPeriod.ID)
+	febInvoices, err := repo.ListInvoices(ctx, fx.scope.Self(), febPeriod.ID)
 	require.NoError(t, err)
 	require.Len(t, febInvoices, 1)
-	require.EqualValues(t, 100_000, febInvoices[0].OpeningBalance)
-	require.EqualValues(t, 0, febInvoices[0].CurrentCharge)
-	require.EqualValues(t, 100_000, febInvoices[0].TotalDue)
-	require.Equal(t, billing.InvoiceIssued, febInvoices[0].Status)
+	feb := febInvoices[0]
+	require.EqualValues(t, 200_000, feb.CurrentCharge)
+	require.EqualValues(t, 200_000, feb.TotalDue)
+	require.Zero(t, openingBalanceColumn(t, db, feb.ID), "January's unpaid debt must not be copied into February")
+
+	janInvoices, err := repo.ListInvoices(ctx, fx.scope.Self(), janPeriod.ID)
+	require.NoError(t, err)
+	require.Len(t, janInvoices, 1)
+	require.EqualValues(t, 100_000, janInvoices[0].TotalDue, "January's debt stays on January's invoice")
+	require.Equal(t, billing.InvoiceIssued, janInvoices[0].Status)
+
+	require.EqualValues(t, 300_000, contactOutstanding(t, db, fx.contact),
+		"three unpaid sessions are 300_000 owed in total, never more")
+}
+
+// TestCloseStudentWithOnlyEarlierDebtGetsNoNewInvoice proves a student who
+// still owes on a closed period but has no session in the next one is not
+// billed again there: the next close issues nothing for them, and the debt
+// keeps living on the earlier invoice alone.
+func TestCloseStudentWithOnlyEarlierDebtGetsNoNewInvoice(t *testing.T) {
+	t.Parallel()
+	svc, repo, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db, "2026-01-06")
+
+	janPeriod, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 1)
+	require.NoError(t, err)
+	_, err = svc.Close(ctx, fx.scope, janPeriod.ID)
+	require.NoError(t, err)
+
+	febPeriod, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 2)
+	require.NoError(t, err)
+	febClose, err := svc.Close(ctx, fx.scope, febPeriod.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 0, febClose.IssuedCount)
+	require.EqualValues(t, 0, febClose.VoidedCount)
+	require.EqualValues(t, 0, febClose.TotalDue)
+
+	febInvoices, err := repo.ListInvoices(ctx, fx.scope.Self(), febPeriod.ID)
+	require.NoError(t, err)
+	require.Empty(t, febInvoices)
+	require.EqualValues(t, 100_000, contactOutstanding(t, db, fx.contact))
+}
+
+// TestCloseOutOfOrderNeverExceedsTrueDebt closes February before January,
+// then March: whatever order periods close in, each invoice carries its own
+// period's charge only, so the contact's outstanding is exactly the sum of
+// all billed sessions.
+func TestCloseOutOfOrderNeverExceedsTrueDebt(t *testing.T) {
+	t.Parallel()
+	svc, repo, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db, "2026-01-06", "2026-02-03", "2026-03-03")
+
+	periods := make(map[int]*billing.Period, 3)
+	for _, month := range []int{1, 2, 3} {
+		p, err := svc.EnsurePeriod(ctx, fx.scope, 2026, month)
+		require.NoError(t, err)
+		periods[month] = p
+	}
+	for _, month := range []int{2, 1, 3} {
+		resp, err := svc.Close(ctx, fx.scope, periods[month].ID)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, resp.IssuedCount)
+		require.EqualValues(t, 100_000, resp.TotalDue, "month %d bills only its own session", month)
+	}
+
+	for _, month := range []int{1, 2, 3} {
+		invoices, err := repo.ListInvoices(ctx, fx.scope.Self(), periods[month].ID)
+		require.NoError(t, err)
+		require.Len(t, invoices, 1)
+		require.EqualValues(t, 100_000, invoices[0].TotalDue)
+		require.Zero(t, openingBalanceColumn(t, db, invoices[0].ID))
+	}
+	require.EqualValues(t, 300_000, contactOutstanding(t, db, fx.contact),
+		"closing out of order must not inflate the contact's debt")
 }
 
 // TestCloseThenDraftIsConflictAndWritesNothing proves the immutability
@@ -1159,7 +1272,7 @@ func TestReconcileSessionBillableFlipToFalsePostsNegativeDeltaWithSourceSessionI
 	targetInvoice, _, err := repo.GetInvoiceWithLines(ctx, fx.scope.Self(), result.Adjustments[0].InvoiceID)
 	require.NoError(t, err)
 	require.EqualValues(t, -100_000, targetInvoice.AdjustmentTotal)
-	require.EqualValues(t, targetInvoice.OpeningBalance+targetInvoice.CurrentCharge+targetInvoice.AdjustmentTotal, targetInvoice.TotalDue)
+	require.EqualValues(t, targetInvoice.CurrentCharge+targetInvoice.AdjustmentTotal, targetInvoice.TotalDue)
 	require.Equal(t, billing.InvoiceDraft, targetInvoice.Status, "the target invoice stays draft until the next draft/close recomputation")
 }
 
@@ -1315,8 +1428,9 @@ func TestConcurrentReconcileSameStudentDoesNotDoubleCount(t *testing.T) {
 // proves ensureAdjustmentTarget's fallback (Architecture step 2): when no
 // already-open period exists after the closed one, reconciliation creates
 // the current calendar month's period and a draft invoice for it, and a
-// subsequent close on that period recomputes current_charge/opening_balance
-// while keeping the carried adjustment intact.
+// subsequent close on that period recomputes current_charge while keeping
+// the carried adjustment intact. January's own unpaid balance is never
+// copied into the target invoice.
 func TestReconcileSessionCreatesNextPeriodAndDraftInvoiceThenCloseKeepsAdjustment(t *testing.T) {
 	t.Parallel()
 	svc, repo, _, _, db := newIntegrationDeps(t)
@@ -1342,16 +1456,16 @@ func TestReconcileSessionCreatesNextPeriodAndDraftInvoiceThenCloseKeepsAdjustmen
 	closeResp, err := svc.Close(ctx, fx.scope, targetPeriod.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, closeResp.IssuedCount,
-		"January's carried debt alone keeps the target invoice non-empty, so it must issue, not void")
+		"the carried adjustment alone keeps the target invoice non-empty, so it must issue, not void")
 
 	invoices, err := repo.ListInvoices(ctx, fx.scope.Self(), targetPeriod.ID)
 	require.NoError(t, err)
 	require.Len(t, invoices, 1)
 	inv := invoices[0]
 	require.EqualValues(t, 0, inv.CurrentCharge, "the target period has no sessions of its own")
-	require.EqualValues(t, 200_000, inv.OpeningBalance, "January's unpaid 200_000 carries forward")
+	require.Zero(t, openingBalanceColumn(t, db, inv.ID), "January's unpaid balance stays on January's invoice")
 	require.EqualValues(t, -100_000, inv.AdjustmentTotal, "the carried reconciliation adjustment must survive the close-time recompute")
-	require.EqualValues(t, 100_000, inv.TotalDue, "200_000 opening + 0 charge - 100_000 adjustment")
+	require.EqualValues(t, -100_000, inv.TotalDue, "0 charge - 100_000 adjustment: a credit against the contact's other debt")
 	require.Equal(t, billing.InvoiceIssued, inv.Status)
 
 	var adjustmentCount int64
@@ -1452,6 +1566,46 @@ func TestAddAdjustmentOnPaidInvoiceIsConflict(t *testing.T) {
 	var count int64
 	require.NoError(t, db.Table("invoice_adjustments").Where("invoice_id = ?", invoiceID).Count(&count).Error)
 	require.EqualValues(t, 0, count, "a refused adjustment on a paid invoice must write nothing")
+}
+
+// TestAddAdjustmentToZeroTotalNeverMarksInvoicePaid proves the shared
+// status rule on billing's side: an adjustment that brings total_due down to
+// 0 leaves the invoice partially_paid when something was paid and issued when
+// nothing was — never paid, because paid needs total_due > 0 on both the
+// billing and the payments path.
+func TestAddAdjustmentToZeroTotalNeverMarksInvoicePaid(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		paidAmount int64
+		wantStatus string
+	}{
+		{name: "unpaid", paidAmount: 0, wantStatus: billing.InvoiceIssued},
+		{name: "partly paid", paidAmount: 50_000, wantStatus: billing.InvoicePartiallyPaid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc, repo, _, _, db := newIntegrationDeps(t)
+			fx := seedDraftFixture(t, db, svc)
+			ctx := context.Background()
+
+			_, err := svc.Close(ctx, fx.scope, fx.period.ID)
+			require.NoError(t, err)
+			invoices, err := repo.ListInvoices(ctx, fx.scope.Self(), fx.period.ID)
+			require.NoError(t, err)
+			require.Len(t, invoices, 1)
+			inv := invoices[0]
+			if tc.paidAmount > 0 {
+				require.NoError(t, db.Table("invoices").Where("id = ?", inv.ID).
+					Updates(map[string]any{"status": billing.InvoicePartiallyPaid, "paid_amount": tc.paidAmount}).Error)
+			}
+
+			_, invResp, err := svc.AddAdjustment(ctx, fx.scope, inv.ID, -inv.TotalDue, "miễn học phí")
+			require.NoError(t, err)
+			require.EqualValues(t, 0, invResp.TotalDue)
+			require.Equal(t, tc.wantStatus, invResp.Status)
+		})
+	}
 }
 
 // TestReconcileSessionIsNoOpForSessionInOpenPeriod proves ReconcileSession's

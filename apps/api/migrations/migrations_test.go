@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): thirty-four steps now
-	// that the additive 000008-000038 sit on top of the migrations this
+	// Roll back through 000005 (zalo_personal_mapping): thirty-five steps now
+	// that the additive 000008-000039 sit on top of the migrations this
 	// test predates.
-	require.NoError(t, database.MigrateDown(m, 34))
+	require.NoError(t, database.MigrateDown(m, 35))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -3403,6 +3403,104 @@ func TestInvalidateStatementTokens(t *testing.T) {
 	// Down keeps the overwritten hashes: the old ones are gone for good.
 	require.NoError(t, m.Migrate(37))
 	require.Equal(t, after, readHashes())
+}
+
+// 000039 takes the carried opening balance out of every invoice's total_due,
+// so a debt lives only on the invoice of the period that charged it. The
+// opening_balance values themselves stay; statuses follow the rule billing
+// and payments share, so an invoice left with nothing due is never paid.
+func TestInvoiceTotalExcludesOpeningBalance(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, database.MigrateUp(m))
+	require.NoError(t, m.Migrate(38))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900003901")
+
+	departedID := uuid.New()
+	require.NoError(t, db.Exec(
+		`INSERT INTO students (id, teacher_id, center_id, contact_id, full_name)
+		 VALUES (?, ?, ?, ?, 'Bé Bình')`,
+		departedID, f.teacherID, f.centerID, f.contactID).Error)
+
+	octID, novID := uuid.New(), uuid.New()
+	for _, p := range []struct {
+		id         uuid.UUID
+		month      int
+		start, end string
+	}{
+		{octID, 10, "2026-10-01", "2026-10-31"},
+		{novID, 11, "2026-11-01", "2026-11-30"},
+	} {
+		require.NoError(t, db.Exec(
+			`INSERT INTO billing_periods (id, teacher_id, center_id, year, month, period_start, period_end, status, closed_at)
+			 VALUES (?, ?, ?, 2026, ?, ?, ?, 'closed', now())`,
+			p.id, f.teacherID, f.centerID, p.month, p.start, p.end).Error)
+	}
+
+	insertInvoice := func(periodID, studentID uuid.UUID, opening, current, total, paid int64, status string) uuid.UUID {
+		t.Helper()
+		invoiceID := uuid.New()
+		require.NoError(t, db.Exec(
+			`INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+			                       opening_balance, current_charge, adjustment_total, total_due, paid_amount, status)
+			 VALUES (?, ?, ?, ?, ?, ?, 'Bé', 'Chị Hoa', ?, ?, 0, ?, ?, ?)`,
+			invoiceID, f.teacherID, f.centerID, periodID, studentID, f.contactID,
+			opening, current, total, paid, status).Error)
+		return invoiceID
+	}
+	// October left 500k unpaid; the old close copied it into November's
+	// opening balance, and a 1.000k payment landed on November.
+	octInv := insertInvoice(octID, f.studentID, 0, 500_000, 500_000, 0, "issued")
+	novInv := insertInvoice(novID, f.studentID, 500_000, 1_000_000, 1_500_000, 1_000_000, "partially_paid")
+	// A student who left after October only got an opening-balance invoice.
+	openingOnly := insertInvoice(novID, departedID, 300_000, 0, 300_000, 0, "issued")
+
+	type invoiceState struct {
+		OpeningBalance int64
+		TotalDue       int64
+		Status         string
+	}
+	readInvoice := func(invoiceID uuid.UUID) invoiceState {
+		t.Helper()
+		var s invoiceState
+		require.NoError(t, db.Raw(
+			`SELECT opening_balance, total_due, status FROM invoices WHERE id = ?`, invoiceID).Scan(&s).Error)
+		return s
+	}
+
+	require.NoError(t, m.Migrate(39))
+
+	require.Equal(t, invoiceState{0, 500_000, "issued"}, readInvoice(octInv),
+		"an invoice with no opening balance is untouched")
+	require.Equal(t, invoiceState{500_000, 1_000_000, "paid"}, readInvoice(novInv),
+		"November keeps only its own charge, the opening value stays, and 1.000k paid settles it")
+	require.Equal(t, invoiceState{300_000, 0, "issued"}, readInvoice(openingOnly),
+		"an opening-only invoice owes nothing of its own and is never marked paid")
+
+	insertMismatched := func(total int64) error {
+		return db.Exec(
+			`INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+			                       opening_balance, current_charge, adjustment_total, total_due, status)
+			 VALUES (?, ?, ?, ?, ?, ?, 'Bé', 'Chị Hoa', 100000, 200000, 0, ?, 'issued')`,
+			uuid.New(), f.teacherID, f.centerID, f.periodID, f.studentID, f.contactID, total).Error
+	}
+	// The new CHECK rejects a total that still folds the opening balance in.
+	require.ErrorContains(t, insertMismatched(300_000), `"invoices_total_due_check"`)
+
+	// Down folds the opening balance back in under the old CHECK.
+	require.NoError(t, m.Migrate(38))
+	require.Equal(t, invoiceState{500_000, 1_500_000, "partially_paid"}, readInvoice(novInv))
+	require.Equal(t, invoiceState{300_000, 300_000, "issued"}, readInvoice(openingOnly))
+	require.ErrorContains(t, insertMismatched(200_000), `"invoices_check"`)
+
+	require.NoError(t, m.Migrate(39), "re-applying after a down must find the restored CHECK")
+	require.Equal(t, invoiceState{500_000, 1_000_000, "paid"}, readInvoice(novInv))
 }
 
 func TestLibraryBankFieldsBackfill(t *testing.T) {

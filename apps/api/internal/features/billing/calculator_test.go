@@ -19,8 +19,8 @@ func date(s string) time.Time {
 
 // assertChecks verifies both DB CHECK identities hold for a computed
 // invoice: amount = billable_count * unit_price (docs/schema_design.sql:334)
-// on every line, and total_due = opening_balance + current_charge +
-// adjustment_total (docs/schema_design.sql:308) on the invoice itself.
+// on every line, and total_due = current_charge + adjustment_total
+// (invoices_total_due_check) on the invoice itself.
 func assertChecks(t *testing.T, inv ComputedInvoice) {
 	t.Helper()
 	var sumAmount int64
@@ -35,10 +35,10 @@ func assertChecks(t *testing.T, inv ComputedInvoice) {
 	if inv.CurrentCharge != sumAmount {
 		t.Fatalf("current_charge must equal sum(line.amount): got %d, want %d", inv.CurrentCharge, sumAmount)
 	}
-	wantTotal := inv.OpeningBalance + inv.CurrentCharge + inv.AdjustmentTotal
+	wantTotal := inv.CurrentCharge + inv.AdjustmentTotal
 	if inv.TotalDue != wantTotal {
-		t.Fatalf("total_due check failed (docs/schema_design.sql:308): got %d, want opening_balance(%d)+current_charge(%d)+adjustment_total(%d)=%d",
-			inv.TotalDue, inv.OpeningBalance, inv.CurrentCharge, inv.AdjustmentTotal, wantTotal)
+		t.Fatalf("total_due check failed (invoices_total_due_check): got %d, want current_charge(%d)+adjustment_total(%d)=%d",
+			inv.TotalDue, inv.CurrentCharge, inv.AdjustmentTotal, wantTotal)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestComputeSingleLine(t *testing.T) {
 		tallyFixture(studentID, contactID, enrollmentID, classID, "Toán 8", date("2026-01-01"), 150_000, 8, 1, 7),
 	}
 
-	out := Compute(tallies, nil, nil)
+	out := Compute(tallies, nil)
 	if len(out) != 1 {
 		t.Fatalf("want 1 invoice, got %d", len(out))
 	}
@@ -96,7 +96,7 @@ func TestComputeTwoLinesOneStudent(t *testing.T) {
 		tallyFixture(studentID, contactID, mathEnrollment, mathClass, "Toán 8", date("2026-01-01"), 150_000, 8, 1, 7),
 	}
 
-	out := Compute(tallies, nil, nil)
+	out := Compute(tallies, nil)
 	if len(out) != 1 {
 		t.Fatalf("one student must produce one invoice, got %d", len(out))
 	}
@@ -113,7 +113,7 @@ func TestComputeTwoLinesOneStudent(t *testing.T) {
 		t.Fatalf("current_charge = sum of both lines, got %d want %d", inv.CurrentCharge, wantCharge)
 	}
 	if inv.TotalDue != wantCharge {
-		t.Fatalf("total_due with no opening/adjustment must equal current_charge, got %d want %d", inv.TotalDue, wantCharge)
+		t.Fatalf("total_due with no adjustment must equal current_charge, got %d want %d", inv.TotalDue, wantCharge)
 	}
 }
 
@@ -123,7 +123,7 @@ func TestComputeZeroBillableCount(t *testing.T) {
 		tallyFixture(studentID, contactID, enrollmentID, classID, "Toán 8", date("2026-01-01"), 150_000, 0, 0, 0),
 	}
 
-	out := Compute(tallies, nil, nil)
+	out := Compute(tallies, nil)
 	if len(out) != 1 {
 		t.Fatalf("want 1 invoice, got %d", len(out))
 	}
@@ -137,24 +137,25 @@ func TestComputeZeroBillableCount(t *testing.T) {
 	}
 }
 
-// TestComputeOpeningBalanceOnlyNoLines covers a student who carries debt into
-// a period with no attendance at all — e.g. a zero-session class, or a
-// student who left before any session in the new period.
-func TestComputeOpeningBalanceOnlyNoLines(t *testing.T) {
+// TestComputeAdjustmentOnlyNoLines covers a student whose only entry this
+// period is an adjustment (a re-draft after their attendance was corrected
+// away): they still get an invoice, with no lines and total_due equal to the
+// adjustment alone.
+func TestComputeAdjustmentOnlyNoLines(t *testing.T) {
 	studentID := id.New()
-	opening := map[uuid.UUID]int64{studentID: 500_000}
+	adjustments := map[uuid.UUID]int64{studentID: 120_000}
 
-	out := Compute(nil, opening, nil)
+	out := Compute(nil, adjustments)
 	if len(out) != 1 {
-		t.Fatalf("opening-only student must still get an invoice, got %d", len(out))
+		t.Fatalf("adjustment-only student must still get an invoice, got %d", len(out))
 	}
 	inv := out[0]
 	assertChecks(t, inv)
 	if len(inv.Lines) != 0 {
-		t.Fatalf("opening-only invoice must have no lines, got %d", len(inv.Lines))
+		t.Fatalf("adjustment-only invoice must have no lines, got %d", len(inv.Lines))
 	}
-	if inv.OpeningBalance != 500_000 || inv.CurrentCharge != 0 || inv.TotalDue != 500_000 {
-		t.Fatalf("want opening_balance=500000, current_charge=0, total_due=500000, got %+v", inv)
+	if inv.CurrentCharge != 0 || inv.AdjustmentTotal != 120_000 || inv.TotalDue != 120_000 {
+		t.Fatalf("want current_charge=0, adjustment_total=120000, total_due=120000, got %+v", inv)
 	}
 }
 
@@ -165,7 +166,7 @@ func TestComputeNegativeAdjustment(t *testing.T) {
 	}
 	adjustments := map[uuid.UUID]int64{studentID: -300_000}
 
-	out := Compute(tallies, nil, adjustments)
+	out := Compute(tallies, adjustments)
 	if len(out) != 1 {
 		t.Fatalf("want 1 invoice, got %d", len(out))
 	}
@@ -198,7 +199,7 @@ func TestComputeLargeValuesDoNotOverflow(t *testing.T) {
 		tallies = append(tallies, tallyFixture(studentID, contactID, enrollmentID, classID, "Toán 8", date("2026-01-01"), unitPrice, 1, 0, 1))
 	}
 
-	out := Compute(tallies, nil, nil)
+	out := Compute(tallies, nil)
 	if len(out) != studentCount {
 		t.Fatalf("want %d invoices, got %d", studentCount, len(out))
 	}

@@ -47,16 +47,14 @@ type ComputedInvoice struct {
 	StudentName string
 	ContactName string
 	Lines       []ComputedLine
-	// OpeningBalance is the carried-over outstanding from the student's most
-	// recently closed period, supplied by the caller (Repository.OpeningBalances).
-	OpeningBalance int64
 	// CurrentCharge = SUM(Lines[].Amount).
 	CurrentCharge int64
 	// AdjustmentTotal is supplied by the caller; V1 has no adjustments yet at
 	// compute time (they are applied post-close), so it is normally 0 here.
 	AdjustmentTotal int64
-	// TotalDue = OpeningBalance + CurrentCharge + AdjustmentTotal — mirrors
-	// the DB CHECK at docs/schema_design.sql:308.
+	// TotalDue = CurrentCharge + AdjustmentTotal — mirrors the DB CHECK
+	// invoices_total_due_check. An earlier period's unpaid debt is never
+	// copied in: it stays on that period's own invoice.
 	TotalDue int64
 }
 
@@ -78,13 +76,12 @@ type invoiceBuilder struct {
 
 // Compute groups tallies by student and applies the R3 formula: for each
 // student, one ComputedLine per enrollment and one ComputedInvoice summing
-// them plus the carried opening balance and any adjustment total. It is pure:
-// no I/O, no clock reads, deterministic output for the same input.
+// them plus any adjustment total. It is pure: no I/O, no clock reads,
+// deterministic output for the same input.
 //
-// A student present only in opening or adjustments (no tallies at all — a
-// zero-session period, or carried debt with no new charge) still gets a
-// ComputedInvoice with empty Lines.
-func Compute(tallies []AttendanceTally, opening map[uuid.UUID]int64, adjustments map[uuid.UUID]int64) []ComputedInvoice {
+// A student present only in adjustments (no tallies at all — an
+// adjustment-only re-draft) still gets a ComputedInvoice with empty Lines.
+func Compute(tallies []AttendanceTally, adjustments map[uuid.UUID]int64) []ComputedInvoice {
 	builders := make(map[uuid.UUID]*invoiceBuilder)
 	var order []uuid.UUID
 
@@ -114,16 +111,10 @@ func Compute(tallies []AttendanceTally, opening map[uuid.UUID]int64, adjustments
 		})
 	}
 
-	// Students who only carry an opening balance or an adjustment (no
-	// tallies at all) still need an invoice. Iterate both maps in a stable,
-	// sorted order so output is deterministic even though Go map iteration
-	// is not.
+	// Students who only carry an adjustment (no tallies at all) still need an
+	// invoice. Iterate in a stable, sorted order so output is deterministic
+	// even though Go map iteration is not.
 	extra := make(map[uuid.UUID]bool)
-	for id := range opening {
-		if _, ok := builders[id]; !ok {
-			extra[id] = true
-		}
-	}
 	for id := range adjustments {
 		if _, ok := builders[id]; !ok {
 			extra[id] = true
@@ -155,7 +146,6 @@ func Compute(tallies []AttendanceTally, opening map[uuid.UUID]int64, adjustments
 			currentCharge += lw.line.Amount
 		}
 
-		openingBalance := opening[studentID]
 		adjustmentTotal := adjustments[studentID]
 		out = append(out, ComputedInvoice{
 			StudentID:       b.studentID,
@@ -163,10 +153,9 @@ func Compute(tallies []AttendanceTally, opening map[uuid.UUID]int64, adjustments
 			StudentName:     b.studentName,
 			ContactName:     b.contactName,
 			Lines:           lines,
-			OpeningBalance:  openingBalance,
 			CurrentCharge:   currentCharge,
 			AdjustmentTotal: adjustmentTotal,
-			TotalDue:        openingBalance + currentCharge + adjustmentTotal,
+			TotalDue:        currentCharge + adjustmentTotal,
 		})
 	}
 	return out

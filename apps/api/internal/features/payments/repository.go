@@ -297,7 +297,6 @@ const candidateInvoicesQuery = `
 	SELECT i.id AS invoice_id,
 	       bp.period_start AS period_start,
 	       lc.earliest_class_start AS earliest_class_start,
-	       i.opening_balance AS opening_balance,
 	       i.total_due AS total_due,
 	       i.paid_amount AS paid_amount
 	FROM invoices i

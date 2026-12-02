@@ -1821,7 +1821,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pure read — never creates or updates invoices. Every student with a billable session or carried debt from the previous closed period appears once with one line per class.",
+                "description": "Pure read — never creates or updates invoices. Every student with a billable session (or an adjusted invoice) this period appears once with one line per class. Each total covers this period only; opening_balance and total_opening are deprecated and always 0.",
                 "produces": [
                     "application/json"
                 ],
@@ -18021,7 +18021,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Allocates the amount across the contact's outstanding invoices: opening balance across all of them before any current charge, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.",
+                "description": "Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.",
                 "consumes": [
                     "application/json"
                 ],
@@ -22035,6 +22035,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "opening_balance": {
+                    "description": "OpeningBalance is deprecated and always 0, like\nPreviewInvoice.OpeningBalance.",
                     "type": "integer"
                 },
                 "paid_amount": {
@@ -22120,6 +22121,7 @@ const docTemplate = `{
                     }
                 },
                 "opening_balance": {
+                    "description": "OpeningBalance is deprecated and always 0: an earlier period's debt is\nno longer copied into this one. Kept for one release so a browser tab\nstill running the previous web build keeps parsing the response.",
                     "type": "integer"
                 },
                 "student_id": {
@@ -22192,6 +22194,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "total_opening": {
+                    "description": "TotalOpening is deprecated and always 0, like\nPreviewInvoice.OpeningBalance.",
                     "type": "integer"
                 }
             }
@@ -23303,6 +23306,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "invoice_opening_balance": {
+                    "description": "InvoiceOpeningBalance is deprecated and always 0: an invoice no longer\ncarries an earlier period's debt. Kept on the wire for one release so\nolder clients still parse the row.",
                     "type": "integer"
                 },
                 "invoice_outstanding": {

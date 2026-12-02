@@ -38,20 +38,23 @@ type ContactChildInvoiceRow struct {
 // distinctly named so a client never confuses a line's charge with its
 // invoice's total.
 type ClassCollectionRow struct {
-	InvoiceID             uuid.UUID `json:"invoice_id"`
-	StudentID             uuid.UUID `json:"student_id"`
-	StudentName           string    `json:"student_name"`
-	ContactID             uuid.UUID `json:"contact_id"`
-	ContactName           string    `json:"contact_name"`
-	ClassName             string    `json:"class_name"`
-	BillableCount         int       `json:"billable_count"`
-	AbsentCount           int       `json:"absent_count"`
-	LineAmount            int64     `json:"line_amount"`
-	InvoiceOpeningBalance int64     `json:"invoice_opening_balance"`
-	InvoiceTotalDue       int64     `json:"invoice_total_due"`
-	InvoicePaidAmount     int64     `json:"invoice_paid_amount"`
-	InvoiceOutstanding    int64     `json:"invoice_outstanding"`
-	PaymentStatus         string    `json:"payment_status"`
+	InvoiceID     uuid.UUID `json:"invoice_id"`
+	StudentID     uuid.UUID `json:"student_id"`
+	StudentName   string    `json:"student_name"`
+	ContactID     uuid.UUID `json:"contact_id"`
+	ContactName   string    `json:"contact_name"`
+	ClassName     string    `json:"class_name"`
+	BillableCount int       `json:"billable_count"`
+	AbsentCount   int       `json:"absent_count"`
+	LineAmount    int64     `json:"line_amount"`
+	// InvoiceOpeningBalance is deprecated and always 0: an invoice no longer
+	// carries an earlier period's debt. Kept on the wire for one release so
+	// older clients still parse the row.
+	InvoiceOpeningBalance int64  `json:"invoice_opening_balance"`
+	InvoiceTotalDue       int64  `json:"invoice_total_due"`
+	InvoicePaidAmount     int64  `json:"invoice_paid_amount"`
+	InvoiceOutstanding    int64  `json:"invoice_outstanding"`
+	PaymentStatus         string `json:"payment_status"`
 }
 
 // SummaryResponse aggregates the whole period unconditionally — no filter,

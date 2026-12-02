@@ -1,7 +1,8 @@
 // Package billing owns billing_periods, invoices, invoice_lines, and
 // invoice_adjustments: the monthly close and the money it produces. PRD R3:
-// "fee = billable sessions in period × enrollment unit price + carried debt,
-// computed per student independently."
+// "fee = billable sessions in period × enrollment unit price, computed per
+// student independently." An earlier period's unpaid debt stays on that
+// period's own invoice; it is never copied into a later one.
 package billing
 
 import (
@@ -70,9 +71,11 @@ type Invoice struct {
 	// StudentName/ContactName are snapshots taken at close time so a hard
 	// delete of students/contacts (retention) never orphans a historical
 	// invoice.
-	StudentName     string
-	ContactName     string
-	OpeningBalance  int64
+	StudentName string
+	ContactName string
+	// opening_balance is deliberately not mapped: the column is no longer
+	// read or written (its old values stay in place until it is dropped), and
+	// total_due = current_charge + adjustment_total.
 	CurrentCharge   int64
 	AdjustmentTotal int64
 	TotalDue        int64

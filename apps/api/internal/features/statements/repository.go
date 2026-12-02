@@ -161,7 +161,6 @@ type InvoiceLineRow struct {
 	StudentName     string
 	ContactName     string
 	DisplayNote     *string
-	OpeningBalance  int64
 	CurrentCharge   int64
 	AdjustmentTotal int64
 	TotalDue        int64
@@ -355,7 +354,7 @@ func (r *gormRepository) ContactTotals(ctx context.Context, a authctx.Anchor, pe
 
 // contactClassTotalsQuery sums the class's own line amounts per contact —
 // straight off invoice_lines, not v_contact_balance, because a class copy
-// carries no opening balance or adjustments: its total IS its class charges.
+// carries no adjustments: its total IS its class charges.
 // No enrollment liveness filter — money stays as invoiced (see the
 // ContactClassTotals interface doc comment).
 const contactClassTotalsQuery = `
@@ -523,7 +522,7 @@ func (r *gormRepository) Revoke(ctx context.Context, sc authctx.Scope, statement
 const periodInvoiceLinesQuery = `
 	SELECT i.id AS invoice_id, i.contact_id AS contact_id, i.student_id AS student_id, i.student_name AS student_name,
 	       i.contact_name AS contact_name, s.display_note AS display_note,
-	       i.opening_balance AS opening_balance, i.current_charge AS current_charge,
+	       i.current_charge AS current_charge,
 	       i.adjustment_total AS adjustment_total, i.total_due AS total_due, i.paid_amount AS paid_amount,
 	       bp.year AS period_year, bp.month AS period_month,
 	       il.id AS line_id, il.enrollment_id AS enrollment_id, il.class_name AS class_name,
@@ -553,7 +552,7 @@ func (r *gormRepository) PeriodInvoiceLines(ctx context.Context, a authctx.Ancho
 const periodClassInvoiceLinesQuery = `
 	SELECT i.id AS invoice_id, i.contact_id AS contact_id, i.student_id AS student_id, i.student_name AS student_name,
 	       i.contact_name AS contact_name, s.display_note AS display_note,
-	       i.opening_balance AS opening_balance, i.current_charge AS current_charge,
+	       i.current_charge AS current_charge,
 	       i.adjustment_total AS adjustment_total, i.total_due AS total_due, i.paid_amount AS paid_amount,
 	       bp.year AS period_year, bp.month AS period_month,
 	       il.id AS line_id, il.enrollment_id AS enrollment_id, il.class_name AS class_name,

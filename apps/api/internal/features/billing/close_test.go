@@ -47,7 +47,7 @@ func (f *closeFakeRepository) VoidInvoices(_ context.Context, a authctx.Anchor, 
 		if inv.TeacherID != a.TeacherID || inv.PeriodID != periodID || inv.Status != InvoiceDraft {
 			continue
 		}
-		if inv.CurrentCharge != 0 || inv.OpeningBalance != 0 || inv.AdjustmentTotal != 0 {
+		if inv.CurrentCharge != 0 || inv.AdjustmentTotal != 0 {
 			continue
 		}
 		reason := emptyInvoiceVoidReason

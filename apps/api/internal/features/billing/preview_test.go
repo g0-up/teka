@@ -18,23 +18,19 @@ import (
 // guards are meaningfully exercised without a real database.
 type previewFakeRepository struct {
 	*fakeRepository
-	tallies         map[uuid.UUID][]AttendanceTally    // by period id
-	carriedDebt     map[uuid.UUID][]CarriedDebtStudent // by prev period id
-	openingBalances map[uuid.UUID]int64                // by student id
-	invoices        map[uuid.UUID]*Invoice             // by invoice id
-	lines           map[uuid.UUID]*InvoiceLine         // by line id
-	adjustments     map[uuid.UUID]int64                // by invoice id, test-seeded directly
+	tallies     map[uuid.UUID][]AttendanceTally // by period id
+	invoices    map[uuid.UUID]*Invoice          // by invoice id
+	lines       map[uuid.UUID]*InvoiceLine      // by line id
+	adjustments map[uuid.UUID]int64             // by invoice id, test-seeded directly
 }
 
 func newPreviewFakeRepository() *previewFakeRepository {
 	return &previewFakeRepository{
-		fakeRepository:  newFakeRepository(),
-		tallies:         map[uuid.UUID][]AttendanceTally{},
-		carriedDebt:     map[uuid.UUID][]CarriedDebtStudent{},
-		openingBalances: map[uuid.UUID]int64{},
-		invoices:        map[uuid.UUID]*Invoice{},
-		lines:           map[uuid.UUID]*InvoiceLine{},
-		adjustments:     map[uuid.UUID]int64{},
+		fakeRepository: newFakeRepository(),
+		tallies:        map[uuid.UUID][]AttendanceTally{},
+		invoices:       map[uuid.UUID]*Invoice{},
+		lines:          map[uuid.UUID]*InvoiceLine{},
+		adjustments:    map[uuid.UUID]int64{},
 	}
 }
 
@@ -51,16 +47,6 @@ func (f *previewFakeRepository) TallyAttendance(_ context.Context, _ authctx.Anc
 	return nil, nil
 }
 
-func (f *previewFakeRepository) OpeningBalances(_ context.Context, _ authctx.Anchor, _ uuid.UUID, studentIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
-	out := map[uuid.UUID]int64{}
-	for _, sid := range studentIDs {
-		if v, ok := f.openingBalances[sid]; ok {
-			out[sid] = v
-		}
-	}
-	return out, nil
-}
-
 func (f *previewFakeRepository) AdjustmentTotals(_ context.Context, _ authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
 	out := map[uuid.UUID]int64{}
 	for _, inv := range f.invoices {
@@ -72,10 +58,6 @@ func (f *previewFakeRepository) AdjustmentTotals(_ context.Context, _ authctx.An
 		}
 	}
 	return out, nil
-}
-
-func (f *previewFakeRepository) CarriedDebtStudents(_ context.Context, _ authctx.Anchor, prevPeriodID uuid.UUID) ([]CarriedDebtStudent, error) {
-	return f.carriedDebt[prevPeriodID], nil
 }
 
 func (f *previewFakeRepository) UpsertInvoice(_ context.Context, inv *Invoice) error {
@@ -168,7 +150,12 @@ func openPeriod(repo *previewFakeRepository, teacherID uuid.UUID, start, end tim
 	return p
 }
 
-func TestPreviewIncludesTallyStudentAndCarriedDebtOnlyStudent(t *testing.T) {
+// TestPreviewNeverCopiesEarlierPeriodDebt pins the per-period debt model: a
+// student who still owes on the previous closed period's invoice but has no
+// attendance this period gets no invoice here, and the enrolled student's
+// preview carries only this period's charge. The old debt stays on its own
+// invoice and is never counted a second time.
+func TestPreviewNeverCopiesEarlierPeriodDebt(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newPreviewTestService()
 	teacherID := id.New()
@@ -178,40 +165,35 @@ func TestPreviewIncludesTallyStudentAndCarriedDebtOnlyStudent(t *testing.T) {
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: period.CenterID}
 
 	enrolledStudent := id.New()
-	enrolledContact := id.New()
 	enrollmentID := id.New()
 	classID := id.New()
 	repo.tallies[period.ID] = []AttendanceTally{{
-		EnrollmentID: enrollmentID, StudentID: enrolledStudent, ContactID: enrolledContact,
+		EnrollmentID: enrollmentID, StudentID: enrolledStudent, ContactID: id.New(),
 		StudentName: "Nguyen An", ContactName: "Mother of An",
 		ClassID: classID, ClassName: "Toán 5", ClassStartDate: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
 		UnitPrice: 100_000, BillableCount: 4, AbsentCount: 1, PresentCount: 3,
 	}}
 
-	// A student who quit before this period started, but still owes money.
-	departedStudent := id.New()
-	departedContact := id.New()
-	repo.carriedDebt[prev.ID] = []CarriedDebtStudent{{
-		StudentID: departedStudent, ContactID: departedContact,
-		StudentName: "Tran Binh", ContactName: "Father of Binh", Outstanding: 250_000,
-	}}
-	repo.openingBalances[departedStudent] = 250_000
+	// Both students still owe on January's issued invoices.
+	for _, sid := range []uuid.UUID{enrolledStudent, id.New()} {
+		inv := &Invoice{
+			ID: id.New(), TeacherID: teacherID, CenterID: prev.CenterID, PeriodID: prev.ID,
+			StudentID: sid, ContactID: id.New(), CurrentCharge: 250_000, TotalDue: 250_000,
+			Status: InvoiceIssued,
+		}
+		repo.invoices[inv.ID] = inv
+	}
 
 	resp, err := svc.Preview(ctx, sc, period.ID)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if len(resp.Invoices) != 2 {
-		t.Fatalf("want 2 invoices (enrolled + departed debtor), got %d", len(resp.Invoices))
+	if len(resp.Invoices) != 1 {
+		t.Fatalf("want only the enrolled student (no copied debtor), got %d invoices", len(resp.Invoices))
 	}
-	if resp.Totals.StudentCount != 2 {
-		t.Fatalf("totals.student_count = %d, want 2", resp.Totals.StudentCount)
-	}
-
-	// Sorted by student_name: "Nguyen An" < "Tran Binh".
 	enrolled := resp.Invoices[0]
 	if enrolled.StudentID != enrolledStudent {
-		t.Fatalf("first invoice must be the enrolled student, got %s", enrolled.StudentID)
+		t.Fatalf("invoice must be the enrolled student, got %s", enrolled.StudentID)
 	}
 	if len(enrolled.Lines) != 1 {
 		t.Fatalf("enrolled student must have exactly one line, got %d", len(enrolled.Lines))
@@ -223,31 +205,14 @@ func TestPreviewIncludesTallyStudentAndCarriedDebtOnlyStudent(t *testing.T) {
 	if line.PresentCount != 3 {
 		t.Fatalf("line.present_count = %d, want 3 (must come from the tally, not invoice_lines)", line.PresentCount)
 	}
-	if enrolled.OpeningBalance != 0 {
-		t.Fatalf("enrolled student has no prior debt, got opening_balance=%d", enrolled.OpeningBalance)
+	if enrolled.OpeningBalance != 0 || enrolled.CurrentCharge != 400_000 || enrolled.TotalDue != 400_000 {
+		t.Fatalf("want opening_balance=0 current_charge=400000 total_due=400000, got %+v", enrolled)
 	}
-
-	departed := resp.Invoices[1]
-	if departed.StudentID != departedStudent {
-		t.Fatalf("second invoice must be the departed debtor, got %s", departed.StudentID)
+	if resp.Totals.StudentCount != 1 || resp.Totals.TotalOpening != 0 || resp.Totals.TotalDue != 400_000 {
+		t.Fatalf("totals must cover this period only, got %+v", resp.Totals)
 	}
-	if len(departed.Lines) != 0 {
-		t.Fatalf("a fully-departed debtor must have no lines, got %d", len(departed.Lines))
-	}
-	if departed.OpeningBalance != 250_000 {
-		t.Fatalf("departed.opening_balance = %d, want 250000", departed.OpeningBalance)
-	}
-	if departed.CurrentCharge != 0 {
-		t.Fatalf("departed.current_charge = %d, want 0", departed.CurrentCharge)
-	}
-	if departed.TotalDue != 250_000 {
-		t.Fatalf("departed.total_due = %d, want 250000", departed.TotalDue)
-	}
-	if departed.ContactID != departedContact {
-		t.Fatalf("departed.contact_id = %s, want the carried-debt contact %s, not zero", departed.ContactID, departedContact)
-	}
-	if departed.InvoiceID != nil {
-		t.Fatalf("preview must never populate invoice_id, got %v", departed.InvoiceID)
+	if enrolled.InvoiceID != nil {
+		t.Fatalf("preview must never populate invoice_id, got %v", enrolled.InvoiceID)
 	}
 }
 
