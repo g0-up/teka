@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/config"
+	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/features/sessions"
 )
 
@@ -132,20 +135,68 @@ func TestOpenChangeLogCreatesAPrivateFileOutsideAnyCheckout(t *testing.T) {
 	}
 }
 
-func TestWriteChangeLogListsEverySessionOnce(t *testing.T) {
+// memLog is an in-memory change log that counts syncs and can be told to
+// fail a write or a sync.
+type memLog struct {
+	bytes.Buffer
+	syncs    int
+	writeErr error
+	syncErr  error
+}
+
+func (l *memLog) Write(p []byte) (int, error) {
+	if l.writeErr != nil {
+		return 0, l.writeErr
+	}
+	return l.Buffer.Write(p)
+}
+
+func (l *memLog) Sync() error {
+	l.syncs++
+	return l.syncErr
+}
+
+func TestWriteChangeLogListsEverySessionOnceThenSyncs(t *testing.T) {
 	centerID, classID := uuid.New(), uuid.New()
-	removed, retimed := uuid.New(), uuid.New()
-	var buf bytes.Buffer
-	res := sessions.ReconcileResult{Removed: []uuid.UUID{removed}, Retimed: []uuid.UUID{retimed}}
-	if err := writeChangeLog(&buf, "apply", centerID, classID, res); err != nil {
+	removed, retimed, cleared := uuid.New(), uuid.New(), uuid.New()
+	from, to := classes.TimeOfDay("18:00"), classes.TimeOfDay("19:30")
+	res := sessions.ReconcileResult{
+		Removed: []uuid.UUID{removed},
+		Retimed: []sessions.Retime{{ID: retimed, From: &from, To: &to}, {ID: cleared, From: &from}},
+	}
+	log := &memLog{}
+	if err := writeChangeLog(log, "apply", centerID, classID, res); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	want := "apply\tremove\t" + centerID.String() + "\t" + classID.String() + "\t" + removed.String() + "\n" +
-		"apply\tretime\t" + centerID.String() + "\t" + classID.String() + "\t" + retimed.String() + "\n"
-	if buf.String() != want {
-		t.Fatalf("change log:\n%q\nwant:\n%q", buf.String(), want)
+	prefix := "apply\t%s\t" + centerID.String() + "\t" + classID.String() + "\t"
+	want := fmt.Sprintf(prefix, "remove") + removed.String() + "\n" +
+		fmt.Sprintf(prefix, "retime") + retimed.String() + "\t18:00\t19:30\n" +
+		fmt.Sprintf(prefix, "retime") + cleared.String() + "\t18:00\tnone\n"
+	if log.String() != want {
+		t.Fatalf("change log:\n%q\nwant:\n%q", log.String(), want)
+	}
+	if log.syncs != 1 {
+		t.Fatalf("the log must be synced once after the class's lines, got %d", log.syncs)
 	}
 	if err := writeChangeLog(nil, "apply", centerID, classID, res); err != nil {
 		t.Fatalf("a nil change log must be a no-op, got %v", err)
+	}
+	empty := &memLog{}
+	if err := writeChangeLog(empty, "apply", centerID, classID, sessions.ReconcileResult{}); err != nil || empty.Len() != 0 || empty.syncs != 0 {
+		t.Fatalf("an empty result writes and syncs nothing, got err=%v len=%d syncs=%d", err, empty.Len(), empty.syncs)
+	}
+}
+
+func TestWriteChangeLogReturnsWriteAndSyncErrors(t *testing.T) {
+	res := sessions.ReconcileResult{Removed: []uuid.UUID{uuid.New()}}
+	diskFull := errors.New("no space left on device")
+
+	err := writeChangeLog(&memLog{writeErr: diskFull}, "apply", uuid.New(), uuid.New(), res)
+	if !errors.Is(err, diskFull) {
+		t.Fatalf("a failed write must be returned, got %v", err)
+	}
+	err = writeChangeLog(&memLog{syncErr: diskFull}, "apply", uuid.New(), uuid.New(), res)
+	if !errors.Is(err, diskFull) || !strings.Contains(err.Error(), "sync") {
+		t.Fatalf("a failed sync must be returned, got %v", err)
 	}
 }

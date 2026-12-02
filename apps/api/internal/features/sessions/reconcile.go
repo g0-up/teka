@@ -17,8 +17,17 @@ import (
 // operator can log and later restore them.
 type ReconcileResult struct {
 	Removed     []uuid.UUID
-	Retimed     []uuid.UUID
+	Retimed     []Retime
 	ClassActive bool
+}
+
+// Retime is one session whose start time reconciliation changed, with the
+// time it had before so the change can be reverted. A nil time is a session
+// without a start time.
+type Retime struct {
+	ID   uuid.UUID
+	From *classes.TimeOfDay
+	To   *classes.TimeOfDay
 }
 
 // ReconcileFutureSessions satisfies classes.SessionReconciler; see
@@ -78,12 +87,10 @@ func (s *Service) Reconcile(ctx context.Context, a authctx.Anchor, class classes
 			return nil
 		}
 
-		var remove []uuid.UUID
-		type retime struct {
-			id        uuid.UUID
-			startTime *classes.TimeOfDay
-		}
-		var retimes []retime
+		var (
+			remove  []uuid.UUID
+			retimes []Retime
+		)
 		if !active {
 			for _, c := range candidates {
 				remove = append(remove, c.ID)
@@ -110,7 +117,7 @@ func (s *Service) Reconcile(ctx context.Context, a authctx.Anchor, class classes
 				if sameStartTime(c.StartTime, desired) {
 					continue
 				}
-				retimes = append(retimes, retime{id: c.ID, startTime: desired})
+				retimes = append(retimes, Retime{ID: c.ID, From: c.StartTime, To: desired})
 			}
 		}
 
@@ -119,10 +126,10 @@ func (s *Service) Reconcile(ctx context.Context, a authctx.Anchor, class classes
 		}
 		result.Removed = remove
 		for _, r := range retimes {
-			if err := s.repo.SetStartTime(ctx, a, r.id, r.startTime); err != nil {
+			if err := s.repo.SetStartTime(ctx, a, r.ID, r.To); err != nil {
 				return err
 			}
-			result.Retimed = append(result.Retimed, r.id)
+			result.Retimed = append(result.Retimed, r)
 		}
 		return nil
 	})

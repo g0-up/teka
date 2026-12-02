@@ -129,6 +129,11 @@ func TestReconcileRetimesSameWeekday(t *testing.T) {
 	if len(res.Removed) != 0 || len(res.Retimed) != 4 {
 		t.Fatalf("want 4 future Mondays retimed, got %+v", res)
 	}
+	for _, r := range res.Retimed {
+		if r.From == nil || string(*r.From) != "18:00" || r.To == nil || string(*r.To) != "19:30" {
+			t.Fatalf("retime %s must record 18:00 -> 19:30, got %v -> %v", r.ID, r.From, r.To)
+		}
+	}
 	for day, r := range f.liveDates() {
 		want := "19:30"
 		if day == "2026-03-02" {

@@ -47,10 +47,22 @@ a score is never touched.
 
 It is a dry run by default: each class runs in its own transaction that is
 rolled back, and the command reports what it would change. --apply commits,
-requires --log, and in production also requires --force. The change log
-lists every affected session id so a removal can be undone by clearing
-deleted_at. Output carries ids and counts only.`,
-	RunE: func(cmd *cobra.Command, _ []string) error {
+requires --log, and in production also requires --force. Output carries ids
+and counts only.
+
+The change log gets one tab-separated line per affected session, written and
+synced to disk inside the class's transaction before it commits:
+
+  <mode> remove <center> <class> <session>
+  <mode> retime <center> <class> <session> <old start> <new start>
+
+A removal is undone by clearing the session's deleted_at, a retime by
+setting start_time back to <old start> ("none" means no start time). The log
+file must not exist yet — it is created exclusively and never overwritten —
+so a dry run and the --apply that follows need different paths. When the
+command runs inside a container, point --log at a mounted, persistent path:
+a log written to the container's own filesystem is lost with the container.`,
+	RunE: func(cmd *cobra.Command, _ []string) (err error) {
 		centerIDs, err := parseCenterIDs(reconcileCenterIDs)
 		if err != nil {
 			return err
@@ -67,18 +79,25 @@ deleted_at. Output carries ids and counts only.`,
 			return err
 		}
 
-		var changeLog io.Writer
+		var log changeLog
 		if reconcileLogPath != "" {
-			f, err := openChangeLog(reconcileLogPath)
-			if err != nil {
-				return err
+			f, openErr := openChangeLog(reconcileLogPath)
+			if openErr != nil {
+				return openErr
 			}
+			// err is the named result here, so a failed close of an
+			// otherwise clean run still exits non-zero.
 			defer func() {
-				if cerr := f.Close(); cerr != nil {
+				cerr := f.Close()
+				switch {
+				case cerr == nil:
+				case err == nil:
+					err = fmt.Errorf("close change log: %w", cerr)
+				default:
 					cmd.PrintErrln("close change log:", cerr)
 				}
 			}()
-			changeLog = f
+			log = f
 		}
 
 		c, err := app.NewContainer(cfg)
@@ -95,7 +114,7 @@ deleted_at. Output carries ids and counts only.`,
 		cmd.Println("target database:", target)
 
 		deps := newReconcileDeps(c.DB, c.TxManager, c.Teachers, c.Centers)
-		_, err = runReconcile(ctx, deps, centerIDs, reconcileApply, cmd.OutOrStdout(), changeLog)
+		_, err = runReconcile(ctx, deps, centerIDs, reconcileApply, cmd.OutOrStdout(), log)
 		return err
 	},
 }
@@ -105,6 +124,13 @@ func init() {
 	reconcileSessionsCmd.Flags().BoolVar(&reconcileApply, "apply", false, "commit the changes (default is a rolled-back dry run)")
 	reconcileSessionsCmd.Flags().BoolVar(&reconcileForce, "force", false, "allow --apply in production")
 	reconcileSessionsCmd.Flags().StringVar(&reconcileLogPath, "log", "", "new file (created 0600, outside any git checkout) to write the change log to")
+}
+
+// changeLog is where the per-session changes are recorded. Sync must make
+// what was written durable: it runs before each class's transaction commits.
+type changeLog interface {
+	io.Writer
+	Sync() error
 }
 
 // errDryRunRollback aborts a dry-run class transaction after the reconcile
@@ -155,9 +181,12 @@ type reconcileTotals struct {
 // runReconcile reconciles every active and archived class of each center,
 // one transaction per class, rolling each back unless apply is set. A center
 // that is dissolved or whose owner can no longer sign in is skipped and
-// reported; a class deleted mid-run is skipped. Every affected session id is
-// written to changeLog (when non-nil) after its transaction resolves.
-func runReconcile(ctx context.Context, deps reconcileDeps, centerIDs []uuid.UUID, apply bool, out io.Writer, changeLog io.Writer) (reconcileTotals, error) {
+// reported; a class deleted mid-run is skipped. When log is non-nil every
+// affected session is written to it and synced inside the class's
+// transaction, so a failed write rolls the class back instead of committing
+// a change the log does not record. The converse can happen — a synced line
+// whose commit then fails — and the run stops with that error.
+func runReconcile(ctx context.Context, deps reconcileDeps, centerIDs []uuid.UUID, apply bool, out io.Writer, log changeLog) (reconcileTotals, error) {
 	mode := "dry-run"
 	if apply {
 		mode = "apply"
@@ -193,7 +222,10 @@ func runReconcile(ctx context.Context, deps reconcileDeps, centerIDs []uuid.UUID
 			if rep.err != nil {
 				return totals, rep.err
 			}
-			res, status, err := reconcileClass(ctx, deps, sc, classID, apply)
+			record := func(res sessions.ReconcileResult) error {
+				return writeChangeLog(log, mode, centerID, classID, res)
+			}
+			res, status, err := reconcileClass(ctx, deps, sc, classID, apply, record)
 			if apperror.From(err).Code == apperror.CodeNotFound {
 				rep.printf("  class %s: skipped (deleted during the run)\n", classID)
 				continue
@@ -206,9 +238,6 @@ func runReconcile(ctx context.Context, deps reconcileDeps, centerIDs []uuid.UUID
 				continue
 			}
 			rep.printf("  class %s (%s): remove %d, retime %d\n", classID, status, len(res.Removed), len(res.Retimed))
-			if err := writeChangeLog(changeLog, mode, centerID, classID, res); err != nil {
-				return totals, err
-			}
 			centerRemoved += len(res.Removed)
 			centerRetimed += len(res.Retimed)
 		}
@@ -291,9 +320,10 @@ func centerClassIDs(ctx context.Context, svc *classes.Service, sc authctx.Scope)
 }
 
 // reconcileClass runs one class's reconciliation in its own transaction:
-// lock the class and read its timetable, reconcile, then commit (apply) or
-// roll back (dry run). It returns the class's status as locked.
-func reconcileClass(ctx context.Context, deps reconcileDeps, sc authctx.Scope, classID uuid.UUID, apply bool) (sessions.ReconcileResult, string, error) {
+// lock the class and read its timetable, reconcile, hand the result to
+// record, then commit (apply) or roll back (dry run). An error from record
+// rolls the class back. It returns the class's status as locked.
+func reconcileClass(ctx context.Context, deps reconcileDeps, sc authctx.Scope, classID uuid.UUID, apply bool, record func(sessions.ReconcileResult) error) (sessions.ReconcileResult, string, error) {
 	var (
 		res    sessions.ReconcileResult
 		status string
@@ -306,6 +336,9 @@ func reconcileClass(ctx context.Context, deps reconcileDeps, sc authctx.Scope, c
 		status = class.Status
 		res, err = deps.sessions.Reconcile(ctx, authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}, *class, schedules)
 		if err != nil {
+			return err
+		}
+		if err := record(res); err != nil {
 			return err
 		}
 		if !apply {
@@ -322,23 +355,36 @@ func reconcileClass(ctx context.Context, deps reconcileDeps, sc authctx.Scope, c
 	return res, status, nil
 }
 
-// writeChangeLog appends one tab-separated line per affected session:
-// mode, action, center id, class id, session id.
-func writeChangeLog(w io.Writer, mode string, centerID, classID uuid.UUID, res sessions.ReconcileResult) error {
-	if w == nil {
+// writeChangeLog appends one tab-separated line per affected session —
+// mode, action, center id, class id, session id, and for a retime the old
+// and new start time — then syncs the log. A nil log or an empty result
+// writes nothing.
+func writeChangeLog(log changeLog, mode string, centerID, classID uuid.UUID, res sessions.ReconcileResult) error {
+	if log == nil || (len(res.Removed) == 0 && len(res.Retimed) == 0) {
 		return nil
 	}
-	for _, group := range []struct {
-		action string
-		ids    []uuid.UUID
-	}{{"remove", res.Removed}, {"retime", res.Retimed}} {
-		for _, sessionID := range group.ids {
-			if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", mode, group.action, centerID, classID, sessionID); err != nil {
-				return fmt.Errorf("write change log: %w", err)
-			}
+	for _, sessionID := range res.Removed {
+		if _, err := fmt.Fprintf(log, "%s\tremove\t%s\t%s\t%s\n", mode, centerID, classID, sessionID); err != nil {
+			return fmt.Errorf("write change log: %w", err)
 		}
 	}
+	for _, r := range res.Retimed {
+		if _, err := fmt.Fprintf(log, "%s\tretime\t%s\t%s\t%s\t%s\t%s\n", mode, centerID, classID, r.ID, logTime(r.From), logTime(r.To)); err != nil {
+			return fmt.Errorf("write change log: %w", err)
+		}
+	}
+	if err := log.Sync(); err != nil {
+		return fmt.Errorf("sync change log: %w", err)
+	}
 	return nil
+}
+
+// logTime renders an optional start time for the change log.
+func logTime(t *classes.TimeOfDay) string {
+	if t == nil {
+		return "none"
+	}
+	return string(*t)
 }
 
 // parseCenterIDs validates and de-duplicates --center, keeping first-seen
