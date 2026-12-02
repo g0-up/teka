@@ -133,7 +133,9 @@ balance stays on that period's invoice instead of being copied into the next
 one's `opening_balance`. The migration recomputes `total_due` and `status` for
 every invoice whose `opening_balance` is non-zero and keeps the column's
 values, which the payment allocation rebuild shipped in the same release uses
-to find affected contacts.
+to find affected contacts: those with an issued, partially paid or paid
+invoice whose `opening_balance` is non-zero. A balance carried only on a
+draft or a void moved no money, so its contact is left alone.
 
 - Stop the API before this migration runs and keep it stopped until the
   allocation rebuild has been applied, so nobody sees an invoice whose
@@ -145,6 +147,46 @@ to find affected contacts.
   `migrate down` at this point — the down migration adds `opening_balance`
   back into `total_due` while the allocations already follow the new model,
   so every affected total would be wrong.
+
+The release runs in this order, with the new image already set as
+`API_IMAGE`. `$COMPOSE` stands for the full
+`docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.homelab.yml`
+prefix from [Validate and start](#validate-and-start):
+
+1. Stop the API: `$COMPOSE stop api`.
+2. Back up the database, for example
+   `pg_dump --format=custom --file=teka-pre-000039.dump "$API_DATABASE_URL"`,
+   and confirm the dump is non-empty before going on.
+3. Migrate: `$COMPOSE run --rm --no-deps migrate`, then
+   `$COMPOSE run --rm --no-deps migrate migrate status` must report version 39.
+4. Rebuild the payment allocations of every live center. List the centers
+   with `psql "$API_DATABASE_URL" -Atc "SELECT id FROM centers WHERE deleted_at IS NULL ORDER BY id"`
+   and pass each as `--center`. The log must be a new file on a host
+   directory mounted into the container, outside any git checkout, and
+   writable by the image's non-root user (uid 65532):
+
+   ```bash
+   install -d -m 0700 -o 65532 /srv/teka-ops
+   # Dry run first: prints counts only and writes nothing.
+   $COMPOSE run --rm --no-deps -v /srv/teka-ops:/ops migrate \
+     rebuild-allocations --center <id> [--center <id> ...] --log /ops/rebuild-dry-run.log
+   # Apply. --force is required against production.
+   $COMPOSE run --rm --no-deps -v /srv/teka-ops:/ops migrate \
+     rebuild-allocations --center <id> [--center <id> ...] --apply --force --log /ops/rebuild-apply.log
+   # Second run: must report "changed 0".
+   $COMPOSE run --rm --no-deps -v /srv/teka-ops:/ops migrate \
+     rebuild-allocations --center <id> [--center <id> ...] --log /ops/rebuild-recheck.log
+   ```
+
+   Check that the printed target database is the production one before
+   applying. Stdout carries counts only; the log holds the per-contact detail
+   (contact, payment and invoice ids), so keep it on the host and never commit
+   it. A non-zero exit means some contacts did not come out at their true
+   debt: those were rolled back, the rest were committed, and the log lists
+   them with outcome `mismatch`. Skipped contacts (`skip` lines: a hand-picked
+   split, a student who changed contact, a hand fix, or a reversal that does
+   not cancel) and `review` invoices are left for a person to settle.
+5. Start the API: `$COMPOSE up -d api`.
 
 ## Topology
 
