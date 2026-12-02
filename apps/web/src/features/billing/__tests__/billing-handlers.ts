@@ -67,8 +67,8 @@ const multiClassLines: InvoiceLine[] = [
   },
 ];
 
-/** Single-class student carrying nợ cũ from a previous closed period. */
-const carriedDebtLines: InvoiceLine[] = [
+/** Single-class student, billed for this period only. */
+const singleClassLines: InvoiceLine[] = [
   {
     enrollment_id: "enrollment-toan-b",
     class_id: "class-toan",
@@ -83,7 +83,7 @@ const carriedDebtLines: InvoiceLine[] = [
 
 function buildRows(adjustmentByInvoice: Map<string, number>): ReviewRow[] {
   const multiClassAdjustment = adjustmentByInvoice.get("invoice-multi") ?? 0;
-  const carriedDebtAdjustment = adjustmentByInvoice.get("invoice-debt") ?? 0;
+  const singleClassAdjustment = adjustmentByInvoice.get("invoice-debt") ?? 0;
   return [
     {
       invoice_id: "invoice-multi",
@@ -92,7 +92,6 @@ function buildRows(adjustmentByInvoice: Map<string, number>): ReviewRow[] {
       student_name: "Nguyễn Văn An",
       contact_name: "Nguyễn Thị Bình",
       lines: multiClassLines,
-      opening_balance: 0,
       current_charge: 960000,
       adjustment_total: multiClassAdjustment,
       total_due: 960000 + multiClassAdjustment,
@@ -103,11 +102,10 @@ function buildRows(adjustmentByInvoice: Map<string, number>): ReviewRow[] {
       contact_id: "contact-debt",
       student_name: "Trần Thị Cúc",
       contact_name: "Trần Văn Dũng",
-      lines: carriedDebtLines,
-      opening_balance: 200000,
+      lines: singleClassLines,
       current_charge: 600000,
-      adjustment_total: carriedDebtAdjustment,
-      total_due: 200000 + 600000 + carriedDebtAdjustment,
+      adjustment_total: singleClassAdjustment,
+      total_due: 600000 + singleClassAdjustment,
     },
   ];
 }
@@ -123,12 +121,11 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
   const totals = invoices.reduce(
     (acc, row) => ({
       student_count: acc.student_count + 1,
-      total_opening: acc.total_opening + row.opening_balance,
       total_charge: acc.total_charge + row.current_charge,
       total_adjustment: acc.total_adjustment + row.adjustment_total,
       total_due: acc.total_due + row.total_due,
     }),
-    { student_count: 0, total_opening: 0, total_charge: 0, total_adjustment: 0, total_due: 0 },
+    { student_count: 0, total_charge: 0, total_adjustment: 0, total_due: 0 },
   );
   return { invoices, totals };
 }

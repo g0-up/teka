@@ -45,14 +45,15 @@ describe("BillingReviewPage", () => {
     // student name appears exactly once despite Toán and Văn both showing.
     expect(tableUtils.getAllByText("Nguyễn Văn An")).toHaveLength(1);
     // "Toán 6A" shows twice — once for the multi-class student's first line,
-    // once for the carried-debt student's single line — while "Văn 6A" is
+    // once for the single-class student's line — while "Văn 6A" is
     // unique to the multi-class student's second line.
     expect(tableUtils.getAllByText("Toán 6A")).toHaveLength(2);
     expect(tableUtils.getByText("Văn 6A")).toBeInTheDocument();
 
-    // The carried-debt student's nợ cũ is visible and distinguished from the
-    // multi-class student's zero opening balance.
     expect(tableUtils.getAllByText("Trần Thị Cúc")).toHaveLength(1);
+    // Each total covers this period only: no column copies an earlier
+    // period's debt into the row.
+    expect(tableUtils.queryByText("Nợ cũ")).not.toBeInTheDocument();
   });
 
   it("disables close and links the blocking session's attendance screen", async () => {

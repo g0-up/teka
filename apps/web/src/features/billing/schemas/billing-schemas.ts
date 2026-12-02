@@ -50,7 +50,8 @@ export const reviewRowSchema = z.object({
   student_name: z.string(),
   contact_name: z.string(),
   lines: z.array(invoiceLineSchema),
-  opening_balance: z.number().int(),
+  /** Deprecated and always 0 server-side; parsed only so an older payload still validates. */
+  opening_balance: z.number().int().optional(),
   current_charge: z.number().int(),
   adjustment_total: z.number().int(),
   total_due: z.number().int(),
@@ -61,7 +62,8 @@ export type ReviewRow = z.infer<typeof reviewRowSchema>;
 /** `billing.PreviewTotals` — the review screen's grand-total footer. */
 export const reviewTotalsSchema = z.object({
   student_count: z.number().int(),
-  total_opening: z.number().int(),
+  /** Deprecated and always 0 server-side; parsed only so an older payload still validates. */
+  total_opening: z.number().int().optional(),
   total_charge: z.number().int(),
   total_adjustment: z.number().int(),
   total_due: z.number().int(),

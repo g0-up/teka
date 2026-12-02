@@ -589,7 +589,6 @@ export function makePreview(overrides: Record<string, unknown> = {}) {
     invoices: [],
     totals: {
       student_count: 0,
-      total_opening: 0,
       total_charge: 0,
       total_adjustment: 0,
       total_due: 0,

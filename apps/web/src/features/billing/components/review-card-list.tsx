@@ -60,12 +60,6 @@ export function ReviewCardList({ rows, closed, onAdjust }: ReviewCardListProps) 
 
           <div className="mt-3 flex flex-col gap-1 border-t border-line-100 pt-3 text-[13px]">
             <div className="flex justify-between">
-              <span className="text-ink-500">Nợ cũ</span>
-              <span className={row.opening_balance !== 0 ? "font-semibold text-coral-600" : ""}>
-                {formatMoney(row.opening_balance)}
-              </span>
-            </div>
-            <div className="flex justify-between">
               <span className="text-ink-500">Điều chỉnh</span>
               <span className={row.adjustment_total !== 0 ? "font-semibold text-sun-600" : ""}>
                 {row.adjustment_total > 0 ? "+" : ""}

@@ -81,7 +81,8 @@ export const classCollectionRowSchema = z.object({
   billable_count: z.number().int(),
   absent_count: z.number().int(),
   line_amount: z.number(),
-  invoice_opening_balance: z.number(),
+  /** Deprecated and always 0 server-side; parsed only so an older payload still validates. */
+  invoice_opening_balance: z.number().optional(),
   invoice_total_due: z.number(),
   invoice_paid_amount: z.number(),
   invoice_outstanding: z.number(),

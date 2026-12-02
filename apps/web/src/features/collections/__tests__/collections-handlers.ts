@@ -108,7 +108,7 @@ export const contactTwoChildren = {
   phone: "+84987654321",
 };
 
-/** Single child, carrying nợ cũ (opening balance) into this period, fully unpaid. */
+/** Single child, fully unpaid this period. */
 export const contactSingleChildOwing = {
   id: "c2000000-0000-4000-8000-000000000002",
   full_name: "Nguyễn Thị Lan",
@@ -141,7 +141,6 @@ interface Invoice {
   billable_count: number;
   absent_count: number;
   line_amount: number;
-  opening_balance: number;
   total_due: number;
   paid_amount: number;
   outstanding: number;
@@ -168,7 +167,6 @@ function buildInvoices(): Invoice[] {
       billable_count: 8,
       absent_count: 0,
       line_amount: 500000,
-      opening_balance: 0,
       total_due: 500000,
       paid_amount: 500000,
       outstanding: 0,
@@ -185,7 +183,6 @@ function buildInvoices(): Invoice[] {
       billable_count: 6,
       absent_count: 1,
       line_amount: 450000,
-      opening_balance: 0,
       total_due: 450000,
       paid_amount: 450000,
       outstanding: 0,
@@ -202,10 +199,9 @@ function buildInvoices(): Invoice[] {
       billable_count: 8,
       absent_count: 0,
       line_amount: 500000,
-      opening_balance: 200000,
-      total_due: 700000,
+      total_due: 500000,
       paid_amount: 0,
-      outstanding: 700000,
+      outstanding: 500000,
     },
     {
       id: invoiceStudentC,
@@ -219,7 +215,6 @@ function buildInvoices(): Invoice[] {
       billable_count: 8,
       absent_count: 0,
       line_amount: 500000,
-      opening_balance: 0,
       total_due: 500000,
       paid_amount: 300000,
       outstanding: 200000,
@@ -236,7 +231,6 @@ function buildInvoices(): Invoice[] {
       billable_count: 8,
       absent_count: 0,
       line_amount: 500000,
-      opening_balance: 0,
       total_due: 500000,
       paid_amount: 0,
       outstanding: 500000,
@@ -253,7 +247,6 @@ function buildInvoices(): Invoice[] {
       billable_count: 6,
       absent_count: 1,
       line_amount: 450000,
-      opening_balance: 0,
       total_due: 450000,
       paid_amount: 0,
       outstanding: 450000,
@@ -483,7 +476,6 @@ function toClassRow(invoice: Invoice): ClassCollectionRow {
     billable_count: invoice.billable_count,
     absent_count: invoice.absent_count,
     line_amount: invoice.line_amount,
-    invoice_opening_balance: invoice.opening_balance,
     invoice_total_due: invoice.total_due,
     invoice_paid_amount: invoice.paid_amount,
     invoice_outstanding: invoice.outstanding,
@@ -514,7 +506,6 @@ function messageTextFor(contactId: string, purpose: "statements" | "reminder"): 
     (inv) =>
       `${inv.student_name}: ${inv.billable_count} buổi, ${inv.line_amount.toLocaleString("vi-VN")}đ`,
   );
-  const openingTotal = invoices.reduce((sum, inv) => sum + inv.opening_balance, 0);
   const totalDue = invoices.reduce((sum, inv) => sum + inv.total_due, 0);
   const header =
     purpose === "reminder"
@@ -524,11 +515,8 @@ function messageTextFor(contactId: string, purpose: "statements" | "reminder"): 
     header,
     `Kính gửi ${contactName},`,
     ...lines,
-    openingTotal > 0 ? `Nợ cũ: ${openingTotal.toLocaleString("vi-VN")}đ` : null,
     `Tổng: ${totalDue.toLocaleString("vi-VN")}đ`,
-  ]
-    .filter((line): line is string => Boolean(line))
-    .join("\n");
+  ].join("\n");
 }
 
 export const collectionsHandlers = [

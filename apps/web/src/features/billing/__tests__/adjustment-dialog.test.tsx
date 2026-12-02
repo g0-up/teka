@@ -17,7 +17,6 @@ const row: ReviewRow = {
   student_name: "Nguyễn Văn An",
   contact_name: "Nguyễn Thị Bình",
   lines: [],
-  opening_balance: 0,
   current_charge: 960000,
   adjustment_total: 0,
   total_due: 960000,
