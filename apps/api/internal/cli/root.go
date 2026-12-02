@@ -16,7 +16,7 @@ var rootCmd = &cobra.Command{
 }
 
 func init() {
-	rootCmd.AddCommand(serveCmd, migrateCmd, seedCmd, createCenterCmd, resetPasswordCmd)
+	rootCmd.AddCommand(serveCmd, migrateCmd, seedCmd, createCenterCmd, resetPasswordCmd, rebuildAllocationsCmd)
 }
 
 // Execute runs the root command and exits non-zero on error. The version is
