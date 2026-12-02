@@ -375,6 +375,36 @@ The API image is distroless, so probes must be HTTP probes from the
 orchestrator — there is no shell or wget inside the container for a
 compose-style CMD healthcheck.
 
+## Reconciling class sessions
+
+`reconcile-sessions` aligns each class's untouched sessions from tomorrow on
+with its current timetable, which repairs drift left by timetable edits made
+before the API began reconciling them itself. It is a dry run unless `--apply`
+is given; `--apply` requires `--log`, and in production it also requires
+`--force`. Run `api reconcile-sessions --help` for the full contract,
+including the log format and how to undo a change.
+
+The change log is the only record of which sessions were removed or retimed,
+so handle `--log` with care:
+
+- Point it at a host directory mounted into the container. A log written to
+  the container's own filesystem is lost with the container. The image is
+  distroless and runs as `nonroot` (uid 65532), so that uid must be able to
+  write to the directory, and the directory must sit outside any git
+  checkout.
+- The file must not exist yet: it is created exclusively and never
+  overwritten. A dry run with `--log` and the `--apply` that follows
+  therefore need different file names.
+
+```bash
+docker run --rm -e ... -v /srv/teka/ops:/ops \
+  ghcr.io/OWNER/REPO/api:X.Y.Z reconcile-sessions \
+  --center <center-id> --log /ops/reconcile-dry-run.tsv
+docker run --rm -e ... -v /srv/teka/ops:/ops \
+  ghcr.io/OWNER/REPO/api:X.Y.Z reconcile-sessions \
+  --center <center-id> --apply --force --log /ops/reconcile-apply.tsv
+```
+
 ## Seeding
 
 `seed` creates the development/demo users (idempotent, dev passwords). It is a
