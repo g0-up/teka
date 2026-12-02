@@ -163,7 +163,7 @@ targeting the owner's statements for a delegated send, replaying a roster
 import into the owner's contact book, a background notification run), it names
 those rows with `authctx.Anchor{TeacherID, CenterID}` — `sc.AnchorTo(row.TeacherID)`
 when a caller is in hand, `sc.Self()` for the caller's own rows, a plain literal
-where there is no caller (a public statement token, a run job). An Anchor
+where there is no caller (a background notification run job). An Anchor
 carries no authority: it has no `IsOwner`, no `Perms`, no widening helpers, and
 no path back to `Scope`, so a repository method that takes one filters by
 exactly `center_id = a.CenterID AND teacher_id = a.TeacherID` through an
@@ -293,10 +293,7 @@ caller sees a contact's phone iff `Scope.PhoneVisible()`, which is exactly
 `reports.send` through the key it implies. No class staff assignment widens it,
 hoc_vu included, so repositories always return the stored phone and services
 null the DTO field — `null`, never an empty string. Masked surfaces: student
-reads, statements (including the family statement URL, which is a bearer token
-and is returned only to `ReportsOversight()` callers — that field stays
-send-gated, not read-gated, since exposing the link is itself a sending act),
-the notification ledger, collections, and the rows of a bulk-send response
+reads, statements, the notification ledger, collections, and the rows of a bulk-send response
 (`BulkSendRow.phone`). Sending paths (statements, notifications, zalo) read the
 phone server-side, so a sender who cannot see a phone can still send — a
 hoc_vu's class-scoped `zalo_personal` send resolves Zalo ids through

@@ -111,6 +111,21 @@ a safe rollback path before the schema it touches holds production data (see
 [`adding-permissions.md`](./adding-permissions.md#4-choose-the-database-rollout-policy)
 for the same rule applied to a permission backfill).
 
+**Statement token invalidation (`000038_invalidate_statement_tokens`)**: the
+release that removes the public statement page overwrites every
+`statements.token_hash` with a random value.
+
+- Stop the API before this migration runs and start the new image only
+  afterwards. An older binary still running after the `UPDATE` would keep
+  minting deterministic, guessable tokens for the statements it creates.
+- The API no longer reads the statement token key or the shared bank
+  variables. Remove those lines from the production env file (the exact names
+  are in the 2026-12-02 entry of [`adr.md`](../adr.md)); leaving them in place
+  is harmless but misleading.
+- Rollback: with the **new** image, run `migrate down 1` first (a no-op that
+  only steps the recorded version back to 37, so the old hashes stay
+  overwritten), then deploy the old image.
+
 ## Topology
 
 ```

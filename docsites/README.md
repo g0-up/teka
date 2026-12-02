@@ -47,7 +47,7 @@ Nếu quên mật khẩu, bấm liên kết **Quên mật khẩu?** ngay dưới
 
 ![Hồ sơ giáo viên](images/profile.png)
 
-Thông tin trong hồ sơ xuất hiện trên tin nhắn học phí và trang dành cho phụ huynh.
+Thông tin trong hồ sơ là thông tin hiển thị của bạn trong Teka. Không có trang công khai nào cho phụ huynh.
 
 **Thông tin cá nhân**
 - Chỉnh **Tên hiển thị**, **Môn dạy** và **Số điện thoại (Zalo)**.
