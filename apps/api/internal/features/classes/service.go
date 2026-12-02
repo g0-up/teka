@@ -32,12 +32,28 @@ type StaffSeeder interface {
 	RolesByClass(ctx context.Context, teacherID, centerID uuid.UUID, classIDs []uuid.UUID) (map[uuid.UUID][]string, error)
 }
 
+// SessionReconciler aligns a class's untouched sessions from tomorrow on with
+// its current window and schedules. A future ad-hoc session whose date the
+// new schedule no longer produces is removed too: there is no UI to create one.
+//
+// a is the class's own anchor, never the caller's; every caller in this
+// package passes it only after a scoped write or GetByID(sc) on the class,
+// which is what makes trusting it safe. *sessions.Service satisfies this —
+// declared here because sessions already imports classes.
+type SessionReconciler interface {
+	ReconcileFutureSessions(ctx context.Context, a authctx.Anchor, class Class, schedules []Schedule) error
+}
+
 // Service owns class business rules: atomic create-with-schedules, the
 // archive-vs-delete distinction, and effective-range schedule management.
 type Service struct {
 	repo  Repository
 	tx    database.TxManager
 	staff StaffSeeder
+	// sessions is nil until SetSessionReconciler wires it in router.go; every
+	// call site skips reconciliation while it is unset, so seeds and tests
+	// that never build sessions keep working unchanged.
+	sessions SessionReconciler
 }
 
 // NewService builds the classes service. staff is required: every class must
@@ -45,6 +61,65 @@ type Service struct {
 // scoping would silently exclude the primary teacher.
 func NewService(repo Repository, tx database.TxManager, staff StaffSeeder) *Service {
 	return &Service{repo: repo, tx: tx, staff: staff}
+}
+
+// SetSessionReconciler wires session reconciliation in after the sessions
+// service exists (it is built from this one, so it cannot be a NewService
+// parameter). Safe to leave unset.
+func (s *Service) SetSessionReconciler(r SessionReconciler) {
+	s.sessions = r
+}
+
+// classAnchor is the class's own teacher and center.
+func classAnchor(c *Class) authctx.Anchor {
+	return authctx.Anchor{TeacherID: c.TeacherID, CenterID: c.CenterID}
+}
+
+// reconcileSessions hands the class's full live timetable to the session
+// reconciler on the context's transaction. The caller must already hold the
+// class row lock (LockAnchored) and have reached the class through a scoped
+// write or read.
+func (s *Service) reconcileSessions(ctx context.Context, a authctx.Anchor, class *Class) error {
+	if s.sessions == nil {
+		return nil
+	}
+	schedules, err := s.repo.ListSchedulesAnchored(ctx, a, class.ID)
+	if err != nil {
+		return err
+	}
+	return s.sessions.ReconcileFutureSessions(ctx, a, *class, schedules)
+}
+
+// LockForReconcile resolves a live class (active or archived) through sc,
+// locks its row and returns it with its full live timetable, read after the
+// lock so a concurrent schedule edit cannot hand back a stale one. It exists
+// for the operator's bulk session reconciliation and must run inside a
+// transaction: the lock is held until that transaction ends.
+func (s *Service) LockForReconcile(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, []Schedule, error) {
+	class, err := s.repo.GetByID(ctx, sc, classID)
+	if err != nil {
+		return nil, nil, translate(err)
+	}
+	a := classAnchor(class)
+	locked, err := s.repo.LockAnchored(ctx, a, classID)
+	if err != nil {
+		return nil, nil, translate(err)
+	}
+	schedules, err := s.repo.ListSchedulesAnchored(ctx, a, classID)
+	if err != nil {
+		return nil, nil, apperror.Internal(err)
+	}
+	return locked, schedules, nil
+}
+
+// sameDate compares two optional calendar dates by year, month and day.
+func sameDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd
 }
 
 // Create inserts the class and its schedule rows as the caller's own —
@@ -372,6 +447,8 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 		return nil, err
 	}
 	anchor := authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}
+	// Only a window change moves which dates the timetable produces.
+	windowChanged := !sameDate(&class.StartDate, &startDate) || !sameDate(class.EndDate, endDate)
 	class.Name = req.Name
 	class.StartDate = startDate
 	class.EndDate = endDate
@@ -417,6 +494,11 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 		class.StudyMode = mode
 	}
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if windowChanged {
+			if _, err := s.repo.LockAnchored(ctx, anchor, class.ID); err != nil {
+				return err
+			}
+		}
 		if req.CourseID != nil {
 			// Resolved under the same transaction as the write so the
 			// share lock on the course holds until the class row lands.
@@ -449,10 +531,13 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 			}
 			class.NextClassID = nextChildID
 		}
+		if windowChanged {
+			return s.reconcileSessions(ctx, anchor, class)
+		}
 		return nil
 	})
 	if err != nil {
-		return nil, codeConflictOr(err, class.Code)
+		return nil, translate(codeConflictOr(err, class.Code))
 	}
 	return class, nil
 }
@@ -597,9 +682,24 @@ func (s *Service) Stats(ctx context.Context, sc authctx.Scope, today time.Time, 
 }
 
 // Archive flips the class to archived — the normal end-of-term action, and
-// idempotent.
+// idempotent. Its untouched sessions from tomorrow on are removed in the same
+// transaction; generation never re-creates them for an archived class.
 func (s *Service) Archive(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error) {
-	if err := s.repo.Archive(ctx, sc, classID); err != nil {
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.Archive(ctx, sc, classID); err != nil {
+			return err
+		}
+		class, err := s.repo.GetByID(ctx, sc, classID)
+		if err != nil {
+			return err
+		}
+		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+		if err != nil {
+			return err
+		}
+		return s.reconcileSessions(ctx, classAnchor(locked), locked)
+	})
+	if err != nil {
 		return nil, translate(err)
 	}
 	return s.Get(ctx, sc, classID)
@@ -609,7 +709,8 @@ func (s *Service) Archive(ctx context.Context, sc authctx.Scope, classID uuid.UU
 // enrolled in refuses with 409 and points at archiving instead — soft delete
 // would leave live enrollments dangling on an invisible class.
 func (s *Service) Delete(ctx context.Context, sc authctx.Scope, classID uuid.UUID) error {
-	if _, err := s.repo.GetByID(ctx, sc, classID); err != nil {
+	class, err := s.repo.GetByID(ctx, sc, classID)
+	if err != nil {
 		return translate(err)
 	}
 	open, err := s.repo.CountOpenEnrollments(ctx, sc, classID)
@@ -622,19 +723,43 @@ func (s *Service) Delete(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 		appErr.Err = ErrHasOpenEnrollments
 		return appErr
 	}
-	return translate(s.repo.SoftDelete(ctx, sc, classID))
+	return translate(s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.SoftDelete(ctx, sc, classID); err != nil {
+			return err
+		}
+		// The row is gone from every deleted_at-filtered read now, so the
+		// reconciler gets the copy locked just before the delete, marked
+		// deleted; its own lock re-reads the row unfiltered and agrees.
+		locked.DeletedAt = gorm.DeletedAt{Time: time.Now(), Valid: true}
+		return s.reconcileSessions(ctx, classAnchor(locked), locked)
+	}))
 }
 
 // addSchedule is the shared core behind AddSchedule and AddScheduleAnchored:
 // it builds one schedule row anchored on a — startDate defaults a blank
-// effective_from — and inserts it.
+// effective_from — and inserts it, then reconciles the class's sessions in
+// the same transaction. a must be the class's own anchor.
 func (s *Service) addSchedule(ctx context.Context, a authctx.Anchor, classID uuid.UUID, startDate time.Time, req ScheduleRequest) (*Schedule, error) {
 	schedule, err := scheduleFromRequest(a.TeacherID, a.CenterID, classID, startDate, req)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.AddSchedule(ctx, schedule); err != nil {
-		return nil, err
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockAnchored(ctx, a, classID)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.AddSchedule(ctx, schedule); err != nil {
+			return err
+		}
+		return s.reconcileSessions(ctx, a, locked)
+	})
+	if err != nil {
+		return nil, translate(err)
 	}
 	return schedule, nil
 }
@@ -658,7 +783,8 @@ func (s *Service) AddSchedule(ctx context.Context, sc authctx.Scope, classID uui
 // AddScheduleAnchored is AddSchedule's import counterpart: the caller already
 // resolved the class (FindActiveByName) and holds its own anchor and start
 // date directly, so this skips the GetByID re-fetch AddSchedule needs to
-// learn them.
+// learn them. It reconciles sessions like AddSchedule: the import adds slots
+// to a class that may already have sessions on file.
 func (s *Service) AddScheduleAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID, startDate time.Time, req ScheduleRequest) (*Schedule, error) {
 	return s.addSchedule(ctx, a, classID, startDate, req)
 }
@@ -684,15 +810,43 @@ func (s *Service) UpdateSchedule(ctx context.Context, sc authctx.Scope, classID,
 	schedule.DurationMin = req.DurationMin
 	schedule.EffectiveFrom = effectiveFrom
 	schedule.EffectiveTo = effectiveTo
-	if err := s.repo.UpdateSchedule(ctx, schedule); err != nil {
-		return nil, err
+	class, err := s.repo.GetByID(ctx, sc, classID)
+	if err != nil {
+		return nil, translate(err)
+	}
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.UpdateSchedule(ctx, schedule); err != nil {
+			return err
+		}
+		return s.reconcileSessions(ctx, classAnchor(locked), locked)
+	})
+	if err != nil {
+		return nil, translate(err)
 	}
 	return schedule, nil
 }
 
-// DeleteSchedule soft-deletes a timetable row.
+// DeleteSchedule soft-deletes a timetable row and reconciles the class's
+// sessions in the same transaction.
 func (s *Service) DeleteSchedule(ctx context.Context, sc authctx.Scope, classID, scheduleID uuid.UUID) error {
-	return translate(s.repo.SoftDeleteSchedule(ctx, sc, classID, scheduleID))
+	class, err := s.repo.GetByID(ctx, sc, classID)
+	if err != nil {
+		return translate(err)
+	}
+	return translate(s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockAnchored(ctx, classAnchor(class), classID)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.SoftDeleteSchedule(ctx, sc, classID, scheduleID); err != nil {
+			return err
+		}
+		return s.reconcileSessions(ctx, classAnchor(locked), locked)
+	}))
 }
 
 // ListEffectiveSchedules exposes the session-generation contract: rows whose

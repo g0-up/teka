@@ -55,7 +55,7 @@ func (f *fakeClassSource) addClass(teacherID uuid.UUID, startDate time.Time, end
 		teacherID: teacherID,
 		class: &classes.Class{
 			ID: classID, TeacherID: teacherID, CenterID: teacherID, Name: "Fixture Class",
-			StartDate: startDate, EndDate: endDate,
+			StartDate: startDate, EndDate: endDate, Status: classes.StatusActive,
 		},
 	}
 	return classID
@@ -228,6 +228,68 @@ func visible(sc authctx.Scope, r *fakeSessionRow) bool {
 		return false
 	}
 	return sc.IsOwner || r.TeacherID == sc.TeacherID
+}
+
+func (f *fakeRepository) WithinTx(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+// LockClass reads the fixture class's status; the fake has no concurrency to
+// lock against, so only the status and center checks are faithful.
+func (f *fakeRepository) LockClass(_ context.Context, a authctx.Anchor, classID uuid.UUID, _ bool) (ClassLock, error) {
+	c, ok := f.classes.rows[classID]
+	if !ok || c.class.CenterID != a.CenterID {
+		return ClassLock{}, ErrNotFound
+	}
+	return ClassLock{Status: c.class.Status, Deleted: c.class.DeletedAt.Valid}, nil
+}
+
+// LockUntouchedFrom treats a row carrying any attendance tally as touched;
+// notes, marks and scores have no fake table and are proven against Postgres.
+func (f *fakeRepository) LockUntouchedFrom(_ context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error) {
+	var out []Session
+	for _, r := range f.rows {
+		if r.deleted || r.ClassID != classID || r.CenterID != a.CenterID || r.TeacherID != a.TeacherID {
+			continue
+		}
+		if r.SessionDate.Before(from) || r.Status != StatusPlanned || r.AttendanceConfirmedAt != nil {
+			continue
+		}
+		if r.present+r.late+r.absent+r.excused > 0 {
+			continue
+		}
+		out = append(out, r.Session)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID.String() < out[j].ID.String() })
+	return out, nil
+}
+
+func (f *fakeRepository) SoftDeleteByIDs(_ context.Context, a authctx.Anchor, ids []uuid.UUID) (int64, error) {
+	var n int64
+	for _, sid := range ids {
+		if r, ok := f.rows[sid]; ok && !r.deleted && r.CenterID == a.CenterID && r.TeacherID == a.TeacherID {
+			r.deleted = true
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeRepository) SetStartTime(_ context.Context, a authctx.Anchor, sid uuid.UUID, startTime *classes.TimeOfDay) error {
+	r, ok := f.rows[sid]
+	if !ok || r.deleted || r.CenterID != a.CenterID || r.TeacherID != a.TeacherID {
+		return ErrNotFound
+	}
+	r.StartTime = startTime
+	return nil
+}
+
+func (f *fakeRepository) LockForWrite(_ context.Context, sc authctx.Scope, sid uuid.UUID) error {
+	r, ok := f.rows[sid]
+	if !ok || r.deleted || r.CenterID != sc.CenterID {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func sameCalendarDate(a, b time.Time) bool {

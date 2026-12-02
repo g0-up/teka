@@ -47,10 +47,14 @@ type fakeSession struct {
 
 type fakeSessionStore struct {
 	rows map[uuid.UUID]*fakeSession
+	// goneOnLock lists sessions a concurrent reconcile removes while the
+	// attendance write waits for the row lock.
+	goneOnLock map[uuid.UUID]bool
+	locked     []uuid.UUID
 }
 
 func newFakeSessionStore() *fakeSessionStore {
-	return &fakeSessionStore{rows: map[uuid.UUID]*fakeSession{}}
+	return &fakeSessionStore{rows: map[uuid.UUID]*fakeSession{}, goneOnLock: map[uuid.UUID]bool{}}
 }
 
 // addSession stamps CenterID the same as teacherID: these unit tests exercise
@@ -97,6 +101,15 @@ func (f *fakeSessionStore) MarkHeldAndConfirmed(_ context.Context, sc authctx.Sc
 	}
 	r.Status = sessions.StatusHeld
 	r.AttendanceConfirmedAt = &at
+	return nil
+}
+
+func (f *fakeSessionStore) LockForAttendance(_ context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
+	r, ok := f.rows[sessionID]
+	if !ok || r.CenterID != sc.CenterID || f.goneOnLock[sessionID] {
+		return sessions.ErrNotFound
+	}
+	f.locked = append(f.locked, sessionID)
 	return nil
 }
 
@@ -360,6 +373,37 @@ func TestConfirmTransitionsSessionToHeld(t *testing.T) {
 	}
 	if out.AttendanceConfirmedAt == nil {
 		t.Fatalf("confirm must stamp attendance_confirmed_at")
+	}
+}
+
+func TestConfirmLocksSessionBeforeWritingAndYieldsToARemoval(t *testing.T) {
+	svc, deps := newTestService()
+	ctx := context.Background()
+	teacherID, classID := id.New(), id.New()
+	sc := authctx.Scope{TeacherID: teacherID, CenterID: teacherID, IsOwner: true}
+	deps.roster.addEnrollment(classID, id.New())
+	kept := deps.sessions.addSession(teacherID, classID, time.Now(), sessions.StatusPlanned)
+	removed := deps.sessions.addSession(teacherID, classID, time.Now().AddDate(0, 0, 7), sessions.StatusPlanned)
+	deps.sessions.goneOnLock[removed] = true
+
+	if _, err := svc.Confirm(ctx, sc, kept, ConfirmRequest{}); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if len(deps.sessions.locked) != 1 || deps.sessions.locked[0] != kept {
+		t.Fatalf("confirm must row-lock its session, locked %v", deps.sessions.locked)
+	}
+
+	_, err := svc.Confirm(ctx, sc, removed, ConfirmRequest{})
+	if apperror.From(err).Code != apperror.CodeNotFound {
+		t.Fatalf("a session removed while the write waited must be 404, got %v", err)
+	}
+	for _, r := range deps.repo.rows {
+		if r.SessionID == removed {
+			t.Fatalf("no attendance may be written to a removed session, found %+v", r.Record)
+		}
+	}
+	if deps.sessions.rows[removed].Status != sessions.StatusPlanned {
+		t.Fatalf("a removed session must not be marked held")
 	}
 }
 

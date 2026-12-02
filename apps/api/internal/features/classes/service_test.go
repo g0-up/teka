@@ -188,6 +188,25 @@ func (f *fakeRepository) CreateWithSchedules(_ context.Context, class *Class, sc
 	return nil
 }
 
+func (f *fakeRepository) LockAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error) {
+	c, ok := f.classes[classID]
+	if !ok || c.deleted || c.CenterID != a.CenterID || c.TeacherID != a.TeacherID {
+		return nil, ErrNotFound
+	}
+	cp := c.Class
+	return &cp, nil
+}
+
+func (f *fakeRepository) ListSchedulesAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) ([]Schedule, error) {
+	var out []Schedule
+	for _, s := range f.liveSchedules(classID) {
+		if s.CenterID == a.CenterID && s.TeacherID == a.TeacherID {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepository) liveSchedules(classID uuid.UUID) []Schedule {
 	var out []Schedule
 	for _, s := range f.schedules {
