@@ -456,10 +456,10 @@ func TestReportsSendImpliedKeysParity(t *testing.T) {
 	recB := e.send(t, http.MethodPost, periodPath+"/notifications/run/resume", tokB, "")
 	require.Equal(t, http.StatusForbidden, recB.Code, "the implied keys must not pass the send-oversight gate")
 
-	// The statement's public link is a send-only field: populated for A,
-	// absent for B, on the very same generated statement.
-	require.Contains(t, stmtBodyA, `"url":"`, "reports.send must expose the statement's public link")
-	require.NotContains(t, stmtBodyB, `"url":"`, "the implied statements.view_all must not expose the send-only public link")
+	// Parents no longer get a statement link, so the deprecated url field is
+	// empty for every viewer, sender or not.
+	require.Contains(t, stmtBodyA, `"url":""`, "reports.send must not expose a statement link")
+	require.Contains(t, stmtBodyB, `"url":""`, "the implied statements.view_all must not expose a statement link")
 
 	// Mapping a contact to a Zalo friend is send-only: A can, B (view_all
 	// only) and C (baseline) cannot.
