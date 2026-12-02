@@ -43,9 +43,10 @@ func WaitForBlockedBy(t testing.TB, db *gorm.DB, holderPID int) string {
 	return ""
 }
 
-// SessionRemover stands in for a timetable reconciliation that has locked a
-// session and is about to remove it: it holds FOR UPDATE on the session row
-// on its own transaction until RemoveAndCommit.
+// SessionRemover stands in for a timetable reconciliation about to remove
+// a session. It takes reconciliation's locks in reconciliation's order — the
+// session's class row FOR UPDATE, then the session row FOR UPDATE — on its
+// own transaction, and holds them until RemoveAndCommit.
 type SessionRemover struct {
 	tx        *gorm.DB
 	sessionID uuid.UUID
@@ -53,23 +54,42 @@ type SessionRemover struct {
 	PID int
 }
 
-// LockSessionForRemoval opens the remover's transaction and locks the
-// session the way the reconciliation does. The transaction rolls back at
-// cleanup unless RemoveAndCommit ran.
-func LockSessionForRemoval(t testing.TB, db *gorm.DB, sessionID uuid.UUID) *SessionRemover {
+// BeginSessionRemoval opens the remover's transaction and takes only its
+// first lock, the class row; LockSession takes the second. The transaction
+// rolls back at cleanup unless RemoveAndCommit ran.
+func BeginSessionRemoval(t testing.TB, db *gorm.DB, sessionID uuid.UUID) *SessionRemover {
 	t.Helper()
 	tx := db.Begin()
 	if tx.Error != nil {
 		t.Fatalf("begin remover: %v", tx.Error)
 	}
 	t.Cleanup(func() { tx.Rollback() })
-	if err := tx.Exec(`SELECT id FROM class_sessions WHERE id = ? FOR UPDATE`, sessionID).Error; err != nil {
-		t.Fatalf("lock session: %v", err)
+	if err := tx.Exec(`SELECT id FROM classes
+		WHERE id = (SELECT class_id FROM class_sessions WHERE id = ?) FOR UPDATE`, sessionID).Error; err != nil {
+		t.Fatalf("lock class: %v", err)
 	}
 	return &SessionRemover{tx: tx, sessionID: sessionID, PID: BackendPID(t, tx)}
 }
 
-// RemoveAndCommit soft-deletes the session and commits, releasing the lock.
+// LockSessionForRemoval is BeginSessionRemoval followed by LockSession: the
+// remover holds both locks when it returns.
+func LockSessionForRemoval(t testing.TB, db *gorm.DB, sessionID uuid.UUID) *SessionRemover {
+	t.Helper()
+	r := BeginSessionRemoval(t, db, sessionID)
+	r.LockSession(t)
+	return r
+}
+
+// LockSession takes the session row FOR UPDATE. It fails the test if the
+// lock cannot be granted, a deadlock included.
+func (r *SessionRemover) LockSession(t testing.TB) {
+	t.Helper()
+	if err := r.tx.Exec(`SELECT id FROM class_sessions WHERE id = ? FOR UPDATE`, r.sessionID).Error; err != nil {
+		t.Fatalf("lock session: %v", err)
+	}
+}
+
+// RemoveAndCommit soft-deletes the session and commits, releasing the locks.
 func (r *SessionRemover) RemoveAndCommit(t testing.TB) {
 	t.Helper()
 	if err := r.tx.Exec(`UPDATE class_sessions SET deleted_at = now() WHERE id = ?`, r.sessionID).Error; err != nil {

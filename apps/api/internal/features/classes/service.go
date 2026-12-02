@@ -728,8 +728,11 @@ func (s *Service) Delete(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 		if err != nil {
 			return err
 		}
-		// Counted under the class lock: a new enrollment's foreign-key
-		// check waits on it, so none can slip in between count and delete.
+		// Counted under the class lock, so every enrollment committed
+		// before it is counted. The lock does not stop one whose insert is
+		// waiting on its foreign-key check: that check only needs the class
+		// row to exist, a soft-deleted one does, so the insert resumes and
+		// commits after this delete.
 		open, err := s.repo.CountOpenEnrollments(ctx, sc, classID)
 		if err != nil {
 			return err

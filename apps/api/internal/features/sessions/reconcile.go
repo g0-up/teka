@@ -53,10 +53,14 @@ func (s *Service) ReconcileFutureSessions(ctx context.Context, a authctx.Anchor,
 // it still produces takes the timetable's start time. Nothing is inserted —
 // on-demand generation fills new dates the next time the range is read.
 //
-// Locks are taken in a fixed order — the class row, then the sessions by id
-// — matching generation (class row only) and the attendance, note, mark and
-// score writes (one session row, after at most a class-keyed advisory lock
-// reconciliation never takes), so none of them can deadlock another.
+// Locks are taken in a fixed order — the class row FOR UPDATE, then the
+// sessions by id. Generation takes the class row only. The attendance, note,
+// mark and score writes take the same order through LockForRecord: the class
+// row FOR KEY SHARE, which conflicts with this FOR UPDATE, then their one
+// session row. A write therefore never holds a session this call wants while
+// it waits for the class, which the score write's foreign key to classes
+// would otherwise make it do. The score write's class-keyed advisory lock,
+// taken before both, is one reconciliation never takes.
 func (s *Service) Reconcile(ctx context.Context, a authctx.Anchor, class classes.Class, schedules []classes.Schedule) (ReconcileResult, error) {
 	loc, err := s.teacherLocation(ctx, class.TeacherID)
 	if err != nil {

@@ -291,7 +291,7 @@ func TestReconcileSeesAttendanceCommittedWhileItWaited(t *testing.T) {
 		reconciled <- err
 	}()
 	// Let the attendance write commit only once the archive is queued
-	// behind its session lock.
+	// behind its record lock.
 	testutil.WaitForBlockedBy(t, st.db, writerPID)
 	close(release)
 	require.NoError(t, <-writer)

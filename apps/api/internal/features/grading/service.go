@@ -263,8 +263,10 @@ func (s *Service) PutSessionScores(ctx context.Context, sc authctx.Scope, sessio
 		if err := s.repo.LockClassForScoring(ctx, session.ClassID); err != nil {
 			return err
 		}
-		// After the class-keyed advisory lock, which reconciliation never
-		// takes, so the two locks cannot be acquired in opposite orders.
+		// Class row, then session row — reconciliation's order — so the
+		// score insert's foreign-key lock on the class is already held and
+		// never awaited while this holds the session. Taken after the
+		// class-keyed advisory lock, which reconciliation never takes.
 		if err := s.sessions.LockForRecord(ctx, sc, sessionID); err != nil {
 			return err
 		}

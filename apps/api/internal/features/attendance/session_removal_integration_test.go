@@ -19,12 +19,13 @@ import (
 // the confirm answers 404 and writes no record, so attendance never lands on
 // a session that is no longer on the calendar.
 //
-// The 404 and the empty table alone would hold without the session lock as
+// The 404 and the empty table alone would hold without the record lock as
 // well: the record insert's foreign-key check also queues behind the
 // remover, and the later held-and-confirmed update skips a deleted session
 // and fails the whole transaction. What the lock adds is the order — the
-// confirm waits before it writes anything, on the session row itself — so
-// the test pins that by checking which statement is the one left waiting.
+// confirm waits before it writes anything, on the class row the remover
+// locked first — so the test pins that by checking which statement is the
+// one left waiting.
 func TestConfirmWaitingOnARemovedSessionIsNotFoundAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	svc, db := newIntegrationService(t)
@@ -45,8 +46,7 @@ func TestConfirmWaitingOnARemovedSessionIsNotFoundAndWritesNothing(t *testing.T)
 		done <- err
 	}()
 	waiting := testutil.WaitForBlockedBy(t, db, remover.PID)
-	require.Contains(t, waiting, "FROM \"class_sessions\"", "the confirm must wait on the session lock, got %q", waiting)
-	require.Contains(t, waiting, "FOR UPDATE", "the confirm must wait on the session lock, got %q", waiting)
+	require.Contains(t, waiting, "FOR KEY SHARE", "the confirm must wait on the record lock's class row, got %q", waiting)
 
 	remover.RemoveAndCommit(t)
 

@@ -16,7 +16,7 @@ import (
 )
 
 // A note or marks write that reaches a session while a timetable
-// reconciliation holds it waits on the session row before writing anything;
+// reconciliation holds it waits on the class row before writing anything;
 // when the reconciliation removes the session the write answers 404 and
 // stores nothing, so no record lands on a session that is off the calendar.
 func TestNoteAndMarksWaitingOnARemovedSessionAreNotFoundAndWriteNothing(t *testing.T) {
@@ -51,8 +51,7 @@ func TestNoteAndMarksWaitingOnARemovedSessionAreNotFoundAndWriteNothing(t *testi
 		done := make(chan error, 1)
 		go func() { done <- write(session.ID) }()
 		waiting := testutil.WaitForBlockedBy(t, db, remover.PID)
-		require.Contains(t, waiting, `FROM "class_sessions"`, "%s must wait on the session lock, got %q", name, waiting)
-		require.Contains(t, waiting, "FOR UPDATE", "%s must wait on the session lock, got %q", name, waiting)
+		require.Contains(t, waiting, "FOR KEY SHARE", "%s must wait on the record lock's class row, got %q", name, waiting)
 
 		remover.RemoveAndCommit(t)
 		select {

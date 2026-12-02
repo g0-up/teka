@@ -114,10 +114,13 @@ type Repository interface {
 	SoftDeleteByIDs(ctx context.Context, a authctx.Anchor, ids []uuid.UUID) (int64, error)
 	// SetStartTime rewrites one session's start_time; nil clears it.
 	SetStartTime(ctx context.Context, a authctx.Anchor, id uuid.UUID, startTime *classes.TimeOfDay) error
-	// LockForWrite takes FOR UPDATE on one live session row in the caller's
-	// center, so a record write and a concurrent reconcile on the same
-	// session run one after the other. ErrNotFound when the row is gone,
-	// including when a reconcile soft-deleted it while this call waited.
+	// LockForWrite locks the session's class row FOR KEY SHARE, then takes
+	// FOR UPDATE on the live session row, both in the caller's center: the
+	// class-then-session order reconciliation uses, so a record write and a
+	// concurrent reconcile on the same session run one after the other and
+	// never wait on each other in opposite orders. ErrNotFound when the
+	// session is gone, including when a reconcile soft-deleted it while this
+	// call waited.
 	LockForWrite(ctx context.Context, sc authctx.Scope, id uuid.UUID) error
 }
 
@@ -485,9 +488,24 @@ func (r *gormRepository) SetStartTime(ctx context.Context, a authctx.Anchor, id 
 // LockForWrite filters by center only: the caller already passed the write
 // gate (GetWritable), which settled access — an assistant's stint included —
 // so re-applying an ownership filter here would wrongly refuse them.
+//
+// The two locks are two statements on purpose: within one statement Postgres
+// does not promise the order it locks the joined rows in. KEY SHARE is the
+// lock a record insert's foreign key to classes takes anyway; taking it up
+// front means the write never holds the session while it waits for a
+// reconcile's FOR UPDATE on the class. A missing session locks no class and
+// falls through to the not-found answer below.
 func (r *gormRepository) LockForWrite(ctx context.Context, sc authctx.Scope, id uuid.UUID) error {
+	db := database.FromContext(ctx, r.db)
+	if err := db.Exec(`SELECT 1 FROM classes
+		WHERE center_id = ? AND id = (
+			SELECT class_id FROM class_sessions
+			WHERE center_id = ? AND id = ? AND deleted_at IS NULL)
+		FOR KEY SHARE`, sc.CenterID, sc.CenterID, id).Error; err != nil {
+		return err
+	}
 	var row Session
-	err := database.FromContext(ctx, r.db).
+	err := db.
 		Select("class_sessions.id").
 		Where("class_sessions.center_id = ? AND class_sessions.id = ?", sc.CenterID, id).
 		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).

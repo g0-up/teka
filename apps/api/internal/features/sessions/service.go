@@ -528,8 +528,9 @@ func (s *Service) MarkHeldAndConfirmed(ctx context.Context, sc authctx.Scope, se
 	return translate(s.repo.MarkHeldAndConfirmed(ctx, sc, roles, sessionID, at))
 }
 
-// LockForRecord takes FOR UPDATE on the session row on the context's
-// transaction. Every write that can turn an untouched session into a touched
+// LockForRecord locks the session's class row FOR KEY SHARE and then the
+// session row FOR UPDATE on the context's transaction — the class-then-session
+// order reconciliation takes its locks in. Every write that can turn an untouched session into a touched
 // one — attendance, the class note, marks, scores — calls it first, so it and
 // a schedule reconcile on the same session run one after the other: whichever
 // commits second sees the other's result — the reconcile keeps a session that
