@@ -35,8 +35,7 @@ func TestRegisterFeaturesWiresTaskHandover(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	zaloSvc := newTestZaloService(t)
-	statementsSvc := statements.NewService(statements.NewRepository(nil), database.NewTxManager(nil),
-		cfg.Statements, statements.BankConfig{}, statements.NewQRBuilder())
+	statementsSvc := statements.NewService(statements.NewRepository(nil), database.NewTxManager(nil))
 	notificationsSvc := notifications.NewService(notifications.NewRepository(nil), database.NewTxManager(nil),
 		statementsSvc, zaloSvc, log, cfg.Notifications)
 	t.Cleanup(notificationsSvc.Close)

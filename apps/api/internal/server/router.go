@@ -96,10 +96,6 @@ func NewRouter(cfg *config.Config, log *slog.Logger, db *gorm.DB, zaloSvc *zalo.
 	v1.Use(middleware.RequestEvents(bus))
 	registerFeatures(v1, cfg, log, db, zaloSvc, statementsSvc, notificationsSvc, teachersSvc, centersSvc, authSvc, bus)
 
-	// Deliberately outside v1 and outside requireAuth: the only unauthenticated
-	// route in the product that serves child/money data.
-	statements.RegisterPublicRoutes(r, statements.NewPublicHandler(statementsSvc))
-
 	r.NoRoute(func(c *gin.Context) {
 		response.Err(c, apperror.NotFound("route"))
 	})

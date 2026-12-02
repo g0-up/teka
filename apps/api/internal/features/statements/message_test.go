@@ -16,17 +16,21 @@ func loadGolden(t *testing.T, name string) string {
 	return string(data)
 }
 
-func assertURLLast(t *testing.T, text, url string) {
+// assertTotalLastAndNoLink checks the message ends on its total line and
+// carries no link anywhere: parents no longer receive a statement URL.
+func assertTotalLastAndNoLink(t *testing.T, text string) {
 	t.Helper()
 	lines := strings.Split(text, "\n")
 	last := lines[len(lines)-1]
-	if last != "Chi tiết từng buổi: "+url {
-		t.Fatalf("expected url line last, got %q", last)
+	if !strings.HasPrefix(last, "Tổng cộng: ") {
+		t.Fatalf("expected total line last, got %q", last)
+	}
+	if strings.Contains(text, "http") || strings.Contains(text, "Chi tiết") {
+		t.Fatalf("message must carry no link, got %q", text)
 	}
 }
 
 func TestBuildOneChildNoAbsences(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName: "Chị Lan",
 		PeriodLabel: "08/2025",
@@ -34,7 +38,6 @@ func TestBuildOneChildNoAbsences(t *testing.T) {
 			{StudentName: "An", BillableCount: 8, AbsentCount: 0, Amount: 800000},
 		},
 		TotalDue: 800000,
-		URL:      url,
 	}
 
 	text, collapsed := Build(in, 1000)
@@ -45,11 +48,10 @@ func TestBuildOneChildNoAbsences(t *testing.T) {
 	if want := loadGolden(t, "one_child_no_absences"); text != want {
 		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, want)
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildOneChildWithAbsences(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName: "Chị Lan",
 		PeriodLabel: "08/2025",
@@ -57,7 +59,6 @@ func TestBuildOneChildWithAbsences(t *testing.T) {
 			{StudentName: "Bình", BillableCount: 6, AbsentCount: 2, Amount: 600000},
 		},
 		TotalDue: 600000,
-		URL:      url,
 	}
 
 	text, collapsed := Build(in, 1000)
@@ -68,11 +69,10 @@ func TestBuildOneChildWithAbsences(t *testing.T) {
 	if want := loadGolden(t, "one_child_with_absences"); text != want {
 		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, want)
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildTwoChildren(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName: "Chị Lan",
 		PeriodLabel: "08/2025",
@@ -81,7 +81,6 @@ func TestBuildTwoChildren(t *testing.T) {
 			{StudentName: "Bình", BillableCount: 6, AbsentCount: 2, Amount: 600000},
 		},
 		TotalDue: 1400000,
-		URL:      url,
 	}
 
 	text, collapsed := Build(in, 1000)
@@ -92,18 +91,16 @@ func TestBuildTwoChildren(t *testing.T) {
 	if want := loadGolden(t, "two_children"); text != want {
 		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, want)
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildOldDebtPresent(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName:    "Chị Lan",
 		PeriodLabel:    "08/2025",
 		Children:       []ChildSummary{{StudentName: "An", BillableCount: 8, AbsentCount: 0, Amount: 800000}},
 		OpeningBalance: 200000,
 		TotalDue:       1000000,
-		URL:            url,
 	}
 
 	text, _ := Build(in, 1000)
@@ -114,18 +111,16 @@ func TestBuildOldDebtPresent(t *testing.T) {
 	if !strings.Contains(text, "Nợ cũ: 200.000 đ") {
 		t.Fatal("expected old debt line present")
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildOldDebtZeroOmitsLine(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName:    "Anh Minh",
 		PeriodLabel:    "08/2025",
 		Children:       []ChildSummary{{StudentName: "Chi", BillableCount: 4, AbsentCount: 0, Amount: 400000}},
 		OpeningBalance: 0,
 		TotalDue:       400000,
-		URL:            url,
 	}
 
 	text, _ := Build(in, 1000)
@@ -136,18 +131,16 @@ func TestBuildOldDebtZeroOmitsLine(t *testing.T) {
 	if strings.Contains(text, "Nợ cũ") {
 		t.Fatal("expected no old debt line when opening balance is zero")
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildNegativeAdjustment(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName:     "Chị Lan",
 		PeriodLabel:     "08/2025",
 		Children:        []ChildSummary{{StudentName: "An", BillableCount: 8, AbsentCount: 0, Amount: 800000}},
 		AdjustmentTotal: -50000,
 		TotalDue:        750000,
-		URL:             url,
 	}
 
 	text, _ := Build(in, 1000)
@@ -158,18 +151,16 @@ func TestBuildNegativeAdjustment(t *testing.T) {
 	if !strings.Contains(text, "Điều chỉnh: -50.000 đ") {
 		t.Fatal("expected negative adjustment sign preserved")
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildPositiveAdjustment(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
 	in := MessageInput{
 		ContactName:     "Chị Lan",
 		PeriodLabel:     "08/2025",
 		Children:        []ChildSummary{{StudentName: "An", BillableCount: 8, AbsentCount: 0, Amount: 800000}},
 		AdjustmentTotal: 50000,
 		TotalDue:        850000,
-		URL:             url,
 	}
 
 	text, _ := Build(in, 1000)
@@ -180,10 +171,10 @@ func TestBuildPositiveAdjustment(t *testing.T) {
 	if !strings.Contains(text, "Điều chỉnh: +50.000 đ") {
 		t.Fatal("expected explicit plus sign on positive adjustment")
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
-func fiveChildrenInput(url string) MessageInput {
+func fiveChildrenInput() MessageInput {
 	return MessageInput{
 		ContactName: "Chị Lan",
 		PeriodLabel: "08/2025",
@@ -195,13 +186,11 @@ func fiveChildrenInput(url string) MessageInput {
 			{StudentName: "Em", BillableCount: 8, AbsentCount: 0, Amount: 800000},
 		},
 		TotalDue: 3700000,
-		URL:      url,
 	}
 }
 
 func TestBuildUnderMaxLenStaysUncollapsed(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
-	in := fiveChildrenInput(url)
+	in := fiveChildrenInput()
 
 	text, collapsed := Build(in, 1000)
 
@@ -211,12 +200,11 @@ func TestBuildUnderMaxLenStaysUncollapsed(t *testing.T) {
 	if want := loadGolden(t, "collapse_full"); text != want {
 		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, want)
 	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestBuildOverMaxLenCollapses(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
-	in := fiveChildrenInput(url)
+	in := fiveChildrenInput()
 
 	full, _ := Build(in, 1000)
 	text, collapsed := Build(in, 150)
@@ -233,26 +221,11 @@ func TestBuildOverMaxLenCollapses(t *testing.T) {
 	if !strings.Contains(text, "5 bạn, tổng 37 buổi học") {
 		t.Fatal("expected collapsed per-child summary line")
 	}
-	// Old debt, total, and URL must all survive collapse.
+	// The total must survive collapse.
 	if !strings.Contains(text, "Tổng cộng: 3.700.000 đ") {
 		t.Fatal("expected total line to survive collapse")
 	}
-	assertURLLast(t, text, url)
-}
-
-func TestBuildCollapsedFormStillContainsURL(t *testing.T) {
-	url := "https://parent.example.com/s/abc123"
-	in := fiveChildrenInput(url)
-
-	text, collapsed := Build(in, 150)
-
-	if !collapsed {
-		t.Fatal("expected collapse")
-	}
-	if !strings.Contains(text, url) {
-		t.Fatal("expected url to survive collapse")
-	}
-	assertURLLast(t, text, url)
+	assertTotalLastAndNoLink(t, text)
 }
 
 func TestFormatMoneyGrouping(t *testing.T) {

@@ -27,13 +27,13 @@ type MessageInput struct {
 	AdjustmentTotal int64
 	TotalDue        int64
 	Outstanding     int64
-	URL             string
 }
 
 // Build renders the Vietnamese-language parent statement message for in.
-// The URL is always the last line and is never dropped, even when the
+// The total is always the last line and is never dropped, even when the
 // message must collapse per-child detail to fit maxLen. collapsed reports
-// whether that collapse happened.
+// whether that collapse happened. The message carries no link: parents
+// transfer using the payment details their center sends them separately.
 func Build(in MessageInput, maxLen int) (text string, collapsed bool) {
 	full := render(in, false)
 	if maxLen <= 0 || len(full) <= maxLen {
@@ -44,7 +44,7 @@ func Build(in MessageInput, maxLen int) (text string, collapsed bool) {
 
 // render assembles the message body. When collapse is true, per-child lines
 // are replaced by a single summary line; every other line (greeting,
-// opening balance, adjustment, total, url) is unchanged.
+// opening balance, adjustment, total) is unchanged.
 func render(in MessageInput, collapse bool) string {
 	var b strings.Builder
 
@@ -73,8 +73,7 @@ func render(in MessageInput, collapse bool) string {
 		fmt.Fprintf(&b, "Điều chỉnh: %s\n", formatSignedMoney(in.AdjustmentTotal))
 	}
 
-	fmt.Fprintf(&b, "Tổng cộng: %s\n", formatMoney(in.TotalDue))
-	fmt.Fprintf(&b, "Chi tiết từng buổi: %s", in.URL)
+	fmt.Fprintf(&b, "Tổng cộng: %s", formatMoney(in.TotalDue))
 
 	return b.String()
 }

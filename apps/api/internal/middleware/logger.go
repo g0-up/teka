@@ -11,9 +11,10 @@ import (
 )
 
 // publicStatementPathPrefix is where the unauthenticated parent statement
-// routes are mounted (see the statements package's RegisterPublicRoutes).
-// The path segment right after it is a bearer token: logging it verbatim
-// would turn every access log line into a standing credential leak.
+// routes used to be mounted. Those routes are gone (the API answers 404), but
+// links sent in earlier messages can still be requested, and the path segment
+// right after the prefix is the old bearer token: logging it verbatim would
+// put a credential into every such access log line.
 const publicStatementPathPrefix = "/public/statements/"
 
 // sanitizePath redacts a public statement token out of a request path before

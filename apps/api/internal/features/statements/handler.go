@@ -19,8 +19,7 @@ var listSorts = map[string]string{
 }
 
 // Handler exposes the statement endpoints. Every one of them requires
-// authentication — the token/url a StatementResponse carries must never
-// reach an unauthenticated caller.
+// authentication.
 type Handler struct {
 	svc *Service
 }
@@ -65,7 +64,7 @@ func (h *Handler) toResponses(sc authctx.Scope, rows []Row) []StatementResponse 
 // closed billing period.
 //
 //	@Summary		Generate statements for a billing period
-//	@Description	The period must be closed. Re-running is safe: existing, not-yet-revoked statements have only their total refreshed, their link is unchanged, and revoked statements are left untouched.
+//	@Description	The period must be closed. Re-running is safe: existing, not-yet-revoked statements have only their total refreshed, and revoked statements are left untouched.
 //	@Tags			statements
 //	@Produce		json
 //	@Param			id	path		string	true	"billing period id"
@@ -139,13 +138,7 @@ func (h *Handler) list(c *gin.Context) {
 			response.Err(c, err)
 			return
 		}
-		// ListClass already ran the class-send gate, so every row's link may
-		// be shown to this caller.
-		out := make([]StatementResponse, 0, len(rows))
-		for i := range rows {
-			out = append(out, h.svc.ToResponseForSend(sc, rows[i]))
-		}
-		response.List(c, out, params.Meta(total))
+		response.List(c, h.toResponses(sc, rows), params.Meta(total))
 		return
 	}
 
@@ -182,10 +175,10 @@ func (h *Handler) get(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
-	response.OK(c, http.StatusOK, h.svc.ToResponseAuthorized(c.Request.Context(), sc, *row))
+	response.OK(c, http.StatusOK, h.svc.ToResponse(sc, *row))
 }
 
-// revoke kills one statement's link.
+// revoke marks one statement revoked.
 //
 //	@Summary		Revoke a statement
 //	@Description	Idempotent: revoking an already-revoked statement succeeds without changing it.

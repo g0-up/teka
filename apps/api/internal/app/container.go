@@ -100,12 +100,7 @@ func NewContainer(cfg *config.Config) (*Container, error) {
 	centersSvc.SetAccountDisabler(authSvc)
 	teachersSvc.SetTokenRevoker(authSvc)
 
-	bankCfg := statements.BankConfig{
-		BankCode:      cfg.Bank.BankCode,
-		AccountNumber: cfg.Bank.AccountNumber,
-		AccountName:   cfg.Bank.AccountName,
-	}
-	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr, cfg.Statements, bankCfg, statements.NewQRBuilder())
+	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr)
 
 	notificationsSvc := notifications.NewService(notifications.NewRepository(db), txMgr, statementsSvc, zaloSvc, log, cfg.Notifications)
 

@@ -2026,7 +2026,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The period must be closed. Re-running is safe: existing, not-yet-revoked statements have only their total refreshed, their link is unchanged, and revoked statements are left untouched.",
+                "description": "The period must be closed. Re-running is safe: existing, not-yet-revoked statements have only their total refreshed, and revoked statements are left untouched.",
                 "produces": [
                     "application/json"
                 ],
@@ -18535,109 +18535,6 @@
                 }
             }
         },
-        "/public/statements/{token}": {
-            "get": {
-                "description": "No authentication: the token itself is the credential. Always returns the same neutral 404 for an unknown, malformed, revoked, expired, soft-deleted, or already fully-paid token.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "public"
-                ],
-                "summary": "Get a parent's statement",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "statement token",
-                        "name": "token",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.Envelope"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/statements.PublicStatement"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.Envelope"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "error": {
-                                            "$ref": "#/definitions/response.ErrorBody"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
-        "/public/statements/{token}/qr.png": {
-            "get": {
-                "description": "Same token, same neutral 404. Returns the neutral 404, not an empty image, when the teacher's bank details are not configured.",
-                "produces": [
-                    "image/png"
-                ],
-                "tags": [
-                    "public"
-                ],
-                "summary": "Get a parent's statement payment QR code",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "statement token",
-                        "name": "token",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK"
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.Envelope"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "error": {
-                                            "$ref": "#/definitions/response.ErrorBody"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
         "/sessions/pending": {
             "get": {
                 "security": [
@@ -25131,6 +25028,7 @@
                     "type": "string"
                 },
                 "url": {
+                    "description": "URL is deprecated and always \"\": messages no longer carry a statement\nlink. Kept for one release so a tab still running the previous web\nbuild (which requires the field) parses the response instead of\nfailing after the send already went out.",
                     "type": "string"
                 }
             }
@@ -25782,197 +25680,6 @@
                 }
             }
         },
-        "statements.PublicAdjustment": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "integer"
-                },
-                "kind": {
-                    "type": "string"
-                }
-            }
-        },
-        "statements.PublicCarriedAdjustment": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "integer"
-                },
-                "session_dates": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "statements.PublicChild": {
-            "type": "object",
-            "properties": {
-                "adjustments": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/statements.PublicAdjustment"
-                    }
-                },
-                "carried_adjustment": {
-                    "$ref": "#/definitions/statements.PublicCarriedAdjustment"
-                },
-                "classes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/statements.PublicClass"
-                    }
-                },
-                "display_note": {
-                    "type": "string"
-                },
-                "opening_balance": {
-                    "type": "integer"
-                },
-                "student_name": {
-                    "type": "string"
-                },
-                "subtotal": {
-                    "type": "integer"
-                }
-            }
-        },
-        "statements.PublicClass": {
-            "type": "object",
-            "properties": {
-                "absent_count": {
-                    "type": "integer"
-                },
-                "amount": {
-                    "type": "integer"
-                },
-                "billable_count": {
-                    "type": "integer"
-                },
-                "class_name": {
-                    "type": "string"
-                },
-                "sessions": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/statements.PublicSession"
-                    }
-                },
-                "unit_price": {
-                    "type": "integer"
-                }
-            }
-        },
-        "statements.PublicInvoicePayment": {
-            "type": "object",
-            "properties": {
-                "outstanding": {
-                    "type": "integer"
-                },
-                "paid": {
-                    "type": "integer"
-                },
-                "student_name": {
-                    "type": "string"
-                },
-                "total_due": {
-                    "type": "integer"
-                }
-            }
-        },
-        "statements.PublicPayments": {
-            "type": "object",
-            "properties": {
-                "by_invoice": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/statements.PublicInvoicePayment"
-                    }
-                },
-                "total_paid": {
-                    "type": "integer"
-                }
-            }
-        },
-        "statements.PublicQR": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "integer"
-                },
-                "image_url": {
-                    "type": "string"
-                },
-                "note": {
-                    "type": "string"
-                }
-            }
-        },
-        "statements.PublicSession": {
-            "type": "object",
-            "properties": {
-                "counted": {
-                    "type": "boolean"
-                },
-                "date": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
-        "statements.PublicStatement": {
-            "type": "object",
-            "properties": {
-                "children": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/statements.PublicChild"
-                    }
-                },
-                "contact_name": {
-                    "type": "string"
-                },
-                "payments": {
-                    "$ref": "#/definitions/statements.PublicPayments"
-                },
-                "period": {
-                    "type": "string"
-                },
-                "qr": {
-                    "$ref": "#/definitions/statements.PublicQR"
-                },
-                "totals": {
-                    "$ref": "#/definitions/statements.PublicTotals"
-                }
-            }
-        },
-        "statements.PublicTotals": {
-            "type": "object",
-            "properties": {
-                "adjustment_total": {
-                    "type": "integer"
-                },
-                "current_charge": {
-                    "type": "integer"
-                },
-                "opening_balance": {
-                    "type": "integer"
-                },
-                "outstanding": {
-                    "type": "integer"
-                },
-                "paid": {
-                    "type": "integer"
-                },
-                "total_due": {
-                    "type": "integer"
-                }
-            }
-        },
         "statements.StatementResponse": {
             "type": "object",
             "properties": {
@@ -25984,9 +25691,6 @@
                     "type": "string"
                 },
                 "contact_name": {
-                    "type": "string"
-                },
-                "expires_at": {
                     "type": "string"
                 },
                 "first_viewed_at": {
@@ -26008,6 +25712,7 @@
                     "type": "integer"
                 },
                 "url": {
+                    "description": "URL is always empty: parents no longer receive a statement link. Kept\non the wire for one release so a browser tab still running the previous\nweb build, which requires the field, keeps parsing the response.\n\nDeprecated: always \"\", will be removed from the response.",
                     "type": "string"
                 },
                 "view_count": {

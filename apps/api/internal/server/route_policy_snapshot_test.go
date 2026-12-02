@@ -18,8 +18,6 @@ var routePolicySnapshot = []RoutePolicy{
 	{Method: "POST", Path: "/api/v1/auth/reset-password", Kind: PolicyPublic, Key: ""},
 	{Method: "POST", Path: "/api/v1/invitations/preview", Kind: PolicyPublicToken, Key: ""},
 	{Method: "POST", Path: "/api/v1/invitations/accept", Kind: PolicyPublicToken, Key: ""},
-	{Method: "GET", Path: "/public/statements/:token", Kind: PolicyPublicToken, Key: ""},
-	{Method: "GET", Path: "/public/statements/:token/qr.png", Kind: PolicyPublicToken, Key: ""},
 	{Method: "GET", Path: "/api/v1/me", Kind: PolicySelf, Key: ""},
 	{Method: "PUT", Path: "/api/v1/me", Kind: PolicySelf, Key: ""},
 	{Method: "GET", Path: "/api/v1/me/zalo", Kind: PolicySelf, Key: ""},

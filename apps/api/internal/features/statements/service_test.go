@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"teka/apps/api/internal/config"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/id"
@@ -62,11 +61,7 @@ type fakeRepository struct {
 	byKey map[statementKey]*Statement
 	byID  map[uuid.UUID]*Statement
 
-	invoiceLines       map[statementKey][]InvoiceLineRow
 	periodInvoiceLines map[uuid.UUID][]InvoiceLineRow
-	liveSessions       map[statementKey][]LiveSessionRow
-	adjustments        map[statementKey][]AdjustmentRow
-	viewTouches        int
 
 	classAccess            map[uuid.UUID]classAccessEntry
 	classTargets           map[classPeriodKey][]TargetContact
@@ -82,10 +77,7 @@ func newFakeRepository() *fakeRepository {
 		byKey:   map[statementKey]*Statement{},
 		byID:    map[uuid.UUID]*Statement{},
 
-		invoiceLines:       map[statementKey][]InvoiceLineRow{},
 		periodInvoiceLines: map[uuid.UUID][]InvoiceLineRow{},
-		liveSessions:       map[statementKey][]LiveSessionRow{},
-		adjustments:        map[statementKey][]AdjustmentRow{},
 
 		classAccess:            map[uuid.UUID]classAccessEntry{},
 		classTargets:           map[classPeriodKey][]TargetContact{},
@@ -209,16 +201,6 @@ func (f *fakeRepository) GetByID(_ context.Context, sc authctx.Scope, statementI
 	return &Row{Statement: *s}, nil
 }
 
-func (f *fakeRepository) GetByTokenHash(_ context.Context, tokenHash []byte) (*Statement, error) {
-	for _, s := range f.byID {
-		if string(s.TokenHash) == string(tokenHash) {
-			cp := *s
-			return &cp, nil
-		}
-	}
-	return nil, ErrNotFound
-}
-
 func (f *fakeRepository) Revoke(_ context.Context, sc authctx.Scope, statementID uuid.UUID) error {
 	s, ok := f.byID[statementID]
 	if !ok || (!sc.IsOwner && s.TeacherID != sc.TeacherID) {
@@ -231,10 +213,6 @@ func (f *fakeRepository) Revoke(_ context.Context, sc authctx.Scope, statementID
 	return nil
 }
 
-func (f *fakeRepository) InvoicesWithLines(_ context.Context, _ authctx.Anchor, contactID, periodID uuid.UUID) ([]InvoiceLineRow, error) {
-	return f.invoiceLines[statementKey{contactID: contactID, periodID: periodID}], nil
-}
-
 func (f *fakeRepository) PeriodInvoiceLines(_ context.Context, _ authctx.Anchor, periodID uuid.UUID) ([]InvoiceLineRow, error) {
 	return f.periodInvoiceLines[periodID], nil
 }
@@ -243,43 +221,13 @@ func (f *fakeRepository) PeriodClassInvoiceLines(_ context.Context, _ authctx.An
 	return f.classPeriodInvoiceRows[classPeriodKey{periodID: periodID, classID: classID}], nil
 }
 
-func (f *fakeRepository) LiveSessions(_ context.Context, _ authctx.Anchor, contactID, periodID uuid.UUID) ([]LiveSessionRow, error) {
-	return f.liveSessions[statementKey{contactID: contactID, periodID: periodID}], nil
-}
-
-func (f *fakeRepository) Adjustments(_ context.Context, _ authctx.Anchor, contactID, periodID uuid.UUID) ([]AdjustmentRow, error) {
-	return f.adjustments[statementKey{contactID: contactID, periodID: periodID}], nil
-}
-
-func (f *fakeRepository) TouchView(_ context.Context, a authctx.Anchor, statementID uuid.UUID) error {
-	f.viewTouches++
-	s, ok := f.byID[statementID]
-	if !ok || s.TeacherID != a.TeacherID {
-		return nil
-	}
-	now := time.Now()
-	if s.FirstViewedAt == nil {
-		s.FirstViewedAt = &now
-	}
-	s.LastViewedAt = &now
-	s.ViewCount++
-	return nil
-}
-
 // --- tests ---
-
-func testConfig() config.StatementsConfig {
-	return config.StatementsConfig{
-		TokenKey:      []byte("0123456789abcdef0123456789abcdef"),
-		PublicBaseURL: "https://parent.example.com",
-	}
-}
 
 func TestGenerateOpenPeriodIsConflict(t *testing.T) {
 	repo := newFakeRepository()
 	teacherID, centerID, periodID := id.New(), id.New(), id.New()
 	repo.setPeriod(periodID, "open", teacherID)
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
 
 	_, err := svc.Generate(context.Background(), sc, periodID)
@@ -290,7 +238,7 @@ func TestGenerateOpenPeriodIsConflict(t *testing.T) {
 
 func TestGenerateUnknownPeriodIsNotFound(t *testing.T) {
 	repo := newFakeRepository()
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: id.New(), CenterID: id.New()}
 
 	_, err := svc.Generate(context.Background(), sc, id.New())
@@ -309,7 +257,7 @@ func TestGenerateCreatesOneStatementPerTargetContact(t *testing.T) {
 		{ContactID: contactB, FullName: "Anh Tuấn", Phone: "+84912345679"},
 	}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactA: 500_000, contactB: 750_000}
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
 
 	result, err := svc.Generate(context.Background(), sc, periodID)
@@ -321,6 +269,9 @@ func TestGenerateCreatesOneStatementPerTargetContact(t *testing.T) {
 	}
 	if len(result.Statements) != 2 {
 		t.Fatalf("want 2 statements returned, got %d", len(result.Statements))
+	}
+	if len(result.Statements[0].TokenHash) != 32 || string(result.Statements[0].TokenHash) == string(result.Statements[1].TokenHash) {
+		t.Fatal("every new statement must get its own random 32-byte token_hash")
 	}
 	for _, row := range result.Statements {
 		if row.TeacherID != teacherID {
@@ -340,7 +291,7 @@ func TestGenerateTwiceRefreshesTotalDueKeepsToken(t *testing.T) {
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
 	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
 	ctx := context.Background()
 
@@ -364,7 +315,7 @@ func TestGenerateTwiceRefreshesTotalDueKeepsToken(t *testing.T) {
 		t.Fatalf("refresh must keep the same statement id, got %s want %s", secondStatement.ID, firstStatement.ID)
 	}
 	if string(secondStatement.TokenHash) != string(firstStatement.TokenHash) {
-		t.Fatal("refresh must never rotate token_hash — a parent's already-sent link would break")
+		t.Fatal("refresh must never rotate token_hash")
 	}
 	if secondStatement.TotalDue != 900_000 {
 		t.Fatalf("total_due must be refreshed, got %d", secondStatement.TotalDue)
@@ -378,7 +329,7 @@ func TestGenerateSkipsRevokedStatementWithoutResurrectingIt(t *testing.T) {
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
 	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
 	ctx := context.Background()
 
@@ -412,7 +363,7 @@ func TestGenerateSkipsRevokedStatementWithoutResurrectingIt(t *testing.T) {
 }
 
 func TestListTranslatesUnknownPeriodAsNotFound(t *testing.T) {
-	svc := NewService(newFakeRepository(), noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(newFakeRepository(), noopTx{})
 	sc := authctx.Scope{TeacherID: id.New(), CenterID: id.New()}
 
 	_, _, err := svc.List(context.Background(), sc, id.New(), pagination.Params{})
@@ -427,7 +378,7 @@ func TestRevokeIsIdempotent(t *testing.T) {
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
 	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
 	ctx := context.Background()
 
@@ -451,7 +402,7 @@ func TestRevokeOtherTeachersStatementIsNotFound(t *testing.T) {
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
 	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
-	svc := NewService(repo, noopTx{}, testConfig(), testBankConfig(), NewQRBuilder())
+	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
 	ctx := context.Background()
 
@@ -467,28 +418,23 @@ func TestRevokeOtherTeachersStatementIsNotFound(t *testing.T) {
 	}
 }
 
-func TestToResponseRecomputesURLFromToken(t *testing.T) {
-	cfg := testConfig()
-	svc := NewService(newFakeRepository(), noopTx{}, cfg, testBankConfig(), NewQRBuilder())
+// Parents no longer receive a statement link, so the deprecated url field is
+// empty for every caller — owner and oversight included.
+func TestToResponseURLIsAlwaysEmpty(t *testing.T) {
+	svc := NewService(newFakeRepository(), noopTx{})
 	row := Row{Statement: Statement{ID: id.New(), TotalDue: 500_000}}
 
 	resp := svc.ToResponse(authctx.Scope{IsOwner: true}, row)
-
-	want := cfg.PublicBaseURL + "/s/" + deriveToken(cfg.TokenKey, row.ID, row.ClassID)
-	if resp.URL == nil || *resp.URL != want {
-		t.Fatalf("url = %v, want %q", resp.URL, want)
+	if resp.URL != "" {
+		t.Fatalf("url = %q, want empty", resp.URL)
 	}
 }
 
-func TestToResponseWithholdsURLAndPhoneBelowOversight(t *testing.T) {
-	cfg := testConfig()
-	svc := NewService(newFakeRepository(), noopTx{}, cfg, testBankConfig(), NewQRBuilder())
+func TestToResponseMasksPhoneWithoutContactsViewAll(t *testing.T) {
+	svc := NewService(newFakeRepository(), noopTx{})
 	row := Row{Statement: Statement{ID: id.New(), TotalDue: 500_000}, ContactPhone: "+84900000000"}
 
 	resp := svc.ToResponse(authctx.Scope{}, row)
-	if resp.URL != nil {
-		t.Fatalf("a non-oversight caller must never receive the family URL, got %q", *resp.URL)
-	}
 	if resp.Phone != nil {
 		t.Fatalf("a caller without contacts.view_all must not see the phone, got %q", *resp.Phone)
 	}
@@ -497,8 +443,5 @@ func TestToResponseWithholdsURLAndPhoneBelowOversight(t *testing.T) {
 	granted := svc.ToResponse(viewer, row)
 	if granted.Phone == nil || *granted.Phone != "+84900000000" {
 		t.Fatalf("a contacts.view_all holder must see the phone, got %v", granted.Phone)
-	}
-	if granted.URL != nil {
-		t.Fatal("contacts.view_all unlocks the phone, never the family URL")
 	}
 }

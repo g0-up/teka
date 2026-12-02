@@ -3,7 +3,6 @@ package statements
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -48,11 +47,9 @@ type PeriodInfo struct {
 // Repository is the persistence contract for statements; the service depends
 // on this interface, tests supply a fake.
 //
-// Every method takes an authctx.Scope and scopes by it, with one deliberate
-// exception: GetByTokenHash. The public link a parent opens carries only the
-// opaque token, never a scope, so it is the sole sanctioned way to resolve a
-// statement without one — token_hash is globally unique (uq_statements_token),
-// so the lookup stays exact-match, never a tenant-wide scan.
+// Every method is scoped: by an authctx.Scope, or by an authctx.Anchor the
+// service derived from one. No method resolves a statement without a tenant
+// scope.
 type Repository interface {
 	// GetPeriodStatus reads one billing period's status and owning teacher,
 	// center-scoped by sc with owner oversight — Generate's closed-period
@@ -93,22 +90,20 @@ type Repository interface {
 	// filter applies only to targeting (who receives a class statement);
 	// the money on the copy still counts every class line of the period, so
 	// a family whose child just left the class stops receiving new class
-	// links without any historical figure changing. a as in
+	// statements without any historical figure changing. a as in
 	// TargetContacts.
 	TargetContactsClass(ctx context.Context, a authctx.Anchor, periodID, classID uuid.UUID) ([]TargetContact, error)
 	// ContactClassTotals sums, per contact, the invoice_lines amounts billed
 	// to classID's enrollments on periodID's non-void invoices — the class
 	// copy's total_due. Deliberately NOT filtered by enrollment liveness:
-	// class money is the period's class charges as invoiced, matching what
-	// the public class render shows. a must anchor the period's own
-	// teacher/center.
+	// class money is the period's class charges as invoiced. a must anchor
+	// the period's own teacher/center.
 	ContactClassTotals(ctx context.Context, a authctx.Anchor, periodID, classID uuid.UUID) (map[uuid.UUID]int64, error)
 	// UpsertStatement writes one row on the natural key uq_statements
 	// (contact_id, period_id) among non-deleted rows: inserts stmt as given
 	// when absent, or refreshes only total_due/updated_at when a
 	// not-yet-revoked row already exists — token_hash is never touched by an
-	// update, so re-running Generate never rotates a link already sent to a
-	// parent. An existing, already-revoked row is left completely untouched
+	// update. An existing, already-revoked row is left completely untouched
 	// (skippedRevoked=true) rather than resurrected. On return, stmt is
 	// refreshed (RETURNING) to the persisted row's real values; comparing
 	// its id against the id it was called with is how the caller tells
@@ -131,36 +126,17 @@ type Repository interface {
 	// GetByID returns one statement with contact display fields,
 	// center-scoped by sc through statements.view_all (see scopedRead).
 	GetByID(ctx context.Context, sc authctx.Scope, statementID uuid.UUID) (*Row, error)
-	// GetByTokenHash resolves a statement by its token's hash. See the
-	// Repository doc comment: the one method in this package with no scope
-	// parameter.
-	GetByTokenHash(ctx context.Context, tokenHash []byte) (*Statement, error)
 	// Revoke sets revoked_at on one statement, center-scoped by sc with
 	// owner oversight. Idempotent: revoking an already-revoked statement
 	// succeeds without changing revoked_at. Returns ErrNotFound only when
 	// the statement is missing or outside sc's tenancy.
 	Revoke(ctx context.Context, sc authctx.Scope, statementID uuid.UUID) error
 
-	// InvoicesWithLines returns every non-void invoice for contactID in
-	// periodID, one row per invoice_lines row (an invoice with none still
-	// produces one row, its line fields null) — the public view's child and
-	// class snapshot figures in a single round trip, independent of how many
-	// children or classes the family has. a must be derived from the
-	// resolved statement row on the public path, or anchor the period's own
-	// teacher/center on the authenticated path.
-	InvoicesWithLines(ctx context.Context, a authctx.Anchor, contactID, periodID uuid.UUID) ([]InvoiceLineRow, error)
-	// LiveSessions returns, for every enrollment billed in periodID, its
-	// attendance-confirmed sessions whose date falls inside the period's own
-	// date range — read live off attendance_records/class_sessions, not off
-	// the invoice_lines snapshot, so a correction made after the statement
-	// was generated shows up on the next view without regenerating anything.
-	LiveSessions(ctx context.Context, a authctx.Anchor, contactID, periodID uuid.UUID) ([]LiveSessionRow, error)
 	// PeriodInvoiceLines returns every non-void invoice's lines for periodID
 	// across every contact, one row per invoice_lines row (or, for an invoice
-	// with none, one null-line placeholder row) — the period-wide counterpart
-	// to InvoicesWithLines. This is what lets Service.PeriodFigures assemble
-	// every contact's message figures for a bulk send in one round trip
-	// instead of one query per contact. a must anchor the period's own
+	// with none, one null-line placeholder row). This is what lets
+	// Service.PeriodFigures assemble every contact's message figures for a
+	// bulk send in one round trip instead of one query per contact. a must anchor the period's own
 	// teacher/center.
 	PeriodInvoiceLines(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) ([]InvoiceLineRow, error)
 	// PeriodClassInvoiceLines is PeriodInvoiceLines narrowed to lines billed
@@ -169,33 +145,16 @@ type Repository interface {
 	// liveness filter: these are the class copy's message figures, and money
 	// stays as invoiced. a must anchor the period's own teacher/center.
 	PeriodClassInvoiceLines(ctx context.Context, a authctx.Anchor, periodID, classID uuid.UUID) ([]InvoiceLineRow, error)
-	// Adjustments returns both kinds of adjustment a child's statement can
-	// show: one posted directly on one of this period's own invoices, and
-	// one posted on a later invoice but whose source session falls inside
-	// this period's date range (a post-close correction billing.
-	// ReconcileSession carried forward — see the Carried field). The
-	// teacher-authored free-text reason never appears in this projection; it
-	// must never reach a public payload.
-	Adjustments(ctx context.Context, a authctx.Anchor, contactID, periodID uuid.UUID) ([]AdjustmentRow, error)
-	// TouchView records one open of a statement's public link: increments
-	// view_count, sets first_viewed_at once, and refreshes last_viewed_at. a
-	// must be derived from the resolved statement row, never the (absent)
-	// caller's — this is reached only from the unauthenticated public path.
-	TouchView(ctx context.Context, a authctx.Anchor, statementID uuid.UUID) error
 }
 
 // InvoiceLineRow is one invoice_lines row (or, for an invoice with none, one
 // null-line placeholder row) joined with its parent invoice, that invoice's
-// billing period label, and the student's display note — the exact
-// projection buildPublicStatement needs to assemble one child's classes
-// without a second round trip per line. Line* fields are nil together: the
-// LEFT JOIN either matched a real line or none at all.
+// billing period label, and the student's display note. Line* fields are nil
+// together: the LEFT JOIN either matched a real line or none at all.
 type InvoiceLineRow struct {
 	InvoiceID uuid.UUID
-	// ContactID identifies which family this invoice belongs to. Unused by
-	// InvoicesWithLines' own caller (already contact-scoped by its WHERE
-	// clause) but required by PeriodInvoiceLines, the period-wide sibling
-	// query that groups rows across every contact in one pass — see
+	// ContactID identifies which family this invoice belongs to:
+	// PeriodInvoiceLines groups rows across every contact in one pass — see
 	// Service.PeriodFigures.
 	ContactID       uuid.UUID
 	StudentID       uuid.UUID
@@ -219,33 +178,8 @@ type InvoiceLineRow struct {
 	LineAmount    *int64
 	// LineClassID is the class the line's enrollment belongs to, resolved
 	// live from enrollments (invoice_lines snapshots only the class NAME).
-	// Nil on a placeholder row or when the enrollment row is gone. This is
-	// what the public class render filters a family's invoices down to one
-	// class copy by.
+	// Nil on a placeholder row or when the enrollment row is gone.
 	LineClassID *uuid.UUID
-}
-
-// LiveSessionRow is one attendance-confirmed session for one billed
-// enrollment, read live rather than off the invoice_lines snapshot.
-type LiveSessionRow struct {
-	EnrollmentID     uuid.UUID
-	SessionDate      time.Time
-	SessionStatus    string
-	AttendanceStatus string
-	Billable         bool
-}
-
-// AdjustmentRow is one invoice_adjustments row relevant to a child's
-// statement: either posted directly on one of this period's own invoices
-// (Carried=false), or posted on a later invoice but sourced from a session
-// that falls inside this period's date range (Carried=true, SessionDate
-// set) — see the Repository.Adjustments doc comment.
-type AdjustmentRow struct {
-	StudentID       uuid.UUID
-	Amount          int64
-	SourceSessionID *uuid.UUID
-	Carried         bool
-	SessionDate     *time.Time
 }
 
 type gormRepository struct {
@@ -464,7 +398,7 @@ func (r *gormRepository) UpsertStatement(ctx context.Context, a authctx.Anchor, 
 	// (contact_id, period_id) WHERE class_id IS NULL; a class copy on
 	// uq_statements_class (contact_id, period_id, class_id) WHERE class_id
 	// IS NOT NULL. The two never collide with each other, so a class send
-	// can never refresh (or resurrect) the family link and vice versa.
+	// can never refresh (or resurrect) the family row and vice versa.
 	conflictCols := []clause.Column{{Name: "contact_id"}, {Name: "period_id"}}
 	conflictPredicate := "statements.class_id IS NULL AND statements.deleted_at IS NULL"
 	if stmt.ClassID != nil {
@@ -484,7 +418,7 @@ func (r *gormRepository) UpsertStatement(ctx context.Context, a authctx.Anchor, 
 					"updated_at": gorm.Expr("now()"),
 				}),
 				// Only a not-yet-revoked row may be refreshed — a revoked
-				// statement's link must stay dead even after its contact
+				// statement must stay revoked even after its contact
 				// re-appears in a later Generate run for the same period.
 				Where: clause.Where{Exprs: []clause.Expression{
 					clause.Expr{SQL: "statements.revoked_at IS NULL"},
@@ -555,18 +489,6 @@ func (r *gormRepository) GetByID(ctx context.Context, sc authctx.Scope, statemen
 	return &row, nil
 }
 
-func (r *gormRepository) GetByTokenHash(ctx context.Context, tokenHash []byte) (*Statement, error) {
-	var stmt Statement
-	err := database.FromContext(ctx, r.db).Take(&stmt, "token_hash = ?", tokenHash).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &stmt, nil
-}
-
 func (r *gormRepository) Revoke(ctx context.Context, sc authctx.Scope, statementID uuid.UUID) error {
 	res := r.writeScoped(ctx, sc).
 		Where("statements.id = ? AND statements.revoked_at IS NULL", statementID).
@@ -592,45 +514,12 @@ func (r *gormRepository) Revoke(ctx context.Context, sc authctx.Scope, statement
 	return nil
 }
 
-// invoicesWithLinesQuery is scoped by center_id AND teacher_id AND
-// contact_id AND period_id in its WHERE clause — every one of the public
-// view's reads carries all four, never contact_id or period_id alone, so a
-// resolved statement can only ever pull its own family's own period. a is
-// always a narrow, single-teacher anchor here (the period's own teacher, or
-// the statement row's own anchors), never a general owner-bypass scope, so a
-// plain AND match is enough — no owner short-circuit needed.
-const invoicesWithLinesQuery = `
-	SELECT i.id AS invoice_id, i.contact_id AS contact_id, i.student_id AS student_id, i.student_name AS student_name,
-	       i.contact_name AS contact_name, s.display_note AS display_note,
-	       i.opening_balance AS opening_balance, i.current_charge AS current_charge,
-	       i.adjustment_total AS adjustment_total, i.total_due AS total_due, i.paid_amount AS paid_amount,
-	       bp.year AS period_year, bp.month AS period_month,
-	       il.id AS line_id, il.enrollment_id AS enrollment_id, il.class_name AS class_name,
-	       il.billable_count AS billable_count, il.absent_count AS absent_count,
-	       il.unit_price AS unit_price, il.amount AS line_amount,
-	       e.class_id AS line_class_id
-	FROM invoices i
-	JOIN billing_periods bp ON bp.id = i.period_id AND bp.center_id = i.center_id
-	LEFT JOIN invoice_lines il ON il.invoice_id = i.id AND il.center_id = i.center_id
-	LEFT JOIN enrollments e    ON e.id = il.enrollment_id AND e.center_id = il.center_id
-	LEFT JOIN students s       ON s.id = i.student_id AND s.center_id = i.center_id
-	WHERE i.center_id = ? AND i.teacher_id = ? AND i.contact_id = ? AND i.period_id = ? AND i.status <> ?
-	ORDER BY i.student_name, i.id, il.created_at
-`
-
-func (r *gormRepository) InvoicesWithLines(ctx context.Context, a authctx.Anchor, contactID, periodID uuid.UUID) ([]InvoiceLineRow, error) {
-	var rows []InvoiceLineRow
-	err := database.FromContext(ctx, r.db).
-		Raw(invoicesWithLinesQuery, a.CenterID, a.TeacherID, contactID, periodID, invoiceStatusVoid).
-		Scan(&rows).Error
-	return rows, err
-}
-
-// periodInvoiceLinesQuery is invoicesWithLinesQuery's period-wide sibling:
-// scoped by center_id AND teacher_id AND period_id only, never a single
-// contact_id, and ordered by contact_id first so PeriodInvoiceLines' caller
+// periodInvoiceLinesQuery is scoped by center_id AND teacher_id AND
+// period_id, and ordered by contact_id first so PeriodInvoiceLines' caller
 // can group every contact's rows in one linear pass — see
-// Service.PeriodFigures.
+// Service.PeriodFigures. a is always a narrow, single-teacher anchor here
+// (the period's own teacher), never a general owner-bypass scope, so a plain
+// AND match is enough — no owner short-circuit needed.
 const periodInvoiceLinesQuery = `
 	SELECT i.id AS invoice_id, i.contact_id AS contact_id, i.student_id AS student_id, i.student_name AS student_name,
 	       i.contact_name AS contact_name, s.display_note AS display_note,
@@ -687,84 +576,4 @@ func (r *gormRepository) PeriodClassInvoiceLines(ctx context.Context, a authctx.
 		Raw(periodClassInvoiceLinesQuery, a.CenterID, a.TeacherID, periodID, invoiceStatusVoid, classID).
 		Scan(&rows).Error
 	return rows, err
-}
-
-// liveSessionsQuery reads attendance live off attendance_records/
-// class_sessions rather than off the invoice_lines snapshot, so a correction
-// made after the statement's period closed is reflected the moment it is
-// viewed. deleted_at IS NULL on both joined tables excludes a session or
-// attendance record removed since — soft deletes here are corrections, not
-// history to keep showing a parent.
-const liveSessionsQuery = `
-	SELECT il.enrollment_id AS enrollment_id, cs.session_date AS session_date,
-	       cs.status AS session_status, a.status AS attendance_status, a.billable AS billable
-	FROM invoice_lines il
-	JOIN invoices i           ON i.id = il.invoice_id AND i.center_id = il.center_id
-	JOIN attendance_records a ON a.enrollment_id = il.enrollment_id AND a.center_id = il.center_id
-	JOIN class_sessions cs    ON cs.id = a.session_id AND cs.center_id = a.center_id
-	JOIN billing_periods bp   ON bp.id = i.period_id AND bp.center_id = i.center_id
-	WHERE i.center_id = ? AND i.teacher_id = ? AND i.contact_id = ? AND i.period_id = ? AND i.status <> ?
-	  AND a.deleted_at IS NULL
-	  AND cs.deleted_at IS NULL
-	  AND cs.session_date BETWEEN bp.period_start AND bp.period_end
-	ORDER BY il.enrollment_id, cs.session_date
-`
-
-func (r *gormRepository) LiveSessions(ctx context.Context, a authctx.Anchor, contactID, periodID uuid.UUID) ([]LiveSessionRow, error) {
-	var rows []LiveSessionRow
-	err := database.FromContext(ctx, r.db).
-		Raw(liveSessionsQuery, a.CenterID, a.TeacherID, contactID, periodID, invoiceStatusVoid).
-		Scan(&rows).Error
-	return rows, err
-}
-
-// adjustmentsQuery is a single UNION ALL rather than two round trips: its
-// first arm reads adjustments posted directly on one of this period's own
-// invoices; its second reads adjustments posted on a later invoice whose
-// source_session_id falls, by session_date, inside this period's own date
-// range — exactly the carried-forward corrections billing.ReconcileSession
-// produces when an attendance correction lands inside an already-closed
-// period. Both arms exclude i.status = 'void' and
-// ia.deleted_at — a voided invoice's or a reversed adjustment's figures must
-// never appear on a public statement.
-const adjustmentsQuery = `
-	SELECT i.student_id AS student_id, ia.amount AS amount,
-	       ia.source_session_id AS source_session_id, false AS carried, NULL::date AS session_date
-	FROM invoice_adjustments ia
-	JOIN invoices i ON i.id = ia.invoice_id AND i.center_id = ia.center_id
-	WHERE ia.center_id = ? AND ia.teacher_id = ? AND i.contact_id = ? AND i.period_id = ?
-	  AND ia.deleted_at IS NULL AND i.status <> ?
-
-	UNION ALL
-
-	SELECT i2.student_id AS student_id, ia.amount AS amount,
-	       ia.source_session_id AS source_session_id, true AS carried, cs.session_date AS session_date
-	FROM invoice_adjustments ia
-	JOIN invoices i2        ON i2.id = ia.invoice_id AND i2.center_id = ia.center_id
-	JOIN class_sessions cs  ON cs.id = ia.source_session_id AND cs.center_id = ia.center_id
-	JOIN billing_periods bp ON bp.id = ? AND bp.center_id = ia.center_id
-	WHERE ia.center_id = ? AND ia.teacher_id = ? AND i2.contact_id = ? AND ia.source_session_id IS NOT NULL
-	  AND ia.deleted_at IS NULL AND i2.period_id <> ? AND i2.status <> ?
-	  AND cs.session_date BETWEEN bp.period_start AND bp.period_end
-`
-
-func (r *gormRepository) Adjustments(ctx context.Context, a authctx.Anchor, contactID, periodID uuid.UUID) ([]AdjustmentRow, error) {
-	var rows []AdjustmentRow
-	err := database.FromContext(ctx, r.db).
-		Raw(adjustmentsQuery,
-			a.CenterID, a.TeacherID, contactID, periodID, invoiceStatusVoid,
-			periodID,
-			a.CenterID, a.TeacherID, contactID, periodID, invoiceStatusVoid,
-		).
-		Scan(&rows).Error
-	return rows, err
-}
-
-func (r *gormRepository) TouchView(ctx context.Context, a authctx.Anchor, statementID uuid.UUID) error {
-	return database.FromContext(ctx, r.db).
-		Exec(`UPDATE statements
-		      SET view_count = view_count + 1,
-		          first_viewed_at = COALESCE(first_viewed_at, now()),
-		          last_viewed_at = now()
-		      WHERE id = ? AND teacher_id = ? AND center_id = ?`, statementID, a.TeacherID, a.CenterID).Error
 }

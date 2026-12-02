@@ -26,11 +26,6 @@ const (
 
 	minJWTSecretLen = 32
 
-	// minStatementTokenKeyLen is the minimum decoded key length, in bytes,
-	// statement links are signed with. 32 bytes (256 bits) matches
-	// deriveToken's HMAC-SHA256.
-	minStatementTokenKeyLen = 32
-
 	// minZaloCredKeyLen is the minimum decoded key length, in bytes, Zalo
 	// session credentials are encrypted at rest with. 32 bytes (256 bits)
 	// matches the AES-256-GCM envelope in internal/shared/secrets.
@@ -69,37 +64,14 @@ type JWTConfig struct {
 	RefreshReuseGrace time.Duration `env:"JWT_REFRESH_REUSE_GRACE" envDefault:"15s"`
 }
 
-// StatementsConfig configures parent statement links: the secret token
-// derivation is keyed on, and the base URL those links are built against.
+// StatementsConfig carries the web app's public origin. The env name is
+// historical (it once prefixed parent statement links, which no longer
+// exist); invitation and password-reset links are built against it now —
+// see OnboardingConfig.
 type StatementsConfig struct {
-	// TokenKeyRaw is the configured secret exactly as read from the
-	// environment — hex or base64, either is accepted (see decodeTokenKey).
-	// Never logged; use TokenKey for the decoded bytes deriveToken/hashToken
-	// actually sign with.
-	TokenKeyRaw string `env:"STATEMENTS_TOKEN_KEY"`
-	// PublicBaseURL prefixes the token path ("/s/{token}") a generated
-	// statement link points at.
+	// PublicBaseURL is the origin the web app is served from; emailed and
+	// shared links (invitations, password resets) point at it.
 	PublicBaseURL string `env:"STATEMENTS_PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
-
-	// TokenKey is the decoded secret, resolved by validateStatements. Not an
-	// environment field itself (env:"-"): production requires TokenKeyRaw to
-	// decode to at least minStatementTokenKeyLen bytes; every other
-	// environment falls back to a random per-process key when it does not,
-	// so a fresh key each run never leaks into logs or version control.
-	TokenKey []byte `env:"-"`
-}
-
-// BankConfig is the teacher's transfer target used to render VietQR payment
-// codes on public statements (see the statements package's QRBuilder). The
-// schema has no column for one in V1 — a single teacher-wide account is
-// enough for a solo-teacher tenant — so it is read from application
-// configuration instead. Every field is optional and unvalidated: an
-// unconfigured account is a supported state (the QR block is simply omitted
-// from a statement, never faked), not a startup error.
-type BankConfig struct {
-	BankCode      string `env:"BANK_CODE"`
-	AccountNumber string `env:"BANK_ACCOUNT_NUMBER"`
-	AccountName   string `env:"BANK_ACCOUNT_NAME"`
 }
 
 // NotificationsConfig configures parent notification sends: the channel a
@@ -192,7 +164,6 @@ type Config struct {
 	Database      DatabaseConfig
 	JWT           JWTConfig
 	Statements    StatementsConfig
-	Bank          BankConfig
 	Notifications NotificationsConfig
 	Zalo          ZaloConfig
 	Onboarding    OnboardingConfig
@@ -257,9 +228,6 @@ func (c *Config) validate() error {
 		}
 	}
 	if err := c.validateNotifications(); err != nil {
-		return err
-	}
-	if err := c.validateStatements(); err != nil {
 		return err
 	}
 	if err := c.validateOnboarding(); err != nil {
@@ -351,7 +319,7 @@ func (c *Config) validateNotifications() error {
 // URL-safe base64 (the shape `openssl rand -base64 32` produces — the form
 // .env.example documents), and finally falls back to the string's own bytes
 // so any sufficiently long random string still works. Only length is
-// enforced here; validateStatements decides whether that length is
+// enforced here; the caller (validateZalo) decides whether that length is
 // acceptable for the running environment.
 func decodeTokenKey(raw string) []byte {
 	if raw == "" {
@@ -367,34 +335,6 @@ func decodeTokenKey(raw string) []byte {
 		return b
 	}
 	return []byte(raw)
-}
-
-// validateStatements resolves Statements.TokenKey from TokenKeyRaw. In
-// production a missing or short key is fatal — rotating it invalidates every
-// parent statement link already sent out, so it must be deliberate and
-// stable, never silently substituted. Outside production, a missing or short
-// key falls back to a random 32-byte key generated once for this process;
-// only a fingerprint (never the key) is logged, so a developer immediately
-// knows a real key was not configured without a secret ever reaching stdout.
-func (c *Config) validateStatements() error {
-	key := decodeTokenKey(c.Statements.TokenKeyRaw)
-	if len(key) >= minStatementTokenKeyLen {
-		c.Statements.TokenKey = key
-		return nil
-	}
-	if c.IsProduction() {
-		return fmt.Errorf("API_STATEMENTS_TOKEN_KEY must be at least %d bytes", minStatementTokenKeyLen)
-	}
-
-	fallback := make([]byte, minStatementTokenKeyLen)
-	if _, err := rand.Read(fallback); err != nil {
-		return fmt.Errorf("generate development statement token key: %w", err)
-	}
-	c.Statements.TokenKey = fallback
-	fingerprint := sha256.Sum256(fallback)
-	slog.Warn("insecure development statement token key generated",
-		"fingerprint", hex.EncodeToString(fingerprint[:])[:8])
-	return nil
 }
 
 // validateZalo resolves Zalo.CredKey from CredKeyRaw. In production a missing

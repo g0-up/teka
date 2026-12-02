@@ -107,12 +107,10 @@ func TestPeerInSameCenterCannotListOrGetAnotherMembersStatements(t *testing.T) {
 	require.Equal(t, apperror.CodeNotFound, apperror.From(err).Code, "a peer must not read another member's statement")
 }
 
-// TestCrossCenterStatementIsNotFoundButPublicTokenStillResolves proves a
-// teacher in a different center is refused with the same neutral 404 as a
-// missing resource on every authenticated path, and that the unauthenticated
-// public token path — which derives its scope from the loaded statement row,
-// never the caller — still resolves the real statement after the re-key.
-func TestCrossCenterStatementIsNotFoundButPublicTokenStillResolves(t *testing.T) {
+// TestCrossCenterStatementIsNotFound proves a teacher in a different center is
+// refused with the same neutral 404 as a missing resource on every
+// authenticated path.
+func TestCrossCenterStatementIsNotFound(t *testing.T) {
 	t.Parallel()
 	statementsSvc, billingSvc, db := newIntegrationDeps(t)
 	ctx := context.Background()
@@ -146,15 +144,8 @@ func TestCrossCenterStatementIsNotFoundButPublicTokenStillResolves(t *testing.T)
 	require.Error(t, err)
 	require.Equal(t, apperror.CodeNotFound, apperror.From(err).Code)
 
-	// The public token path must still resolve correctly after the re-key:
-	// scope derived from the loaded statement row's own anchors, never the
-	// (absent) caller's, so token issuance and cross-center scoping never
-	// interact.
-	token := tokenOf(t, statementsSvc, row)
-	stmt, err := statementsSvc.LookupPublic(ctx, token)
+	// The owner still reads its own statement.
+	own, err := statementsSvc.Get(ctx, scopeA, row.ID)
 	require.NoError(t, err)
-	payload, _, err := statementsSvc.RenderPublic(ctx, stmt)
-	require.NoError(t, err)
-	require.Len(t, payload.Children, 1)
-	require.EqualValues(t, 100_000, payload.Totals.TotalDue)
+	require.EqualValues(t, 100_000, own.TotalDue)
 }

@@ -23,8 +23,8 @@ import (
 // generating/refreshing this period's statements (so a bulk send is one
 // teacher action, never "generate, then separately send"), reading every
 // contact's per-period message figures in one round trip (so a message's
-// total can never disagree with what RenderPublic itself shows a parent),
-// and building the teacher-facing URL for one statement row.
+// total is the same sum the statements feature itself computes), and the
+// class dimension's send gate.
 // GenerateForSend, not Generate: the send path is the one sanctioned caller
 // of the delegated (reports-oversight) generate — the standalone generate
 // endpoint keeps the strict owner/own-period guard (decision D4).
@@ -40,9 +40,6 @@ type StatementsSource interface {
 	// oversight or an active sending-role stint on the class, 403 for a
 	// readable-but-not-sendable role, neutral 404 otherwise.
 	AuthorizeClassSend(ctx context.Context, sc authctx.Scope, classID uuid.UUID) error
-	// ToResponseForSend builds a row's DTO with the URL always present — every
-	// caller here sits behind a send gate that already granted link access.
-	ToResponseForSend(sc authctx.Scope, row statements.Row) statements.StatementResponse
 }
 
 // classSendRoles is the capability map's answer to which class-staff roles
@@ -278,7 +275,7 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 				continue
 			}
 
-			text, url, collapsed := s.renderMessage(sc, target, cf)
+			text, collapsed := s.renderMessage(cf)
 			if collapsed {
 				collapsedCount++
 			}
@@ -330,7 +327,7 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 				Purpose:        purpose,
 				Status:         n.Status,
 				MessageText:    text,
-				URL:            url,
+				URL:            "",
 				Collapsed:      collapsed,
 			})
 		}
@@ -446,24 +443,18 @@ func (s *Service) overlapWarning(ctx context.Context, centerID, periodID uuid.UU
 	return ptr(overlapFamilyAlreadySent)
 }
 
-// renderMessage builds one contact's message text and statement URL.
+// renderMessage builds one contact's message text. The message states the
+// amounts only — it carries no statement link.
 // statements.ChildFigures and statements.ChildSummary carry the same fields in
 // the same order by design (PeriodFigures produces exactly what Build
 // consumes) — a plain conversion, not a second field-by-field mapping to keep
 // in sync.
-// Every caller sits behind a send gate (reports oversight, or the class-send
-// gate), so ToResponseForSend always yields the URL here; the nil guard only
-// keeps a future gate mistake from panicking instead of sending a message
-// without a link.
-func (s *Service) renderMessage(sc authctx.Scope, target statements.Row, cf statements.ContactFigures) (text, url string, collapsed bool) {
+func (s *Service) renderMessage(cf statements.ContactFigures) (text string, collapsed bool) {
 	children := make([]statements.ChildSummary, 0, len(cf.Children))
 	for _, c := range cf.Children {
 		children = append(children, statements.ChildSummary(c))
 	}
-	if u := s.statements.ToResponseForSend(sc, target).URL; u != nil {
-		url = *u
-	}
-	text, collapsed = statements.Build(statements.MessageInput{
+	return statements.Build(statements.MessageInput{
 		ContactName:     cf.ContactName,
 		PeriodLabel:     cf.PeriodLabel,
 		Children:        children,
@@ -471,9 +462,7 @@ func (s *Service) renderMessage(sc authctx.Scope, target statements.Row, cf stat
 		AdjustmentTotal: cf.AdjustmentTotal,
 		TotalDue:        cf.TotalDue,
 		Outstanding:     cf.Outstanding,
-		URL:             url,
 	}, s.cfg.MaxMessageLen)
-	return text, url, collapsed
 }
 
 // verifyPersonalSession relogins the teacher's cached Zalo session and maps
@@ -787,7 +776,7 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 				}
 				continue
 			}
-			target, hasTarget := targets[row.ContactID]
+			_, hasTarget := targets[row.ContactID]
 			cf, hasFigures := figures[row.ContactID]
 			if !hasTarget || !hasFigures {
 				if err := fail(resumeStaleFailureMessage); err != nil {
@@ -801,7 +790,7 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 				}
 				continue
 			}
-			text, _, _ := s.renderMessage(sc, target, cf)
+			text, _ := s.renderMessage(cf)
 			items = append(items, RunItem{NotificationID: row.NotificationID, ToUID: uid, Text: text})
 		}
 

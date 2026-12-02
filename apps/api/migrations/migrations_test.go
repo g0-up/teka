@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): thirty-three steps now
-	// that the additive 000008-000037 sit on top of the migrations this
+	// Roll back through 000005 (zalo_personal_mapping): thirty-four steps now
+	// that the additive 000008-000038 sit on top of the migrations this
 	// test predates.
-	require.NoError(t, database.MigrateDown(m, 33))
+	require.NoError(t, database.MigrateDown(m, 34))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -3356,6 +3356,53 @@ func TestDropLegacyScoreSetTables(t *testing.T) {
 	require.True(t, regclassIsNull("score_sets"))
 	require.True(t, regclassIsNull("score_set_components"))
 	require.False(t, hasSourceSetColumn())
+}
+
+// 000038 overwrites every statement's token_hash with a random value, so a
+// link handed out before can never match again — not even after a code
+// revert re-derives the old token. Down is a deliberate no-op.
+func TestInvalidateStatementTokens(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, database.MigrateUp(m))
+	require.NoError(t, m.Migrate(37))
+
+	db := openDB(t, url)
+	first := seedNotificationParents(t, db, "+84900003801")
+	second := seedNotificationParents(t, db, "+84900003802")
+
+	type tokenRow struct {
+		ID        uuid.UUID
+		TokenHash []byte
+	}
+	readHashes := func() map[uuid.UUID][]byte {
+		var rows []tokenRow
+		require.NoError(t, db.Raw(`SELECT id, token_hash FROM statements`).Scan(&rows).Error)
+		out := make(map[uuid.UUID][]byte, len(rows))
+		for _, r := range rows {
+			out[r.ID] = r.TokenHash
+		}
+		return out
+	}
+	before := readHashes()
+	require.Len(t, before, 2)
+
+	require.NoError(t, m.Migrate(38))
+	after := readHashes()
+	require.Len(t, after, 2, "the migration must not add or drop statements")
+	for _, id := range []uuid.UUID{first.statementID, second.statementID} {
+		require.Len(t, after[id], 32, "token_hash stays a sha256 digest")
+		require.NotEqual(t, before[id], after[id], "every old token_hash must be overwritten")
+	}
+	require.NotEqual(t, after[first.statementID], after[second.statementID], "token_hash stays unique")
+
+	// Down keeps the overwritten hashes: the old ones are gone for good.
+	require.NoError(t, m.Migrate(37))
+	require.Equal(t, after, readHashes())
 }
 
 func TestLibraryBankFieldsBackfill(t *testing.T) {

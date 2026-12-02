@@ -67,26 +67,25 @@ func TestStatementPhoneAndURLFollowTheOnePhoneRule(t *testing.T) {
 	require.Len(t, gen.Statements, 1)
 
 	// The generating class teacher is not oversight: the generate response
-	// they get back carries neither the phone nor the family URL.
+	// they get back carries no phone. No caller ever gets a statement URL.
 	memberResp := statementsSvc.ToResponse(memberScope, gen.Statements[0])
 	require.Nil(t, memberResp.Phone, "a class teacher without hoc_vu must not see the contact's phone")
-	require.Nil(t, memberResp.URL, "the family statement URL is a public bearer token — owner/oversight only")
+	require.Empty(t, memberResp.URL, "statements no longer carry a link")
 
-	// Owner and secretary read both.
+	// Owner and secretary see the phone.
 	rows, total, err := statementsSvc.List(ctx, ownerScope, period.ID, pagination.Params{Page: 1, PerPage: 20})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	ownerResp := statementsSvc.ToResponse(ownerScope, rows[0])
 	require.NotNil(t, ownerResp.Phone, "the owner sees every phone")
 	require.Equal(t, "+84903334444", *ownerResp.Phone)
-	require.NotNil(t, ownerResp.URL, "the owner gets the family URL")
-	require.Contains(t, *ownerResp.URL, "/s/")
+	require.Empty(t, ownerResp.URL, "not even the owner gets a statement link")
 
 	secRows, _, err := statementsSvc.List(ctx, secScope, period.ID, pagination.Params{Page: 1, PerPage: 20})
 	require.NoError(t, err)
 	secResp := statementsSvc.ToResponse(secScope, secRows[0])
 	require.NotNil(t, secResp.Phone, "reports oversight sees every phone")
-	require.NotNil(t, secResp.URL, "reports oversight sends the links, so it gets them")
+	require.Empty(t, secResp.URL, "reports oversight gets no statement link either")
 
 	// hoc_vu and tro_giang stints grant no statements reach at all: the
 	// period is not theirs and they hold no oversight.
@@ -110,16 +109,15 @@ func TestStatementPhoneAndURLFollowTheOnePhoneRule(t *testing.T) {
 	require.Len(t, memberRows, 1)
 	viaHocVu := statementsSvc.ToResponse(memberScope, memberRows[0])
 	require.Nil(t, viaHocVu.Phone, "an active hoc_vu stint no longer unlocks the phone")
-	require.Nil(t, viaHocVu.URL, "hoc_vu never receives the family URL — only owner/oversight do")
+	require.Empty(t, viaHocVu.URL)
 
-	// contacts.view_all is the one grant that opens the phone, and it still
-	// never opens the family URL.
+	// contacts.view_all is the one grant that opens the phone.
 	viewerScope := memberScope
 	viewerScope.Perms = authctx.BuildPermSet(nil, []string{authctx.PermContactsViewAll}, nil)
 	viaGrant := statementsSvc.ToResponse(viewerScope, memberRows[0])
 	require.NotNil(t, viaGrant.Phone, "contacts.view_all unlocks the phone")
 	require.Equal(t, "+84903334444", *viaGrant.Phone)
-	require.Nil(t, viaGrant.URL, "contacts.view_all is a read grant, never the family URL")
+	require.Empty(t, viaGrant.URL)
 }
 
 // TargetContacts reads rows by the period anchor alone: whose invoices are

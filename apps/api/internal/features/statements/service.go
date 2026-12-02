@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"teka/apps/api/internal/config"
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
@@ -25,8 +24,9 @@ const (
 	invoiceStatusVoid  = "void"
 )
 
-// statementTTL is how long a generated link stays valid before it can no
-// longer be resolved, independent of revocation.
+// statementTTL fills the NOT NULL statements.expires_at column. Nothing
+// reads it back any more — parents no longer receive a link that could
+// expire — so it is bookkeeping only.
 const statementTTL = 90 * 24 * time.Hour
 
 // statementSendRoles is the capability map's answer to which class-staff
@@ -36,24 +36,17 @@ const statementTTL = 90 * 24 * time.Hour
 var statementSendRoles = authctx.StaffRolesFor(authctx.CapStatementSend)
 
 // Service owns statement generation and the teacher-facing reads/writes
-// around it: token derivation is keyed on cfg.TokenKey, and links are built
-// against cfg.PublicBaseURL. Both are required to construct a Service, which
-// is why they travel together as one config sub-struct rather than as loose
-// parameters. bank and qr back the public, unauthenticated view's payment QR
-// block (see render.go/qr.go) — an unconfigured bank is a supported state,
-// not a construction error.
+// around it. Every path is authenticated; there is no public view of a
+// statement.
 type Service struct {
 	repo Repository
 	tx   database.TxManager
-	cfg  config.StatementsConfig
-	bank BankConfig
-	qr   QRBuilder
 	now  func() time.Time
 }
 
 // NewService builds the statements service.
-func NewService(repo Repository, tx database.TxManager, cfg config.StatementsConfig, bank BankConfig, qr QRBuilder) *Service {
-	return &Service{repo: repo, tx: tx, cfg: cfg, bank: bank, qr: qr, now: time.Now}
+func NewService(repo Repository, tx database.TxManager) *Service {
+	return &Service{repo: repo, tx: tx, now: time.Now}
 }
 
 // GenerateResult summarises one Generate call: how many statements were
@@ -72,10 +65,9 @@ type GenerateResult struct {
 // Generate creates or refreshes one statement per contact with at least one
 // non-void invoice in periodID. The period must be closed: statements are a
 // closed period's output, not a preview of one still being billed. Existing,
-// not-yet-revoked statements have only their total_due refreshed — their
-// token, and therefore their link, never changes underneath a parent who
-// already received it. An existing, revoked statement is left alone rather
-// than resurrected: revoking a link is meant to kill it for good.
+// not-yet-revoked statements have only their total_due refreshed. An
+// existing, revoked statement is left alone rather than resurrected:
+// revoking a statement is meant to be final.
 //
 // sc authorizes the call (owner may act on any teacher's period in the
 // center; a member only on their own), but every write is anchored on
@@ -123,10 +115,9 @@ func (s *Service) AuthorizeClassSend(ctx context.Context, sc authctx.Scope, clas
 // teacher's period after a handoff, and it is the caller's active stint on
 // the class (or oversight) that entitles them to act. Targeting requires a
 // still-active class enrollment; the money written is the period's class
-// charges as invoiced (see the repository's class query doc comments). Every
-// class copy derives its token WITH the class id, so its link can never
-// resolve the family statement, and upserts land on the class partial unique
-// — a class send never touches the family row.
+// charges as invoiced (see the repository's class query doc comments).
+// Upserts land on the class partial unique — a class send never touches the
+// family row.
 func (s *Service) GenerateForSendClass(ctx context.Context, sc authctx.Scope, periodID, classID uuid.UUID) (*GenerateResult, error) {
 	var result GenerateResult
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -154,14 +145,17 @@ func (s *Service) GenerateForSendClass(ctx context.Context, sc authctx.Scope, pe
 		now := s.now()
 		rows := make([]Row, 0, len(targets))
 		for _, target := range targets {
-			statementID := id.New()
+			tokenHash, err := newTokenHash()
+			if err != nil {
+				return apperror.Internal(err)
+			}
 			classRef := classID
 			candidate := &Statement{
-				ID:        statementID,
+				ID:        id.New(),
 				ContactID: target.ContactID,
 				PeriodID:  periodID,
 				ClassID:   &classRef,
-				TokenHash: hashToken(deriveToken(s.cfg.TokenKey, statementID, &classRef)),
+				TokenHash: tokenHash,
 				ExpiresAt: now.Add(statementTTL),
 				TotalDue:  totals[target.ContactID],
 			}
@@ -222,14 +216,16 @@ func (s *Service) generate(ctx context.Context, sc authctx.Scope, periodID uuid.
 		now := s.now()
 		rows := make([]Row, 0, len(targets))
 		for _, target := range targets {
-			statementID := id.New()
+			tokenHash, err := newTokenHash()
+			if err != nil {
+				return apperror.Internal(err)
+			}
+			// This path mints family statements only (ClassID nil).
 			candidate := &Statement{
-				ID:        statementID,
+				ID:        id.New(),
 				ContactID: target.ContactID,
 				PeriodID:  periodID,
-				// This path mints family statements only (ClassID nil), so the
-				// token is derived without a class component.
-				TokenHash: hashToken(deriveToken(s.cfg.TokenKey, statementID, nil)),
+				TokenHash: tokenHash,
 				ExpiresAt: now.Add(statementTTL),
 				TotalDue:  totals[target.ContactID],
 			}
@@ -305,7 +301,7 @@ func (s *Service) Get(ctx context.Context, sc authctx.Scope, statementID uuid.UU
 	return row, nil
 }
 
-// Revoke kills one statement's link, center-scoped by sc with owner
+// Revoke marks one statement revoked, center-scoped by sc with owner
 // oversight. Idempotent: revoking an already-revoked statement is a no-op
 // success, not a conflict.
 func (s *Service) Revoke(ctx context.Context, sc authctx.Scope, statementID uuid.UUID) error {
@@ -315,17 +311,9 @@ func (s *Service) Revoke(ctx context.Context, sc authctx.Scope, statementID uuid
 	return nil
 }
 
-// ToResponse builds the teacher-facing DTO for one statement row, recomputing
-// its plaintext token (and the URL built from it) on the fly from
-// s.cfg.TokenKey — the token itself is never persisted, so this is the only
-// place a caller can ever see it again. This method, and therefore the
-// token/URL fields it produces, must only ever be reached from a
-// teacher-authenticated request path.
-//
-// sc masks the privacy-sensitive fields: the phone follows the one phone rule
-// (Scope.PhoneVisible), and the URL — a public
-// bearer token for the whole family's statement — is derived only for
-// owner/oversight callers; for anyone else the token is never even computed.
+// ToResponse builds the teacher-facing DTO for one statement row. sc masks
+// the phone by the one phone rule (Scope.PhoneVisible). URL is always empty:
+// see StatementResponse.URL.
 func (s *Service) ToResponse(sc authctx.Scope, row Row) StatementResponse {
 	resp := StatementResponse{
 		ID:            row.ID,
@@ -333,7 +321,6 @@ func (s *Service) ToResponse(sc authctx.Scope, row Row) StatementResponse {
 		ContactName:   row.ContactFullName,
 		ClassID:       row.ClassID,
 		TotalDue:      row.TotalDue,
-		ExpiresAt:     row.ExpiresAt,
 		RevokedAt:     row.RevokedAt,
 		ViewCount:     row.ViewCount,
 		FirstViewedAt: row.FirstViewedAt,
@@ -342,139 +329,7 @@ func (s *Service) ToResponse(sc authctx.Scope, row Row) StatementResponse {
 	if sc.PhoneVisible() {
 		resp.Phone = &row.ContactPhone
 	}
-	if sc.ReportsOversight() {
-		resp.URL = s.linkFor(row)
-	}
 	return resp
-}
-
-// linkFor derives one row's public link. Callers gate WHO may see it; this
-// only builds it.
-func (s *Service) linkFor(row Row) *string {
-	url := s.cfg.PublicBaseURL + "/s/" + deriveToken(s.cfg.TokenKey, row.ID, row.ClassID)
-	return &url
-}
-
-// ToResponseForSend is ToResponse with the URL unconditionally derived — for
-// callers that have ALREADY passed a send authorization (reports oversight,
-// the period's own teacher sending their own statements, or the class-send
-// gate). The notifications sender uses it to put each family's link into the
-// message it queues; it must never back a plain read endpoint.
-func (s *Service) ToResponseForSend(sc authctx.Scope, row Row) StatementResponse {
-	resp := s.ToResponse(sc, row)
-	if resp.URL == nil {
-		resp.URL = s.linkFor(row)
-	}
-	return resp
-}
-
-// ToResponseAuthorized is ToResponse plus the class-send grant resolved live:
-// a caller below reports oversight still gets a CLASS copy's URL when they
-// hold an active sending-role stint on that class — the same right that let
-// them mint the copy lets them re-read its link. A failed (or erroring) gate
-// leaves the URL null rather than failing the read; the row itself was
-// already visible through scopedRead.
-func (s *Service) ToResponseAuthorized(ctx context.Context, sc authctx.Scope, row Row) StatementResponse {
-	resp := s.ToResponse(sc, row)
-	if resp.URL == nil && row.ClassID != nil {
-		if err := s.AuthorizeClassSend(ctx, sc, *row.ClassID); err == nil {
-			resp.URL = s.linkFor(row)
-		}
-	}
-	return resp
-}
-
-// LookupPublic resolves a plaintext token to its statement for the public,
-// unauthenticated view: hash it, look it up, then check revocation and
-// expiry (soft-deletion is already excluded by GetByTokenHash's own
-// GORM-managed deleted_at filter). Every failure branch — an unknown,
-// malformed, revoked, expired, or soft-deleted token — returns the identical
-// ErrNotFound, so the HTTP layer's neutral 404 never differs by cause;
-// distinguishing them would already confirm a token once existed.
-func (s *Service) LookupPublic(ctx context.Context, token string) (*Statement, error) {
-	stmt, err := s.repo.GetByTokenHash(ctx, hashToken(token))
-	if errors.Is(err, ErrNotFound) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, apperror.Internal(err)
-	}
-	if stmt.RevokedAt != nil || !s.now().Before(stmt.ExpiresAt) {
-		return nil, ErrNotFound
-	}
-	return stmt, nil
-}
-
-// RenderPublic assembles a resolved statement's parent-facing payload. Every
-// read is scoped by an anchor derived straight from stmt's own
-// TeacherID/CenterID/ContactID/PeriodID — never anything the HTTP caller
-// supplies directly — so a forged or guessed path can never pull another
-// family's data, and there is no owner bypass on this path. Returns
-// ErrNotFound (the same neutral 404 LookupPublic's failures produce) when the
-// family has no non-void invoice left for the period, or when it has already
-// finished paying: a statement expires the moment its outstanding balance
-// reaches zero, independent of ExpiresAt. The second return value is the raw
-// VietQR payload string for the qr.png route to render; it is empty exactly
-// when PublicStatement.QR is nil.
-func (s *Service) RenderPublic(ctx context.Context, stmt *Statement) (*PublicStatement, string, error) {
-	anchor := authctx.Anchor{TeacherID: stmt.TeacherID, CenterID: stmt.CenterID}
-
-	invoiceRows, err := s.repo.InvoicesWithLines(ctx, anchor, stmt.ContactID, stmt.PeriodID)
-	if err != nil {
-		return nil, "", apperror.Internal(err)
-	}
-	if len(invoiceRows) == 0 {
-		return nil, "", ErrNotFound
-	}
-
-	sessionRows, err := s.repo.LiveSessions(ctx, anchor, stmt.ContactID, stmt.PeriodID)
-	if err != nil {
-		return nil, "", apperror.Internal(err)
-	}
-
-	var payload PublicStatement
-	if stmt.ClassID != nil {
-		// A class copy shows only its own class's charges: no opening
-		// balance, no adjustments (they are family-level money), no payment
-		// breakdown. buildClassStatement zeroes Outstanding when the family
-		// owes nothing across the class's invoices, so the shared
-		// paid-up-means-gone rule below retires the class link exactly when
-		// it retires the family one. Children empty means the class has no
-		// line at all on this family's period — same neutral 404.
-		payload = buildClassStatement(invoiceRows, sessionRows, *stmt.ClassID)
-		if len(payload.Children) == 0 {
-			return nil, "", ErrNotFound
-		}
-	} else {
-		adjustmentRows, err := s.repo.Adjustments(ctx, anchor, stmt.ContactID, stmt.PeriodID)
-		if err != nil {
-			return nil, "", apperror.Internal(err)
-		}
-		payload = buildPublicStatement(invoiceRows, sessionRows, adjustmentRows)
-	}
-	if payload.Totals.Outstanding <= 0 {
-		return nil, "", ErrNotFound
-	}
-
-	token := deriveToken(s.cfg.TokenKey, stmt.ID, stmt.ClassID)
-	qrPayload := attachQR(&payload, s.qr, s.bank, s.cfg.PublicBaseURL, token)
-	return &payload, qrPayload, nil
-}
-
-// RenderQR turns a payload built by RenderPublic's second return value into
-// a PNG image.
-func (s *Service) RenderQR(payload string) ([]byte, error) {
-	return s.qr.Render(payload)
-}
-
-// TouchView records one open of a statement's public link. Called after the
-// response has already been written; the caller is expected to log a
-// failure rather than let a view counter's own error affect what a parent
-// sees. a must be derived from the resolved statement row, never the
-// (absent) caller's — this is reached only from the unauthenticated public
-// path.
-func (s *Service) TouchView(ctx context.Context, a authctx.Anchor, statementID uuid.UUID) error {
-	return s.repo.TouchView(ctx, a, statementID)
 }
 
 // ChildFigures is one child's session/amount summary for one period — the
@@ -489,10 +344,9 @@ type ChildFigures struct {
 }
 
 // ContactFigures is one contact's per-period message inputs: every child
-// billed to them this period, plus the family-level money totals the public
-// statement page itself shows (PublicTotals). Built once per period by
-// PeriodFigures so a bulk notification send never re-derives these sums a
-// second time and can never disagree with what RenderPublic shows a parent.
+// billed to them this period, plus the family-level money totals. Built once
+// per period by PeriodFigures so a bulk notification send never re-derives
+// these sums once per contact.
 type ContactFigures struct {
 	ContactID       uuid.UUID
 	ContactName     string
@@ -509,11 +363,8 @@ type ContactFigures struct {
 // ContactFigures per contact. Independent of how many contacts the period
 // has: this is always exactly one query, never one per contact — the
 // property notifications.Service.BulkSend's scale requirement depends on.
-// The sums it produces (opening balance, current charge, adjustments, total
-// due, outstanding) are computed by the same grouping RenderPublic's
-// buildPublicStatement uses, off the same invoices/invoice_lines snapshot, so
-// a bulk-sent message's total can never disagree with the number a parent
-// sees at their own statement link.
+// The sums it produces (opening balance, adjustments, total due,
+// outstanding) come straight off the invoices/invoice_lines snapshot.
 //
 // sc authorizes the call with reports oversight (owner or reports.send
 // holder may act on any teacher's period in the center; a plain member only
@@ -537,9 +388,8 @@ func (s *Service) PeriodFigures(ctx context.Context, sc authctx.Scope, periodID 
 // assemblePeriodFigures groups periodInvoiceLinesQuery's rows — ordered by
 // contact_id, student_name, invoice id, line — into one ContactFigures per
 // contact and one ChildFigures per invoice (one invoice per student per
-// period), mirroring buildPublicStatement's own flush-on-boundary-change
-// pass over the identical row shape. Pure: no I/O, so it is unit-testable
-// over fixture rows without a database.
+// period), in one flush-on-boundary-change pass. Pure: no I/O, so it is
+// unit-testable over fixture rows without a database.
 func assemblePeriodFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 	byContact := make(map[uuid.UUID]*ContactFigures)
 
@@ -593,9 +443,8 @@ func assemblePeriodFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 
 // PeriodFiguresClass is PeriodFigures for one class's copies: the same
 // single-round-trip guarantee, but figures assembled from the class's own
-// lines only — matching what buildClassStatement shows a parent at the class
-// link. Gated by AuthorizeClassSend and resolved center-wide, like every
-// class-scoped path.
+// lines only. Gated by AuthorizeClassSend and resolved center-wide, like
+// every class-scoped path.
 func (s *Service) PeriodFiguresClass(ctx context.Context, sc authctx.Scope, periodID, classID uuid.UUID) (map[uuid.UUID]ContactFigures, error) {
 	if err := s.AuthorizeClassSend(ctx, sc, classID); err != nil {
 		return nil, err
@@ -619,8 +468,9 @@ func (s *Service) PeriodFiguresClass(ctx context.Context, sc authctx.Scope, peri
 // TotalDue are the CLASS lines' sum (never the invoice totals), opening
 // balance and adjustments stay zero (family-level money), and Outstanding is
 // all-or-nothing — the full class total while the family still owes anything
-// across the class's invoices, zero once they've paid up, matching
-// buildClassStatement. Pure: no I/O. Every row is a real class line (the
+// across the class's invoices (payments are recorded per family invoice,
+// never per class, so a partial figure would be an invention), zero once
+// they've paid up. Pure: no I/O. Every row is a real class line (the
 // query INNER JOINs), so the Line* pointers are never nil here.
 func assembleClassFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 	byContact := make(map[uuid.UUID]*ContactFigures)

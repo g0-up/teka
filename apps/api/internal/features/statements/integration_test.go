@@ -4,7 +4,6 @@ package statements_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"testing"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"teka/apps/api/internal/config"
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/attendance"
 	"teka/apps/api/internal/features/billing"
@@ -27,15 +25,6 @@ import (
 	"teka/apps/api/internal/shared/pagination"
 	"teka/apps/api/internal/testutil"
 )
-
-// testTokenKey is a fixed, non-secret key for these tests only — it never
-// protects anything real, so reusing a literal here carries none of the risk
-// a production key would.
-var testTokenKey = []byte("integration-test-token-key-32-bytes")
-
-// testBankConfig is an obviously-fake bank fixture: not a real bank code or
-// account number.
-var testBankConfig = statements.BankConfig{BankCode: "TESTBANK", AccountNumber: "0000000000", AccountName: "NGUYEN VAN A"}
 
 func date(s string) time.Time {
 	t, err := time.Parse("2006-01-02", s)
@@ -59,10 +48,7 @@ func newIntegrationDeps(t *testing.T) (*statements.Service, *billing.Service, *g
 	sessionsSvc := sessions.NewService(sessions.NewRepository(db), classesSvc, teachersSvc, enrollmentsSvc)
 	attendanceSvc := attendance.NewService(attendance.NewRepository(db), enrollmentsSvc, sessionsSvc, txMgr)
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
-	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr, config.StatementsConfig{
-		TokenKey:      testTokenKey,
-		PublicBaseURL: "https://parent.example.com",
-	}, testBankConfig, statements.NewQRBuilder())
+	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr)
 	return statementsSvc, billingSvc, db
 }
 
@@ -80,13 +66,6 @@ func seedChild(t *testing.T, db *gorm.DB, teacherID, contactID uuid.UUID, name s
 		testutil.AttendanceRecord(t, db, teacherID, sess.ID, student.ID, enrollment.ID)
 	}
 	return class
-}
-
-// hashOf mirrors this package's own token->hash digest so tests can assert
-// against statements.token_hash without depending on unexported helpers.
-func hashOf(token string) []byte {
-	sum := sha256.Sum256([]byte(token))
-	return sum[:]
 }
 
 type statementRow struct {
@@ -131,8 +110,8 @@ func TestGenerateOpenPeriodFailsWithoutWritingAnything(t *testing.T) {
 }
 
 // TestGenerateClosedPeriodWritesOneRowPerContactWithDistinctTokens proves the
-// core happy path: two contacts each get one statement, and their tokens
-// (and therefore their links) never collide.
+// core happy path: two contacts each get one statement, and their random
+// token hashes never collide.
 func TestGenerateClosedPeriodWritesOneRowPerContactWithDistinctTokens(t *testing.T) {
 	t.Parallel()
 	statementsSvc, billingSvc, db := newIntegrationDeps(t)
@@ -161,14 +140,12 @@ func TestGenerateClosedPeriodWritesOneRowPerContactWithDistinctTokens(t *testing
 	require.EqualValues(t, 100_000, rowA.TotalDue)
 	require.EqualValues(t, 100_000, rowB.TotalDue)
 	require.NotEqual(t, rowA.TokenHash, rowB.TokenHash, "two statements must never share a token hash")
+	require.Len(t, rowA.TokenHash, 32, "token_hash is a sha256 digest")
 
-	// The URL a teacher-authenticated response carries must embed a token
-	// that actually hashes to the row's persisted token_hash — proving
-	// ToResponse's on-the-fly derivation round-trips correctly.
+	// Statements no longer hand out a link: the deprecated url field is empty
+	// even for the owning teacher.
 	resp := statementsSvc.ToResponse(testutil.ScopeFor(t, db, teacher.ID), result.Statements[0])
-	require.NotNil(t, resp.URL)
-	token := (*resp.URL)[len("https://parent.example.com/s/"):]
-	require.Equal(t, result.Statements[0].TokenHash, hashOf(token))
+	require.Empty(t, resp.URL)
 }
 
 // TestGenerateSkipsContactWithOnlyAVoidedInvoice proves a contact whose only
@@ -234,8 +211,8 @@ func TestGenerateSumsTwoChildrenUnderOneStatement(t *testing.T) {
 }
 
 // TestGenerateTwiceKeepsSameIDAndTokenRefreshesTotalDue proves re-running
-// Generate is safe to call repeatedly: the statement's identity and link
-// survive, only its total changes.
+// Generate is safe to call repeatedly: the statement's identity and token
+// hash survive, only its total changes.
 func TestGenerateTwiceKeepsSameIDAndTokenRefreshesTotalDue(t *testing.T) {
 	t.Parallel()
 	statementsSvc, billingSvc, db := newIntegrationDeps(t)

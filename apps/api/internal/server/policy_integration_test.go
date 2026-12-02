@@ -53,8 +53,7 @@ func newPolicyEnv(t *testing.T) *policyEnv {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	zaloSvc := newTestZaloService(t)
-	statementsSvc := statements.NewService(statements.NewRepository(db), database.NewTxManager(db),
-		cfg.Statements, statements.BankConfig{}, statements.NewQRBuilder())
+	statementsSvc := statements.NewService(statements.NewRepository(db), database.NewTxManager(db))
 	notificationsSvc := notifications.NewService(notifications.NewRepository(db), database.NewTxManager(db),
 		statementsSvc, zaloSvc, log, cfg.Notifications)
 	t.Cleanup(notificationsSvc.Close)

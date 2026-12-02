@@ -7,13 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -34,11 +31,6 @@ import (
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/testutil"
 )
-
-// testTokenKey is a fixed, non-secret key for these tests only — it never
-// protects anything real, so reusing a literal here carries none of the risk
-// a production key would.
-var testTokenKey = []byte("integration-test-notifications-key-32b")
 
 func date(s string) time.Time {
 	tm, err := time.Parse("2006-01-02", s)
@@ -90,10 +82,7 @@ func newDepsWithZaloAndRunCap(t *testing.T, db *gorm.DB, zaloSender notification
 	sessionsSvc := sessions.NewService(sessions.NewRepository(db), classesSvc, teachersSvc, enrollmentsSvc)
 	attendanceSvc := attendance.NewService(attendance.NewRepository(db), enrollmentsSvc, sessionsSvc, txMgr)
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
-	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr, config.StatementsConfig{
-		TokenKey:      testTokenKey,
-		PublicBaseURL: "https://parent.example.com",
-	}, statements.BankConfig{}, statements.NewQRBuilder())
+	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr)
 	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr)
 	notificationsSvc := notifications.NewService(notifications.NewRepository(db), txMgr, statementsSvc, zaloSender,
 		slog.New(slog.DiscardHandler), config.NotificationsConfig{
@@ -152,31 +141,6 @@ func sentAtOf(t *testing.T, db *gorm.DB, notificationID uuid.UUID) *time.Time {
 	require.NoError(t, db.Table("notifications").Select("sent_at").
 		Where("id = ?", notificationID).Take(&row).Error)
 	return row.SentAt
-}
-
-// publicRouter mounts only the public, unauthenticated statement route group
-// against svc — the endpoint a bulk-sent message's URL must resolve against.
-func publicRouter(svc *statements.Service) *gin.Engine {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	statements.RegisterPublicRoutes(r, statements.NewPublicHandler(svc))
-	return r
-}
-
-// fetchStatementURL extracts the token from a bulk-sent message's trailing
-// URL and resolves it against the real public route, returning the response
-// status — the "working statement URL" the phase's own acceptance criterion
-// requires.
-func fetchStatementURL(t *testing.T, svc *statements.Service, statementURL string) int {
-	t.Helper()
-	const prefix = "https://parent.example.com/s/"
-	require.True(t, strings.HasPrefix(statementURL, prefix), "unexpected statement url shape: %s", statementURL)
-	token := statementURL[len(prefix):]
-
-	req := httptest.NewRequest(http.MethodGet, "/public/statements/"+token, nil)
-	rec := httptest.NewRecorder()
-	publicRouter(svc).ServeHTTP(rec, req)
-	return rec.Code
 }
 
 // TestBulkSendStatementsTargetsUnpaidPaidAndOldDebtButSkipsVoided is the
@@ -286,12 +250,11 @@ func TestBulkSendStatementsTargetsUnpaidPaidAndOldDebtButSkipsVoided(t *testing.
 	require.NotContains(t, rowD.MessageText, "AlphaChildOne")
 	require.NotContains(t, rowD.MessageText, "BetaChild")
 
-	// Every message's URL must resolve to a live statement — except Beta's:
-	// RenderPublic deliberately 404s a statement the instant its outstanding
-	// balance reaches zero (statements/service.go), and Beta paid in full, so
-	// its own link resolving 404 here is the correct behavior, not a bug.
-	for _, row := range []notifications.BulkSendRow{rowA, rowD} {
-		require.Equal(t, http.StatusOK, fetchStatementURL(t, d.statements, row.URL), "contact %s's statement link must resolve", row.ContactName)
+	// Messages carry no statement link: the deprecated url field stays empty
+	// and the text itself holds no URL.
+	for _, row := range []notifications.BulkSendRow{rowA, rowB, rowD} {
+		require.Empty(t, row.URL, "contact %s's row must not carry a statement link", row.ContactName)
+		require.NotContains(t, row.MessageText, "http", "contact %s's message must not carry a link", row.ContactName)
 	}
 
 	// purpose=reminder: A and D only (outstanding > 0) — never B, which is

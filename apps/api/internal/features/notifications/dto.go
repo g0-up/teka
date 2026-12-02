@@ -40,7 +40,7 @@ type BulkSendRequest struct {
 
 // BulkSendRow is one contact's queued notification, with everything a
 // teacher needs to copy and send it by hand under zalo_manual: the rendered
-// text (never persisted — see model.go) and the statement link it ends with.
+// text (never persisted — see model.go).
 // Phone follows the one phone rule (Scope.PhoneVisible): a class sender
 // without contacts.view_all still gets the message but a null phone.
 type BulkSendRow struct {
@@ -52,8 +52,12 @@ type BulkSendRow struct {
 	Purpose        string    `json:"purpose"`
 	Status         string    `json:"status"`
 	MessageText    string    `json:"message_text"`
-	URL            string    `json:"url"`
-	Collapsed      bool      `json:"collapsed"`
+	// URL is deprecated and always "": messages no longer carry a statement
+	// link. Kept for one release so a tab still running the previous web
+	// build (which requires the field) parses the response instead of
+	// failing after the send already went out.
+	URL       string `json:"url"`
+	Collapsed bool   `json:"collapsed"`
 }
 
 // BulkSendResponse is the result of one bulk send call.

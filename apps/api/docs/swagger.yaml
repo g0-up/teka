@@ -2354,6 +2354,11 @@ definitions:
       status:
         type: string
       url:
+        description: |-
+          URL is deprecated and always "": messages no longer carry a statement
+          link. Kept for one release so a tab still running the previous web
+          build (which requires the field) parses the response instead of
+          failing after the send already went out.
         type: string
     type: object
   notifications.MarkSentRequest:
@@ -2815,130 +2820,6 @@ definitions:
           $ref: '#/definitions/statements.StatementResponse'
         type: array
     type: object
-  statements.PublicAdjustment:
-    properties:
-      amount:
-        type: integer
-      kind:
-        type: string
-    type: object
-  statements.PublicCarriedAdjustment:
-    properties:
-      amount:
-        type: integer
-      session_dates:
-        items:
-          type: string
-        type: array
-    type: object
-  statements.PublicChild:
-    properties:
-      adjustments:
-        items:
-          $ref: '#/definitions/statements.PublicAdjustment'
-        type: array
-      carried_adjustment:
-        $ref: '#/definitions/statements.PublicCarriedAdjustment'
-      classes:
-        items:
-          $ref: '#/definitions/statements.PublicClass'
-        type: array
-      display_note:
-        type: string
-      opening_balance:
-        type: integer
-      student_name:
-        type: string
-      subtotal:
-        type: integer
-    type: object
-  statements.PublicClass:
-    properties:
-      absent_count:
-        type: integer
-      amount:
-        type: integer
-      billable_count:
-        type: integer
-      class_name:
-        type: string
-      sessions:
-        items:
-          $ref: '#/definitions/statements.PublicSession'
-        type: array
-      unit_price:
-        type: integer
-    type: object
-  statements.PublicInvoicePayment:
-    properties:
-      outstanding:
-        type: integer
-      paid:
-        type: integer
-      student_name:
-        type: string
-      total_due:
-        type: integer
-    type: object
-  statements.PublicPayments:
-    properties:
-      by_invoice:
-        items:
-          $ref: '#/definitions/statements.PublicInvoicePayment'
-        type: array
-      total_paid:
-        type: integer
-    type: object
-  statements.PublicQR:
-    properties:
-      amount:
-        type: integer
-      image_url:
-        type: string
-      note:
-        type: string
-    type: object
-  statements.PublicSession:
-    properties:
-      counted:
-        type: boolean
-      date:
-        type: string
-      status:
-        type: string
-    type: object
-  statements.PublicStatement:
-    properties:
-      children:
-        items:
-          $ref: '#/definitions/statements.PublicChild'
-        type: array
-      contact_name:
-        type: string
-      payments:
-        $ref: '#/definitions/statements.PublicPayments'
-      period:
-        type: string
-      qr:
-        $ref: '#/definitions/statements.PublicQR'
-      totals:
-        $ref: '#/definitions/statements.PublicTotals'
-    type: object
-  statements.PublicTotals:
-    properties:
-      adjustment_total:
-        type: integer
-      current_charge:
-        type: integer
-      opening_balance:
-        type: integer
-      outstanding:
-        type: integer
-      paid:
-        type: integer
-      total_due:
-        type: integer
-    type: object
   statements.StatementResponse:
     properties:
       class_id:
@@ -2949,8 +2830,6 @@ definitions:
       contact_id:
         type: string
       contact_name:
-        type: string
-      expires_at:
         type: string
       first_viewed_at:
         type: string
@@ -2965,6 +2844,12 @@ definitions:
       total_due:
         type: integer
       url:
+        description: |-
+          URL is always empty: parents no longer receive a statement link. Kept
+          on the wire for one release so a browser tab still running the previous
+          web build, which requires the field, keeps parsing the response.
+
+          Deprecated: always "", will be removed from the response.
         type: string
       view_count:
         type: integer
@@ -4620,8 +4505,8 @@ paths:
   /billing-periods/{id}/statements/generate:
     post:
       description: 'The period must be closed. Re-running is safe: existing, not-yet-revoked
-        statements have only their total refreshed, their link is unchanged, and revoked
-        statements are left untouched.'
+        statements have only their total refreshed, and revoked statements are left
+        untouched.'
       parameters:
       - description: billing period id
         in: path
@@ -13744,68 +13629,6 @@ paths:
       summary: Reverse payment
       tags:
       - payments
-  /public/statements/{token}:
-    get:
-      description: 'No authentication: the token itself is the credential. Always
-        returns the same neutral 404 for an unknown, malformed, revoked, expired,
-        soft-deleted, or already fully-paid token.'
-      parameters:
-      - description: statement token
-        in: path
-        name: token
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Envelope'
-            - properties:
-                data:
-                  $ref: '#/definitions/statements.PublicStatement'
-              type: object
-        "404":
-          description: Not Found
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Envelope'
-            - properties:
-                error:
-                  $ref: '#/definitions/response.ErrorBody'
-              type: object
-      summary: Get a parent's statement
-      tags:
-      - public
-  /public/statements/{token}/qr.png:
-    get:
-      description: Same token, same neutral 404. Returns the neutral 404, not an empty
-        image, when the teacher's bank details are not configured.
-      parameters:
-      - description: statement token
-        in: path
-        name: token
-        required: true
-        type: string
-      produces:
-      - image/png
-      responses:
-        "200":
-          description: OK
-        "404":
-          description: Not Found
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Envelope'
-            - properties:
-                error:
-                  $ref: '#/definitions/response.ErrorBody'
-              type: object
-      summary: Get a parent's statement payment QR code
-      tags:
-      - public
   /sessions/{id}:
     delete:
       description: Refuses (409) a session whose attendance is already confirmed.

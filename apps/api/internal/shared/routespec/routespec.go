@@ -152,8 +152,6 @@ var Specs = []Spec{
 	// from the request-audit path, not merely unmapped.
 	classified("POST", "/api/v1/invitations/preview", KindPublicToken, none()),
 	classified("POST", "/api/v1/invitations/accept", KindPublicToken, none()),
-	classified("GET", "/public/statements/:token", KindPublicToken, none()),
-	classified("GET", "/public/statements/:token/qr.png", KindPublicToken, none()),
 
 	// Authenticated self: own profile, own Zalo link, own center membership.
 	classified("GET", "/api/v1/me", KindSelf, none()),

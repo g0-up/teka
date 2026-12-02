@@ -49,8 +49,7 @@ func newTestRouterWith(t *testing.T, env string, trustedProxies []string) http.H
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	zaloSvc := newTestZaloService(t)
-	statementsSvc := statements.NewService(statements.NewRepository(nil), database.NewTxManager(nil),
-		cfg.Statements, statements.BankConfig{}, statements.NewQRBuilder())
+	statementsSvc := statements.NewService(statements.NewRepository(nil), database.NewTxManager(nil))
 	notificationsSvc := notifications.NewService(notifications.NewRepository(nil), database.NewTxManager(nil),
 		statementsSvc, zaloSvc, log, cfg.Notifications)
 	t.Cleanup(notificationsSvc.Close)
@@ -126,6 +125,22 @@ func TestUnknownRouteReturns404Envelope(t *testing.T) {
 
 // The OpenAPI UI must ship in every environment except production; the gate
 // lives in NewRouter, so a manual check is not enough — pin it here.
+// The unauthenticated parent statement page and its QR image are gone: both
+// paths fall through to the 404 envelope, whatever token they carry.
+func TestPublicStatementRoutesAreNotFound(t *testing.T) {
+	h := newTestRouter(t)
+	for _, path := range []string{
+		"/public/statements/some-old-token",
+		"/public/statements/some-old-token/qr.png",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s status = %d, want 404", path, rec.Code)
+		}
+	}
+}
+
 func TestSwaggerServedOutsideProductionOnly(t *testing.T) {
 	// NewRouter flips gin into release mode for production; restore test mode
 	// so later tests are unaffected by this global.

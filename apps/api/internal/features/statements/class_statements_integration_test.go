@@ -111,10 +111,9 @@ func TestClassCopyCarriesOnlyTheAssignedClassCharges(t *testing.T) {
 	require.Equal(t, apperror.CodeForbidden, apperror.From(err).Code)
 }
 
-// The class copy is its own bearer credential: a distinct row with a distinct
-// token hash, whose public render shows the class's charges only — the class
-// link can never open the family statement.
-func TestClassCopyTokenIsDistinctAndRendersClassChargesOnly(t *testing.T) {
+// The class copy is its own row with its own token hash, billing the class's
+// charges only, while the family statement keeps the whole family's total.
+func TestClassCopyIsDistinctRowWithClassChargesOnly(t *testing.T) {
 	t.Parallel()
 	statementsSvc, billingSvc, db := newIntegrationDeps(t)
 	ctx := context.Background()
@@ -131,38 +130,9 @@ func TestClassCopyTokenIsDistinctAndRendersClassChargesOnly(t *testing.T) {
 	famRow, classRow := famGen.Statements[0], classGen.Statements[0]
 	require.NotEqual(t, famRow.ID, classRow.ID, "family and class copies are separate rows")
 	require.NotEqual(t, famRow.TokenHash, classRow.TokenHash, "the class copy never shares the family token")
-
-	const prefix = "https://parent.example.com/s/"
-	famURL := statementsSvc.ToResponseForSend(sc, famRow).URL
-	classURL := statementsSvc.ToResponseForSend(sc, classRow).URL
-	require.NotNil(t, famURL)
-	require.NotNil(t, classURL)
-	famToken := (*famURL)[len(prefix):]
-	classToken := (*classURL)[len(prefix):]
-	require.NotEqual(t, famToken, classToken)
-
-	// The class token resolves the class row — never the family one — and
-	// renders class A's money only.
-	stmt, err := statementsSvc.LookupPublic(ctx, classToken)
-	require.NoError(t, err)
-	require.Equal(t, classRow.ID, stmt.ID)
-	require.NotNil(t, stmt.ClassID)
-
-	payload, qrPayload, err := statementsSvc.RenderPublic(ctx, stmt)
-	require.NoError(t, err)
-	require.NotEmpty(t, qrPayload)
-	require.EqualValues(t, 200_000, payload.Totals.TotalDue)
-	require.EqualValues(t, 0, payload.Totals.OpeningBalance, "family-level money stays off a class copy")
-	require.Len(t, payload.Children, 1)
-	require.Len(t, payload.Children[0].Classes, 1)
-	require.Equal(t, "CopyClassA", payload.Children[0].Classes[0].ClassName)
-
-	// The family token still renders the whole family's 300 000đ.
-	famStmt, err := statementsSvc.LookupPublic(ctx, famToken)
-	require.NoError(t, err)
-	require.Equal(t, famRow.ID, famStmt.ID)
-	famPayload, _, err := statementsSvc.RenderPublic(ctx, famStmt)
-	require.NoError(t, err)
-	require.EqualValues(t, 300_000, famPayload.Totals.TotalDue)
-	require.Len(t, famPayload.Children, 2)
+	require.NotNil(t, classRow.ClassID)
+	require.Equal(t, fx.classA.ID, *classRow.ClassID)
+	require.Nil(t, famRow.ClassID)
+	require.EqualValues(t, 200_000, classRow.TotalDue, "the class copy bills class A's charges only")
+	require.EqualValues(t, 300_000, famRow.TotalDue, "the family statement keeps the whole family's total")
 }
