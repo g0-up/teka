@@ -54,12 +54,6 @@ export function ProfilePage() {
     studentsPage ? `${studentsPage.meta.total} học sinh` : null,
   ].filter(Boolean);
   const periodLabel = period ? `T${period.month}/${period.year}` : "";
-  const transferPreview = [
-    values.holder.trim(),
-    [values.bank.trim(), values.account.trim()].filter(Boolean).join(" "),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const onSubmit = form.handleSubmit(async (formValues) => {
     if (!user) {
@@ -79,7 +73,7 @@ export function ProfilePage() {
   return (
     <div>
       <h1 className="font-display text-[26px] font-extrabold text-ink-900">Hồ sơ giáo viên</h1>
-      <p className="mt-1 text-[14px] text-ink-500">Thông tin này hiện trên tin nhắn học phí.</p>
+      <p className="mt-1 text-[14px] text-ink-500">Thông tin hiển thị của bạn trong Teka.</p>
 
       <div className="mt-[18px] flex flex-wrap items-start gap-5">
         <form
@@ -176,9 +170,6 @@ export function ProfilePage() {
                 [Học phí {periodLabel}] {displayName}
                 {values.subject.trim() ? ` — ${values.subject.trim()}` : ""}
               </p>
-              {transferPreview ? (
-                <p className="opacity-85">Chuyển khoản: {transferPreview}</p>
-              ) : null}
             </div>
             <p className="mt-2.5 text-[12px] opacity-75">
               Thay đổi hồ sơ áp dụng cho các lần gửi sau — tin đã gửi không đổi.

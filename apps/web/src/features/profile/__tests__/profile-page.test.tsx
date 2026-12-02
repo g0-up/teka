@@ -83,7 +83,7 @@ describe("ProfilePage", () => {
     expect(putCalls).toBe(0);
   });
 
-  it("feeds the Zalo-footer preview from the live form values", async () => {
+  it("feeds the Zalo-footer preview from the live form values without the bank details", async () => {
     renderProfile();
     const user = userEvent.setup();
 
@@ -93,6 +93,8 @@ describe("ProfilePage", () => {
     await user.type(screen.getByLabelText("Số tài khoản"), "00123");
 
     expect(screen.getByText(/— Toán$/)).toBeInTheDocument();
-    expect(screen.getByText("Chuyển khoản: NGUYEN THI LAN · VCB 00123")).toBeInTheDocument();
+    // Fee messages carry no bank details, so the preview must not suggest they do.
+    expect(screen.queryByText(/Chuyển khoản/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/NGUYEN THI LAN/)).not.toBeInTheDocument();
   });
 });
