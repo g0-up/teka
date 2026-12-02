@@ -30,7 +30,7 @@ const olderReviewPayload = {
 describe("reviewSchema", () => {
   it("reads missing prior debt from an older API as zero instead of failing", () => {
     const review = reviewSchema.parse(olderReviewPayload);
-    expect(review.invoices[0].prior_outstanding).toBe(0);
+    expect(review.invoices[0]?.prior_outstanding).toBe(0);
     expect(review.totals.total_prior_outstanding).toBe(0);
   });
 
@@ -40,7 +40,7 @@ describe("reviewSchema", () => {
       invoices: [{ ...olderReviewPayload.invoices[0], prior_outstanding: -50000 }],
       totals: { ...olderReviewPayload.totals, total_prior_outstanding: -50000 },
     });
-    expect(review.invoices[0].prior_outstanding).toBe(-50000);
+    expect(review.invoices[0]?.prior_outstanding).toBe(-50000);
     expect(review.totals.total_prior_outstanding).toBe(-50000);
   });
 });
