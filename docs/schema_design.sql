@@ -562,7 +562,12 @@ CREATE TABLE statements (
     -- Nếu dump DB bị lộ thì kẻ tấn công vẫn không mở được link nào.
     token_hash      BYTEA       NOT NULL,
     expires_at      TIMESTAMPTZ NOT NULL,
-    total_due       BIGINT      NOT NULL,   -- snapshot lúc phát hành
+    -- Snapshot lúc phát hành, nghĩa tuỳ class_id (cột thêm ở migration 000017):
+    --   - bản gia đình (class_id IS NULL): số còn phải nộp = nợ kỳ trước của
+    --     cùng giáo viên + phần còn lại của kỳ này, đã trừ tiền thu, không âm;
+    --   - bản theo lớp (class_id NOT NULL): tổng tiền lớp đó đã lập phiếu
+    --     trong kỳ, CHƯA trừ tiền thu.
+    total_due       BIGINT      NOT NULL,
     -- Metric leading: tỉ lệ phụ huynh mở link.
     first_viewed_at TIMESTAMPTZ,
     last_viewed_at  TIMESTAMPTZ,

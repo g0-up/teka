@@ -2872,6 +2872,12 @@ definitions:
       revoked_at:
         type: string
       total_due:
+        description: |-
+          TotalDue is a snapshot taken when the statement was last generated, and
+          its meaning depends on ClassID. On a family statement (ClassID null) it
+          is the amount still to pay: earlier periods' debt plus what is left of
+          this period, net of payments, never below zero. On a class copy it is
+          that class's billed charges for the period, before payments.
         type: integer
       url:
         description: |-

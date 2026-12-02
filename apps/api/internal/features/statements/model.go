@@ -29,7 +29,9 @@ type Statement struct {
 	ClassID   *uuid.UUID
 	TokenHash []byte
 	ExpiresAt time.Time
-	TotalDue  int64
+	// TotalDue means the amount still to pay on a family statement and the
+	// class's billed charges on a class copy — see StatementResponse.TotalDue.
+	TotalDue int64
 
 	FirstViewedAt *time.Time
 	LastViewedAt  *time.Time

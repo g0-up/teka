@@ -25729,6 +25729,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total_due": {
+                    "description": "TotalDue is a snapshot taken when the statement was last generated, and\nits meaning depends on ClassID. On a family statement (ClassID null) it\nis the amount still to pay: earlier periods' debt plus what is left of\nthis period, net of payments, never below zero. On a class copy it is\nthat class's billed charges for the period, before payments.",
                     "type": "integer"
                 },
                 "url": {

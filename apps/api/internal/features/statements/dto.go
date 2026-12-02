@@ -16,8 +16,13 @@ type StatementResponse struct {
 	Phone       *string   `json:"phone"`
 	// ClassID is null on a family statement and set on a class-scoped copy —
 	// see the Statement model.
-	ClassID  *uuid.UUID `json:"class_id"`
-	TotalDue int64      `json:"total_due"`
+	ClassID *uuid.UUID `json:"class_id"`
+	// TotalDue is a snapshot taken when the statement was last generated, and
+	// its meaning depends on ClassID. On a family statement (ClassID null) it
+	// is the amount still to pay: earlier periods' debt plus what is left of
+	// this period, net of payments, never below zero. On a class copy it is
+	// that class's billed charges for the period, before payments.
+	TotalDue int64 `json:"total_due"`
 	// URL is always empty: parents no longer receive a statement link. The
 	// field stays on the wire until the deprecated response fields are
 	// removed together in a later release.
