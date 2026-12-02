@@ -256,7 +256,7 @@ func TestReconcileSeesAttendanceCommittedWhileItWaited(t *testing.T) {
 
 	// Hold the +49 session the way the attendance write does, insert a
 	// record, and only commit after the reconciler has queued behind it.
-	locked := make(chan struct{})
+	locked := make(chan int, 1)
 	release := make(chan struct{})
 	writer := make(chan error, 1)
 	go func() {
@@ -264,7 +264,14 @@ func TestReconcileSeesAttendanceCommittedWhileItWaited(t *testing.T) {
 			if err := st.sessions.LockForAttendance(ctx, f.sc, f.byDay[49]); err != nil {
 				return err
 			}
-			close(locked)
+			// t.Fatal must stay on the test goroutine, so the pid read
+			// reports its failure through the writer's result instead.
+			var pid int
+			if err := database.FromContext(ctx, st.db).Raw(`SELECT pg_backend_pid()`).Scan(&pid).Error; err != nil {
+				close(locked)
+				return err
+			}
+			locked <- pid
 			<-release
 			return database.FromContext(ctx, st.db).Exec(`
 				INSERT INTO attendance_records (id, teacher_id, center_id, session_id, student_id, enrollment_id,
@@ -273,7 +280,10 @@ func TestReconcileSeesAttendanceCommittedWhileItWaited(t *testing.T) {
 				id.New(), f.class.TeacherID, f.class.CenterID, f.byDay[49], student.ID, enr.ID).Error
 		})
 	}()
-	<-locked
+	writerPID, ok := <-locked
+	if !ok {
+		require.NoError(t, <-writer)
+	}
 
 	reconciled := make(chan error, 1)
 	go func() {
@@ -282,28 +292,11 @@ func TestReconcileSeesAttendanceCommittedWhileItWaited(t *testing.T) {
 	}()
 	// Let the attendance write commit only once the archive is queued
 	// behind its session lock.
-	waitForLockWaiter(t, st.db)
+	testutil.WaitForBlockedBy(t, st.db, writerPID)
 	close(release)
 	require.NoError(t, <-writer)
 	require.NoError(t, <-reconciled)
 
 	require.Contains(t, f.liveDays(t, st.db), 49, "a session that gained attendance mid-reconcile must survive")
 	require.NotContains(t, f.liveDays(t, st.db), 1, "tomorrow's untouched session is still removed")
-}
-
-// waitForLockWaiter blocks until some backend of this database waits on a
-// row lock, failing the test after five seconds.
-func waitForLockWaiter(t *testing.T, db *gorm.DB) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		var waiting int64
-		require.NoError(t, db.Raw(`SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting).Error)
-		if waiting > 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("no backend ever waited on a lock")
 }

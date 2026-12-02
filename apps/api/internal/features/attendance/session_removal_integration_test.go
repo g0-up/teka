@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"teka/apps/api/internal/features/attendance"
 	"teka/apps/api/internal/shared/apperror"
@@ -19,6 +18,13 @@ import (
 // it waits for that transaction; when the reconciliation removes the session
 // the confirm answers 404 and writes no record, so attendance never lands on
 // a session that is no longer on the calendar.
+//
+// The 404 and the empty table alone would hold without the session lock as
+// well: the record insert's foreign-key check also queues behind the
+// remover, and the later held-and-confirmed update skips a deleted session
+// and fails the whole transaction. What the lock adds is the order — the
+// confirm waits before it writes anything, on the session row itself — so
+// the test pins that by checking which statement is the one left waiting.
 func TestConfirmWaitingOnARemovedSessionIsNotFoundAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	svc, db := newIntegrationService(t)
@@ -31,21 +37,18 @@ func TestConfirmWaitingOnARemovedSessionIsNotFoundAndWritesNothing(t *testing.T)
 	student := testutil.Student(t, db, teacher.ID, contact.ID)
 	testutil.Enrollment(t, db, teacher.ID, student.ID, class.ID, date("2026-01-01"))
 
-	// Stand in for the reconciler: lock the session the way it does.
-	remover := db.Begin()
-	require.NoError(t, remover.Error)
-	t.Cleanup(func() { remover.Rollback() })
-	require.NoError(t, remover.Exec(`SELECT id FROM class_sessions WHERE id = ? FOR UPDATE`, session.ID).Error)
+	remover := testutil.LockSessionForRemoval(t, db, session.ID)
 
 	done := make(chan error, 1)
 	go func() {
 		_, err := svc.Confirm(ctx, sc, session.ID, attendance.ConfirmRequest{})
 		done <- err
 	}()
-	waitForLockWaiter(t, db)
+	waiting := testutil.WaitForBlockedBy(t, db, remover.PID)
+	require.Contains(t, waiting, "FROM \"class_sessions\"", "the confirm must wait on the session lock, got %q", waiting)
+	require.Contains(t, waiting, "FOR UPDATE", "the confirm must wait on the session lock, got %q", waiting)
 
-	require.NoError(t, remover.Exec(`UPDATE class_sessions SET deleted_at = now() WHERE id = ?`, session.ID).Error)
-	require.NoError(t, remover.Commit().Error)
+	remover.RemoveAndCommit(t)
 
 	select {
 	case err := <-done:
@@ -56,21 +59,4 @@ func TestConfirmWaitingOnARemovedSessionIsNotFoundAndWritesNothing(t *testing.T)
 	var records int64
 	require.NoError(t, db.Table("attendance_records").Where("session_id = ?", session.ID).Count(&records).Error)
 	require.Zero(t, records, "no attendance may land on a removed session")
-}
-
-// waitForLockWaiter blocks until some backend of this database waits on a
-// row lock, failing the test after five seconds.
-func waitForLockWaiter(t *testing.T, db *gorm.DB) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		var waiting int64
-		require.NoError(t, db.Raw(`SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting).Error)
-		if waiting > 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("no backend ever waited on a lock")
 }
