@@ -9,6 +9,7 @@ import { AdjustmentDialog } from "../components/adjustment-dialog";
 import { BlockingSessionsPanel } from "../components/blocking-sessions-panel";
 import { ClosePeriodDialog } from "../components/close-period-dialog";
 import { PeriodSwitcher } from "../components/period-switcher";
+import { PriorOutstandingAmount } from "../components/prior-outstanding-amount";
 import { ReviewCardList } from "../components/review-card-list";
 import { ReviewTable } from "../components/review-table";
 import { useBlockingSessions, useClosePeriod, usePeriod, useReview } from "../hooks/use-billing";
@@ -130,9 +131,16 @@ export function BillingReviewPage() {
         <span className="text-[13px] text-ink-500">
           {review.totals.student_count} học sinh · {contactCount} phụ huynh
         </span>
-        <span className="font-display text-[22px] font-bold text-mint-600">
-          {formatMoney(review.totals.total_due)}
-        </span>
+        <div className="flex flex-col items-end">
+          <span className="font-display text-[22px] font-bold text-mint-600">
+            {formatMoney(review.totals.total_due)}
+          </span>
+          {review.totals.total_prior_outstanding !== 0 ? (
+            <span className="text-[12px] text-ink-500">
+              Nợ kỳ trước: <PriorOutstandingAmount amount={review.totals.total_prior_outstanding} />
+            </span>
+          ) : null}
+        </div>
         {closed ? (
           <div className="flex items-center gap-2">
             <span className="rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1.5 font-display text-[13px] font-bold text-mint-600">

@@ -592,6 +592,7 @@ export function makePreview(overrides: Record<string, unknown> = {}) {
       total_charge: 0,
       total_adjustment: 0,
       total_due: 0,
+      total_prior_outstanding: 0,
     },
     ...overrides,
   };

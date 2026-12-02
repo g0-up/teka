@@ -20,6 +20,7 @@ const row: ReviewRow = {
   current_charge: 960000,
   adjustment_total: 0,
   total_due: 960000,
+  prior_outstanding: 0,
 };
 
 beforeEach(() => {

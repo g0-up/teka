@@ -95,6 +95,7 @@ function buildRows(adjustmentByInvoice: Map<string, number>): ReviewRow[] {
       current_charge: 960000,
       adjustment_total: multiClassAdjustment,
       total_due: 960000 + multiClassAdjustment,
+      prior_outstanding: 0,
     },
     {
       invoice_id: "invoice-debt",
@@ -106,6 +107,8 @@ function buildRows(adjustmentByInvoice: Map<string, number>): ReviewRow[] {
       current_charge: 600000,
       adjustment_total: singleClassAdjustment,
       total_due: 600000 + singleClassAdjustment,
+      // Still owes on an earlier period of the same teacher.
+      prior_outstanding: 400000,
     },
   ];
 }
@@ -124,8 +127,15 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
       total_charge: acc.total_charge + row.current_charge,
       total_adjustment: acc.total_adjustment + row.adjustment_total,
       total_due: acc.total_due + row.total_due,
+      total_prior_outstanding: acc.total_prior_outstanding + row.prior_outstanding,
     }),
-    { student_count: 0, total_charge: 0, total_adjustment: 0, total_due: 0 },
+    {
+      student_count: 0,
+      total_charge: 0,
+      total_adjustment: 0,
+      total_due: 0,
+      total_prior_outstanding: 0,
+    },
   );
   return { invoices, totals };
 }

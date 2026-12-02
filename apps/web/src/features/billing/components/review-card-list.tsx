@@ -2,6 +2,7 @@ import { HvButton, HvCard } from "@/components/hv";
 import { formatMoney } from "@/lib/utils";
 
 import type { ReviewRow } from "../schemas/billing-schemas";
+import { PriorOutstandingAmount } from "./prior-outstanding-amount";
 
 export interface ReviewCardListProps {
   rows: ReviewRow[];
@@ -59,6 +60,13 @@ export function ReviewCardList({ rows, closed, onAdjust }: ReviewCardListProps) 
           )}
 
           <div className="mt-3 flex flex-col gap-1 border-t border-line-100 pt-3 text-[13px]">
+            <div className="flex justify-between">
+              <span className="text-ink-500">Nợ kỳ trước</span>
+              <PriorOutstandingAmount
+                amount={row.prior_outstanding}
+                className={row.prior_outstanding !== 0 ? "font-semibold" : ""}
+              />
+            </div>
             <div className="flex justify-between">
               <span className="text-ink-500">Điều chỉnh</span>
               <span className={row.adjustment_total !== 0 ? "font-semibold text-sun-600" : ""}>

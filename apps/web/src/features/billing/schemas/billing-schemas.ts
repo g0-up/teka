@@ -55,6 +55,11 @@ export const reviewRowSchema = z.object({
   current_charge: z.number().int(),
   adjustment_total: z.number().int(),
   total_due: z.number().int(),
+  /**
+   * Live debt on the same teacher's earlier periods (negative = credit).
+   * Shown beside `total_due`, never part of it.
+   */
+  prior_outstanding: z.number().int(),
 });
 
 export type ReviewRow = z.infer<typeof reviewRowSchema>;
@@ -67,6 +72,8 @@ export const reviewTotalsSchema = z.object({
   total_charge: z.number().int(),
   total_adjustment: z.number().int(),
   total_due: z.number().int(),
+  /** Sum of the rows' `prior_outstanding`; not part of `total_due`. */
+  total_prior_outstanding: z.number().int(),
 });
 
 export type ReviewTotals = z.infer<typeof reviewTotalsSchema>;

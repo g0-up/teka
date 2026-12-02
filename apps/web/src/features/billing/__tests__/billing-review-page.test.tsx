@@ -56,6 +56,29 @@ describe("BillingReviewPage", () => {
     expect(tableUtils.queryByText("Nợ cũ")).not.toBeInTheDocument();
   });
 
+  it("shows each student's live prior debt beside this period's total, never inside it", async () => {
+    renderReviewPage();
+
+    const table = await screen.findByRole("table");
+    const tableUtils = within(table);
+    expect(tableUtils.getByRole("columnheader", { name: "Nợ kỳ trước" })).toBeInTheDocument();
+
+    const debtRow = tableUtils.getByText("Trần Thị Cúc").closest("tr");
+    expect(debtRow).not.toBeNull();
+    const debtCells = within(debtRow as HTMLElement);
+    expect(debtCells.getByText("400.000 ₫")).toBeInTheDocument();
+    // The total stays this period's own charge: the class line and the
+    // total cell both read 600k, the prior 400k is not added in.
+    expect(debtCells.getAllByText("600.000 ₫", { selector: "td" })).toHaveLength(2);
+    expect(debtCells.queryByText("1.000.000 ₫")).not.toBeInTheDocument();
+
+    // The footer keeps this period's grand total and adds the prior debt
+    // as its own small line.
+    expect(screen.getByText("1.560.000 ₫")).toBeInTheDocument();
+    const footerLine = screen.getByText(/^Nợ kỳ trước:/);
+    expect(within(footerLine).getByText("400.000 ₫")).toBeInTheDocument();
+  });
+
   it("disables close and links the blocking session's attendance screen", async () => {
     seedBlockingSession();
     renderReviewPage();

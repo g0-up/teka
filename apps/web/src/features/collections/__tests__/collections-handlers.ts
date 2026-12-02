@@ -422,14 +422,15 @@ function nextId(prefix: string) {
   return `${prefix}${String(idCounter).padStart(8, "0")}`;
 }
 
+/** Mirrors the API: a row with nothing due is never "paid", only money received makes it partial. */
 function paymentStatusOf(paidAmount: number, totalDue: number): "unpaid" | "partial" | "paid" {
-  if (paidAmount <= 0) {
-    return "unpaid";
-  }
-  if (paidAmount >= totalDue) {
+  if (totalDue > 0 && paidAmount >= totalDue) {
     return "paid";
   }
-  return "partial";
+  if (paidAmount > 0) {
+    return "partial";
+  }
+  return "unpaid";
 }
 
 function buildContactRows(): ContactBalanceRow[] {

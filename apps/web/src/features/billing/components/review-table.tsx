@@ -2,6 +2,7 @@ import { HvButton, HvCard, HvTableScroll } from "@/components/hv";
 import { formatMoney } from "@/lib/utils";
 
 import type { ReviewRow } from "../schemas/billing-schemas";
+import { PriorOutstandingAmount } from "./prior-outstanding-amount";
 
 export interface ReviewTableProps {
   rows: ReviewRow[];
@@ -26,7 +27,7 @@ const numericCellClassName = `${cellClassName} text-right font-display font-bold
  * the screen. First column sticks left, header row sticks top. R1 AC 2
  * requires one row per student even when they attend two classes —
  * implemented as one `<tr>` per class line with `rowSpan` on the
- * student-level columns (name, điều chỉnh, tổng, action), so the
+ * student-level columns (name, nợ kỳ trước, điều chỉnh, tổng, action), so the
  * invoice stays visually and semantically one row while each class line is
  * still legible on its own line. The class-name cell keeps the `--mint-50`
  * tint the Design Spec's group-header rows call for.
@@ -43,6 +44,7 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
               <th className={headerClassName}>Vắng</th>
               <th className={headerClassName}>Đơn giá</th>
               <th className={headerClassName}>Thành tiền</th>
+              <th className={headerClassName}>Nợ kỳ trước</th>
               <th className={headerClassName}>Điều chỉnh</th>
               <th className={headerClassName}>Tổng</th>
               <th className={headerClassName} aria-hidden />
@@ -89,6 +91,9 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
                     )}
                     {first ? (
                       <>
+                        <td rowSpan={rowSpan} className={numericCellClassName}>
+                          <PriorOutstandingAmount amount={row.prior_outstanding} />
+                        </td>
                         <td
                           rowSpan={rowSpan}
                           className={`${numericCellClassName} ${row.adjustment_total !== 0 ? "text-sun-600" : ""}`}

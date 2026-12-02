@@ -32,7 +32,9 @@ interface ContactsTabProps {
 /**
  * The students page's "Người liên hệ" tab: the center's contacts with phone
  * and child count, plus — for billing.view_all — what each family still owes
- * for the month picked in `?month=YYYY-MM`.
+ * on the invoices billed for the month picked in `?month=YYYY-MM`. That is
+ * the month's own charges only: debt left over from earlier months stays on
+ * those months, so the picker reads "Nợ phát sinh tháng".
  */
 export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: ContactsTabProps) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -73,7 +75,7 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
       <div className="flex flex-wrap items-center gap-2">
         {canSeeDebt ? (
           <label className="flex items-center gap-2 text-[13px] font-bold text-ink-700">
-            Công nợ tháng
+            Nợ phát sinh tháng
             <input
               type="month"
               value={month}

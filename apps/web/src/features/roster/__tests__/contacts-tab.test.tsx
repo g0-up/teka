@@ -77,7 +77,7 @@ describe("StudentsPage contacts tab", () => {
       `/contacts/${contactTwoChildren.id}`,
     );
     expect(within(row).queryByText(/Còn nợ/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Công nợ tháng")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Nợ phát sinh tháng")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Thêm người liên hệ" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tự động ghép Zalo" })).not.toBeInTheDocument();
     // The balances endpoint needs billing.view_all, so it is never asked.
@@ -96,7 +96,7 @@ describe("StudentsPage contacts tab", () => {
     expect(within(settled).getByText("—")).toBeInTheDocument();
     expect(months).toEqual(["2026-1"]);
 
-    const picker = screen.getByLabelText("Công nợ tháng");
+    const picker = screen.getByLabelText("Nợ phát sinh tháng");
     expect(picker).toHaveValue("2026-01");
     // jsdom's month input takes no typing; set the value as the picker does.
     fireEvent.change(picker, { target: { value: "2026-02" } });
