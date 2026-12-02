@@ -47,14 +47,18 @@ const statusVoid = "void"
 // pair in Go — used after a query has already scanned the numbers, so the
 // display value and the SQL filter (paymentStatusExpr) apply the identical
 // rule without either duplicating the other's implementation.
+//
+// It is the invoice status rule: paid needs something to have been due and
+// all of it paid. A row with nothing due is never "paid" — reporting it as
+// paid would hide a zero-total invoice among the settled ones.
 func derivePaymentStatus(due, paid int64) string {
 	switch {
-	case due-paid <= 0:
+	case due > 0 && paid >= due:
 		return StatusPaid
-	case paid == 0:
-		return StatusUnpaid
-	default:
+	case paid > 0:
 		return StatusPartial
+	default:
+		return StatusUnpaid
 	}
 }
 
@@ -65,7 +69,7 @@ func derivePaymentStatus(due, paid int64) string {
 // or table-qualified column name), never request input.
 func paymentStatusExpr(dueExpr, paidExpr string) string {
 	return fmt.Sprintf(
-		"CASE WHEN (%s - %s) <= 0 THEN '%s' WHEN %s = 0 THEN '%s' ELSE '%s' END",
-		dueExpr, paidExpr, StatusPaid, paidExpr, StatusUnpaid, StatusPartial,
+		"CASE WHEN %s > 0 AND %s >= %s THEN '%s' WHEN %s > 0 THEN '%s' ELSE '%s' END",
+		dueExpr, paidExpr, dueExpr, StatusPaid, paidExpr, StatusPartial, StatusUnpaid,
 	)
 }
