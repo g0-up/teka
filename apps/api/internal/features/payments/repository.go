@@ -299,7 +299,18 @@ const candidateInvoicesQuery = `
 	       lc.earliest_class_start AS earliest_class_start,
 	       i.total_due AS total_due,
 	       i.paid_amount AS paid_amount
-	FROM invoices i
+	` + contactInvoicesFrom + `
+	  AND i.status IN ('issued', 'partially_paid')
+	  AND i.total_due > i.paid_amount
+	ORDER BY i.id
+	FOR UPDATE OF i
+`
+
+// contactInvoicesFrom is the FROM and WHERE head candidateInvoicesQuery and
+// rebuildInvoicesQuery share: one contact's invoices in one center, with
+// the D8 sort keys (period start, earliest class start) joined in. Callers
+// bind center id then contact id, and append their own status filter.
+const contactInvoicesFrom = `FROM invoices i
 	JOIN billing_periods bp ON bp.id = i.period_id AND bp.center_id = i.center_id
 	LEFT JOIN LATERAL (
 	    SELECT min(cl.start_date) AS earliest_class_start
@@ -308,12 +319,7 @@ const candidateInvoicesQuery = `
 	    JOIN classes    cl ON cl.id = e.class_id
 	    WHERE il.invoice_id = i.id
 	) lc ON true
-	WHERE i.center_id = ? AND i.contact_id = ?
-	  AND i.status IN ('issued', 'partially_paid')
-	  AND i.total_due > i.paid_amount
-	ORDER BY i.id
-	FOR UPDATE OF i
-`
+	WHERE i.center_id = ? AND i.contact_id = ?`
 
 func (r *gormRepository) CandidateInvoices(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]Candidate, error) {
 	var rows []Candidate
@@ -503,4 +509,229 @@ func (r *gormRepository) ListAllocationsForPayments(ctx context.Context, sc auth
 	var rows []AllocationRow
 	err := q.Order("pa.payment_id, i.student_name, pa.created_at").Find(&rows).Error
 	return rows, err
+}
+
+// NewRebuildRepository returns the GORM-backed RebuildRepository — the same
+// repository type as NewRepository, exposed through the wider contract the
+// allocation rebuild needs.
+func NewRebuildRepository(db *gorm.DB) RebuildRepository {
+	return &gormRepository{db: db}
+}
+
+// RebuildContacts lists, in id order, every contact in sc's center that has
+// at least one billed invoice (issued, partially paid or paid) which carried
+// a prior balance (opening_balance <> 0). Those are the only contacts whose
+// allocations the old carried-balance model could have skewed. A draft has
+// taken no payment and a void is out of every ledger, so a balance carried
+// on either moved no money and its contact is left alone.
+func (r *gormRepository) RebuildContacts(ctx context.Context, sc authctx.Scope) ([]uuid.UUID, error) {
+	// Scanned into a struct field, never a bare uuid.UUID — see
+	// ResolveContactAnchor.
+	var rows []struct{ ContactID uuid.UUID }
+	err := database.FromContext(ctx, r.db).
+		Raw(`SELECT DISTINCT contact_id FROM invoices
+		     WHERE center_id = ? AND opening_balance <> 0
+		       AND status IN ('issued', 'partially_paid', 'paid')
+		     ORDER BY contact_id`, sc.CenterID).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ContactID
+	}
+	return ids, nil
+}
+
+// rebuildInvoicesQuery locks every billed invoice of one contact — issued,
+// partially paid or paid, whatever is still owed — in the same invoice-id
+// order candidateInvoicesQuery uses, so the rebuild and a payment write can
+// never deadlock on one contact. allocation_count counts every allocation
+// row on the invoice, reversal pairs included.
+const rebuildInvoicesQuery = `
+	SELECT i.id AS id,
+	       i.student_id AS student_id,
+	       i.status AS status,
+	       bp.period_start AS period_start,
+	       lc.earliest_class_start AS earliest_class_start,
+	       i.opening_balance AS opening_balance,
+	       i.current_charge AS current_charge,
+	       i.adjustment_total AS adjustment_total,
+	       i.total_due AS total_due,
+	       i.paid_amount AS paid_amount,
+	       (SELECT count(*) FROM payment_allocations pa WHERE pa.invoice_id = i.id) AS allocation_count
+	` + contactInvoicesFrom + `
+	  AND i.status IN ('issued', 'partially_paid', 'paid')
+	ORDER BY i.id
+	FOR UPDATE OF i
+`
+
+func (r *gormRepository) LockRebuildInvoices(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]RebuildInvoice, error) {
+	var rows []RebuildInvoice
+	err := database.FromContext(ctx, r.db).
+		Raw(rebuildInvoicesQuery, sc.CenterID, contactID).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// rebuildSkipQuery reports which of the conditions that make a contact
+// unsafe to rebuild automatically hold, each one center-wide:
+//
+//   - manual: one of the contact's payments has a hand-picked split;
+//   - contact_changed: a student of the contact also has an invoice under
+//     another contact, so the prior balance a later invoice carried may
+//     belong to a different family's ledger;
+//   - hand_fixed: the double count was already corrected by hand, either by
+//     voiding an invoice that had its own charges while a later invoice of
+//     the same student still carries a prior balance, or by a hand-entered
+//     negative adjustment on an invoice that carries one (adjustments made
+//     from attendance corrections carry source_session_id and do not count);
+//   - reversal_mismatch: a reversed payment and its counter-entry do not
+//     cancel out invoice by invoice — a reversal is missing, duplicated,
+//     points at a payment not marked reversed, or splits differently.
+const rebuildSkipQuery = `
+	SELECT
+	  EXISTS (
+	    SELECT 1 FROM payment_allocations pa
+	    JOIN payments p ON p.id = pa.payment_id AND p.center_id = pa.center_id
+	    WHERE p.center_id = @center AND p.contact_id = @contact
+	      AND pa.allocated_by = 'manual'
+	  ) AS manual,
+	  EXISTS (
+	    SELECT 1 FROM invoices a
+	    JOIN invoices b ON b.center_id = a.center_id AND b.student_id = a.student_id
+	                   AND b.contact_id <> a.contact_id
+	    WHERE a.center_id = @center AND a.contact_id = @contact
+	  ) AS contact_changed,
+	  (EXISTS (
+	    SELECT 1 FROM invoices v
+	    JOIN billing_periods vp ON vp.id = v.period_id AND vp.center_id = v.center_id
+	    JOIN invoices n ON n.center_id = v.center_id AND n.student_id = v.student_id
+	    JOIN billing_periods np ON np.id = n.period_id AND np.center_id = n.center_id
+	    WHERE v.center_id = @center AND v.contact_id = @contact
+	      AND v.status = 'void' AND v.current_charge + v.adjustment_total > 0
+	      AND n.status <> 'void' AND n.opening_balance <> 0
+	      AND np.period_start > vp.period_start
+	  ) OR EXISTS (
+	    SELECT 1 FROM invoices i
+	    JOIN invoice_adjustments ia ON ia.invoice_id = i.id AND ia.center_id = i.center_id
+	    WHERE i.center_id = @center AND i.contact_id = @contact
+	      AND i.opening_balance <> 0
+	      AND ia.deleted_at IS NULL AND ia.amount < 0 AND ia.source_session_id IS NULL
+	  )) AS hand_fixed,
+	  EXISTS (
+	    SELECT 1 FROM payments o
+	    LEFT JOIN payments r ON r.reverses_payment_id = o.id AND r.center_id = o.center_id
+	    WHERE o.center_id = @center AND o.contact_id = @contact
+	      AND o.reverses_payment_id IS NULL
+	      AND (o.reversed_at IS NOT NULL OR r.id IS NOT NULL)
+	      AND (
+	        r.id IS NULL
+	        OR o.reversed_at IS NULL
+	        OR (SELECT count(*) FROM payments r2 WHERE r2.reverses_payment_id = o.id) > 1
+	        OR EXISTS (
+	          SELECT 1 FROM payment_allocations pa
+	          WHERE pa.payment_id IN (o.id, r.id)
+	          GROUP BY pa.invoice_id
+	          HAVING SUM(CASE WHEN pa.payment_id = o.id THEN pa.amount ELSE -pa.amount END) <> 0
+	        )
+	      )
+	  ) AS reversal_mismatch
+`
+
+func (r *gormRepository) RebuildSkipReasons(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]string, error) {
+	var row struct {
+		Manual           bool
+		ContactChanged   bool
+		HandFixed        bool
+		ReversalMismatch bool
+	}
+	err := database.FromContext(ctx, r.db).
+		Raw(rebuildSkipQuery, map[string]any{"center": sc.CenterID, "contact": contactID}).
+		Scan(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	var reasons []string
+	for _, c := range []struct {
+		hit    bool
+		reason string
+	}{
+		{row.Manual, SkipManualAllocation},
+		{row.ContactChanged, SkipContactChanged},
+		{row.HandFixed, SkipHandFixed},
+		{row.ReversalMismatch, SkipReversalMismatch},
+	} {
+		if c.hit {
+			reasons = append(reasons, c.reason)
+		}
+	}
+	return reasons, nil
+}
+
+// LockLivePayments loads, FOR UPDATE, the contact's payments that still
+// count — neither a reversal nor reversed — in the order they were received,
+// the order the rebuild replays them through Allocate.
+func (r *gormRepository) LockLivePayments(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]Payment, error) {
+	var rows []Payment
+	err := database.FromContext(ctx, r.db).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("payments.center_id = ? AND payments.contact_id = ?", sc.CenterID, contactID).
+		Where("payments.reverses_payment_id IS NULL AND payments.reversed_at IS NULL").
+		Order("payments.received_on, payments.created_at, payments.id").
+		Find(&rows).Error
+	return rows, err
+}
+
+// LiveAllocations returns every allocation row of the contact's live
+// payments (see LockLivePayments). Reversal pairs are left out: they cancel
+// out invoice by invoice and the rebuild never touches them.
+func (r *gormRepository) LiveAllocations(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]PaymentAllocation, error) {
+	var rows []PaymentAllocation
+	err := database.FromContext(ctx, r.db).
+		Table("payment_allocations").
+		Select("payment_allocations.*").
+		Joins("JOIN payments p ON p.id = payment_allocations.payment_id AND p.center_id = payment_allocations.center_id").
+		Where("payment_allocations.center_id = ? AND p.contact_id = ?", sc.CenterID, contactID).
+		Where("p.reverses_payment_id IS NULL AND p.reversed_at IS NULL").
+		Order("payment_allocations.payment_id, payment_allocations.invoice_id").
+		Find(&rows).Error
+	return rows, err
+}
+
+// NetReceived is the money the contact has handed over in sc's center:
+// every payment's amount, minus every reversal's.
+func (r *gormRepository) NetReceived(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) (int64, error) {
+	var total int64
+	err := database.FromContext(ctx, r.db).
+		Table("payments").
+		Where("center_id = ? AND contact_id = ?", sc.CenterID, contactID).
+		Select("COALESCE(SUM(CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0)").
+		Scan(&total).Error
+	return total, err
+}
+
+// VoidCarriedOnlyInvoice voids an invoice that only ever carried an earlier
+// period's balance — no charge and no adjustment of its own, so nothing left
+// to collect — and still holds no allocation. The guards are repeated in the
+// UPDATE so a row that no longer qualifies is left alone; it reports
+// whether the invoice was voided.
+func (r *gormRepository) VoidCarriedOnlyInvoice(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID, reason string, at time.Time) (bool, error) {
+	res := database.FromContext(ctx, r.db).Exec(`
+		UPDATE invoices
+		SET status = 'void', voided_at = ?, void_reason = ?, updated_at = now()
+		WHERE center_id = ? AND id = ?
+		  AND status IN ('issued', 'partially_paid', 'paid')
+		  AND opening_balance <> 0 AND current_charge = 0 AND adjustment_total = 0
+		  AND paid_amount = 0
+		  AND NOT EXISTS (SELECT 1 FROM payment_allocations pa WHERE pa.invoice_id = invoices.id)`,
+		at, reason, sc.CenterID, invoiceID)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected == 1, nil
 }

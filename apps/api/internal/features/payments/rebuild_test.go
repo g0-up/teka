@@ -1,0 +1,101 @@
+package payments
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+)
+
+func TestReplayPaymentsSettlesOlderPeriodsFirstAndLeavesTheRestUnallocated(t *testing.T) {
+	oct := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), TotalDue: 500_000, PaidAmount: 0}
+	nov := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), TotalDue: 1_000_000, PaidAmount: 1_000_000}
+	carried := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), OpeningBalance: 200_000}
+	first := Payment{ID: uuid.New(), Amount: 700_000}
+	second := Payment{ID: uuid.New(), Amount: 1_000_000}
+
+	planned := replayPayments([]RebuildInvoice{nov, carried, oct}, []Payment{first, second})
+
+	require.Equal(t, map[uuid.UUID]int64{oct.ID: 500_000, nov.ID: 200_000}, planned[first.ID],
+		"the replay starts from nothing paid, whatever the invoices currently hold")
+	require.Equal(t, map[uuid.UUID]int64{nov.ID: 800_000}, planned[second.ID],
+		"the 200k nothing can take stays unallocated; a zero-due invoice takes nothing")
+}
+
+func TestDiffSplitsListsOnlyChangedSlicesInReplayOrder(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	p1, p2 := Payment{ID: uuid.New()}, Payment{ID: uuid.New()}
+	current := map[uuid.UUID]map[uuid.UUID]int64{
+		p1.ID: {a: 100},
+		p2.ID: {b: 1_000},
+	}
+	planned := map[uuid.UUID]map[uuid.UUID]int64{
+		p1.ID: {a: 100},
+		p2.ID: {a: 400, b: 600},
+	}
+
+	moves := diffSplits([]Payment{p1, p2}, current, planned)
+	require.ElementsMatch(t, []AllocationMove{
+		{PaymentID: p2.ID, InvoiceID: a, From: 0, To: 400},
+		{PaymentID: p2.ID, InvoiceID: b, From: 1_000, To: 600},
+	}, moves)
+	require.Empty(t, diffSplits([]Payment{p1, p2}, planned, planned))
+
+	moved, credit := moveTotals(moves)
+	require.EqualValues(t, 400, moved)
+	require.Zero(t, credit, "moving money between invoices applies no credit")
+
+	moved, credit = moveTotals([]AllocationMove{{From: 0, To: 300}, {From: 500, To: 400}})
+	require.EqualValues(t, 300, moved)
+	require.EqualValues(t, 200, credit, "money that was unallocated and now settles an invoice is applied credit")
+}
+
+func TestLedgerCheckComparesOutstandingWithTrueDebt(t *testing.T) {
+	invoices := []RebuildInvoice{
+		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 500_000},
+		{CurrentCharge: 1_000_000, AdjustmentTotal: -100_000, TotalDue: 900_000, PaidAmount: 400_000},
+	}
+	outstanding, trueDebt, overpaid := ledgerCheck(invoices, 900_000)
+	require.EqualValues(t, 500_000, outstanding)
+	require.EqualValues(t, 500_000, trueDebt)
+	require.False(t, overpaid)
+
+	_, trueDebt, _ = ledgerCheck(invoices, 2_000_000)
+	require.Zero(t, trueDebt, "a contact who paid ahead owes nothing, not a negative debt")
+
+	misplaced := []RebuildInvoice{
+		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 0},
+		{CurrentCharge: 1_000_000, TotalDue: 1_000_000, PaidAmount: 1_500_000},
+	}
+	outstanding, trueDebt, overpaid = ledgerCheck(misplaced, 1_500_000)
+	require.True(t, overpaid)
+	require.EqualValues(t, 500_000, outstanding)
+	require.Zero(t, trueDebt)
+}
+
+func TestRebuildSummaryCountsEachOutcome(t *testing.T) {
+	var s RebuildSummary
+	s.Add(ContactRebuild{Outcome: RebuildChanged, InvoicesChanged: []uuid.UUID{uuid.New(), uuid.New()}, MoneyMoved: 500, CreditApplied: 100, Voided: []uuid.UUID{uuid.New()}})
+	s.Add(ContactRebuild{Outcome: RebuildUnchanged})
+	s.Add(ContactRebuild{Outcome: RebuildSkipped, SkipReasons: []string{SkipManualAllocation, SkipHandFixed}})
+	s.Add(ContactRebuild{Outcome: RebuildMismatch, MoneyMoved: 999, InvoicesChanged: []uuid.UUID{uuid.New()}})
+
+	require.Equal(t, 4, s.Contacts)
+	require.Equal(t, 1, s.Changed)
+	require.Equal(t, 1, s.Unchanged)
+	require.Equal(t, 1, s.Skipped)
+	require.Equal(t, 1, s.Mismatched)
+	require.Equal(t, map[string]int{SkipManualAllocation: 1, SkipHandFixed: 1}, s.SkippedBy)
+	require.Equal(t, 2, s.InvoicesChanged, "a rolled-back mismatch moves nothing")
+	require.EqualValues(t, 500, s.MoneyMoved)
+	require.Equal(t, 1, s.InvoicesVoided)
+	require.Equal(t, 1, s.CreditForward)
+
+	var total RebuildSummary
+	total.Merge(s)
+	total.Merge(s)
+	require.Equal(t, 8, total.Contacts)
+	require.Equal(t, 2, total.SkippedBy[SkipHandFixed])
+	require.EqualValues(t, 1_000, total.MoneyMoved)
+}
