@@ -79,6 +79,15 @@ URL from `apps/web/.env.development`.
 - **schema errors after switching branches** — the `postgres-data` volume kept
   an old schema. `make migrate-up` applies forward; `make dev-nuke && make dev`
   resets from scratch (then `make seed` again).
+- **outstanding looks doubled after migrating past 000039** — the migration
+  stops counting an earlier period's balance in an invoice's total, but
+  payments split before it keep their old split. Repair the local data the way
+  a release does, from `apps/api`: a dry run with
+  `go run ./cmd/api rebuild-allocations --center <id> --log /tmp/rebuild-dry.log`,
+  then the same command with `--apply` and a new log file. The log must be
+  outside the repository and must not exist yet. After `--apply`, never
+  `make migrate-down` below 39; reset with `make dev-nuke && make dev` and
+  `make seed` instead (see [deployment](./deployment.md#migrations)).
 - **`Cannot find module` after adding an npm dependency** — the container-owned
   `node_modules` volume is carried over from the previous container, so a plain
   `make dev` rebuild keeps the old packages. Recreate it once:

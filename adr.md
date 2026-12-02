@@ -1275,3 +1275,52 @@ tài khoản của từng trung tâm.
   `.env.production`.
 - Tài khoản ngân hàng theo từng trung tâm và tự đối soát VietQR nằm ngoài phạm
   vi quyết định này.
+
+## 2026-12-03 — Phiếu thu chỉ mang nợ của kỳ mình; nợ kỳ trước tính live
+
+Thay thế cách cũ chép phần chưa trả của kỳ trước vào `opening_balance` của
+phiếu kỳ sau và cộng nó vào `total_due`. Các mục cũ giữ nguyên để lưu lịch sử.
+
+**Bối cảnh.** Khi chốt kỳ, phần còn nợ của kỳ trước được chép sang phiếu kỳ
+sau nhưng vẫn nằm trên phiếu cũ. Tiền thu phân bổ FIFO trên tất cả phiếu của
+contact, nên cùng một khoản nợ bị đếm hai lần: tổng outstanding vượt nợ thật,
+và chốt kỳ sau trước kỳ trước làm số liệu càng lệch. Ngoài ra, phiếu có
+`total_due <= 0` vẫn có thể bị đánh `paid`.
+
+**Quyết định.**
+- `total_due = current_charge + adjustment_total`, giữ bằng CHECK
+  `invoices_total_due_check`. Chốt kỳ không chép nợ cũ sang phiếu mới nữa.
+- Luật status dùng chung cho billing, payments và migration: draft và void giữ
+  nguyên; `paid` khi `total_due > 0` và `paid_amount >= total_due`;
+  `partially_paid` khi `paid_amount > 0`; còn lại `issued`.
+- Migration `000039_invoice_total_excludes_opening_balance` tính lại
+  `total_due` và status theo luật trên. Cột `opening_balance` giữ nguyên giá
+  trị (để lệnh dựng lại tìm contact bị ảnh hưởng) và bị drop ở release sau.
+  Field `opening_balance`/`total_opening` trên API vẫn trả về 0 thêm một
+  release, để tab web cũ không lỗi parse.
+- "Nợ kỳ trước" được tính live, chỉ cho cùng giáo viên của kỳ: tổng
+  `total_due - paid_amount` của các phiếu đã chốt (issued, partially_paid,
+  paid) ở các kỳ bắt đầu trước kỳ đang xem, bỏ qua kỳ đã xoá mềm. Tiền thu
+  vẫn phân bổ FIFO trên toàn trung tâm.
+- Màn review hiện nợ kỳ trước bên cạnh tổng của kỳ, không cộng vào. Học sinh
+  chỉ còn nợ cũ (không có phiếu kỳ này) nằm ở danh sách `prior_only` riêng, và
+  `total_prior_outstanding` tính cả các em. Statement, tin nhắn và lượt gửi
+  cũng đưa các gia đình chỉ còn nợ cũ vào; tin nhắn in "Còn phải nộp".
+- Lệnh `rebuild-allocations` sửa dữ liệu cũ: với mỗi contact có phiếu đã chốt
+  mang `opening_balance <> 0`, phân bổ lại tiền thu theo FIFO trên tổng mới,
+  void phiếu chỉ mang nợ cũ và không giữ khoản phân bổ nào. Contact có phân bổ
+  chọn tay, đổi người liên hệ, đã chữa tay hoặc có bút toán đảo không khớp bị
+  bỏ qua và báo ra. Mỗi contact chạy trong một transaction riêng; log chi tiết
+  ghi ra file 0600 ngoài repo.
+
+**Hệ quả.**
+- Tổng outstanding của mỗi contact bằng nợ thật. Một phiếu có `total_due = 0`
+  không còn bị đánh `paid`.
+- Deploy theo thứ tự: dừng API, backup, `migrate up`, `rebuild-allocations`
+  (chạy thử, `--apply --force`, chạy lại phải báo 0 thay đổi), rồi mới start
+  API mới. Chi tiết ở `docs/deployment.md`.
+- Sau khi đã apply lệnh dựng lại, không được `migrate down`: down cộng
+  `opening_balance` trở lại `total_due` trong khi phân bổ đã theo mô hình mới.
+  Muốn quay lại thì restore bản backup.
+- Contact bị bỏ qua và phiếu được giữ lại để xem xét cần người vận hành xử lý
+  tay.
