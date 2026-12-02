@@ -115,7 +115,7 @@ type Repository interface {
 	// SetStartTime rewrites one session's start_time; nil clears it.
 	SetStartTime(ctx context.Context, a authctx.Anchor, id uuid.UUID, startTime *classes.TimeOfDay) error
 	// LockForWrite takes FOR UPDATE on one live session row in the caller's
-	// center, so an attendance write and a concurrent reconcile on the same
+	// center, so a record write and a concurrent reconcile on the same
 	// session run one after the other. ErrNotFound when the row is gone,
 	// including when a reconcile soft-deleted it while this call waited.
 	LockForWrite(ctx context.Context, sc authctx.Scope, id uuid.UUID) error

@@ -261,7 +261,7 @@ func TestReconcileSeesAttendanceCommittedWhileItWaited(t *testing.T) {
 	writer := make(chan error, 1)
 	go func() {
 		writer <- st.tx.WithinTx(ctx, func(ctx context.Context) error {
-			if err := st.sessions.LockForAttendance(ctx, f.sc, f.byDay[49]); err != nil {
+			if err := st.sessions.LockForRecord(ctx, f.sc, f.byDay[49]); err != nil {
 				return err
 			}
 			// t.Fatal must stay on the test goroutine, so the pid read

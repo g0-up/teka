@@ -104,7 +104,7 @@ func (f *fakeSessionStore) MarkHeldAndConfirmed(_ context.Context, sc authctx.Sc
 	return nil
 }
 
-func (f *fakeSessionStore) LockForAttendance(_ context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
+func (f *fakeSessionStore) LockForRecord(_ context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
 	r, ok := f.rows[sessionID]
 	if !ok || r.CenterID != sc.CenterID || f.goneOnLock[sessionID] {
 		return sessions.ErrNotFound

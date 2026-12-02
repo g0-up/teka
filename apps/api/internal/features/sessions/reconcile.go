@@ -54,8 +54,9 @@ func (s *Service) ReconcileFutureSessions(ctx context.Context, a authctx.Anchor,
 // on-demand generation fills new dates the next time the range is read.
 //
 // Locks are taken in a fixed order — the class row, then the sessions by id
-// — matching generation (class row only) and the attendance write (one
-// session row only), so none of the three can deadlock against another.
+// — matching generation (class row only) and the attendance, note, mark and
+// score writes (one session row, after at most a class-keyed advisory lock
+// reconciliation never takes), so none of them can deadlock another.
 func (s *Service) Reconcile(ctx context.Context, a authctx.Anchor, class classes.Class, schedules []classes.Schedule) (ReconcileResult, error) {
 	loc, err := s.teacherLocation(ctx, class.TeacherID)
 	if err != nil {

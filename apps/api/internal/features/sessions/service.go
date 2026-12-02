@@ -528,13 +528,14 @@ func (s *Service) MarkHeldAndConfirmed(ctx context.Context, sc authctx.Scope, se
 	return translate(s.repo.MarkHeldAndConfirmed(ctx, sc, roles, sessionID, at))
 }
 
-// LockForAttendance takes FOR UPDATE on the session row on the context's
-// transaction. The attendance write calls it first, so it and a schedule
-// reconcile on the same session run one after the other: whichever commits
-// second sees the other's result — the reconcile skips a session that now has
-// attendance, and the attendance write gets a 404 for a session the reconcile
+// LockForRecord takes FOR UPDATE on the session row on the context's
+// transaction. Every write that can turn an untouched session into a touched
+// one — attendance, the class note, marks, scores — calls it first, so it and
+// a schedule reconcile on the same session run one after the other: whichever
+// commits second sees the other's result — the reconcile keeps a session that
+// now has a record, and the write gets a 404 for a session the reconcile
 // removed. The caller has already passed the write gate.
-func (s *Service) LockForAttendance(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
+func (s *Service) LockForRecord(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
 	return translate(s.repo.LockForWrite(ctx, sc, sessionID))
 }
 
