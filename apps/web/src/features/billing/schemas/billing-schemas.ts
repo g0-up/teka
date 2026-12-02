@@ -65,6 +65,22 @@ export const reviewRowSchema = z.object({
 
 export type ReviewRow = z.infer<typeof reviewRowSchema>;
 
+/**
+ * `billing.PriorOnlyStudent` — a student who still owes (or holds a credit)
+ * on the same teacher's earlier periods but has no fee this period, usually
+ * one who has left. Not an invoice: nothing to adjust or close.
+ */
+export const priorOnlyStudentSchema = z.object({
+  student_id: z.string(),
+  contact_id: z.string(),
+  student_name: z.string(),
+  contact_name: z.string(),
+  /** Positive is debt, negative is credit. */
+  prior_outstanding: z.number().int(),
+});
+
+export type PriorOnlyStudent = z.infer<typeof priorOnlyStudentSchema>;
+
 /** `billing.PreviewTotals` — the review screen's grand-total footer. */
 export const reviewTotalsSchema = z.object({
   student_count: z.number().int(),
@@ -74,8 +90,10 @@ export const reviewTotalsSchema = z.object({
   total_adjustment: z.number().int(),
   total_due: z.number().int(),
   /**
-   * Sum of the rows' `prior_outstanding`; not part of `total_due`. Defaults
-   * to 0 so a payload from an older API, which never sent it, still validates.
+   * Every student's earlier debt: the rows' `prior_outstanding` plus the
+   * `prior_only` students', so it matches what reminders ask for. Not part of
+   * `total_due`. Defaults to 0 so a payload from an older API, which never
+   * sent it, still validates.
    */
   total_prior_outstanding: z.number().int().default(0),
 });
@@ -92,6 +110,8 @@ export type ReviewTotals = z.infer<typeof reviewTotalsSchema>;
  */
 export const reviewSchema = z.object({
   invoices: z.array(reviewRowSchema),
+  /** Defaults to empty so a payload from an older API, which never sent it, still validates. */
+  prior_only: z.array(priorOnlyStudentSchema).default([]),
   totals: reviewTotalsSchema,
 });
 

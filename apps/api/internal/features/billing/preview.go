@@ -24,10 +24,22 @@ type PeriodCompute struct {
 	// earlier draft or issue), keyed by student_id.
 	ExistingByStudent map[uuid.UUID]Invoice
 	// PriorOutstandingByStudent is each student's live debt on the same
-	// teacher's earlier periods (negative for a credit). Shown on the review
-	// screen beside this period's figures, never added into them. Filled by
-	// ComputePeriod only: Close persists invoices and has no use for it.
-	PriorOutstandingByStudent map[uuid.UUID]int64
+	// teacher's earlier periods (negative for a credit), including students
+	// with nothing in this period. Shown on the review screen beside this
+	// period's figures, never added into them. Filled by ComputePeriod only:
+	// Close persists invoices and has no use for it.
+	PriorOutstandingByStudent map[uuid.UUID]PriorDebt
+}
+
+// PriorDebt is one student's live debt on the same teacher's earlier
+// periods, with the live names and current contact needed to show a student
+// who has no invoice in the period under review.
+type PriorDebt struct {
+	StudentID   uuid.UUID
+	ContactID   uuid.UUID
+	StudentName string
+	ContactName string
+	Amount      int64
 }
 
 // ComputePeriod runs the R3 formula for one billing period: attendance tally

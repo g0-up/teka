@@ -62,13 +62,15 @@ func (f *previewFakeRepository) AdjustmentTotals(_ context.Context, _ authctx.An
 
 // PriorOutstandingByStudent mirrors the real query over the fake's
 // invoices: billed invoices of the same teacher and center on periods that
-// start before periodID's, summed per student, zero sums left out.
-func (f *previewFakeRepository) PriorOutstandingByStudent(_ context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
+// start before periodID's, summed per student, zero sums left out. With no
+// student or contact rows to read, names and contact come from the invoices'
+// own snapshots.
+func (f *previewFakeRepository) PriorOutstandingByStudent(_ context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error) {
+	out := map[uuid.UUID]PriorDebt{}
 	cur, ok := f.periods[periodID]
 	if !ok || cur.TeacherID != a.TeacherID || cur.CenterID != a.CenterID {
-		return map[uuid.UUID]int64{}, nil
+		return out, nil
 	}
-	out := map[uuid.UUID]int64{}
 	for _, inv := range f.invoices {
 		bp, ok := f.periods[inv.PeriodID]
 		if !ok || bp.TeacherID != cur.TeacherID || bp.CenterID != cur.CenterID || !bp.PeriodStart.Before(cur.PeriodStart) {
@@ -76,11 +78,17 @@ func (f *previewFakeRepository) PriorOutstandingByStudent(_ context.Context, a a
 		}
 		switch inv.Status {
 		case InvoiceIssued, InvoicePartiallyPaid, InvoicePaid:
-			out[inv.StudentID] += inv.TotalDue - inv.PaidAmount
+			debt := out[inv.StudentID]
+			debt.StudentID = inv.StudentID
+			debt.ContactID = inv.ContactID
+			debt.StudentName = inv.StudentName
+			debt.ContactName = inv.ContactName
+			debt.Amount += inv.TotalDue - inv.PaidAmount
+			out[inv.StudentID] = debt
 		}
 	}
-	for sid, amount := range out {
-		if amount == 0 {
+	for sid, debt := range out {
+		if debt.Amount == 0 {
 			delete(out, sid)
 		}
 	}
@@ -241,9 +249,14 @@ func TestPreviewNeverCopiesEarlierPeriodDebt(t *testing.T) {
 	if resp.Totals.StudentCount != 1 || resp.Totals.TotalOpening != 0 || resp.Totals.TotalDue != 400_000 {
 		t.Fatalf("totals must cover this period only, got %+v", resp.Totals)
 	}
-	if enrolled.PriorOutstanding != 250_000 || resp.Totals.TotalPriorOutstanding != 250_000 {
-		t.Fatalf("want January's debt shown as prior_outstanding=250000 beside, not inside, total_due; got row=%d totals=%d",
-			enrolled.PriorOutstanding, resp.Totals.TotalPriorOutstanding)
+	if enrolled.PriorOutstanding != 250_000 {
+		t.Fatalf("want January's debt shown as prior_outstanding=250000 beside, not inside, total_due; got %d", enrolled.PriorOutstanding)
+	}
+	// The other student owes only on January: listed apart, not copied into
+	// an invoice, but still counted in the earlier-debt total.
+	if len(resp.PriorOnly) != 1 || resp.PriorOnly[0].PriorOutstanding != 250_000 || resp.Totals.TotalPriorOutstanding != 500_000 {
+		t.Fatalf("want the departed debtor in prior_only and both debts in total_prior_outstanding=500000; got prior_only=%+v total=%d",
+			resp.PriorOnly, resp.Totals.TotalPriorOutstanding)
 	}
 	if enrolled.InvoiceID != nil {
 		t.Fatalf("preview must never populate invoice_id, got %v", enrolled.InvoiceID)
@@ -306,6 +319,73 @@ func TestPreviewPriorDebtCountsOnlyBilledEarlierInvoicesOfThisTeacher(t *testing
 	}
 	if resp.Totals.TotalPriorOutstanding != 290_000 {
 		t.Fatalf("total_prior_outstanding = %d, want 290000", resp.Totals.TotalPriorOutstanding)
+	}
+}
+
+// TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods pins that a student
+// with earlier debt but no fee this period still shows on the review: in
+// prior_only, not as an invoice row, and inside total_prior_outstanding, so
+// the review's earlier-debt total matches what the reminders ask for.
+func TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newPreviewTestService()
+	teacherID := id.New()
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
+	jan := openPeriod(repo, teacherID, day(1, 1), day(1, 31), PeriodClosed)
+	feb := openPeriod(repo, teacherID, day(2, 1), day(2, 28), PeriodOpen)
+	feb.CenterID = jan.CenterID
+	repo.periods[feb.ID] = feb
+	sc := authctx.Scope{TeacherID: teacherID, CenterID: jan.CenterID}
+
+	staying, leftOwing, leftInCredit, leftPaid := id.New(), id.New(), id.New(), id.New()
+	leftOwingContact := id.New()
+	repo.tallies[feb.ID] = []AttendanceTally{
+		{EnrollmentID: id.New(), StudentID: staying, ContactID: id.New(), StudentName: "An", UnitPrice: 100_000, BillableCount: 2},
+	}
+	seed := func(student, contact uuid.UUID, name string, due, paid int64, status string) {
+		inv := &Invoice{
+			ID: id.New(), TeacherID: teacherID, CenterID: jan.CenterID, PeriodID: jan.ID,
+			StudentID: student, ContactID: contact, StudentName: name, ContactName: "Phụ huynh " + name,
+			CurrentCharge: due, TotalDue: due, PaidAmount: paid, Status: status,
+		}
+		repo.invoices[inv.ID] = inv
+	}
+	seed(staying, id.New(), "An", 100_000, 0, InvoiceIssued)
+	seed(leftOwing, leftOwingContact, "Cường", 300_000, 0, InvoiceIssued)
+	seed(leftInCredit, id.New(), "Bảo", 100_000, 150_000, InvoicePaid)
+	seed(leftPaid, id.New(), "Dung", 200_000, 200_000, InvoicePaid)
+
+	resp, err := svc.Preview(ctx, sc, feb.ID)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if len(resp.Invoices) != 1 || resp.Invoices[0].StudentID != staying || resp.Invoices[0].PriorOutstanding != 100_000 {
+		t.Fatalf("only the student billed this period is an invoice row, got %+v", resp.Invoices)
+	}
+	if len(resp.PriorOnly) != 2 {
+		t.Fatalf("want the departed debtor and the departed creditor in prior_only (a settled one is left out), got %+v", resp.PriorOnly)
+	}
+	credit, owing := resp.PriorOnly[0], resp.PriorOnly[1] // sorted by name: Bảo, Cường
+	if owing.StudentID != leftOwing || owing.ContactID != leftOwingContact || owing.StudentName != "Cường" ||
+		owing.ContactName != "Phụ huynh Cường" || owing.PriorOutstanding != 300_000 {
+		t.Fatalf("departed debtor row = %+v", owing)
+	}
+	if credit.StudentID != leftInCredit || credit.PriorOutstanding != -50_000 {
+		t.Fatalf("departed creditor row = %+v", credit)
+	}
+	if resp.Totals.StudentCount != 1 || resp.Totals.TotalDue != 200_000 {
+		t.Fatalf("prior-only students must not count as billed students, got %+v", resp.Totals)
+	}
+	if resp.Totals.TotalPriorOutstanding != 350_000 {
+		t.Fatalf("total_prior_outstanding = %d, want 350000 (100000 + 300000 - 50000)", resp.Totals.TotalPriorOutstanding)
+	}
+
+	first, err := svc.Preview(ctx, sc, jan.ID)
+	if err != nil {
+		t.Fatalf("preview of the first period: %v", err)
+	}
+	if first.PriorOnly == nil || len(first.PriorOnly) != 0 {
+		t.Fatalf("a period with no earlier debt must send an empty prior_only list, got %#v", first.PriorOnly)
 	}
 }
 

@@ -8,6 +8,7 @@ import type {
   CloseResponse,
   InvoiceLine,
   Period,
+  PriorOnlyStudent,
   ReviewRow,
 } from "../schemas/billing-schemas";
 
@@ -119,7 +120,7 @@ function buildRows(adjustmentByInvoice: Map<string, number>): ReviewRow[] {
  * read, which nulls it as the real backend does).
  */
 function buildReviewResponse(nullInvoiceIds: boolean) {
-  const rows = buildRows(store.adjustmentsByInvoice);
+  const rows = store.noBilledStudents ? [] : buildRows(store.adjustmentsByInvoice);
   const invoices = nullInvoiceIds ? rows.map((row) => ({ ...row, invoice_id: null })) : rows;
   const totals = invoices.reduce(
     (acc, row) => ({
@@ -137,8 +138,22 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
       total_prior_outstanding: 0,
     },
   );
-  return { invoices, totals };
+  // Like the real backend: prior-only students are not billed students, but
+  // their earlier debt is part of the footer's total.
+  for (const student of store.priorOnly) {
+    totals.total_prior_outstanding += student.prior_outstanding;
+  }
+  return { invoices, prior_only: store.priorOnly, totals };
 }
+
+/** A student who left after an earlier period and still owes on it. */
+export const fixturePriorOnlyStudent: PriorOnlyStudent = {
+  student_id: "student-left",
+  contact_id: "contact-left",
+  student_name: "Lê Minh Khang",
+  contact_name: "Lê Thị Hạnh",
+  prior_outstanding: 300000,
+};
 
 export const fixtureBlockingSession: BlockingSession = {
   session_id: "session-blocking-001",
@@ -155,6 +170,8 @@ interface Store {
   periodStatus: "open" | "closed";
   blockingSessions: BlockingSession[];
   adjustmentsByInvoice: Map<string, number>;
+  priorOnly: PriorOnlyStudent[];
+  noBilledStudents: boolean;
 }
 
 function seedStore(): Store {
@@ -162,6 +179,8 @@ function seedStore(): Store {
     periodStatus: "open",
     blockingSessions: [],
     adjustmentsByInvoice: new Map(),
+    priorOnly: [],
+    noBilledStudents: false,
   };
 }
 
@@ -174,6 +193,16 @@ export function resetBillingStore() {
 /** Test hook: makes the close gate report a blocking session. */
 export function seedBlockingSession() {
   store.blockingSessions = [fixtureBlockingSession];
+}
+
+/** Test hook: adds a student who owes only on an earlier period. */
+export function seedPriorOnlyStudent() {
+  store.priorOnly = [fixturePriorOnlyStudent];
+}
+
+/** Test hook: a period where no student has a fee (no sessions billed). */
+export function seedNoBilledStudents() {
+  store.noBilledStudents = true;
 }
 
 /** Test hook: starts the period already closed (drives the read-only view). */

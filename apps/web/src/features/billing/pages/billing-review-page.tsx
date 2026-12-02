@@ -9,6 +9,7 @@ import { AdjustmentDialog } from "../components/adjustment-dialog";
 import { BlockingSessionsPanel } from "../components/blocking-sessions-panel";
 import { ClosePeriodDialog } from "../components/close-period-dialog";
 import { PeriodSwitcher } from "../components/period-switcher";
+import { PriorOnlyList } from "../components/prior-only-list";
 import { PriorOutstandingAmount } from "../components/prior-outstanding-amount";
 import { ReviewCardList } from "../components/review-card-list";
 import { ReviewTable } from "../components/review-table";
@@ -126,6 +127,8 @@ export function BillingReviewPage() {
           </div>
         </>
       )}
+
+      <PriorOnlyList students={review.prior_only} />
 
       <div className="fixed inset-x-0 bottom-14 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-line-200 bg-white p-3 md:bottom-0">
         <span className="text-[13px] text-ink-500">

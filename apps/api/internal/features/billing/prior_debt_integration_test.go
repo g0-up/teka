@@ -61,6 +61,75 @@ func TestPreviewShowsLivePriorDebtUntilItIsPaid(t *testing.T) {
 	require.Zero(t, preview.Totals.TotalPriorOutstanding)
 }
 
+// TestPreviewListsADepartedStudentWhoStillOwes follows a student who
+// attended October only and then left: November's review has no invoice
+// for them, yet lists them under prior_only with their live names, and the
+// review's earlier-debt total equals what November's statements ask the
+// family for. Paying October off clears the list.
+func TestPreviewListsADepartedStudentWhoStillOwes(t *testing.T) {
+	t.Parallel()
+	svc, _, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db, "2026-10-05", "2026-10-12")
+
+	oct, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 10)
+	require.NoError(t, err)
+	_, err = svc.Close(ctx, fx.scope, oct.ID)
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(`UPDATE students SET deleted_at = now() WHERE id = ?`, fx.student).Error)
+	nov, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 11)
+	require.NoError(t, err)
+
+	var names struct {
+		StudentName string
+		ContactName string
+	}
+	require.NoError(t, db.Raw(`SELECT s.full_name AS student_name, c.full_name AS contact_name
+		FROM students s JOIN contacts c ON c.id = s.contact_id WHERE s.id = ?`, fx.student).Scan(&names).Error)
+
+	preview, err := svc.Preview(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.Empty(t, preview.Invoices, "a departed student has no fee in November")
+	require.Equal(t, []billing.PriorOnlyStudent{{
+		StudentID: fx.student, ContactID: fx.contact,
+		StudentName: names.StudentName, ContactName: names.ContactName,
+		PriorOutstanding: 200_000,
+	}}, preview.PriorOnly)
+	require.Zero(t, preview.Totals.StudentCount)
+	require.Zero(t, preview.Totals.TotalDue)
+	require.EqualValues(t, 200_000, preview.Totals.TotalPriorOutstanding)
+
+	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, fx.scope.AnchorTo(fx.scope.TeacherID), nov.ID)
+	require.NoError(t, err)
+	var asked int64
+	for _, debt := range byContact {
+		asked += debt.Amount
+	}
+	require.Equal(t, asked, preview.Totals.TotalPriorOutstanding, "the review's earlier debt matches what the statements ask for")
+
+	paymentsSvc := payments.NewService(payments.NewRepository(db), database.NewTxManager(db))
+	_, err = paymentsSvc.Record(ctx, fx.scope, payments.RecordPaymentRequest{
+		ContactID: fx.contact, Amount: 200_000, Method: "cash", ReceivedOn: "2026-11-10",
+	})
+	require.NoError(t, err)
+
+	preview, err = svc.Preview(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.NotNil(t, preview.PriorOnly)
+	require.Empty(t, preview.PriorOnly, "a settled departed student drops off the review")
+	require.Zero(t, preview.Totals.TotalPriorOutstanding)
+}
+
+// priorAmounts reduces PriorOutstandingByStudent's result to the amounts,
+// for assertions that only care about the sums.
+func priorAmounts(byStudent map[uuid.UUID]billing.PriorDebt) map[uuid.UUID]int64 {
+	out := make(map[uuid.UUID]int64, len(byStudent))
+	for studentID, debt := range byStudent {
+		out[studentID] = debt.Amount
+	}
+	return out
+}
+
 // priorDebtLedger seeds billing periods and invoices straight into the
 // tables, so one test can lay out every status, period order and teacher
 // the prior-debt rule has to tell apart.
@@ -132,8 +201,11 @@ func TestPriorDebtCountsOnlyBilledEarlierInvoicesOfThePeriodsTeacher(t *testing.
 	a := sc.AnchorTo(owner.ID)
 	byStudent, err := repo.PriorOutstandingByStudent(ctx, a, nov)
 	require.NoError(t, err)
-	require.Equal(t, map[uuid.UUID]int64{debtor.ID: 400_000, overpaid.ID: -60_000}, byStudent,
+	require.Equal(t, map[uuid.UUID]int64{debtor.ID: 400_000, overpaid.ID: -60_000}, priorAmounts(byStudent),
 		"students with nothing counted are left out")
+	require.Equal(t, contact.ID, byStudent[debtor.ID].ContactID)
+	require.Equal(t, debtor.FullName, byStudent[debtor.ID].StudentName)
+	require.Equal(t, "Chị Hoa", byStudent[debtor.ID].ContactName)
 
 	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
 	require.NoError(t, err)
@@ -180,7 +252,7 @@ func TestPriorDebtIgnoresSoftDeletedPeriods(t *testing.T) {
 	a := sc.AnchorTo(owner.ID)
 	byStudent, err := repo.PriorOutstandingByStudent(ctx, a, nov)
 	require.NoError(t, err)
-	require.Equal(t, map[uuid.UUID]int64{student.ID: 300_000}, byStudent)
+	require.Equal(t, map[uuid.UUID]int64{student.ID: 300_000}, priorAmounts(byStudent))
 	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
 	require.NoError(t, err)
 	require.Len(t, byContact, 1)

@@ -587,6 +587,7 @@ export function makeClassSession(overrides: Record<string, unknown> = {}) {
 export function makePreview(overrides: Record<string, unknown> = {}) {
   return {
     invoices: [],
+    prior_only: [],
     totals: {
       student_count: 0,
       total_charge: 0,

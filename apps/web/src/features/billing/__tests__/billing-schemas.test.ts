@@ -32,6 +32,7 @@ describe("reviewSchema", () => {
     const review = reviewSchema.parse(olderReviewPayload);
     expect(review.invoices[0]?.prior_outstanding).toBe(0);
     expect(review.totals.total_prior_outstanding).toBe(0);
+    expect(review.prior_only).toEqual([]);
   });
 
   it("keeps the prior debt the API sends", () => {

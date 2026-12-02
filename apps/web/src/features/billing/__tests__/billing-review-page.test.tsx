@@ -12,9 +12,12 @@ import {
   billingHandlers,
   fixtureBlockingSession,
   fixturePeriodOpen,
+  fixturePriorOnlyStudent,
   resetBillingStore,
   seedBlockingSession,
   seedClosedPeriod,
+  seedNoBilledStudents,
+  seedPriorOnlyStudent,
 } from "./billing-handlers";
 
 function renderReviewPage() {
@@ -77,6 +80,40 @@ describe("BillingReviewPage", () => {
     expect(screen.getByText("1.560.000 ₫")).toBeInTheDocument();
     const footerLine = screen.getByText(/^Nợ kỳ trước:/);
     expect(within(footerLine).getByText("400.000 ₫")).toBeInTheDocument();
+  });
+
+  it("lists a student who owes only on earlier periods apart, and counts that debt in the footer", async () => {
+    seedPriorOnlyStudent();
+    renderReviewPage();
+
+    const section = await screen.findByRole("region", { name: "Chỉ còn nợ kỳ trước (1)" });
+    const sectionUtils = within(section);
+    expect(sectionUtils.getByText(fixturePriorOnlyStudent.student_name)).toBeInTheDocument();
+    expect(sectionUtils.getByText(fixturePriorOnlyStudent.contact_name)).toBeInTheDocument();
+    expect(sectionUtils.getByText("300.000 ₫")).toBeInTheDocument();
+    // Not a review row: nothing to adjust, and not counted as a billed student.
+    expect(
+      within(screen.getByRole("table")).queryByText(fixturePriorOnlyStudent.student_name),
+    ).toBeNull();
+    expect(screen.getByText(/^2 học sinh/)).toBeInTheDocument();
+
+    // The footer's prior debt is the rows' 400k plus the departed student's 300k,
+    // while this period's grand total is unchanged.
+    expect(screen.getByText("1.560.000 ₫")).toBeInTheDocument();
+    const footerLine = screen.getByText(/^Nợ kỳ trước:/);
+    expect(within(footerLine).getByText("700.000 ₫")).toBeInTheDocument();
+  });
+
+  it("still shows earlier debt in a period where nobody has a fee", async () => {
+    seedNoBilledStudents();
+    seedPriorOnlyStudent();
+    renderReviewPage();
+
+    expect(await screen.findByText("Kỳ này chưa có buổi học nào")).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "Chỉ còn nợ kỳ trước (1)" });
+    expect(within(section).getByText(fixturePriorOnlyStudent.student_name)).toBeInTheDocument();
+    const footerLine = screen.getByText(/^Nợ kỳ trước:/);
+    expect(within(footerLine).getByText("300.000 ₫")).toBeInTheDocument();
   });
 
   it("disables close and links the blocking session's attendance screen", async () => {

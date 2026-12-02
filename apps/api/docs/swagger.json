@@ -22170,6 +22170,12 @@
                         "$ref": "#/definitions/billing.PreviewInvoice"
                     }
                 },
+                "prior_only": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.PriorOnlyStudent"
+                    }
+                },
                 "totals": {
                     "$ref": "#/definitions/billing.PreviewTotals"
                 }
@@ -22195,8 +22201,28 @@
                     "type": "integer"
                 },
                 "total_prior_outstanding": {
-                    "description": "TotalPriorOutstanding sums PreviewInvoice.PriorOutstanding over the\nstudents in the response. Not part of TotalDue.",
+                    "description": "TotalPriorOutstanding is every student's debt on the same teacher's\nearlier periods: PreviewInvoice.PriorOutstanding over Invoices plus\nPriorOnlyStudent.PriorOutstanding over PriorOnly, so it matches the\nearlier debt the period's statements and reminders ask for. Not part\nof TotalDue.",
                     "type": "integer"
+                }
+            }
+        },
+        "billing.PriorOnlyStudent": {
+            "type": "object",
+            "properties": {
+                "contact_id": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "prior_outstanding": {
+                    "type": "integer"
+                },
+                "student_id": {
+                    "type": "string"
+                },
+                "student_name": {
+                    "type": "string"
                 }
             }
         },

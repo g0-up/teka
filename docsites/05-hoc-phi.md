@@ -30,10 +30,11 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
   - chỉ tính các phiếu đã chốt (phiếu nháp và phiếu đã huỷ không tính);
   - số này luôn là số còn lại tại lúc xem, nên phụ huynh trả xong thì nó về 0;
   - nếu phụ huynh đã đóng dư, ô hiện **Dư …** thay vì một số nợ.
+- Học sinh không có học phí kỳ này (thường là đã nghỉ) nhưng vẫn còn nợ hoặc dư ở kỳ trước nằm riêng ở mục **Chỉ còn nợ kỳ trước**, bên dưới bảng. Các em không có phiếu kỳ này nên không có gì để điều chỉnh, và không được đếm vào số học sinh của kỳ.
 - Muốn điều chỉnh một dòng, bấm **Sửa thủ công** rồi **Lưu điều chỉnh**.
 
 **Chốt kỳ**
-- Thanh dưới cùng hiện tổng tiền phải thu của kỳ và nút **Chốt kỳ & tạo phiếu thu**. Nếu còn nợ kỳ trước, một dòng nhỏ **Nợ kỳ trước** hiện ngay dưới tổng, tách riêng khỏi tổng của kỳ.
+- Thanh dưới cùng hiện tổng tiền phải thu của kỳ và nút **Chốt kỳ & tạo phiếu thu**. Nếu còn nợ kỳ trước, một dòng nhỏ **Nợ kỳ trước** hiện ngay dưới tổng, tách riêng khỏi tổng của kỳ. Dòng này tính cả các em ở mục **Chỉ còn nợ kỳ trước**, vì tin nhắn gửi phụ huynh cũng nhắc khoản nợ đó.
 - Teka hỏi xác nhận "Chốt sổ kỳ này?" trước khi chốt.
 - Sau khi chốt, phiếu thu được tạo cho từng phụ huynh, và bạn có thể chuyển sang bước gửi thông báo.
 

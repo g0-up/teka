@@ -110,18 +110,37 @@ type PreviewTotals struct {
 	TotalCharge     int64 `json:"total_charge"`
 	TotalAdjustment int64 `json:"total_adjustment"`
 	TotalDue        int64 `json:"total_due"`
-	// TotalPriorOutstanding sums PreviewInvoice.PriorOutstanding over the
-	// students in the response. Not part of TotalDue.
+	// TotalPriorOutstanding is every student's debt on the same teacher's
+	// earlier periods: PreviewInvoice.PriorOutstanding over Invoices plus
+	// PriorOnlyStudent.PriorOutstanding over PriorOnly, so it matches the
+	// earlier debt the period's statements and reminders ask for. Not part
+	// of TotalDue.
 	TotalPriorOutstanding int64 `json:"total_prior_outstanding"`
+}
+
+// PriorOnlyStudent is a student who still owes (or holds a credit) on the
+// same teacher's earlier periods but has no fee in this period — typically
+// one who has left. Listed beside the invoices so the review shows every
+// debt the period's reminders will ask for; it is not an invoice and has
+// nothing to adjust or close.
+type PriorOnlyStudent struct {
+	StudentID        uuid.UUID `json:"student_id"`
+	ContactID        uuid.UUID `json:"contact_id"`
+	StudentName      string    `json:"student_name"`
+	ContactName      string    `json:"contact_name"`
+	PriorOutstanding int64     `json:"prior_outstanding"`
 }
 
 // PreviewResponse is the chốt sổ review screen payload (R4): every student in
 // the period with their per-class session counts, amounts, adjustments, and
 // a grand total. GET /preview returns it unpersisted; POST /draft returns
-// the same shape after writing it, with invoice_id populated.
+// the same shape after writing it, with invoice_id populated. PriorOnly
+// lists the students with earlier debt but no fee this period; it is never
+// null.
 type PreviewResponse struct {
-	Invoices []PreviewInvoice `json:"invoices"`
-	Totals   PreviewTotals    `json:"totals"`
+	Invoices  []PreviewInvoice   `json:"invoices"`
+	PriorOnly []PriorOnlyStudent `json:"prior_only"`
+	Totals    PreviewTotals      `json:"totals"`
 }
 
 // buildPreviewResponse renders one PeriodCompute as the wire response both
@@ -153,7 +172,7 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 			})
 		}
 
-		prior := compute.PriorOutstandingByStudent[ci.StudentID]
+		prior := compute.PriorOutstandingByStudent[ci.StudentID].Amount
 		var invoiceID *uuid.UUID
 		if resolvedID, ok := invoiceIDByStudent[ci.StudentID]; ok {
 			idCopy := resolvedID
@@ -186,7 +205,32 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 		return invoices[i].StudentID.String() < invoices[j].StudentID.String()
 	})
 
-	return &PreviewResponse{Invoices: invoices, Totals: totals}
+	billed := make(map[uuid.UUID]struct{}, len(compute.Invoices))
+	for _, ci := range compute.Invoices {
+		billed[ci.StudentID] = struct{}{}
+	}
+	priorOnly := make([]PriorOnlyStudent, 0)
+	for studentID, debt := range compute.PriorOutstandingByStudent {
+		if _, ok := billed[studentID]; ok {
+			continue
+		}
+		priorOnly = append(priorOnly, PriorOnlyStudent{
+			StudentID:        studentID,
+			ContactID:        debt.ContactID,
+			StudentName:      debt.StudentName,
+			ContactName:      debt.ContactName,
+			PriorOutstanding: debt.Amount,
+		})
+		totals.TotalPriorOutstanding += debt.Amount
+	}
+	sort.Slice(priorOnly, func(i, j int) bool {
+		if priorOnly[i].StudentName != priorOnly[j].StudentName {
+			return priorOnly[i].StudentName < priorOnly[j].StudentName
+		}
+		return priorOnly[i].StudentID.String() < priorOnly[j].StudentID.String()
+	})
+
+	return &PreviewResponse{Invoices: invoices, PriorOnly: priorOnly, Totals: totals}
 }
 
 // UnconfirmedSession is one past-or-future session without confirmed

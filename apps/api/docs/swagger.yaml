@@ -341,6 +341,10 @@ definitions:
         items:
           $ref: '#/definitions/billing.PreviewInvoice'
         type: array
+      prior_only:
+        items:
+          $ref: '#/definitions/billing.PriorOnlyStudent'
+        type: array
       totals:
         $ref: '#/definitions/billing.PreviewTotals'
     type: object
@@ -361,9 +365,25 @@ definitions:
         type: integer
       total_prior_outstanding:
         description: |-
-          TotalPriorOutstanding sums PreviewInvoice.PriorOutstanding over the
-          students in the response. Not part of TotalDue.
+          TotalPriorOutstanding is every student's debt on the same teacher's
+          earlier periods: PreviewInvoice.PriorOutstanding over Invoices plus
+          PriorOnlyStudent.PriorOutstanding over PriorOnly, so it matches the
+          earlier debt the period's statements and reminders ask for. Not part
+          of TotalDue.
         type: integer
+    type: object
+  billing.PriorOnlyStudent:
+    properties:
+      contact_id:
+        type: string
+      contact_name:
+        type: string
+      prior_outstanding:
+        type: integer
+      student_id:
+        type: string
+      student_name:
+        type: string
     type: object
   billing.UnconfirmedSession:
     properties:
