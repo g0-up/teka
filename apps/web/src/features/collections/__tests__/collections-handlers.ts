@@ -526,7 +526,6 @@ function messageTextFor(contactId: string, purpose: "statements" | "reminder"): 
     ...lines,
     openingTotal > 0 ? `Nợ cũ: ${openingTotal.toLocaleString("vi-VN")}đ` : null,
     `Tổng: ${totalDue.toLocaleString("vi-VN")}đ`,
-    `Xem chi tiết: /statements/${contactId}?period=${fixturePeriod.id}`,
   ]
     .filter((line): line is string => Boolean(line))
     .join("\n");
