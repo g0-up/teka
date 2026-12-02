@@ -103,7 +103,8 @@ type Repository interface {
 	// center (period_start before periodID's). Only billed invoices count —
 	// issued, partially_paid and paid; a draft is not billed yet and a void
 	// is cancelled — and an overpaid invoice counts as a negative amount.
-	// Contacts whose sum is zero are left out. One query for the whole
+	// Contacts whose sum is zero are left out. A soft-deleted period,
+	// current or earlier, contributes nothing. One query for the whole
 	// period, never one per contact. a must anchor the period's own
 	// teacher/center: that anchor is what keeps another teacher's periods
 	// out of the sum.
@@ -393,6 +394,7 @@ const priorOutstandingByContactQuery = `
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND cur.deleted_at IS NULL AND bp.deleted_at IS NULL
 	  AND i.status IN ('issued', 'partially_paid', 'paid')
 	GROUP BY i.contact_id, c.full_name, c.phone
 	HAVING SUM(i.total_due - i.paid_amount) <> 0

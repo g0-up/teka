@@ -140,7 +140,8 @@ type Repository interface {
 	// center (period_start before periodID's): total_due - paid_amount over
 	// issued, partially_paid and paid invoices. A draft is not billed yet
 	// and a void is cancelled, so neither counts; an overpaid invoice counts
-	// as a negative amount. Students whose sum is zero are left out. One
+	// as a negative amount. Students whose sum is zero are left out. A
+	// soft-deleted period, current or earlier, contributes nothing. One
 	// query for the whole period. a must anchor the period's own
 	// teacher/center: that anchor keeps another teacher's periods out.
 	PriorOutstandingByStudent(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
@@ -638,6 +639,7 @@ const priorOutstandingByStudentQuery = `
 	                       AND bp.period_start < cur.period_start
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND cur.deleted_at IS NULL AND bp.deleted_at IS NULL
 	  AND i.status IN ('issued', 'partially_paid', 'paid')
 	GROUP BY i.student_id
 	HAVING SUM(i.total_due - i.paid_amount) <> 0

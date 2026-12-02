@@ -156,3 +156,41 @@ func TestPriorDebtCountsOnlyBilledEarlierInvoicesOfThePeriodsTeacher(t *testing.
 	require.Len(t, memberSide, 1)
 	require.EqualValues(t, 800_000, memberSide[contact.ID].Amount, "the member sees only their own October invoice")
 }
+
+// A soft-deleted period may share its month with the live one recreated in
+// its place: neither prior-debt query counts the deleted one's invoices,
+// and a deleted current period has no prior debt at all.
+func TestPriorDebtIgnoresSoftDeletedPeriods(t *testing.T) {
+	t.Parallel()
+	_, repo, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	_, owner := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, owner.ID)
+	contact := testutil.Contact(t, db, owner.ID)
+	student := testutil.Student(t, db, owner.ID, contact.ID)
+
+	l := priorDebtLedger{t: t, db: db, centerID: sc.CenterID}
+	deletedOct := l.period(owner.ID, 10)
+	l.invoice(owner.ID, deletedOct, student.ID, contact.ID, billing.InvoiceIssued, 900_000, 0)
+	require.NoError(t, db.Exec(`UPDATE billing_periods SET deleted_at = now() WHERE id = ?`, deletedOct).Error)
+	oct := l.period(owner.ID, 10)
+	l.invoice(owner.ID, oct, student.ID, contact.ID, billing.InvoiceIssued, 300_000, 0)
+	nov := l.period(owner.ID, 11)
+
+	a := sc.AnchorTo(owner.ID)
+	byStudent, err := repo.PriorOutstandingByStudent(ctx, a, nov)
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{student.ID: 300_000}, byStudent)
+	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
+	require.NoError(t, err)
+	require.Len(t, byContact, 1)
+	require.EqualValues(t, 300_000, byContact[contact.ID].Amount)
+
+	require.NoError(t, db.Exec(`UPDATE billing_periods SET deleted_at = now() WHERE id = ?`, nov).Error)
+	byStudent, err = repo.PriorOutstandingByStudent(ctx, a, nov)
+	require.NoError(t, err)
+	require.Empty(t, byStudent)
+	byContact, err = statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
+	require.NoError(t, err)
+	require.Empty(t, byContact)
+}
