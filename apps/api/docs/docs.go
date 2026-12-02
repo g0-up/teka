@@ -25012,6 +25012,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "skipped_paid_count": {
+                    "description": "SkippedPaidCount counts families left out because they have nothing\nleft to pay: a reminder target fully paid, or (under either purpose)\na family owing only on earlier periods that paid it off while the send\nwas running.",
                     "type": "integer"
                 }
             }

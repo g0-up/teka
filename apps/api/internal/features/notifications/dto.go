@@ -62,7 +62,11 @@ type BulkSendRow struct {
 
 // BulkSendResponse is the result of one bulk send call.
 type BulkSendResponse struct {
-	QueuedCount      int `json:"queued_count"`
+	QueuedCount int `json:"queued_count"`
+	// SkippedPaidCount counts families left out because they have nothing
+	// left to pay: a reminder target fully paid, or (under either purpose)
+	// a family owing only on earlier periods that paid it off while the send
+	// was running.
 	SkippedPaidCount int `json:"skipped_paid_count"`
 	CollapsedCount   int `json:"collapsed_count"`
 	// RunID names the background run auto-sending this call's zalo_personal

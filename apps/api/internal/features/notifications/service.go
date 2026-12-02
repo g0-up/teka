@@ -98,7 +98,8 @@ func (s *Service) Close() {
 // already excludes voided-invoice-only contacts and skips revoked
 // statements); purpose=PurposeReminder further narrows that set to
 // outstanding > 0. A contact fully paid under a reminder send is counted in
-// SkippedPaidCount, not queued. If the resolved channel cannot currently
+// SkippedPaidCount, not queued, as is a target that paid off its earlier debt
+// while the send was reading figures (see the loop below). If the resolved channel cannot currently
 // send (an unconfigured provider, or an unsupported channel), the whole call
 // fails and nothing is written — including the statement refresh — so a bad
 // channel choice never leaves partial state behind.
@@ -263,11 +264,13 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 		for _, target := range genResult.Statements {
 			cf, ok := figures[target.ContactID]
 			if !ok {
-				// Generate's target set is built from the same invoices and
-				// prior-debt rule PeriodFigures reads, so every target contact
-				// must have figures. Skip defensively rather than panic if the two
-				// ever disagree — a missing entry means nothing to say to
-				// this contact, not a crash.
+				// Generate's target set and PeriodFigures read the same
+				// invoices and prior-debt rule, but in two statements: a family
+				// owing only on earlier periods whose payment commits between
+				// them is a target without figures. With no invoice here and
+				// nothing left owing there is nothing to send, so it is counted
+				// as paid rather than dropped silently — for either purpose.
+				skippedPaid++
 				continue
 			}
 			// A reminder asks for money, so a family with nothing left to

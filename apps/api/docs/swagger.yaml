@@ -2356,6 +2356,11 @@ definitions:
           send whose every contact was unmapped.
         type: string
       skipped_paid_count:
+        description: |-
+          SkippedPaidCount counts families left out because they have nothing
+          left to pay: a reminder target fully paid, or (under either purpose)
+          a family owing only on earlier periods that paid it off while the send
+          was running.
         type: integer
     type: object
   notifications.BulkSendRow:

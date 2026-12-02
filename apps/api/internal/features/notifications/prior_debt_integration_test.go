@@ -4,14 +4,20 @@ package notifications_test
 
 import (
 	"context"
+	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"teka/apps/api/internal/config"
+	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/notifications"
 	"teka/apps/api/internal/features/payments"
+	"teka/apps/api/internal/features/statements"
+	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/testutil"
 )
 
@@ -177,4 +183,74 @@ func TestResumeReminderRunSendsPriorDebtAndSkipsFamiliesWhoPaidSince(t *testing.
 	// nothing left to send rather than as a paid February invoice.
 	require.NotNil(t, reason)
 	require.Equal(t, "Không còn dữ liệu để gửi", *reason)
+}
+
+// paysBeforeFigures is the real statements service with one hook: the
+// first PeriodFigures call runs pay first, inside the send's own
+// transaction. That is the window between the send's two prior-debt reads,
+// so a payment landing there is seen by the figures but not by the target
+// list Generate already built.
+type paysBeforeFigures struct {
+	*statements.Service
+	once sync.Once
+	pay  func(ctx context.Context) error
+}
+
+func (p *paysBeforeFigures) PeriodFigures(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (map[uuid.UUID]statements.ContactFigures, error) {
+	var payErr error
+	p.once.Do(func() { payErr = p.pay(ctx) })
+	if payErr != nil {
+		return nil, payErr
+	}
+	return p.Service.PeriodFigures(ctx, sc, periodID)
+}
+
+// TestBulkSendCountsFamilyThatPaysOffEarlierDebtMidSend pins that a target
+// family which pays its earlier debt off between the send's target read and
+// its figures read is counted as having nothing left to pay, under both
+// purposes, instead of vanishing from the response.
+func TestBulkSendCountsFamilyThatPaysOffEarlierDebtMidSend(t *testing.T) {
+	t.Parallel()
+	for _, purpose := range []string{"reminder", "statement"} {
+		t.Run(purpose, func(t *testing.T) {
+			t.Parallel()
+			db := testutil.StartPostgres(t)
+			d := newDepsOnDB(t, db)
+			ctx := context.Background()
+			f := newPriorDebtFixture(t, d, 2)
+			sc := testutil.ScopeFor(t, db, f.teacherID)
+			payer, stillOwes := f.debtors[0], f.debtors[1]
+
+			source := &paysBeforeFigures{Service: d.statements, pay: func(ctx context.Context) error {
+				_, err := d.payments.Record(ctx, sc, payments.RecordPaymentRequest{
+					ContactID: payer, Amount: 100_000, Method: "cash", ReceivedOn: "2026-02-21",
+				})
+				return err
+			}}
+			svc := notifications.NewService(notifications.NewRepository(db), database.NewTxManager(db), source,
+				&fakeZaloSender{}, slog.New(slog.DiscardHandler), config.NotificationsConfig{
+					DefaultChannel: notifications.ChannelZaloManual,
+					MaxMessageLen:  1000,
+					MaxRunSize:     50,
+				})
+			t.Cleanup(svc.Close)
+
+			sent, err := svc.BulkSend(ctx, sc, f.periodID, notifications.BulkSendRequest{Purpose: purpose})
+			require.NoError(t, err)
+
+			queued := map[uuid.UUID]bool{}
+			for _, row := range sent.Rows {
+				queued[row.ContactID] = true
+			}
+			require.False(t, queued[payer], "a family that paid off its only debt mid-send has nothing to be sent")
+			require.True(t, queued[stillOwes])
+			if purpose == "reminder" {
+				require.Equal(t, 1, sent.QueuedCount)
+				require.Equal(t, 2, sent.SkippedPaidCount, "the fully-paid February family and the mid-send payer")
+			} else {
+				require.Equal(t, 2, sent.QueuedCount, "the family still owing and the fully-paid February family")
+				require.Equal(t, 1, sent.SkippedPaidCount, "the mid-send payer is counted, not dropped silently")
+			}
+		})
+	}
 }
