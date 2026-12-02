@@ -57,9 +57,10 @@ export const reviewRowSchema = z.object({
   total_due: z.number().int(),
   /**
    * Live debt on the same teacher's earlier periods (negative = credit).
-   * Shown beside `total_due`, never part of it.
+   * Shown beside `total_due`, never part of it. Defaults to 0 so a payload
+   * from an older API, which never sent it, still validates.
    */
-  prior_outstanding: z.number().int(),
+  prior_outstanding: z.number().int().default(0),
 });
 
 export type ReviewRow = z.infer<typeof reviewRowSchema>;
@@ -72,8 +73,11 @@ export const reviewTotalsSchema = z.object({
   total_charge: z.number().int(),
   total_adjustment: z.number().int(),
   total_due: z.number().int(),
-  /** Sum of the rows' `prior_outstanding`; not part of `total_due`. */
-  total_prior_outstanding: z.number().int(),
+  /**
+   * Sum of the rows' `prior_outstanding`; not part of `total_due`. Defaults
+   * to 0 so a payload from an older API, which never sent it, still validates.
+   */
+  total_prior_outstanding: z.number().int().default(0),
 });
 
 export type ReviewTotals = z.infer<typeof reviewTotalsSchema>;
