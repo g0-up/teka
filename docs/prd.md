@@ -142,13 +142,13 @@ Không thu thập: ảnh, ngày sinh đầy đủ, địa chỉ, trường đang
 - [ ] Given buổi học đã qua nhưng chưa điểm danh, When giáo viên mở app, Then thấy cảnh báo ngay màn hình đầu
 
 **R3. Tính học phí theo cá thể**
-- Học phí kỳ = (số buổi có mặt trong kỳ × đơn giá) + nợ kỳ trước
+- Học phí kỳ = (số buổi có mặt trong kỳ × đơn giá) + điều chỉnh của kỳ. Nợ kỳ trước không cộng vào phiếu của kỳ này; nó được tính live từ các phiếu đã chốt trước đó của cùng giáo viên và hiển thị riêng
 - Tính độc lập cho từng học sinh
 - Tính lại tự động khi điểm danh thay đổi
 
 *Acceptance criteria:*
 - [ ] Given 3 học sinh trong cùng lớp có số buổi khác nhau, When chốt sổ, Then mỗi người ra một số tiền khác nhau, đúng công thức
-- [ ] Given học sinh còn nợ 500k kỳ trước, When chốt kỳ này, Then số nợ cũ hiển thị tách riêng khỏi phát sinh kỳ này
+- [ ] Given học sinh còn nợ 500k kỳ trước, When chốt kỳ này, Then số nợ cũ hiển thị tách riêng khỏi phát sinh kỳ này, và về 0 ngay khi phụ huynh trả xong kỳ trước
 
 **R4. Chốt sổ và review**
 - Một màn hình duy nhất hiển thị toàn bộ học sinh × số buổi × thành tiền của kỳ
@@ -167,7 +167,7 @@ Quyết định: nội dung tóm tắt nằm **ngay trong tin nhắn Zalo**, chi
 
 **Đơn vị của báo cáo là người liên hệ, không phải học sinh.** Một tin nhắn, một link, một tổng số tiền — bất kể phụ huynh có bao nhiêu con và bao nhiêu lớp.
 
-*Lớp 1 — tin nhắn Zalo (phụ huynh không cần bấm gì):* với mỗi con, một dòng gồm tên con, số buổi học, số buổi vắng, thành tiền. Cuối cùng là nợ cũ và **tổng phải đóng của cả gia đình**.
+*Lớp 1 — tin nhắn Zalo (phụ huynh không cần bấm gì):* với mỗi con, một dòng gồm tên con, số buổi học, số buổi vắng, thành tiền. Cuối cùng là nợ kỳ trước của cùng giáo viên và **"Còn phải nộp" của cả gia đình** (phần còn lại của kỳ này cộng nợ kỳ trước, không âm).
 
 *Lớp 2 — link chi tiết (cho ai muốn kiểm chứng):* tách theo từng con, từng lớp, liệt kê từng buổi có mặt/vắng kèm ngày, công thức tính, mã QR chuyển khoản cho tổng số tiền.
 
@@ -268,7 +268,7 @@ Chu kỳ đánh giá phải tính theo **tháng**, không theo tuần: sản ph�
 | Q5 | Khi giáo viên sửa điểm danh sau khi đã gửi thông báo cho phụ huynh: gửi lại thông báo mới hay chuyển chênh lệch sang kỳ sau? | Product |
 | Q6 | ~~Link phụ huynh có nên hết hạn không?~~ **Đã chốt:** tóm tắt gửi thẳng trong tin nhắn Zalo, chi tiết đặt sau link có token, hết hiệu lực sau khi thanh toán xong hoặc sau 90 ngày. Xem R5. | Đã đóng |
 | Q7 | Giáo viên có cần xem lịch sử học phí các kỳ trước ngay từ V1 không? | Nghiên cứu người dùng |
-| Q8 | Phụ huynh có nhiều con trả thiếu tổng số tiền — phân bổ thế nào? Đề xuất mặc định: trả nợ cũ trước, rồi phát sinh kỳ này; trong cùng mức thì chia theo thứ tự lớp bắt đầu sớm hơn. Giáo viên phải override được. Cần kiểm chứng xem giáo viên thực tế xử lý ra sao — nhiều người có thể coi đây là "nợ của gia đình" chứ không phân bổ theo từng con. | Product + Nghiên cứu người dùng |
+| Q8 | Phụ huynh có nhiều con trả thiếu tổng số tiền — phân bổ thế nào? Đề xuất mặc định: trả nợ cũ trước, rồi phát sinh kỳ này; trong cùng mức thì chia theo thứ tự lớp bắt đầu sớm hơn. Giáo viên phải override được. **Đang chạy (12/2026):** FIFO theo phiếu cũ nhất trên toàn trung tâm, không phân biệt giáo viên, nên tiền có thể trừ vào phiếu của giáo viên khác trước; giáo viên phân bổ tay được. Cần kiểm chứng xem giáo viên thực tế xử lý ra sao — nhiều người có thể coi đây là "nợ của gia đình" chứ không phân bổ theo từng con. | Product + Nghiên cứu người dùng |
 | Q9 | Giảm giá anh chị em: có bao nhiêu phần trăm chủ lớp đang áp dụng? Nếu phổ biến, áp lực đưa vào V1 sẽ rất lớn dù Mục 4 đã loại. Cấu trúc dữ liệu đã sẵn sàng (đơn giá ở mức ghi danh), nhưng quyết định có build hay không cần dữ liệu. | Nghiên cứu thị trường |
 
 ## 9. Timeline Considerations

@@ -25,10 +25,15 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 
 **Bảng đối soát học phí**
 - Khi đủ điều kiện, bảng hiện số buổi tính tiền và số tiền của từng học sinh.
+- Cột **Tổng** chỉ gồm học phí và điều chỉnh của kỳ này. Nợ của các kỳ trước không bị cộng dồn vào phiếu thu mới.
+- Cột **Nợ kỳ trước** cho biết học sinh còn nợ bao nhiêu ở các kỳ trước **của cùng giáo viên**:
+  - chỉ tính các phiếu đã chốt (phiếu nháp và phiếu đã huỷ không tính);
+  - số này luôn là số còn lại tại lúc xem, nên phụ huynh trả xong thì nó về 0;
+  - nếu phụ huynh đã đóng dư, ô hiện **Dư …** thay vì một số nợ.
 - Muốn điều chỉnh một dòng, bấm **Sửa thủ công** rồi **Lưu điều chỉnh**.
 
 **Chốt kỳ**
-- Thanh dưới cùng hiện tổng tiền phải thu và nút **Chốt kỳ & tạo phiếu thu**.
+- Thanh dưới cùng hiện tổng tiền phải thu của kỳ và nút **Chốt kỳ & tạo phiếu thu**. Nếu còn nợ kỳ trước, một dòng nhỏ **Nợ kỳ trước** hiện ngay dưới tổng, tách riêng khỏi tổng của kỳ.
 - Teka hỏi xác nhận "Chốt sổ kỳ này?" trước khi chốt.
 - Sau khi chốt, phiếu thu được tạo cho từng phụ huynh, và bạn có thể chuyển sang bước gửi thông báo.
 
@@ -56,7 +61,11 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
   - **Zalo thủ công:** Teka soạn sẵn tin. Bạn bấm **Sao chép tất cả chưa gửi** rồi dán vào Zalo.
   - **Gửi qua Zalo (tự động):** Teka gửi thẳng từ tài khoản Zalo của bạn. Cách này cần kết nối Zalo còn hiệu lực. Nếu phiên đã hết hạn, bấm **Quét lại mã**.
 - Bấm **Tạo thông báo học phí** để sinh tin nhắn cho kỳ.
-- Tin nhắn chỉ ghi số tiền của từng học sinh và tổng cộng, không kèm đường link.
+- Tin nhắn không kèm đường link. Nội dung gồm:
+  - số tiền của từng học sinh trong kỳ;
+  - **Nợ kỳ trước**, nếu gia đình còn nợ ở các kỳ trước của cùng giáo viên, hoặc **Đang dư** nếu đã đóng dư;
+  - dòng cuối **Còn phải nộp**: phần còn lại của kỳ này cộng nợ kỳ trước (đã trừ phần đóng dư), không bao giờ âm. Kỳ này đã đóng một phần thì tin chỉ đòi phần còn thiếu.
+- Thông báo học phí gửi cho mọi phụ huynh có phiếu trong kỳ, kể cả người đã đóng đủ. Phụ huynh không có phiếu kỳ này nhưng còn nợ kỳ trước của cùng giáo viên cũng nhận được tin.
 - Trạng thái từng tin: **Chờ gửi**, **Đã gửi**, **Đã nhận**, hoặc **Không gửi được**.
 - Nếu lượt gửi tự động bị gián đoạn, bấm **Gửi tiếp** để gửi nốt những tin còn lại.
 
@@ -64,8 +73,9 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 
 ![Gửi nhắc nợ](images/notifications-reminder.png)
 
-- Giao diện giống tab Thông báo học phí, nhưng chỉ dành cho phụ huynh còn nợ.
+- Giao diện giống tab Thông báo học phí, nhưng chỉ dành cho phụ huynh còn tiền **Còn phải nộp** lớn hơn 0, kể cả người chỉ còn nợ kỳ trước.
 - Bấm **Tạo nhắc nợ** để sinh tin nhắc.
+- Danh sách xem trước, lượt gửi và nút **Gửi tiếp** dùng cùng một quy tắc chọn người nhận. Phụ huynh đã trả hết trong lúc lượt gửi bị gián đoạn sẽ không bị nhắc lại.
 
 ## Thu tiền
 
@@ -73,7 +83,7 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 
 ![Thu tiền theo phụ huynh](images/collections.png)
 
-**Đầu trang** tóm tắt **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ.
+**Đầu trang** tóm tắt **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ. Các số này chỉ tính phiếu của kỳ đang chọn; nợ còn lại của kỳ trước nằm ở kỳ trước. Ô **Nợ phát sinh tháng** ở tab Người liên hệ (trang Học sinh) cũng theo nghĩa này.
 
 **Hai cách xem**
 - **Theo phụ huynh:** mỗi dòng là một phụ huynh cùng các khoản của họ.
@@ -88,5 +98,9 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 2. Nhập số tiền và chọn **Hình thức**: Tiền mặt, Chuyển khoản, hoặc Khác.
 3. Bấm **Ghi nhận**.
 4. Nếu một khoản cần chia cho nhiều học sinh hoặc nhiều lớp, dùng **Phân bổ** rồi **Cập nhật phân bổ**.
+
+**Tiền được trừ vào phiếu nào?**
+- Nếu không phân bổ tay, Teka trừ tiền vào các phiếu cũ nhất của phụ huynh trước, trên **toàn trung tâm**, không phân biệt giáo viên.
+- Vì vậy một khoản phụ huynh chuyển cho giáo viên này có thể được trừ trước vào phiếu cũ hơn của giáo viên khác. Khi đó **Nợ kỳ trước** của giáo viên này chưa giảm, dù phụ huynh đã chuyển tiền. Muốn trừ đúng phiếu, hãy dùng **Phân bổ**.
 
 Teka không gửi mã QR hay trang thanh toán cho phụ huynh. Phụ huynh chuyển khoản theo thông tin tài khoản mà trung tâm tự gửi, rồi bạn ghi nhận khoản thu như trên.

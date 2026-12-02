@@ -54,7 +54,7 @@ Mỗi thẻ là một người liên hệ (thường là phụ huynh), gồm:
 - tên và số điện thoại;
 - tài khoản Zalo đã ghép (chip màu xanh);
 - số học sinh mà người này phụ trách;
-- **Còn nợ** trong tháng đang chọn ở ô **Công nợ tháng**.
+- **Còn nợ** của các khoản phát sinh trong tháng đang chọn ở ô **Nợ phát sinh tháng**. Số này chỉ gồm học phí của chính tháng đó; nợ còn lại từ các tháng trước nằm ở tháng của nó, không cộng dồn vào đây (xem [Học phí](05-hoc-phi.md)).
 
 Các thao tác:
 
