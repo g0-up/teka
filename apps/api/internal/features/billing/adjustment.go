@@ -129,26 +129,24 @@ func validateAdjustmentReason(reason string) error {
 	return nil
 }
 
-// deriveInvoiceStatus is billing's own narrow stand-in for the status
-// derivation plan 05 (payments) will own canonically: it moves an invoice
-// among issued, partially_paid, and paid based on paid_amount vs total_due,
-// and never touches draft or void — those stay owned by Draft and
-// VoidInvoice respectively. RecalcInvoiceTotals mirrors this exact rule
-// inline in SQL (not by calling this function), so the whole
-// adjustment_total/total_due/status recompute commits as a single atomic
-// UPDATE; this Go copy exists so the rule is unit-testable and documented in
-// one place plan 05 can replace outright.
+// deriveInvoiceStatus moves an invoice among issued, partially_paid and paid
+// from paid_amount and total_due, and never touches draft or void — those
+// stay owned by Draft and VoidInvoice. An invoice is paid only when something
+// is due on it and all of it is paid, so one with nothing due (total_due <= 0)
+// is never paid. RecalcInvoiceTotals and payments' recalcInvoicePaidQuery
+// apply this same rule inline in SQL, so each recompute commits as a single
+// atomic UPDATE; this Go copy keeps the rule unit-testable in one place.
 func deriveInvoiceStatus(currentStatus string, paidAmount, totalDue int64) string {
 	if currentStatus == InvoiceDraft || currentStatus == InvoiceVoid {
 		return currentStatus
 	}
 	switch {
-	case paidAmount <= 0:
-		return InvoiceIssued
-	case paidAmount < totalDue:
+	case totalDue > 0 && paidAmount >= totalDue:
+		return InvoicePaid
+	case paidAmount > 0:
 		return InvoicePartiallyPaid
 	default:
-		return InvoicePaid
+		return InvoiceIssued
 	}
 }
 

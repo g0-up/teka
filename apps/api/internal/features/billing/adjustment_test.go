@@ -100,6 +100,9 @@ func TestDeriveInvoiceStatusTransitionsAmongIssuedPartiallyPaidPaid(t *testing.T
 		{"partial payment", InvoiceIssued, 40_000, 100_000, InvoicePartiallyPaid},
 		{"paid in full", InvoicePartiallyPaid, 100_000, 100_000, InvoicePaid},
 		{"overpaid still reads as paid", InvoicePaid, 120_000, 100_000, InvoicePaid},
+		{"paid then adjusted to nothing due is not paid", InvoicePaid, 100_000, 0, InvoicePartiallyPaid},
+		{"paid then adjusted to a credit is not paid", InvoicePaid, 100_000, -20_000, InvoicePartiallyPaid},
+		{"nothing due and nothing paid stays issued", InvoiceIssued, 0, 0, InvoiceIssued},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
