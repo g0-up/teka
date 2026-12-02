@@ -263,14 +263,17 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 		for _, target := range genResult.Statements {
 			cf, ok := figures[target.ContactID]
 			if !ok {
-				// Generate's own target set is built from the same non-void
-				// invoices PeriodFigures reads, so every target contact must
-				// have figures. Skip defensively rather than panic if the two
+				// Generate's target set is built from the same invoices and
+				// prior-debt rule PeriodFigures reads, so every target contact
+				// must have figures. Skip defensively rather than panic if the two
 				// ever disagree — a missing entry means nothing to say to
 				// this contact, not a crash.
 				continue
 			}
-			if purpose == PurposeReminder && cf.Outstanding <= 0 {
+			// A reminder asks for money, so a family with nothing left to
+			// pay — prior debt included — is skipped. A statement goes to
+			// every target, paid or not.
+			if purpose == PurposeReminder && cf.AmountToPay() <= 0 {
 				skippedPaid++
 				continue
 			}
@@ -455,12 +458,12 @@ func (s *Service) renderMessage(cf statements.ContactFigures) (text string, coll
 		children = append(children, statements.ChildSummary(c))
 	}
 	return statements.Build(statements.MessageInput{
-		ContactName:     cf.ContactName,
-		PeriodLabel:     cf.PeriodLabel,
-		Children:        children,
-		AdjustmentTotal: cf.AdjustmentTotal,
-		TotalDue:        cf.TotalDue,
-		Outstanding:     cf.Outstanding,
+		ContactName:      cf.ContactName,
+		PeriodLabel:      cf.PeriodLabel,
+		Children:         children,
+		AdjustmentTotal:  cf.AdjustmentTotal,
+		Outstanding:      cf.Outstanding,
+		PriorOutstanding: cf.PriorOutstanding,
 	}, s.cfg.MaxMessageLen)
 }
 
@@ -530,7 +533,9 @@ func (s *Service) SendPreview(ctx context.Context, sc authctx.Scope, periodID uu
 	targets := make([]statements.ContactFigures, 0, len(figures))
 	contactIDs := make([]uuid.UUID, 0, len(figures))
 	for _, cf := range figures {
-		if purpose == PurposeReminder && cf.Outstanding <= 0 {
+		// The same reminder rule as BulkSend, so the preview counts exactly
+		// the families the send will message.
+		if purpose == PurposeReminder && cf.AmountToPay() <= 0 {
 			continue
 		}
 		targets = append(targets, cf)
@@ -783,7 +788,9 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 				}
 				continue
 			}
-			if run.Purpose == PurposeReminder && cf.Outstanding <= 0 {
+			// The same reminder rule as BulkSend: a family that has paid
+			// everything since the run was interrupted is not chased.
+			if run.Purpose == PurposeReminder && cf.AmountToPay() <= 0 {
 				if err := fail(resumePaidFailureMessage); err != nil {
 					return apperror.From(err)
 				}

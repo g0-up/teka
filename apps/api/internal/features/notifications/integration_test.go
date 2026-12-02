@@ -146,12 +146,16 @@ func sentAtOf(t *testing.T, db *gorm.DB, notificationID uuid.UUID) *time.Time {
 // TestBulkSendStatementsTargetsUnpaidAndPaidButSkipsVoided is the core
 // statement scenario: one closed period with contact A (two children,
 // unpaid), contact B (one child, paid in full), contact C (one child whose
-// only invoice was voided), and contact D whose only debt sits on an earlier
-// closed period's invoice. purpose=statement reaches A and B — never C, and
-// not D either, because D has no invoice this period and an earlier period's
-// debt is never copied into this one — with exactly one row per contact
-// regardless of child count, the right total in A's message, no carried-debt
-// line anywhere, and no cross-contact name leakage.
+// only invoice was voided), and contact D whose child left after January
+// and whose only debt sits on January's invoice. purpose=statement reaches
+// A, B and D — never C — with exactly one row per contact regardless of
+// child count, the right amount to pay in A's and D's messages, and no
+// cross-contact name leakage. D is reached through the live prior debt: the
+// debt stays on January's invoice and is only read, never copied.
+//
+// It covers both BulkSend filter outcomes: a statement goes to every target,
+// paid or not, and a reminder skips a family with nothing left to pay,
+// prior debt included.
 func TestBulkSendStatementsTargetsUnpaidAndPaidButSkipsVoided(t *testing.T) {
 	t.Parallel()
 	d := newDeps(t)
@@ -207,11 +211,11 @@ func TestBulkSendStatementsTargetsUnpaidAndPaidButSkipsVoided(t *testing.T) {
 	_, err = d.billing.VoidInvoice(ctx, testutil.ScopeFor(t, d.db, teacher.ID), charlieInvoice.ID, "test fixture void")
 	require.NoError(t, err)
 
-	// purpose=statement: A and B only — never C or D.
+	// purpose=statement: A, B and D — never C.
 	stmtResp, err := d.notifications.BulkSend(ctx, sc, periodFeb.ID, notifications.BulkSendRequest{Purpose: "statement"})
 	require.NoError(t, err)
-	require.Equal(t, 2, stmtResp.QueuedCount, "expected exactly one row each for A and B")
-	require.Len(t, stmtResp.Rows, 2)
+	require.Equal(t, 3, stmtResp.QueuedCount, "expected exactly one row each for A, B and D")
+	require.Len(t, stmtResp.Rows, 3)
 
 	byContact := make(map[uuid.UUID]notifications.BulkSendRow, len(stmtResp.Rows))
 	for _, row := range stmtResp.Rows {
@@ -224,17 +228,26 @@ func TestBulkSendStatementsTargetsUnpaidAndPaidButSkipsVoided(t *testing.T) {
 	require.True(t, ok, "contact A must be targeted")
 	require.Contains(t, rowA.MessageText, "AlphaChildOne", "one message must name every child, not one per child")
 	require.Contains(t, rowA.MessageText, "AlphaChildTwo")
-	require.Contains(t, rowA.MessageText, "Tổng cộng: 300.000 đ", "total must equal the sum of both children's invoices")
-	require.NotContains(t, rowA.MessageText, "Nợ cũ:", "an earlier period's debt is never copied into this message")
+	require.Contains(t, rowA.MessageText, "Còn phải nộp: 300.000 đ", "the amount to pay must equal the sum of both children's invoices")
+	require.NotContains(t, rowA.MessageText, "Nợ kỳ trước", "A owes nothing on an earlier period")
 
-	_, hasD := byContact[contactD.ID]
-	require.False(t, hasD, "a contact whose only debt is on an earlier period's invoice has no statement for this period")
+	rowD, ok := byContact[contactD.ID]
+	require.True(t, ok, "a contact who only owes on an earlier period of this teacher must still be targeted")
+	require.Contains(t, rowD.MessageText, "Nợ kỳ trước: 100.000 đ", "D's message must show January's debt")
+	require.Contains(t, rowD.MessageText, "Còn phải nộp: 100.000 đ", "D has nothing billed in February, so the amount to pay is January's debt")
+	require.NotContains(t, rowD.MessageText, "OldDebtChild", "D's child is not billed this period, so no child line is printed")
 
 	rowB, ok := byContact[contactB.ID]
 	require.True(t, ok, "a fully-paid contact still receives a statement notification, distinct from a reminder")
+	require.Contains(t, rowB.MessageText, "Còn phải nộp: 0 đ", "a fully-paid contact's statement asks for nothing")
+
+	var snapshotD int64
+	require.NoError(t, d.db.Table("statements").Select("total_due").
+		Where("period_id = ? AND contact_id = ?", periodFeb.ID, contactD.ID).Scan(&snapshotD).Error)
+	require.Equal(t, int64(100_000), snapshotD, "D's statement snapshot must match the amount to pay in the message")
 
 	// No message may leak another contact's name.
-	for _, row := range []notifications.BulkSendRow{rowA, rowB} {
+	for _, row := range []notifications.BulkSendRow{rowA, rowB, rowD} {
 		for _, other := range []string{"Alpha Parent", "Beta Parent", "Charlie Parent", "Debt Parent"} {
 			if row.ContactName == other {
 				continue
@@ -247,21 +260,23 @@ func TestBulkSendStatementsTargetsUnpaidAndPaidButSkipsVoided(t *testing.T) {
 	require.NotContains(t, rowB.MessageText, "AlphaChildTwo")
 	require.NotContains(t, rowB.MessageText, "OldDebtChild")
 	require.NotContains(t, rowA.MessageText, "OldDebtChild")
+	require.NotContains(t, rowD.MessageText, "AlphaChildOne")
+	require.NotContains(t, rowD.MessageText, "AlphaChildTwo")
+	require.NotContains(t, rowD.MessageText, "BetaChild")
 
 	// Messages carry no statement link: the deprecated url field stays empty
 	// and the text itself holds no URL.
-	for _, row := range []notifications.BulkSendRow{rowA, rowB} {
+	for _, row := range []notifications.BulkSendRow{rowA, rowB, rowD} {
 		require.Empty(t, row.URL, "contact %s's row must not carry a statement link", row.ContactName)
 		require.NotContains(t, row.MessageText, "http", "contact %s's message must not carry a link", row.ContactName)
 	}
 
-	// purpose=reminder: A only (outstanding > 0 this period) — never B,
-	// which is fully paid, and not D, whose debt is on January's invoice. A
-	// family with two children both in debt still gets exactly one reminder
-	// row.
+	// purpose=reminder: A (owes this period) and D (owes on January) —
+	// never B, which is fully paid. A family with two children both in debt
+	// still gets exactly one reminder row.
 	reminderResp, err := d.notifications.BulkSend(ctx, sc, periodFeb.ID, notifications.BulkSendRequest{Purpose: "reminder"})
 	require.NoError(t, err)
-	require.Equal(t, 1, reminderResp.QueuedCount)
+	require.Equal(t, 2, reminderResp.QueuedCount)
 	require.Equal(t, 1, reminderResp.SkippedPaidCount, "the fully-paid contact must be counted as skipped, not queued")
 
 	reminderContacts := make(map[uuid.UUID]bool, len(reminderResp.Rows))
@@ -270,7 +285,7 @@ func TestBulkSendStatementsTargetsUnpaidAndPaidButSkipsVoided(t *testing.T) {
 		require.Equal(t, notifications.PurposeReminder, row.Purpose)
 	}
 	require.True(t, reminderContacts[contactA.ID])
-	require.False(t, reminderContacts[contactD.ID])
+	require.True(t, reminderContacts[contactD.ID], "a family owing only on an earlier period is still reminded")
 	require.False(t, reminderContacts[contactB.ID])
 
 	// Mark-sent is idempotent: a second call on an already-sent id changes

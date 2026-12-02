@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,9 +64,14 @@ type GenerateResult struct {
 }
 
 // Generate creates or refreshes one statement per contact with at least one
-// non-void invoice in periodID. The period must be closed: statements are a
-// closed period's output, not a preview of one still being billed. Existing,
-// not-yet-revoked statements have only their total_due refreshed. An
+// non-void invoice in periodID, plus one per contact who still owes on an
+// earlier period of the same teacher (a child who left keeps the family on
+// the list until the debt is paid). Each statement's total_due is what the
+// family still has to pay: the prior debt plus this period's outstanding,
+// the same figure the message prints as "Còn phải nộp". The period must be
+// closed: statements are a closed period's output, not a preview of one
+// still being billed. Existing, not-yet-revoked statements have only their
+// total_due refreshed. An
 // existing, revoked statement is left alone rather than resurrected:
 // revoking a statement is meant to be final.
 //
@@ -204,14 +210,19 @@ func (s *Service) generate(ctx context.Context, sc authctx.Scope, periodID uuid.
 		}
 		periodAnchor := sc.AnchorTo(info.TeacherID)
 
-		targets, err := s.repo.TargetContacts(ctx, periodAnchor, periodID)
+		billed, err := s.repo.TargetContacts(ctx, periodAnchor, periodID)
 		if err != nil {
 			return apperror.From(err)
 		}
-		totals, err := s.repo.ContactTotals(ctx, periodAnchor, periodID)
+		prior, err := s.repo.PriorOutstandingByContact(ctx, periodAnchor, periodID)
 		if err != nil {
 			return apperror.From(err)
 		}
+		outstanding, err := s.repo.ContactOutstanding(ctx, periodAnchor, periodID)
+		if err != nil {
+			return apperror.From(err)
+		}
+		targets := withPriorDebtors(billed, prior)
 
 		now := s.now()
 		rows := make([]Row, 0, len(targets))
@@ -227,7 +238,7 @@ func (s *Service) generate(ctx context.Context, sc authctx.Scope, periodID uuid.
 				PeriodID:  periodID,
 				TokenHash: tokenHash,
 				ExpiresAt: now.Add(statementTTL),
-				TotalDue:  totals[target.ContactID],
+				TotalDue:  amountToPay(prior[target.ContactID].Amount, outstanding[target.ContactID]),
 			}
 
 			created, skippedRevoked, err := s.repo.UpsertStatement(ctx, periodAnchor, candidate)
@@ -256,6 +267,39 @@ func (s *Service) generate(ctx context.Context, sc authctx.Scope, periodID uuid.
 		return nil, err
 	}
 	return &result, nil
+}
+
+// withPriorDebtors returns billed plus every contact in prior who still owes
+// (Amount > 0) and has no invoice in the period: the family-level send
+// targets. A family whose only balance is a credit is not added, since there
+// is nothing to ask them for. The added contacts are sorted by name so the
+// order is stable across calls.
+func withPriorDebtors(billed []TargetContact, prior map[uuid.UUID]PriorDebt) []TargetContact {
+	seen := make(map[uuid.UUID]struct{}, len(billed))
+	for _, t := range billed {
+		seen[t.ContactID] = struct{}{}
+	}
+	var extra []TargetContact
+	for contactID, debt := range prior {
+		if _, ok := seen[contactID]; ok || debt.Amount <= 0 {
+			continue
+		}
+		extra = append(extra, debt.TargetContact)
+	}
+	sort.Slice(extra, func(i, j int) bool {
+		if extra[i].FullName != extra[j].FullName {
+			return extra[i].FullName < extra[j].FullName
+		}
+		return extra[i].ContactID.String() < extra[j].ContactID.String()
+	})
+	out := make([]TargetContact, 0, len(billed)+len(extra))
+	out = append(out, billed...)
+	return append(out, extra...)
+}
+
+// periodLabel renders a period as the MM/YYYY label messages print.
+func periodLabel(info PeriodInfo) string {
+	return fmt.Sprintf("%02d/%d", info.Month, info.Year)
 }
 
 // List returns a page of one period's statements, center-scoped by sc with
@@ -347,14 +391,38 @@ type ChildFigures struct {
 // billed to them this period, plus the family-level money totals. Built once
 // per period by PeriodFigures so a bulk notification send never re-derives
 // these sums once per contact.
+//
+// TotalDue and Outstanding cover this period's invoices only.
+// PriorOutstanding is the family's live debt on the same teacher's earlier
+// periods (negative for a credit); the family still has to pay
+// PriorOutstanding + Outstanding. A family that only owes on earlier periods
+// has no Children and zero period figures. The class copies leave
+// PriorOutstanding at zero: they show one class's charges, never the
+// family's balance.
 type ContactFigures struct {
-	ContactID       uuid.UUID
-	ContactName     string
-	PeriodLabel     string
-	Children        []ChildFigures
-	AdjustmentTotal int64
-	TotalDue        int64
-	Outstanding     int64
+	ContactID        uuid.UUID
+	ContactName      string
+	PeriodLabel      string
+	Children         []ChildFigures
+	AdjustmentTotal  int64
+	TotalDue         int64
+	Outstanding      int64
+	PriorOutstanding int64
+}
+
+// AmountToPay is what the family still has to pay: the prior debt plus this
+// period's outstanding, floored at zero, the "Còn phải nộp" figure of the
+// message. Zero means nothing is owed, so a reminder has nothing to ask for.
+func (cf ContactFigures) AmountToPay() int64 {
+	return amountToPay(cf.PriorOutstanding, cf.Outstanding)
+}
+
+// amountToPay is the one rule behind every "Còn phải nộp" figure: the
+// message, the reminder filter and the statement snapshot. A credit larger
+// than what is still owed leaves nothing to pay rather than a negative
+// amount.
+func amountToPay(prior, outstanding int64) int64 {
+	return max(prior+outstanding, 0)
 }
 
 // PeriodFigures reads every non-void invoice (with lines) for periodID, for
@@ -364,7 +432,10 @@ type ContactFigures struct {
 // property notifications.Service.BulkSend's scale requirement depends on.
 // The sums it produces (adjustments, total due, outstanding) come straight
 // off this period's own invoices/invoice_lines snapshot — each invoice
-// carries only its own period's debt.
+// carries only its own period's debt. A second, equally bulk query adds each
+// family's live debt on the same teacher's earlier periods
+// (PriorOutstanding), and brings in the families who owe only on those, so
+// the recipients here are exactly Generate's targets.
 //
 // sc authorizes the call with reports oversight (owner or reports.send
 // holder may act on any teacher's period in the center; a plain member only
@@ -382,15 +453,21 @@ func (s *Service) PeriodFigures(ctx context.Context, sc authctx.Scope, periodID 
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
-	return assemblePeriodFigures(rows), nil
+	prior, err := s.repo.PriorOutstandingByContact(ctx, periodAnchor, periodID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return assemblePeriodFigures(rows, prior, periodLabel(info)), nil
 }
 
 // assemblePeriodFigures groups periodInvoiceLinesQuery's rows — ordered by
 // contact_id, student_name, invoice id, line — into one ContactFigures per
 // contact and one ChildFigures per invoice (one invoice per student per
-// period), in one flush-on-boundary-change pass. Pure: no I/O, so it is
-// unit-testable over fixture rows without a database.
-func assemblePeriodFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
+// period), in one flush-on-boundary-change pass, then attaches each family's
+// prior debt and adds a childless entry for every family that owes only on
+// earlier periods (the same rule as withPriorDebtors). Pure: no I/O, so it
+// is unit-testable over fixture rows without a database.
+func assemblePeriodFigures(rows []InvoiceLineRow, prior map[uuid.UUID]PriorDebt, label string) map[uuid.UUID]ContactFigures {
 	byContact := make(map[uuid.UUID]*ContactFigures)
 
 	var currentContact *ContactFigures
@@ -410,9 +487,10 @@ func assemblePeriodFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 			cf, ok := byContact[row.ContactID]
 			if !ok {
 				cf = &ContactFigures{
-					ContactID:   row.ContactID,
-					ContactName: row.ContactName,
-					PeriodLabel: fmt.Sprintf("%02d/%d", row.PeriodMonth, row.PeriodYear),
+					ContactID:        row.ContactID,
+					ContactName:      row.ContactName,
+					PeriodLabel:      label,
+					PriorOutstanding: prior[row.ContactID].Amount,
 				}
 				byContact[row.ContactID] = cf
 			}
@@ -436,6 +514,17 @@ func assemblePeriodFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 	out := make(map[uuid.UUID]ContactFigures, len(byContact))
 	for contactID, cf := range byContact {
 		out[contactID] = *cf
+	}
+	for contactID, debt := range prior {
+		if _, billed := out[contactID]; billed || debt.Amount <= 0 {
+			continue
+		}
+		out[contactID] = ContactFigures{
+			ContactID:        contactID,
+			ContactName:      debt.FullName,
+			PeriodLabel:      label,
+			PriorOutstanding: debt.Amount,
+		}
 	}
 	return out
 }

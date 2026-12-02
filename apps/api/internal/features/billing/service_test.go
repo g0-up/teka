@@ -122,6 +122,10 @@ func (f *fakeRepository) AdjustmentTotals(_ context.Context, _ authctx.Anchor, _
 	return map[uuid.UUID]int64{}, nil
 }
 
+func (f *fakeRepository) PriorOutstandingByStudent(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (map[uuid.UUID]int64, error) {
+	return map[uuid.UUID]int64{}, nil
+}
+
 func (f *fakeRepository) UpsertInvoice(_ context.Context, _ *Invoice) error { return nil }
 
 func (f *fakeRepository) UpsertInvoiceLine(_ context.Context, _ *InvoiceLine) error { return nil }

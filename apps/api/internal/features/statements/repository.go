@@ -34,14 +34,26 @@ type TargetContact struct {
 	Phone     string
 }
 
+// PriorDebt is one contact's live debt on the earlier periods of a period's
+// own teacher: the sum of total_due - paid_amount over those periods'
+// billed invoices. Amount is negative when the family overpaid (a credit).
+// The display fields come from the contact itself, so a family with no
+// invoice in the period being sent still has a name to greet.
+type PriorDebt struct {
+	TargetContact
+	Amount int64
+}
+
 // PeriodInfo is one billing period's status plus its own owning teacher —
 // GetPeriodStatus's result. TeacherID is what Generate/PeriodFigures anchor
 // their periodAnchor on: the period's own teacher, never necessarily the
 // caller's, so an owner acting on a member's period never reassigns the
-// member's rows to itself.
+// member's rows to itself. Year and Month label the period in a message.
 type PeriodInfo struct {
 	Status    string
 	TeacherID uuid.UUID
+	Year      int
+	Month     int
 }
 
 // Repository is the persistence contract for statements; the service depends
@@ -77,13 +89,25 @@ type Repository interface {
 	// neutral 404, mirroring classes.Service.GetWritable.
 	ClassSendAccess(ctx context.Context, sc authctx.Scope, classID uuid.UUID, roles []string) (sendable, readable bool, err error)
 	// TargetContacts returns every contact with at least one non-void
-	// invoice in periodID — Generate's candidate set. a must anchor the
-	// period's own teacher/center (see Service.generate's periodAnchor).
+	// invoice in periodID. Together with PriorOutstandingByContact's debtors
+	// it makes Generate's candidate set. a must anchor the period's own
+	// teacher/center (see Service.generate's periodAnchor).
 	TargetContacts(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) ([]TargetContact, error)
-	// ContactTotals reads v_contact_balance's total_due per contact for
-	// periodID — the money Generate writes onto each statement. a must
-	// anchor the period's own teacher/center, like TargetContacts.
-	ContactTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
+	// ContactOutstanding reads v_contact_balance's outstanding (total_due -
+	// paid_amount over the period's non-void invoices) per contact for
+	// periodID. a must anchor the period's own teacher/center, like
+	// TargetContacts.
+	ContactOutstanding(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
+	// PriorOutstandingByContact sums, per contact, what is still owed on the
+	// invoices of every earlier period of the same teacher in the same
+	// center (period_start before periodID's). Only billed invoices count —
+	// issued, partially_paid and paid; a draft is not billed yet and a void
+	// is cancelled — and an overpaid invoice counts as a negative amount.
+	// Contacts whose sum is zero are left out. One query for the whole
+	// period, never one per contact. a must anchor the period's own
+	// teacher/center: that anchor is what keeps another teacher's periods
+	// out of the sum.
+	PriorOutstandingByContact(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error)
 	// TargetContactsClass narrows TargetContacts to contacts holding at least
 	// one non-void invoice in periodID with a line billed to a STILL-ACTIVE
 	// enrollment in classID — the class copy's candidate set. The active
@@ -277,7 +301,7 @@ func (r *gormRepository) periodStatus(ctx context.Context, sc authctx.Scope, per
 	var rows []PeriodInfo
 	q := database.FromContext(ctx, r.db).
 		Table("billing_periods").
-		Select("status, teacher_id").
+		Select("status, teacher_id, year, month").
 		Where("id = ? AND center_id = ? AND deleted_at IS NULL", periodID, sc.CenterID)
 	if !centerWide {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
@@ -291,7 +315,8 @@ func (r *gormRepository) periodStatus(ctx context.Context, sc authctx.Scope, per
 	return rows[0], nil
 }
 
-// TargetContacts and ContactTotals below tenant-filter by an anchor on the
+// TargetContacts, ContactOutstanding and PriorOutstandingByContact below
+// tenant-filter by an anchor on the
 // period's own teacher/center (resolved by GetPeriodStatus and derived by
 // Service.generate) rather than a general center/owner scope: a period
 // belongs to exactly one teacher, so every invoice under it already carries
@@ -331,15 +356,15 @@ func (r *gormRepository) TargetContactsClass(ctx context.Context, a authctx.Anch
 	return rows, err
 }
 
-func (r *gormRepository) ContactTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
+func (r *gormRepository) ContactOutstanding(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
 	type row struct {
-		ContactID uuid.UUID
-		TotalDue  int64
+		ContactID   uuid.UUID
+		Outstanding int64
 	}
 	var rows []row
 	err := database.FromContext(ctx, r.db).
 		Table("v_contact_balance").
-		Select("contact_id, total_due").
+		Select("contact_id, outstanding").
 		Where("center_id = ? AND teacher_id = ? AND period_id = ?", a.CenterID, a.TeacherID, periodID).
 		Find(&rows).Error
 	if err != nil {
@@ -347,7 +372,52 @@ func (r *gormRepository) ContactTotals(ctx context.Context, a authctx.Anchor, pe
 	}
 	out := make(map[uuid.UUID]int64, len(rows))
 	for _, rr := range rows {
-		out[rr.ContactID] = rr.TotalDue
+		out[rr.ContactID] = rr.Outstanding
+	}
+	return out, nil
+}
+
+// priorOutstandingByContactQuery resolves the current period first (cur),
+// anchored on center and teacher, then sums the billed invoices of every
+// period of that same teacher starting before it. Binding the anchor on cur
+// rather than on the invoices means a foreign periodID yields no rows at
+// all. Payments are still allocated FIFO across every invoice of the
+// contact in the center, so this figure only drops once FIFO reaches this
+// teacher's invoices.
+const priorOutstandingByContactQuery = `
+	SELECT i.contact_id AS contact_id, c.full_name AS full_name, c.phone AS phone,
+	       SUM(i.total_due - i.paid_amount) AS amount
+	FROM billing_periods cur
+	JOIN billing_periods bp ON bp.center_id = cur.center_id AND bp.teacher_id = cur.teacher_id
+	                       AND bp.period_start < cur.period_start
+	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
+	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
+	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND i.status IN ('issued', 'partially_paid', 'paid')
+	GROUP BY i.contact_id, c.full_name, c.phone
+	HAVING SUM(i.total_due - i.paid_amount) <> 0
+`
+
+func (r *gormRepository) PriorOutstandingByContact(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error) {
+	type row struct {
+		ContactID uuid.UUID
+		FullName  string
+		Phone     string
+		Amount    int64
+	}
+	var rows []row
+	err := database.FromContext(ctx, r.db).
+		Raw(priorOutstandingByContactQuery, periodID, a.CenterID, a.TeacherID).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]PriorDebt, len(rows))
+	for _, rr := range rows {
+		out[rr.ContactID] = PriorDebt{
+			TargetContact: TargetContact{ContactID: rr.ContactID, FullName: rr.FullName, Phone: rr.Phone},
+			Amount:        rr.Amount,
+		}
 	}
 	return out, nil
 }

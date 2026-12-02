@@ -19,20 +19,33 @@ type ChildSummary struct {
 // parent-facing statement message. It carries no db handle, clock, or
 // config — every field is a value the caller (notifications.Service)
 // already resolved, so Build stays a pure function of its input.
+//
+// Outstanding is what is still unpaid on this period's invoices, after any
+// payment already allocated to them. PriorOutstanding is the family's live
+// debt on the same teacher's earlier periods, negative when they overpaid.
 type MessageInput struct {
-	ContactName     string
-	PeriodLabel     string
-	Children        []ChildSummary
-	AdjustmentTotal int64
-	TotalDue        int64
-	Outstanding     int64
+	ContactName      string
+	PeriodLabel      string
+	Children         []ChildSummary
+	AdjustmentTotal  int64
+	Outstanding      int64
+	PriorOutstanding int64
+}
+
+// AmountToPay is the "Còn phải nộp" figure: prior debt plus this period's
+// outstanding, floored at zero. A credit larger than what this period still
+// owes leaves nothing to pay; the message shows the credit on its own line
+// instead of a negative amount to pay.
+func (in MessageInput) AmountToPay() int64 {
+	return amountToPay(in.PriorOutstanding, in.Outstanding)
 }
 
 // Build renders the Vietnamese-language parent statement message for in.
-// The total is always the last line and is never dropped, even when the
-// message must collapse per-child detail to fit maxLen. collapsed reports
-// whether that collapse happened. The message carries no link: parents
-// transfer using the payment details their center sends them separately.
+// The amount still to pay is always the last line and is never dropped,
+// even when the message must collapse per-child detail to fit maxLen.
+// collapsed reports whether that collapse happened. The message carries no
+// link: parents transfer using the payment details their center sends them
+// separately.
 func Build(in MessageInput, maxLen int) (text string, collapsed bool) {
 	full := render(in, false)
 	if maxLen <= 0 || len(full) <= maxLen {
@@ -42,33 +55,46 @@ func Build(in MessageInput, maxLen int) (text string, collapsed bool) {
 }
 
 // render assembles the message body. When collapse is true, per-child lines
-// are replaced by a single summary line; every other line (greeting,
-// adjustment, total) is unchanged.
+// are replaced by a single summary line; every other line (greeting, prior
+// debt, adjustment, amount to pay) is unchanged. A family that only owes on
+// earlier periods has no children, so it gets neither child lines nor a
+// summary line.
+//
+// The last line is what the family still has to pay, never the period's
+// gross total: printing the gross total led parents who had already paid
+// part of it to transfer the whole amount again.
 func render(in MessageInput, collapse bool) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "Chào anh/chị %s,\n", in.ContactName)
 	fmt.Fprintf(&b, "Học phí tháng %s:\n", in.PeriodLabel)
 
-	if collapse {
+	if collapse && len(in.Children) > 0 {
 		childCount := len(in.Children)
 		var sessionSum int
 		for _, c := range in.Children {
 			sessionSum += c.BillableCount
 		}
 		fmt.Fprintf(&b, "%d bạn, tổng %d buổi học\n", childCount, sessionSum)
-	} else {
+	} else if !collapse {
 		for _, c := range in.Children {
 			b.WriteString(childLine(c))
 			b.WriteString("\n")
 		}
 	}
 
+	switch {
+	case in.PriorOutstanding > 0:
+		fmt.Fprintf(&b, "Nợ kỳ trước: %s\n", formatMoney(in.PriorOutstanding))
+	case in.PriorOutstanding < 0:
+		fmt.Fprintf(&b, "Đang dư: %s\n", formatMoney(-in.PriorOutstanding))
+	}
+
 	if in.AdjustmentTotal != 0 {
 		fmt.Fprintf(&b, "Điều chỉnh: %s\n", formatSignedMoney(in.AdjustmentTotal))
 	}
 
-	fmt.Fprintf(&b, "Tổng cộng: %s", formatMoney(in.TotalDue))
+	fmt.Fprintf(&b, "Còn phải nộp: %s", formatMoney(in.AmountToPay()))
 
 	return b.String()
 }

@@ -22124,6 +22124,10 @@ const docTemplate = `{
                     "description": "OpeningBalance is deprecated and always 0: an earlier period's debt is\nno longer copied into this one. Kept for one release so a browser tab\nstill running the previous web build keeps parsing the response.",
                     "type": "integer"
                 },
+                "prior_outstanding": {
+                    "description": "PriorOutstanding is what the student still owes on the same teacher's\nearlier periods, computed live from those invoices (negative for a\ncredit). Display only: it is not part of TotalDue.",
+                    "type": "integer"
+                },
                 "student_id": {
                     "type": "string"
                 },
@@ -22195,6 +22199,10 @@ const docTemplate = `{
                 },
                 "total_opening": {
                     "description": "TotalOpening is deprecated and always 0, like\nPreviewInvoice.OpeningBalance.",
+                    "type": "integer"
+                },
+                "total_prior_outstanding": {
+                    "description": "TotalPriorOutstanding sums PreviewInvoice.PriorOutstanding over the\nstudents in the response. Not part of TotalDue.",
                     "type": "integer"
                 }
             }

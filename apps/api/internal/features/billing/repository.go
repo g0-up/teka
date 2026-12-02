@@ -135,6 +135,15 @@ type Repository interface {
 	// per invoice for every invoice in periodID, keyed by invoice_id. An
 	// invoice absent from the result has no adjustments.
 	AdjustmentTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
+	// PriorOutstandingByStudent sums, per student, what is still owed on the
+	// invoices of every earlier period of the same teacher in the same
+	// center (period_start before periodID's): total_due - paid_amount over
+	// issued, partially_paid and paid invoices. A draft is not billed yet
+	// and a void is cancelled, so neither counts; an overpaid invoice counts
+	// as a negative amount. Students whose sum is zero are left out. One
+	// query for the whole period. a must anchor the period's own
+	// teacher/center: that anchor keeps another teacher's periods out.
+	PriorOutstandingByStudent(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
 	// UpsertInvoice writes one row on the natural key uq_invoices
 	// (period_id, student_id): inserts when absent, refreshes the
 	// contact/name snapshots and money columns when the existing row is
@@ -615,6 +624,42 @@ func (r *gormRepository) TeacherTimezone(ctx context.Context, teacherID uuid.UUI
 		return "", ErrTeacherNotFound
 	}
 	return timezones[0], nil
+}
+
+// priorOutstandingByStudentQuery resolves the current period (cur) under the
+// anchor first, then sums the billed invoices of every earlier period of
+// that same teacher, so a foreign periodID yields no rows at all. Payments
+// are still allocated FIFO across every invoice of the contact in the
+// center; this figure only drops once FIFO reaches this teacher's invoices.
+const priorOutstandingByStudentQuery = `
+	SELECT i.student_id AS student_id, SUM(i.total_due - i.paid_amount) AS amount
+	FROM billing_periods cur
+	JOIN billing_periods bp ON bp.center_id = cur.center_id AND bp.teacher_id = cur.teacher_id
+	                       AND bp.period_start < cur.period_start
+	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
+	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND i.status IN ('issued', 'partially_paid', 'paid')
+	GROUP BY i.student_id
+	HAVING SUM(i.total_due - i.paid_amount) <> 0
+`
+
+func (r *gormRepository) PriorOutstandingByStudent(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
+	type row struct {
+		StudentID uuid.UUID
+		Amount    int64
+	}
+	var rows []row
+	err := database.FromContext(ctx, r.db).
+		Raw(priorOutstandingByStudentQuery, periodID, a.CenterID, a.TeacherID).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]int64, len(rows))
+	for _, rr := range rows {
+		out[rr.StudentID] = rr.Amount
+	}
+	return out, nil
 }
 
 func (r *gormRepository) AdjustmentTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {

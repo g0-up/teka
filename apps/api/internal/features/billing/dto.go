@@ -95,6 +95,10 @@ type PreviewInvoice struct {
 	CurrentCharge   int64 `json:"current_charge"`
 	AdjustmentTotal int64 `json:"adjustment_total"`
 	TotalDue        int64 `json:"total_due"`
+	// PriorOutstanding is what the student still owes on the same teacher's
+	// earlier periods, computed live from those invoices (negative for a
+	// credit). Display only: it is not part of TotalDue.
+	PriorOutstanding int64 `json:"prior_outstanding"`
 }
 
 // PreviewTotals summarises a PreviewResponse across every student in it.
@@ -106,6 +110,9 @@ type PreviewTotals struct {
 	TotalCharge     int64 `json:"total_charge"`
 	TotalAdjustment int64 `json:"total_adjustment"`
 	TotalDue        int64 `json:"total_due"`
+	// TotalPriorOutstanding sums PreviewInvoice.PriorOutstanding over the
+	// students in the response. Not part of TotalDue.
+	TotalPriorOutstanding int64 `json:"total_prior_outstanding"`
 }
 
 // PreviewResponse is the chốt sổ review screen payload (R4): every student in
@@ -146,6 +153,7 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 			})
 		}
 
+		prior := compute.PriorOutstandingByStudent[ci.StudentID]
 		var invoiceID *uuid.UUID
 		if resolvedID, ok := invoiceIDByStudent[ci.StudentID]; ok {
 			idCopy := resolvedID
@@ -153,20 +161,22 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 		}
 
 		invoices = append(invoices, PreviewInvoice{
-			InvoiceID:       invoiceID,
-			StudentID:       ci.StudentID,
-			ContactID:       ci.ContactID,
-			StudentName:     ci.StudentName,
-			ContactName:     ci.ContactName,
-			Lines:           lines,
-			CurrentCharge:   ci.CurrentCharge,
-			AdjustmentTotal: ci.AdjustmentTotal,
-			TotalDue:        ci.TotalDue,
+			InvoiceID:        invoiceID,
+			StudentID:        ci.StudentID,
+			ContactID:        ci.ContactID,
+			StudentName:      ci.StudentName,
+			ContactName:      ci.ContactName,
+			Lines:            lines,
+			CurrentCharge:    ci.CurrentCharge,
+			AdjustmentTotal:  ci.AdjustmentTotal,
+			TotalDue:         ci.TotalDue,
+			PriorOutstanding: prior,
 		})
 		totals.StudentCount++
 		totals.TotalCharge += ci.CurrentCharge
 		totals.TotalAdjustment += ci.AdjustmentTotal
 		totals.TotalDue += ci.TotalDue
+		totals.TotalPriorOutstanding += prior
 	}
 
 	sort.Slice(invoices, func(i, j int) bool {

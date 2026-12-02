@@ -60,6 +60,33 @@ func (f *previewFakeRepository) AdjustmentTotals(_ context.Context, _ authctx.An
 	return out, nil
 }
 
+// PriorOutstandingByStudent mirrors the real query over the fake's
+// invoices: billed invoices of the same teacher and center on periods that
+// start before periodID's, summed per student, zero sums left out.
+func (f *previewFakeRepository) PriorOutstandingByStudent(_ context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
+	cur, ok := f.periods[periodID]
+	if !ok || cur.TeacherID != a.TeacherID || cur.CenterID != a.CenterID {
+		return map[uuid.UUID]int64{}, nil
+	}
+	out := map[uuid.UUID]int64{}
+	for _, inv := range f.invoices {
+		bp, ok := f.periods[inv.PeriodID]
+		if !ok || bp.TeacherID != cur.TeacherID || bp.CenterID != cur.CenterID || !bp.PeriodStart.Before(cur.PeriodStart) {
+			continue
+		}
+		switch inv.Status {
+		case InvoiceIssued, InvoicePartiallyPaid, InvoicePaid:
+			out[inv.StudentID] += inv.TotalDue - inv.PaidAmount
+		}
+	}
+	for sid, amount := range out {
+		if amount == 0 {
+			delete(out, sid)
+		}
+	}
+	return out, nil
+}
+
 func (f *previewFakeRepository) UpsertInvoice(_ context.Context, inv *Invoice) error {
 	for _, existing := range f.invoices {
 		if existing.PeriodID != inv.PeriodID || existing.StudentID != inv.StudentID {
@@ -154,7 +181,8 @@ func openPeriod(repo *previewFakeRepository, teacherID uuid.UUID, start, end tim
 // student who still owes on the previous closed period's invoice but has no
 // attendance this period gets no invoice here, and the enrolled student's
 // preview carries only this period's charge. The old debt stays on its own
-// invoice and is never counted a second time.
+// invoice and is never counted a second time; it is only shown beside this
+// period's figures as the live prior debt.
 func TestPreviewNeverCopiesEarlierPeriodDebt(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newPreviewTestService()
@@ -162,6 +190,8 @@ func TestPreviewNeverCopiesEarlierPeriodDebt(t *testing.T) {
 
 	prev := openPeriod(repo, teacherID, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC), PeriodClosed)
 	period := openPeriod(repo, teacherID, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC), PeriodOpen)
+	period.CenterID = prev.CenterID
+	repo.periods[period.ID] = period
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: period.CenterID}
 
 	enrolledStudent := id.New()
@@ -211,8 +241,71 @@ func TestPreviewNeverCopiesEarlierPeriodDebt(t *testing.T) {
 	if resp.Totals.StudentCount != 1 || resp.Totals.TotalOpening != 0 || resp.Totals.TotalDue != 400_000 {
 		t.Fatalf("totals must cover this period only, got %+v", resp.Totals)
 	}
+	if enrolled.PriorOutstanding != 250_000 || resp.Totals.TotalPriorOutstanding != 250_000 {
+		t.Fatalf("want January's debt shown as prior_outstanding=250000 beside, not inside, total_due; got row=%d totals=%d",
+			enrolled.PriorOutstanding, resp.Totals.TotalPriorOutstanding)
+	}
 	if enrolled.InvoiceID != nil {
 		t.Fatalf("preview must never populate invoice_id, got %v", enrolled.InvoiceID)
+	}
+}
+
+// TestPreviewPriorDebtCountsOnlyBilledEarlierInvoicesOfThisTeacher covers
+// what the prior debt leaves out: a draft (not billed yet), a void
+// (cancelled), a later period, and another teacher's period. A partly paid
+// invoice counts its remainder and an overpaid one counts as a credit.
+func TestPreviewPriorDebtCountsOnlyBilledEarlierInvoicesOfThisTeacher(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newPreviewTestService()
+	teacherID, otherTeacher := id.New(), id.New()
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
+
+	jan := openPeriod(repo, teacherID, day(1, 1), day(1, 31), PeriodClosed)
+	feb := openPeriod(repo, teacherID, day(2, 1), day(2, 28), PeriodClosed)
+	mar := openPeriod(repo, teacherID, day(3, 1), day(3, 31), PeriodOpen)
+	apr := openPeriod(repo, teacherID, day(4, 1), day(4, 30), PeriodClosed)
+	other := openPeriod(repo, otherTeacher, day(1, 1), day(1, 31), PeriodClosed)
+	for _, p := range []*Period{&feb, &mar, &apr, &other} {
+		p.CenterID = jan.CenterID
+		repo.periods[p.ID] = *p
+	}
+	sc := authctx.Scope{TeacherID: teacherID, CenterID: jan.CenterID}
+
+	debtor, creditor, enrollmentID := id.New(), id.New(), id.New()
+	repo.tallies[mar.ID] = []AttendanceTally{
+		{EnrollmentID: enrollmentID, StudentID: debtor, ContactID: id.New(), StudentName: "An", UnitPrice: 100_000, BillableCount: 2},
+		{EnrollmentID: id.New(), StudentID: creditor, ContactID: id.New(), StudentName: "Bình", UnitPrice: 100_000, BillableCount: 2},
+	}
+	seed := func(period Period, student uuid.UUID, status string, due, paid int64) {
+		inv := &Invoice{
+			ID: id.New(), TeacherID: period.TeacherID, CenterID: period.CenterID, PeriodID: period.ID,
+			StudentID: student, ContactID: id.New(), CurrentCharge: due, TotalDue: due, PaidAmount: paid, Status: status,
+		}
+		repo.invoices[inv.ID] = inv
+	}
+	seed(jan, debtor, InvoicePartiallyPaid, 300_000, 100_000) // counts 200k
+	seed(feb, debtor, InvoiceIssued, 150_000, 0)              // counts 150k
+	seed(feb, debtor, InvoiceVoid, 900_000, 0)                // cancelled
+	seed(apr, debtor, InvoiceIssued, 700_000, 0)              // later period
+	seed(other, debtor, InvoiceIssued, 800_000, 0)            // another teacher
+	seed(feb, creditor, InvoicePaid, 100_000, 160_000)        // overpaid: -60k
+
+	resp, err := svc.Preview(ctx, sc, mar.ID)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	got := map[uuid.UUID]int64{}
+	for _, inv := range resp.Invoices {
+		got[inv.StudentID] = inv.PriorOutstanding
+		if inv.TotalDue != 200_000 {
+			t.Fatalf("prior debt must never enter total_due, got %+v", inv)
+		}
+	}
+	if got[debtor] != 350_000 || got[creditor] != -60_000 {
+		t.Fatalf("prior_outstanding = %v, want debtor 350000 and creditor -60000", got)
+	}
+	if resp.Totals.TotalPriorOutstanding != 290_000 {
+		t.Fatalf("total_prior_outstanding = %d, want 290000", resp.Totals.TotalPriorOutstanding)
 	}
 }
 

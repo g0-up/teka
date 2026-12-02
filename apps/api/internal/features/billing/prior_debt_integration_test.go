@@ -1,0 +1,158 @@
+//go:build integration
+
+package billing_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/billing"
+	"teka/apps/api/internal/features/payments"
+	"teka/apps/api/internal/features/statements"
+	"teka/apps/api/internal/shared/id"
+	"teka/apps/api/internal/testutil"
+)
+
+// TestPreviewShowsLivePriorDebtUntilItIsPaid follows one student from
+// October into November: October's unpaid invoice shows on November's
+// review as prior debt beside, never inside, November's own total, and
+// paying October off brings it back to zero on the next read.
+func TestPreviewShowsLivePriorDebtUntilItIsPaid(t *testing.T) {
+	t.Parallel()
+	svc, _, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db,
+		"2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-10-28",
+		"2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30")
+
+	oct, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 10)
+	require.NoError(t, err)
+	_, err = svc.Close(ctx, fx.scope, oct.ID)
+	require.NoError(t, err)
+	nov, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 11)
+	require.NoError(t, err)
+
+	preview, err := svc.Preview(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.Len(t, preview.Invoices, 1)
+	row := preview.Invoices[0]
+	require.Equal(t, fx.student, row.StudentID)
+	require.EqualValues(t, 500_000, row.PriorOutstanding, "October's unpaid 500k is November's prior debt")
+	require.EqualValues(t, 500_000, row.TotalDue, "November's total is November's own five sessions only")
+	require.EqualValues(t, 500_000, preview.Totals.TotalPriorOutstanding)
+	require.EqualValues(t, 500_000, preview.Totals.TotalDue)
+
+	paymentsSvc := payments.NewService(payments.NewRepository(db), database.NewTxManager(db))
+	_, err = paymentsSvc.Record(ctx, fx.scope, payments.RecordPaymentRequest{
+		ContactID: fx.contact, Amount: 500_000, Method: "cash", ReceivedOn: "2026-11-10",
+	})
+	require.NoError(t, err)
+
+	preview, err = svc.Preview(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.Len(t, preview.Invoices, 1)
+	require.Zero(t, preview.Invoices[0].PriorOutstanding, "October paid in full leaves no prior debt")
+	require.Zero(t, preview.Totals.TotalPriorOutstanding)
+}
+
+// priorDebtLedger seeds billing periods and invoices straight into the
+// tables, so one test can lay out every status, period order and teacher
+// the prior-debt rule has to tell apart.
+type priorDebtLedger struct {
+	t        *testing.T
+	db       *gorm.DB
+	centerID uuid.UUID
+}
+
+func (l priorDebtLedger) period(teacherID uuid.UUID, month int) uuid.UUID {
+	l.t.Helper()
+	periodID := id.New()
+	start := time.Date(2026, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 1, -1)
+	require.NoError(l.t, l.db.Exec(
+		`INSERT INTO billing_periods (id, teacher_id, center_id, year, month, period_start, period_end, status, closed_at)
+		 VALUES (?, ?, ?, 2026, ?, ?, ?, 'closed', now())`,
+		periodID, teacherID, l.centerID, month, start, end).Error)
+	return periodID
+}
+
+func (l priorDebtLedger) invoice(teacherID, periodID, studentID, contactID uuid.UUID, status string, due, paid int64) {
+	l.t.Helper()
+	var voidedAt *time.Time
+	if status == billing.InvoiceVoid {
+		now := time.Now()
+		voidedAt = &now
+	}
+	require.NoError(l.t, l.db.Exec(
+		`INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+		                       current_charge, total_due, paid_amount, status, voided_at)
+		 VALUES (?, ?, ?, ?, ?, ?, 'Fixture Student', 'Fixture Contact', ?, ?, ?, ?, ?)`,
+		id.New(), teacherID, l.centerID, periodID, studentID, contactID, due, due, paid, status, voidedAt).Error)
+}
+
+// TestPriorDebtCountsOnlyBilledEarlierInvoicesOfThePeriodsTeacher pins the
+// one formula both prior-debt queries share — per student on the review,
+// per contact on statements and messages — and what it leaves out: a draft
+// (not billed yet), a void (cancelled), a later period, the period itself,
+// and another teacher's period in the same center. A partly paid invoice
+// counts its remainder and an overpaid one counts as a credit.
+func TestPriorDebtCountsOnlyBilledEarlierInvoicesOfThePeriodsTeacher(t *testing.T) {
+	t.Parallel()
+	_, repo, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	_, owner := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, owner.ID)
+	_, member := testutil.Teacher(t, db)
+	testutil.JoinCenter(t, db, member.ID, sc.CenterID)
+
+	contact := testutil.Contact(t, db, owner.ID, testutil.WithContactFullName("Chị Hoa"))
+	debtor := testutil.Student(t, db, owner.ID, contact.ID)
+	cancelled := testutil.Student(t, db, owner.ID, contact.ID)
+	overpaid := testutil.Student(t, db, owner.ID, contact.ID)
+
+	l := priorDebtLedger{t: t, db: db, centerID: sc.CenterID}
+	sep, oct, nov, dec := l.period(owner.ID, 9), l.period(owner.ID, 10), l.period(owner.ID, 11), l.period(owner.ID, 12)
+	memberOct := l.period(member.ID, 10)
+
+	l.invoice(owner.ID, sep, debtor.ID, contact.ID, billing.InvoicePaid, 200_000, 200_000)          // settled: 0
+	l.invoice(owner.ID, oct, debtor.ID, contact.ID, billing.InvoicePartiallyPaid, 500_000, 100_000) // counts 400k
+	l.invoice(owner.ID, sep, cancelled.ID, contact.ID, billing.InvoiceDraft, 300_000, 0)            // not billed
+	l.invoice(owner.ID, oct, cancelled.ID, contact.ID, billing.InvoiceVoid, 900_000, 0)             // cancelled
+	l.invoice(owner.ID, oct, overpaid.ID, contact.ID, billing.InvoicePaid, 100_000, 160_000)        // credit -60k
+	l.invoice(owner.ID, nov, debtor.ID, contact.ID, billing.InvoiceIssued, 1_000_000, 0)            // this period
+	l.invoice(owner.ID, dec, debtor.ID, contact.ID, billing.InvoiceIssued, 700_000, 0)              // later period
+	l.invoice(member.ID, memberOct, cancelled.ID, contact.ID, billing.InvoiceIssued, 800_000, 0)    // other teacher
+
+	a := sc.AnchorTo(owner.ID)
+	byStudent, err := repo.PriorOutstandingByStudent(ctx, a, nov)
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{debtor.ID: 400_000, overpaid.ID: -60_000}, byStudent,
+		"students with nothing counted are left out")
+
+	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
+	require.NoError(t, err)
+	require.Len(t, byContact, 1)
+	got := byContact[contact.ID]
+	require.EqualValues(t, 340_000, got.Amount, "the family owes the sum of its children's prior debt")
+	require.Equal(t, "Chị Hoa", got.FullName)
+	require.Equal(t, contact.Phone, got.Phone)
+
+	// The first period has nothing before it.
+	first, err := repo.PriorOutstandingByStudent(ctx, a, sep)
+	require.NoError(t, err)
+	require.Empty(t, first)
+
+	// The member's own period reads only the member's earlier invoices —
+	// none — never the owner's.
+	memberNov := l.period(member.ID, 11)
+	memberSide, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, sc.AnchorTo(member.ID), memberNov)
+	require.NoError(t, err)
+	require.Len(t, memberSide, 1)
+	require.EqualValues(t, 800_000, memberSide[contact.ID].Amount, "the member sees only their own October invoice")
+}

@@ -57,6 +57,7 @@ type fakeRepository struct {
 	periods map[uuid.UUID]PeriodInfo
 	targets map[uuid.UUID][]TargetContact
 	totals  map[uuid.UUID]map[uuid.UUID]int64
+	prior   map[uuid.UUID]map[uuid.UUID]PriorDebt
 
 	byKey map[statementKey]*Statement
 	byID  map[uuid.UUID]*Statement
@@ -74,6 +75,7 @@ func newFakeRepository() *fakeRepository {
 		periods: map[uuid.UUID]PeriodInfo{},
 		targets: map[uuid.UUID][]TargetContact{},
 		totals:  map[uuid.UUID]map[uuid.UUID]int64{},
+		prior:   map[uuid.UUID]map[uuid.UUID]PriorDebt{},
 		byKey:   map[statementKey]*Statement{},
 		byID:    map[uuid.UUID]*Statement{},
 
@@ -90,7 +92,7 @@ func newFakeRepository() *fakeRepository {
 // GetPeriodStatus fixture every Generate/Revoke test needs, mirroring the
 // (status, teacher_id) pair the real repository reads off billing_periods.
 func (f *fakeRepository) setPeriod(periodID uuid.UUID, status string, teacherID uuid.UUID) {
-	f.periods[periodID] = PeriodInfo{Status: status, TeacherID: teacherID}
+	f.periods[periodID] = PeriodInfo{Status: status, TeacherID: teacherID, Year: 2026, Month: 11}
 }
 
 func (f *fakeRepository) GetPeriodStatus(_ context.Context, sc authctx.Scope, periodID uuid.UUID) (PeriodInfo, error) {
@@ -143,8 +145,12 @@ func (f *fakeRepository) ContactClassTotals(_ context.Context, _ authctx.Anchor,
 	return f.classTotals[classPeriodKey{periodID: periodID, classID: classID}], nil
 }
 
-func (f *fakeRepository) ContactTotals(_ context.Context, _ authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
+func (f *fakeRepository) ContactOutstanding(_ context.Context, _ authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {
 	return f.totals[periodID], nil
+}
+
+func (f *fakeRepository) PriorOutstandingByContact(_ context.Context, _ authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error) {
+	return f.prior[periodID], nil
 }
 
 func (f *fakeRepository) UpsertStatement(_ context.Context, a authctx.Anchor, stmt *Statement) (created, skippedRevoked bool, err error) {
@@ -359,6 +365,106 @@ func TestGenerateSkipsRevokedStatementWithoutResurrectingIt(t *testing.T) {
 	}
 	if stored.TotalDue != 500_000 {
 		t.Fatalf("a revoked statement's total_due must stay frozen, got %d", stored.TotalDue)
+	}
+}
+
+// TestGenerateAddsFamiliesWhoOnlyOweOnEarlierPeriods covers a child who
+// left: the family has no invoice this period but still owes on an earlier
+// one, so it gets a statement whose total is that debt. A family whose only
+// balance is a credit gets none.
+func TestGenerateAddsFamiliesWhoOnlyOweOnEarlierPeriods(t *testing.T) {
+	repo := newFakeRepository()
+	teacherID, centerID, periodID := id.New(), id.New(), id.New()
+	billed, debtor, creditor := id.New(), id.New(), id.New()
+	repo.setPeriod(periodID, periodStatusClosed, teacherID)
+	repo.targets[periodID] = []TargetContact{{ContactID: billed, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.totals[periodID] = map[uuid.UUID]int64{billed: 400_000}
+	repo.prior[periodID] = map[uuid.UUID]PriorDebt{
+		billed:   {TargetContact: TargetContact{ContactID: billed, FullName: "Chị Hoa"}, Amount: 250_000},
+		debtor:   {TargetContact: TargetContact{ContactID: debtor, FullName: "Anh Tuấn", Phone: "+84912345679"}, Amount: 100_000},
+		creditor: {TargetContact: TargetContact{ContactID: creditor, FullName: "Chị Mai"}, Amount: -50_000},
+	}
+	svc := NewService(repo, noopTx{})
+	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
+
+	result, err := svc.Generate(context.Background(), sc, periodID)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	totals := map[uuid.UUID]int64{}
+	for _, row := range result.Statements {
+		totals[row.ContactID] = row.TotalDue
+	}
+	want := map[uuid.UUID]int64{billed: 650_000, debtor: 100_000}
+	if len(totals) != len(want) {
+		t.Fatalf("statements = %v, want %v", totals, want)
+	}
+	for contactID, amount := range want {
+		if totals[contactID] != amount {
+			t.Fatalf("contact %s: total_due = %d, want %d", contactID, totals[contactID], amount)
+		}
+	}
+}
+
+func TestGenerateSnapshotNeverGoesBelowZero(t *testing.T) {
+	repo := newFakeRepository()
+	teacherID, centerID, periodID, contactID := id.New(), id.New(), id.New(), id.New()
+	repo.setPeriod(periodID, periodStatusClosed, teacherID)
+	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 100_000}
+	repo.prior[periodID] = map[uuid.UUID]PriorDebt{
+		contactID: {TargetContact: TargetContact{ContactID: contactID, FullName: "Chị Hoa"}, Amount: -300_000},
+	}
+	svc := NewService(repo, noopTx{})
+
+	result, err := svc.Generate(context.Background(), authctx.Scope{TeacherID: teacherID, CenterID: centerID}, periodID)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if got := result.Statements[0].TotalDue; got != 0 {
+		t.Fatalf("a credit covering the period must snapshot 0, got %d", got)
+	}
+}
+
+func TestPeriodFiguresCarriesPriorDebtAndPriorOnlyFamilies(t *testing.T) {
+	repo := newFakeRepository()
+	teacherID, centerID, periodID := id.New(), id.New(), id.New()
+	billed, debtor, creditor, invoiceID := id.New(), id.New(), id.New(), id.New()
+	repo.setPeriod(periodID, periodStatusClosed, teacherID)
+	repo.periodInvoiceLines[periodID] = []InvoiceLineRow{{
+		InvoiceID: invoiceID, ContactID: billed, StudentName: "An", ContactName: "Chị Hoa",
+		CurrentCharge: 400_000, TotalDue: 400_000, PaidAmount: 100_000,
+	}}
+	repo.prior[periodID] = map[uuid.UUID]PriorDebt{
+		billed:   {TargetContact: TargetContact{ContactID: billed, FullName: "Chị Hoa"}, Amount: 250_000},
+		debtor:   {TargetContact: TargetContact{ContactID: debtor, FullName: "Anh Tuấn"}, Amount: 100_000},
+		creditor: {TargetContact: TargetContact{ContactID: creditor, FullName: "Chị Mai"}, Amount: -50_000},
+	}
+	svc := NewService(repo, noopTx{})
+
+	figures, err := svc.PeriodFigures(context.Background(), authctx.Scope{TeacherID: teacherID, CenterID: centerID}, periodID)
+	if err != nil {
+		t.Fatalf("period figures: %v", err)
+	}
+	if len(figures) != 2 {
+		t.Fatalf("want the billed family and the prior-only debtor, got %d entries", len(figures))
+	}
+	hoa := figures[billed]
+	if hoa.Outstanding != 300_000 || hoa.PriorOutstanding != 250_000 || hoa.AmountToPay() != 550_000 {
+		t.Fatalf("billed family figures = %+v", hoa)
+	}
+	if hoa.PeriodLabel != "11/2026" || len(hoa.Children) != 1 {
+		t.Fatalf("billed family label/children = %q/%d", hoa.PeriodLabel, len(hoa.Children))
+	}
+	tuan := figures[debtor]
+	if tuan.ContactName != "Anh Tuấn" || tuan.PeriodLabel != "11/2026" || len(tuan.Children) != 0 {
+		t.Fatalf("prior-only family = %+v", tuan)
+	}
+	if tuan.Outstanding != 0 || tuan.AmountToPay() != 100_000 {
+		t.Fatalf("prior-only family must owe exactly its prior debt, got %+v", tuan)
+	}
+	if _, ok := figures[creditor]; ok {
+		t.Fatal("a family with only a credit has nothing to be asked for")
 	}
 }
 
