@@ -34,7 +34,10 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 - Muốn điều chỉnh một dòng, bấm **Sửa thủ công** rồi **Lưu điều chỉnh**.
 
 **Chốt kỳ**
-- Thanh dưới cùng hiện tổng tiền phải thu của kỳ và nút **Chốt kỳ & tạo phiếu thu**. Nếu còn nợ kỳ trước, một dòng nhỏ **Nợ kỳ trước** hiện ngay dưới tổng, tách riêng khỏi tổng của kỳ. Dòng này tính cả các em ở mục **Chỉ còn nợ kỳ trước**, vì tin nhắn gửi phụ huynh cũng nhắc khoản nợ đó.
+- Thanh dưới cùng hiện tổng tiền phải thu của kỳ và nút **Chốt kỳ & tạo phiếu thu**. Nếu còn nợ kỳ trước, một dòng nhỏ **Nợ kỳ trước** hiện ngay dưới tổng, tách riêng khỏi tổng của kỳ. Dòng này bằng tổng số nợ kỳ trước in trong các tin nhắn sẽ gửi phụ huynh, nên tính theo từng gia đình:
+  - gia đình có phiếu kỳ này được tính cả khi đang dư, vì tin nhắn của họ in số dư đó;
+  - gia đình không có phiếu kỳ này, chỉ có các em ở mục **Chỉ còn nợ kỳ trước**, được tính khi còn nợ;
+  - gia đình chỉ còn dư mà không có phiếu kỳ này không nhận tin nhắn, nên khoản dư của họ vẫn hiện ở mục **Chỉ còn nợ kỳ trước** nhưng không được tính vào dòng này.
 - Teka hỏi xác nhận "Chốt sổ kỳ này?" trước khi chốt.
 - Sau khi chốt, phiếu thu được tạo cho từng phụ huynh, và bạn có thể chuyển sang bước gửi thông báo.
 

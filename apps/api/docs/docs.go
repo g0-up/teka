@@ -22208,7 +22208,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "total_prior_outstanding": {
-                    "description": "TotalPriorOutstanding is every student's debt on the same teacher's\nearlier periods: PreviewInvoice.PriorOutstanding over Invoices plus\nPriorOnlyStudent.PriorOutstanding over PriorOnly, so it matches the\nearlier debt the period's statements and reminders ask for. Not part\nof TotalDue.",
+                    "description": "TotalPriorOutstanding is the earlier debt the period's statements and\nreminders print, summed per family: every contact billed this period\n(its debt or credit), plus every other contact whose earlier debt is\nabove zero. A family with no invoice this period and only a credit\ngets no reminder, so its credit is listed in PriorOnly but not\ncounted here. Not part of TotalDue.",
                     "type": "integer"
                 }
             }

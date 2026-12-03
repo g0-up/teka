@@ -110,11 +110,12 @@ type PreviewTotals struct {
 	TotalCharge     int64 `json:"total_charge"`
 	TotalAdjustment int64 `json:"total_adjustment"`
 	TotalDue        int64 `json:"total_due"`
-	// TotalPriorOutstanding is every student's debt on the same teacher's
-	// earlier periods: PreviewInvoice.PriorOutstanding over Invoices plus
-	// PriorOnlyStudent.PriorOutstanding over PriorOnly, so it matches the
-	// earlier debt the period's statements and reminders ask for. Not part
-	// of TotalDue.
+	// TotalPriorOutstanding is the earlier debt the period's statements and
+	// reminders print, summed per family: every contact billed this period
+	// (its debt or credit), plus every other contact whose earlier debt is
+	// above zero. A family with no invoice this period and only a credit
+	// gets no reminder, so its credit is listed in PriorOnly but not
+	// counted here. Not part of TotalDue.
 	TotalPriorOutstanding int64 `json:"total_prior_outstanding"`
 }
 
@@ -207,7 +208,6 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 		totals.TotalCharge += ci.CurrentCharge
 		totals.TotalAdjustment += ci.AdjustmentTotal
 		totals.TotalDue += ci.TotalDue
-		totals.TotalPriorOutstanding += prior
 	}
 
 	sort.Slice(invoices, func(i, j int) bool {
@@ -233,7 +233,6 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 			ContactName:      debt.ContactName,
 			PriorOutstanding: debt.Amount,
 		})
-		totals.TotalPriorOutstanding += debt.Amount
 	}
 	sort.Slice(priorOnly, func(i, j int) bool {
 		if priorOnly[i].StudentName != priorOnly[j].StudentName {
@@ -245,6 +244,7 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 		return priorOnly[i].ContactID.String() < priorOnly[j].ContactID.String()
 	})
 
+	totals.TotalPriorOutstanding = remindedPriorTotal(compute)
 	return &PreviewResponse{Invoices: invoices, PriorOnly: priorOnly, Totals: totals}
 }
 
@@ -393,4 +393,28 @@ type ReconciliationEntry struct {
 // attempt inside Confirm fails.
 type ReconciliationResponse struct {
 	Adjustments []ReconciliationEntry `json:"adjustments"`
+}
+
+// remindedPriorTotal sums the earlier debt the period's reminders print:
+// per contact, then over the contacts a reminder goes to — every contact
+// billed this period, plus any other contact whose earlier debt is above
+// zero. It mirrors how statements pick their send targets, so the review's
+// figure equals the sum of "Nợ kỳ trước" (less "Đang dư") across the
+// messages.
+func remindedPriorTotal(compute *PeriodCompute) int64 {
+	byContact := make(map[uuid.UUID]int64, len(compute.PriorDebts))
+	for _, debt := range compute.PriorDebts {
+		byContact[debt.ContactID] += debt.Amount
+	}
+	billed := make(map[uuid.UUID]struct{}, len(compute.Invoices))
+	for _, ci := range compute.Invoices {
+		billed[ci.ContactID] = struct{}{}
+	}
+	var total int64
+	for contactID, amount := range byContact {
+		if _, ok := billed[contactID]; ok || amount > 0 {
+			total += amount
+		}
+	}
+	return total
 }

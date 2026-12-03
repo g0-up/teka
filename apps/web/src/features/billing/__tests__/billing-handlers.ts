@@ -128,7 +128,7 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
       total_charge: acc.total_charge + row.current_charge,
       total_adjustment: acc.total_adjustment + row.adjustment_total,
       total_due: acc.total_due + row.total_due,
-      total_prior_outstanding: acc.total_prior_outstanding + row.prior_outstanding,
+      total_prior_outstanding: 0,
     }),
     {
       student_count: 0,
@@ -138,10 +138,21 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
       total_prior_outstanding: 0,
     },
   );
-  // Like the real backend: prior-only students are not billed students, but
-  // their earlier debt is part of the footer's total.
-  for (const student of store.priorOnly) {
-    totals.total_prior_outstanding += student.prior_outstanding;
+  // Like the real backend: prior-only students are not billed students. The
+  // footer nets earlier debt per contact and counts the contacts a reminder
+  // goes to: every billed contact, plus any other contact that still owes.
+  const priorByContact = new Map<string, number>();
+  for (const row of [...invoices, ...store.priorOnly]) {
+    priorByContact.set(
+      row.contact_id,
+      (priorByContact.get(row.contact_id) ?? 0) + row.prior_outstanding,
+    );
+  }
+  const billedContacts = new Set(invoices.map((row) => row.contact_id));
+  for (const [contactId, amount] of priorByContact) {
+    if (billedContacts.has(contactId) || amount > 0) {
+      totals.total_prior_outstanding += amount;
+    }
   }
   return { invoices, prior_only: store.priorOnly, totals };
 }

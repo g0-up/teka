@@ -365,11 +365,12 @@ definitions:
         type: integer
       total_prior_outstanding:
         description: |-
-          TotalPriorOutstanding is every student's debt on the same teacher's
-          earlier periods: PreviewInvoice.PriorOutstanding over Invoices plus
-          PriorOnlyStudent.PriorOutstanding over PriorOnly, so it matches the
-          earlier debt the period's statements and reminders ask for. Not part
-          of TotalDue.
+          TotalPriorOutstanding is the earlier debt the period's statements and
+          reminders print, summed per family: every contact billed this period
+          (its debt or credit), plus every other contact whose earlier debt is
+          above zero. A family with no invoice this period and only a credit
+          gets no reminder, so its credit is listed in PriorOnly but not
+          counted here. Not part of TotalDue.
         type: integer
     type: object
   billing.PriorOnlyStudent:

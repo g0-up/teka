@@ -332,7 +332,9 @@ func TestPreviewPriorDebtCountsOnlyBilledEarlierInvoicesOfThisTeacher(t *testing
 // TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods pins that a student
 // with earlier debt but no fee this period still shows on the review: in
 // prior_only, not as an invoice row, and inside total_prior_outstanding, so
-// the review's earlier-debt total matches what the reminders ask for.
+// the review's earlier-debt total matches what the reminders ask for. A
+// departed family holding only a credit is listed too, but gets no
+// reminder, so its credit stays out of the total.
 func TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newPreviewTestService()
@@ -383,8 +385,8 @@ func TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods(t *testing.T) {
 	if resp.Totals.StudentCount != 1 || resp.Totals.TotalDue != 200_000 {
 		t.Fatalf("prior-only students must not count as billed students, got %+v", resp.Totals)
 	}
-	if resp.Totals.TotalPriorOutstanding != 350_000 {
-		t.Fatalf("total_prior_outstanding = %d, want 350000 (100000 + 300000 - 50000)", resp.Totals.TotalPriorOutstanding)
+	if resp.Totals.TotalPriorOutstanding != 400_000 {
+		t.Fatalf("total_prior_outstanding = %d, want 400000 (100000 + 300000; the unreminded credit left out)", resp.Totals.TotalPriorOutstanding)
 	}
 
 	first, err := svc.Preview(ctx, sc, jan.ID)
@@ -439,6 +441,41 @@ func TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo(t *testing.T) {
 	}
 	if resp.Totals.TotalPriorOutstanding != 300_000 {
 		t.Fatalf("total_prior_outstanding = %d, want 300000", resp.Totals.TotalPriorOutstanding)
+	}
+}
+
+// TestRemindedPriorTotalCountsTheFamiliesTheRemindersGoTo pins the review
+// footer to the reminders: earlier debt is netted per contact, a contact
+// billed this period counts whatever its sign (the message prints its debt
+// or its credit), and any other contact counts only while it owes.
+func TestRemindedPriorTotalCountsTheFamiliesTheRemindersGoTo(t *testing.T) {
+	billedFamily, owingFamily, creditFamily, nettedFamily := id.New(), id.New(), id.New(), id.New()
+	compute := &PeriodCompute{
+		Invoices: []ComputedInvoice{{StudentID: id.New(), ContactID: billedFamily}},
+		PriorDebts: []PriorDebt{
+			// The billed family's two children: one in credit, one departed
+			// and owing. The family nets to a credit and still counts.
+			{StudentID: id.New(), ContactID: billedFamily, Amount: -80_000},
+			{StudentID: id.New(), ContactID: billedFamily, Amount: 30_000},
+			// Not billed this period: reminded while it owes.
+			{StudentID: id.New(), ContactID: owingFamily, Amount: 200_000},
+			// Not billed and only in credit: no reminder.
+			{StudentID: id.New(), ContactID: creditFamily, Amount: -40_000},
+			// Not billed, one child owing and one in credit, netting to a
+			// credit: no reminder either.
+			{StudentID: id.New(), ContactID: nettedFamily, Amount: 50_000},
+			{StudentID: id.New(), ContactID: nettedFamily, Amount: -70_000},
+		},
+	}
+	if got := remindedPriorTotal(compute); got != 150_000 {
+		t.Fatalf("remindedPriorTotal = %d, want 150000 (-50000 billed + 200000 owing)", got)
+	}
+	resp := buildPreviewResponse(compute, nil)
+	if resp.Totals.TotalPriorOutstanding != 150_000 {
+		t.Fatalf("total_prior_outstanding = %d, want 150000", resp.Totals.TotalPriorOutstanding)
+	}
+	if len(resp.PriorOnly) != 6 {
+		t.Fatalf("every earlier debt no invoice row shows is listed, credits included; got %d", len(resp.PriorOnly))
 	}
 }
 

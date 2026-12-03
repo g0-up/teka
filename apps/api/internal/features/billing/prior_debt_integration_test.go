@@ -196,6 +196,61 @@ func TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo(t *testing.T) {
 	require.EqualValues(t, 200_000, byContact[fx.contact].Amount, "the statements remind the old contact")
 }
 
+// TestPreviewPriorTotalMatchesWhatTheRemindersPrint closes November with
+// three families behind it: one billed in November who still owes on
+// October, one who left owing, and one who left in credit. The review's
+// earlier-debt total equals the sum of the prior figures across the
+// statements' recipients — the departed family in credit gets no message,
+// so its credit is listed on the review but not counted.
+func TestPreviewPriorTotalMatchesWhatTheRemindersPrint(t *testing.T) {
+	t.Parallel()
+	svc, _, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db, "2026-10-05", "2026-10-12", "2026-11-02")
+	teacherID := fx.scope.TeacherID
+
+	oct, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 10)
+	require.NoError(t, err)
+	_, err = svc.Close(ctx, fx.scope, oct.ID)
+	require.NoError(t, err)
+
+	owingContact := testutil.Contact(t, db, teacherID)
+	owing := testutil.Student(t, db, teacherID, owingContact.ID)
+	creditContact := testutil.Contact(t, db, teacherID)
+	inCredit := testutil.Student(t, db, teacherID, creditContact.ID)
+	l := priorDebtLedger{t: t, db: db, centerID: fx.scope.CenterID}
+	l.invoice(teacherID, oct.ID, owing.ID, owingContact.ID, billing.InvoiceIssued, 300_000, 0)
+	l.invoice(teacherID, oct.ID, inCredit.ID, creditContact.ID, billing.InvoicePaid, 100_000, 160_000)
+
+	nov, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 11)
+	require.NoError(t, err)
+	_, err = svc.Close(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+
+	preview, err := svc.Preview(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.Len(t, preview.Invoices, 1)
+	require.EqualValues(t, 200_000, preview.Invoices[0].PriorOutstanding)
+	priorOnly := map[uuid.UUID]int64{}
+	for _, row := range preview.PriorOnly {
+		priorOnly[row.ContactID] += row.PriorOutstanding
+	}
+	require.Equal(t, map[uuid.UUID]int64{owingContact.ID: 300_000, creditContact.ID: -60_000}, priorOnly,
+		"both departed families are listed, the credit included")
+	require.EqualValues(t, 500_000, preview.Totals.TotalPriorOutstanding, "the unreminded credit is not counted")
+
+	figures, err := statements.NewService(statements.NewRepository(db), database.NewTxManager(db)).
+		PeriodFigures(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.Len(t, figures, 2, "the reminders go to the billed family and the departed one who owes")
+	require.NotContains(t, figures, creditContact.ID)
+	var printed int64
+	for _, f := range figures {
+		printed += f.PriorOutstanding
+	}
+	require.Equal(t, printed, preview.Totals.TotalPriorOutstanding, "the review's earlier debt equals what the reminders print")
+}
+
 type priorDebtLedger struct {
 	t        *testing.T
 	db       *gorm.DB
