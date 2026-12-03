@@ -478,6 +478,40 @@ func TestListPendingIsTeacherScoped(t *testing.T) {
 	require.NotContains(t, pendingIDs(resp), sessB.ID, "teacher A must never see teacher B's pending sessions")
 }
 
+// TestListPendingSkipsArchivedAndDeletedClasses pins the class filter on the
+// pending predicate: a past unconfirmed session of an archived or deleted
+// class can no longer be taken, so it is neither listed nor counted, while
+// the same teacher's active class still shows up.
+func TestListPendingSkipsArchivedAndDeletedClasses(t *testing.T) {
+	t.Parallel()
+	svc, db := newIntegrationService(t)
+	ctx := context.Background()
+	teacher, _ := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, teacher.ID)
+
+	active := testutil.Class(t, db, teacher.ID, testutil.WithClassStartDate(date("2026-01-01")))
+	archived := testutil.Class(t, db, teacher.ID, testutil.WithClassStartDate(date("2026-01-01")),
+		testutil.WithClassStatus(classes.StatusArchived))
+	deleted := testutil.Class(t, db, teacher.ID, testutil.WithClassStartDate(date("2026-01-01")))
+	require.NoError(t, db.Exec("UPDATE classes SET deleted_at = now() WHERE id = ?", deleted.ID).Error)
+
+	activeSess := testutil.Session(t, db, teacher.ID, active.ID, date("2026-01-10"))
+	archivedSess := testutil.Session(t, db, teacher.ID, archived.ID, date("2026-01-10"))
+	deletedSess := testutil.Session(t, db, teacher.ID, deleted.ID, date("2026-01-10"))
+
+	resp, err := svc.ListPending(ctx, sc, nil, nil, 50)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{activeSess.ID}, pendingIDs(resp), "only the active class's session is pending")
+	require.EqualValues(t, 1, resp.Total, "total must not count inactive classes' sessions")
+	require.NotContains(t, pendingIDs(resp), archivedSess.ID)
+	require.NotContains(t, pendingIDs(resp), deletedSess.ID)
+
+	anchored, err := svc.ListUnconfirmedInWindowAnchored(ctx, sc.Self(), nil, nil, time.Now().AddDate(0, 0, 1), 50)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{activeSess.ID}, pendingIDs(anchored), "the anchored gate shares the class filter")
+	require.EqualValues(t, 1, anchored.Total)
+}
+
 func TestListPendingTotalCountsAllItemsRespectsLimit(t *testing.T) {
 	t.Parallel()
 	svc, db := newIntegrationService(t)

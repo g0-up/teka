@@ -78,6 +78,24 @@ func (f *fakePendingRepo) ReassignPlanned(context.Context, authctx.Scope, uuid.U
 func (f *fakePendingRepo) MarkHeldAndConfirmed(context.Context, authctx.Scope, []string, uuid.UUID, time.Time) error {
 	return nil
 }
+func (f *fakePendingRepo) WithinTx(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+func (f *fakePendingRepo) LockClass(context.Context, authctx.Anchor, uuid.UUID, bool) (ClassLock, error) {
+	return ClassLock{}, ErrNotFound
+}
+func (f *fakePendingRepo) LockUntouchedFrom(context.Context, authctx.Anchor, uuid.UUID, time.Time) ([]Session, error) {
+	return nil, nil
+}
+func (f *fakePendingRepo) SoftDeleteByIDs(context.Context, authctx.Anchor, []uuid.UUID) (int64, error) {
+	return 0, nil
+}
+func (f *fakePendingRepo) SetStartTime(context.Context, authctx.Anchor, uuid.UUID, *classes.TimeOfDay) error {
+	return nil
+}
+func (f *fakePendingRepo) LockForWrite(context.Context, authctx.Scope, uuid.UUID) error {
+	return nil
+}
 
 // ListPending on fakeRepository (defined in service_test.go) exists solely
 // so that type still satisfies the Repository interface for the other tests

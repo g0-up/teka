@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/shared/authctx"
 )
 
@@ -81,11 +82,16 @@ func fromPendingRow(row *PendingRow, today time.Time) PendingSessionResponse {
 // rows, or the whole center under sessions.view_all (readScopedFeed),
 // session_date <
 // before, attendance_confirmed_at IS NULL, status IN ('held','planned'),
-// deleted_at IS NULL. from/to (both inclusive) narrow the range when set —
-// the same predicate plan 04's period-closing gate reuses.
+// deleted_at IS NULL, and the session's class still active and not deleted.
+// from/to (both inclusive) narrow the range when set — the same predicate
+// billing's period-closing gate reuses.
 //
-// total is counted with a plain scan over class_sessions (no joins, so it
-// stays on the widened partial index); the limited rows carry the expected
+// The class filter matters to that gate: nobody can take attendance on an
+// archived or deleted class any more, so its leftover unconfirmed sessions
+// must neither show as pending nor block a period close. It is an EXISTS
+// subquery rather than a JOIN, so a session can never repeat and total is
+// still a scan driven by class_sessions (the widened partial index) with
+// classes semi-joined against it. The limited rows carry the expected
 // student count from one grouped LEFT JOIN over enrollments, keeping the
 // whole feed at two statements regardless of result size — never a per-row
 // roster lookup.
@@ -112,7 +118,13 @@ func (r *gormRepository) listPending(scopeFn func() *gorm.DB, before time.Time, 
 		q := scopeFn().Model(&Session{}).
 			Where("class_sessions.session_date < ?", before).
 			Where("class_sessions.attendance_confirmed_at IS NULL").
-			Where("class_sessions.status IN ?", []string{StatusHeld, StatusPlanned})
+			Where("class_sessions.status IN ?", []string{StatusHeld, StatusPlanned}).
+			// EXISTS rather than a correlated IN: the planner turns it into
+			// one semi-join instead of re-running a subplan per session.
+			Where(`EXISTS (SELECT 1 FROM classes
+				WHERE classes.id = class_sessions.class_id
+				AND classes.center_id = class_sessions.center_id
+				AND classes.status = ? AND classes.deleted_at IS NULL)`, classes.StatusActive)
 		if from != nil {
 			q = q.Where("class_sessions.session_date >= ?", *from)
 		}

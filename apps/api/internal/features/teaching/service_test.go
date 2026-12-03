@@ -56,7 +56,9 @@ func (f *fakeClassSource) GetWritable(_ context.Context, sc authctx.Scope, class
 // outside the caller's center — or another teacher's, for a non-owner —
 // resolves as not found, never as forbidden.
 type fakeSessionSource struct {
-	rows map[uuid.UUID]*sessions.Session
+	rows       map[uuid.UUID]*sessions.Session
+	locked     []uuid.UUID        // sessions LockForRecord was granted on, in order
+	goneOnLock map[uuid.UUID]bool // sessions a reconcile removes while the lock waits
 }
 
 // GetReadable mirrors GetWritable: the unit fakes carry no class_staff table,
@@ -67,7 +69,18 @@ func (f *fakeClassSource) GetReadable(ctx context.Context, sc authctx.Scope, cla
 }
 
 func newFakeSessionSource() *fakeSessionSource {
-	return &fakeSessionSource{rows: map[uuid.UUID]*sessions.Session{}}
+	return &fakeSessionSource{rows: map[uuid.UUID]*sessions.Session{}, goneOnLock: map[uuid.UUID]bool{}}
+}
+
+// LockForRecord mirrors the real lock: a 404 apperror once the session is
+// gone, the shape sessions.Service returns.
+func (f *fakeSessionSource) LockForRecord(_ context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
+	session, ok := f.rows[sessionID]
+	if !ok || session.CenterID != sc.CenterID || f.goneOnLock[sessionID] {
+		return apperror.NotFound("session")
+	}
+	f.locked = append(f.locked, sessionID)
+	return nil
 }
 
 func (f *fakeSessionSource) addSession(teacherID, centerID, classID uuid.UUID, date time.Time) *sessions.Session {
@@ -865,6 +878,43 @@ func TestNoteEmptyBodyDeletes(t *testing.T) {
 	// Idempotent: clearing again is still 200.
 	if _, err := svc.PutNote(ctx, sc, session.ID, PutNoteRequest{Body: ""}); err != nil {
 		t.Fatalf("clearing an absent note must be a no-op: %v", err)
+	}
+}
+
+// A note or mark write locks its session before writing, and a session a
+// schedule reconcile removed while the write waited is a 404 with nothing
+// stored — never a record on a session that is off the calendar.
+func TestNoteAndMarksLockTheSessionAndRefuseARemovedOne(t *testing.T) {
+	svc, deps := newTestService()
+	sc, classID := ownerSetUp(deps)
+	ctx := context.Background()
+	session := deps.sessions.addSession(sc.TeacherID, sc.CenterID, classID, time.Date(2026, 8, 3, 0, 0, 0, 0, time.UTC))
+	student := uuid.New()
+	deps.roster.enroll(classID, student)
+
+	if _, err := svc.PutNote(ctx, sc, session.ID, PutNoteRequest{Body: "Cả lớp học tốt"}); err != nil {
+		t.Fatalf("save note: %v", err)
+	}
+	if _, err := svc.PutMarks(ctx, sc, session.ID, []MarkEntryRequest{{StudentID: student, Score: setTo(8.0)}}); err != nil {
+		t.Fatalf("save marks: %v", err)
+	}
+	if len(deps.sessions.locked) != 2 {
+		t.Fatalf("each write must lock its session, got %d locks", len(deps.sessions.locked))
+	}
+
+	removed := deps.sessions.addSession(sc.TeacherID, sc.CenterID, classID, time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC))
+	deps.sessions.goneOnLock[removed.ID] = true
+	notes, marks := len(deps.repo.notes), len(deps.repo.marks)
+	_, err := svc.PutNote(ctx, sc, removed.ID, PutNoteRequest{Body: "Cả lớp học tốt"})
+	if apperror.From(err).Code != apperror.CodeNotFound {
+		t.Fatalf("a note on a removed session must be 404, got %v", err)
+	}
+	_, err = svc.PutMarks(ctx, sc, removed.ID, []MarkEntryRequest{{StudentID: student, Score: setTo(8.0)}})
+	if apperror.From(err).Code != apperror.CodeNotFound {
+		t.Fatalf("marks on a removed session must be 404, got %v", err)
+	}
+	if len(deps.repo.notes) != notes || len(deps.repo.marks) != marks {
+		t.Fatal("a refused write must store nothing")
 	}
 }
 

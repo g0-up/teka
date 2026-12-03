@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classscope"
 )
@@ -90,6 +91,49 @@ type Repository interface {
 	// teacher's. class_sessions is owned by sessions, so the class-handoff
 	// feature moves them only through here.
 	ReassignPlanned(ctx context.Context, sc authctx.Scope, classID, newTeacherID uuid.UUID, notBefore time.Time) (int64, error)
+
+	// WithinTx runs fn in a transaction carried on the context, joining the
+	// caller's transaction when one is already open. It lets generation and
+	// reconciliation hold their class-row lock across several statements
+	// without threading a TxManager through NewService.
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+	// LockClass takes a row lock on the class — FOR UPDATE when exclusive,
+	// FOR SHARE otherwise — and reports its status and whether it is soft
+	// deleted. Generation share-locks it before reading schedules and
+	// reconciliation locks it exclusively, so a generation that read the old
+	// timetable can never re-insert a session a concurrent reconcile just
+	// removed. ErrNotFound when no such class exists in the anchor's center.
+	LockClass(ctx context.Context, a authctx.Anchor, classID uuid.UUID, exclusive bool) (ClassLock, error)
+	// LockUntouchedFrom locks, FOR UPDATE in id order, the class's sessions
+	// dated on or after from that nobody has touched — planned, attendance
+	// never confirmed, and no attendance record, note, mark or score — and
+	// returns them. These are the only rows reconciliation may move or remove.
+	LockUntouchedFrom(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error)
+	// SoftDeleteByIDs soft-deletes the given sessions of the anchor and
+	// returns how many rows changed.
+	SoftDeleteByIDs(ctx context.Context, a authctx.Anchor, ids []uuid.UUID) (int64, error)
+	// SetStartTime rewrites one session's start_time; nil clears it.
+	SetStartTime(ctx context.Context, a authctx.Anchor, id uuid.UUID, startTime *classes.TimeOfDay) error
+	// LockForWrite locks the session's class row FOR KEY SHARE, then takes
+	// FOR UPDATE on the live session row, both in the caller's center: the
+	// class-then-session order reconciliation uses, so a record write and a
+	// concurrent reconcile on the same session run one after the other and
+	// never wait on each other in opposite orders. ErrNotFound when the
+	// session is gone, including when a reconcile soft-deleted it while this
+	// call waited.
+	LockForWrite(ctx context.Context, sc authctx.Scope, id uuid.UUID) error
+}
+
+// ClassLock is the state of a class row read under a row lock.
+type ClassLock struct {
+	Status  string
+	Deleted bool
+}
+
+// Active reports whether the locked class may still have sessions generated
+// or kept from tomorrow on.
+func (c ClassLock) Active() bool {
+	return c.Status == classes.StatusActive && !c.Deleted
 }
 
 type gormRepository struct {
@@ -350,4 +394,124 @@ func (r *gormRepository) MarkHeldAndConfirmed(ctx context.Context, sc authctx.Sc
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (r *gormRepository) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return database.NewTxManager(r.db).WithinTx(ctx, fn)
+}
+
+// LockClass reads the class row by primary key within the anchor's center
+// only. teacher_id is deliberately not part of the filter: a concurrent
+// handoff rewriting it while this lock waits must not turn the lock into a
+// spurious not-found. deleted_at is not filtered either, so a class that was
+// just soft-deleted in this transaction still locks and reports Deleted.
+func (r *gormRepository) LockClass(ctx context.Context, a authctx.Anchor, classID uuid.UUID, exclusive bool) (ClassLock, error) {
+	strength := clause.LockingStrengthShare
+	if exclusive {
+		strength = clause.LockingStrengthUpdate
+	}
+	var row ClassLock
+	err := database.FromContext(ctx, r.db).
+		Table("classes").
+		Select("classes.status AS status, classes.deleted_at IS NOT NULL AS deleted").
+		Where("classes.id = ? AND classes.center_id = ?", classID, a.CenterID).
+		Clauses(clause.Locking{Strength: strength}).
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ClassLock{}, ErrNotFound
+	}
+	return row, err
+}
+
+// untouchedPredicate is the "nobody has worked on this session" test over the
+// tables that hang off class_sessions. Any row counts, soft-deleted
+// attendance included: a record that once existed means someone opened the
+// sheet, and reconciliation must leave that session to a human.
+const untouchedPredicate = `NOT EXISTS (SELECT 1 FROM attendance_records WHERE attendance_records.session_id = class_sessions.id)
+	AND NOT EXISTS (SELECT 1 FROM session_notes WHERE session_notes.session_id = class_sessions.id)
+	AND NOT EXISTS (SELECT 1 FROM session_marks WHERE session_marks.session_id = class_sessions.id)
+	AND NOT EXISTS (SELECT 1 FROM student_scores WHERE student_scores.session_id = class_sessions.id)`
+
+// LockUntouchedFrom runs in two statements on purpose. The first locks every
+// planned, unconfirmed candidate by its own columns. The NOT EXISTS checks
+// run in a second statement, after the locks are held: a writer that added a
+// note or mark to a candidate held a key-share lock on it, so our FOR UPDATE
+// waited for that writer to commit, and only a fresh statement snapshot sees
+// the row it committed. Checking them in the locking statement would read the
+// pre-wait snapshot and could remove a session someone just worked on.
+func (r *gormRepository) LockUntouchedFrom(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error) {
+	var locked []Session
+	err := r.anchoredFeed(ctx, a).
+		Where("class_sessions.class_id = ? AND class_sessions.session_date >= ?", classID, from).
+		Where("class_sessions.status = ? AND class_sessions.attendance_confirmed_at IS NULL", StatusPlanned).
+		Order("class_sessions.id").
+		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Find(&locked).Error
+	if err != nil || len(locked) == 0 {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(locked))
+	for i := range locked {
+		ids[i] = locked[i].ID
+	}
+	var untouched []Session
+	err = r.anchoredFeed(ctx, a).
+		Where("class_sessions.id IN ?", ids).
+		Where(untouchedPredicate).
+		Order("class_sessions.id").
+		Find(&untouched).Error
+	return untouched, err
+}
+
+func (r *gormRepository) SoftDeleteByIDs(ctx context.Context, a authctx.Anchor, ids []uuid.UUID) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	res := r.anchoredFeed(ctx, a).Where("class_sessions.id IN ?", ids).Delete(&Session{})
+	return res.RowsAffected, res.Error
+}
+
+func (r *gormRepository) SetStartTime(ctx context.Context, a authctx.Anchor, id uuid.UUID, startTime *classes.TimeOfDay) error {
+	res := r.anchoredFeed(ctx, a).
+		Model(&Session{}).
+		Where("class_sessions.id = ?", id).
+		Update("start_time", startTime)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// LockForWrite filters by center only: the caller already passed the write
+// gate (GetWritable), which settled access — an assistant's stint included —
+// so re-applying an ownership filter here would wrongly refuse them.
+//
+// The two locks are two statements on purpose: within one statement Postgres
+// does not promise the order it locks the joined rows in. KEY SHARE is the
+// lock a record insert's foreign key to classes takes anyway; taking it up
+// front means the write never holds the session while it waits for a
+// reconcile's FOR UPDATE on the class. A missing session locks no class and
+// falls through to the not-found answer below.
+func (r *gormRepository) LockForWrite(ctx context.Context, sc authctx.Scope, id uuid.UUID) error {
+	db := database.FromContext(ctx, r.db)
+	if err := db.Exec(`SELECT 1 FROM classes
+		WHERE center_id = ? AND id = (
+			SELECT class_id FROM class_sessions
+			WHERE center_id = ? AND id = ? AND deleted_at IS NULL)
+		FOR KEY SHARE`, sc.CenterID, sc.CenterID, id).Error; err != nil {
+		return err
+	}
+	var row Session
+	err := db.
+		Select("class_sessions.id").
+		Where("class_sessions.center_id = ? AND class_sessions.id = ?", sc.CenterID, id).
+		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	return err
 }

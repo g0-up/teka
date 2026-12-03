@@ -51,6 +51,7 @@ type fakeRepository struct {
 	courseCenters   map[uuid.UUID]uuid.UUID
 	staff           map[uuid.UUID][]uuid.UUID // classID -> active class_staff teacher ids
 	members         []fakeMember              // center directory rows, for ActiveMemberDirectory
+	beforeLock      func()                    // runs as LockScoped is granted: a write committed while it waited
 }
 
 // addStaff registers classID's active class_staff teacher ids, for
@@ -186,6 +187,37 @@ func (f *fakeRepository) CreateWithSchedules(_ context.Context, class *Class, sc
 		f.schedules[schedules[i].ID] = &fakeSchedule{Schedule: schedules[i]}
 	}
 	return nil
+}
+
+func (f *fakeRepository) LockAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error) {
+	c, ok := f.classes[classID]
+	if !ok || c.deleted || c.CenterID != a.CenterID || c.TeacherID != a.TeacherID {
+		return nil, ErrNotFound
+	}
+	cp := c.Class
+	return &cp, nil
+}
+
+func (f *fakeRepository) LockScoped(_ context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error) {
+	if f.beforeLock != nil {
+		f.beforeLock()
+	}
+	c, ok := f.classes[classID]
+	if !ok || !visibleClass(c, sc) {
+		return nil, ErrNotFound
+	}
+	cp := c.Class
+	return &cp, nil
+}
+
+func (f *fakeRepository) ListSchedulesAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) ([]Schedule, error) {
+	var out []Schedule
+	for _, s := range f.liveSchedules(classID) {
+		if s.CenterID == a.CenterID && s.TeacherID == a.TeacherID {
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeRepository) liveSchedules(classID uuid.UUID) []Schedule {

@@ -157,6 +157,24 @@ type Repository interface {
 	// are owned by classes, so the class-handoff feature moves them only
 	// through here. ErrNotFound when the class is not visible in the scope.
 	ReassignTeacher(ctx context.Context, sc authctx.Scope, classID, newTeacherID uuid.UUID) error
+	// LockAnchored takes FOR UPDATE on the live class row under the class's
+	// own anchor and returns it, on the context's transaction. Every write
+	// that reconciles sessions takes it before its first statement: a
+	// schedule insert would otherwise hold a key-share lock on the class row
+	// and two such writes would deadlock when each then asks for the
+	// exclusive lock reconciliation needs. ErrNotFound when missing.
+	LockAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error)
+	// LockScoped is LockAnchored for a caller holding a scope instead of the
+	// class's anchor: FOR UPDATE on the live class row the scope reaches.
+	// Locking before reading means the row returned is the one committed
+	// last — a write that applies a request to it cannot undo a concurrent
+	// archive — and a handoff that landed in between cannot turn the lookup
+	// into a false 404. ErrNotFound when missing or out of scope.
+	LockScoped(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error)
+	// ListSchedulesAnchored returns every live schedule row of the class
+	// under its own anchor, whatever its effective range — the full
+	// timetable session reconciliation compares against.
+	ListSchedulesAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) ([]Schedule, error)
 }
 
 type gormRepository struct {
@@ -867,4 +885,41 @@ func (r *gormRepository) ScheduleExists(ctx context.Context, a authctx.Anchor, c
 		Where("class_schedules.start_time = ? AND class_schedules.effective_from = ?", startTime, effectiveFrom).
 		Count(&count).Error
 	return count > 0, err
+}
+
+func (r *gormRepository) LockAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error) {
+	var class Class
+	err := r.anchored(ctx, a).
+		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Take(&class, "classes.id = ?", classID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &class, nil
+}
+
+func (r *gormRepository) LockScoped(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error) {
+	var class Class
+	err := r.scoped(ctx, sc).
+		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Take(&class, "classes.id = ?", classID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &class, nil
+}
+
+func (r *gormRepository) ListSchedulesAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) ([]Schedule, error) {
+	var rows []Schedule
+	err := r.anchoredSchedules(ctx, a).
+		Where("class_schedules.class_id = ?", classID).
+		Order("effective_from, weekday, start_time").
+		Find(&rows).Error
+	return rows, err
 }

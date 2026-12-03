@@ -666,6 +666,59 @@ func TestCloseBlockedSessionsAgreeWithPendingFeed(t *testing.T) {
 	require.Contains(t, closeIDs, planned.ID)
 }
 
+// TestCloseIgnoresUnconfirmedSessionsOfInactiveClasses pins that the close
+// gate only counts sessions of classes still running: once a class is
+// archived or deleted nobody can take its attendance any more, so a leftover
+// unconfirmed past session there must neither block the close nor surface
+// as a future warning, while the active class's confirmed session still
+// bills.
+func TestCloseIgnoresUnconfirmedSessionsOfInactiveClasses(t *testing.T) {
+	t.Parallel()
+	for name, retire := range map[string]func(t *testing.T, db *gorm.DB, classID uuid.UUID){
+		"archived": func(t *testing.T, db *gorm.DB, classID uuid.UUID) {
+			require.NoError(t, db.Exec("UPDATE classes SET status = ? WHERE id = ?", classes.StatusArchived, classID).Error)
+		},
+		"deleted": func(t *testing.T, db *gorm.DB, classID uuid.UUID) {
+			require.NoError(t, db.Exec("UPDATE classes SET deleted_at = now() WHERE id = ?", classID).Error)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc, _, _, sessionsSvc, db := newIntegrationDeps(t)
+			ctx := context.Background()
+			_, teacher := testutil.Teacher(t, db)
+			sc := testutil.ScopeFor(t, db, teacher.ID)
+			contact := testutil.Contact(t, db, teacher.ID)
+			today := hcmToday(t)
+			periodStart := today.AddDate(0, 0, -10)
+			periodEnd := today.AddDate(0, 0, 10)
+			active := testutil.Class(t, db, teacher.ID, testutil.WithClassStartDate(periodStart.AddDate(0, 0, -30)))
+			student := testutil.Student(t, db, teacher.ID, contact.ID)
+			enrollment := testutil.Enrollment(t, db, teacher.ID, student.ID, active.ID, periodStart.AddDate(0, 0, -30))
+			confirmed := testutil.Session(t, db, teacher.ID, active.ID, today.AddDate(0, 0, -5),
+				testutil.WithSessionAttendanceConfirmed(time.Now()))
+			testutil.AttendanceRecord(t, db, teacher.ID, confirmed.ID, student.ID, enrollment.ID)
+
+			retired := testutil.Class(t, db, teacher.ID, testutil.WithClassStartDate(periodStart.AddDate(0, 0, -30)))
+			testutil.Session(t, db, teacher.ID, retired.ID, today.AddDate(0, 0, -3))
+			testutil.Session(t, db, teacher.ID, retired.ID, today.AddDate(0, 0, 3))
+			retire(t, db, retired.ID)
+			period := insertOpenPeriod(t, db, sc, periodStart, periodEnd)
+
+			feed, err := sessionsSvc.ListPending(ctx, sc, &periodStart, &periodEnd, 1000)
+			require.NoError(t, err)
+			require.EqualValues(t, 0, feed.Total, "an inactive class's session must not be pending")
+
+			resp, err := svc.Close(ctx, sc, period.ID)
+			require.NoError(t, err, "an inactive class's unconfirmed session must not block the close")
+			require.EqualValues(t, 1, resp.IssuedCount)
+			require.EqualValues(t, 100_000, resp.TotalDue, "only the active class's confirmed session bills")
+			require.Empty(t, resp.Warnings.FutureUnconfirmedSessions,
+				"an inactive class's future session must not be reported as a warning")
+		})
+	}
+}
+
 // TestCloseIgnoresCancelledAndWarnsOnFutureUnconfirmedSession proves two
 // Architecture properties in one period: a cancelled session never blocks or
 // bills (R4 edge), and a still-unconfirmed session dated after today but

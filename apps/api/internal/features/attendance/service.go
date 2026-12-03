@@ -35,6 +35,11 @@ type SessionStore interface {
 	// ended) on the session's class also resolves; the sheet GET uses it.
 	GetReadableByID(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (*sessions.Session, error)
 	MarkHeldAndConfirmed(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID, at time.Time) error
+	// LockForRecord row-locks the session on the caller's transaction
+	// before any attendance row is written, serialising the write against a
+	// concurrent schedule reconcile that might otherwise remove the session
+	// without seeing the uncommitted attendance.
+	LockForRecord(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) error
 }
 
 // ReconciliationEntry is one student's carried adjustment produced by a
@@ -179,6 +184,9 @@ func (s *Service) Confirm(ctx context.Context, sc authctx.Scope, sessionID uuid.
 	}
 
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.sessions.LockForRecord(ctx, sc, sessionID); err != nil {
+			return err
+		}
 		if err := s.repo.UpsertMany(ctx, records); err != nil {
 			return err
 		}

@@ -119,57 +119,16 @@ func (s *Service) ListRange(ctx context.Context, sc authctx.Scope, classID uuid.
 // the caller — so callers gate it however their port requires (the sessions
 // write capability for ListRange, the classbook's read admission for
 // ListRangeReadable) and this helper only trusts the class they resolved.
+//
+// An archived or deleted class keeps the sessions already on file but never
+// grows new ones: archiving removes its untouched future sessions, and the
+// partial unique index would otherwise let the next read re-insert them.
 func (s *Service) materialiseRange(ctx context.Context, sc authctx.Scope, class *classes.Class, from, to time.Time) ([]Detail, error) {
 	classID := class.ID
-	schedules, err := s.classes.ListEffectiveSchedules(ctx, sc, classID, from, to)
-	if err != nil {
-		return nil, err
-	}
-	// Generation must be viewer-independent — an owner generating a member's
-	// class sees the same dates the member would — so the calendar day comes
-	// from the class's own teacher, never the caller.
-	loc, err := s.teacherLocation(ctx, class.TeacherID)
-	if err != nil {
-		return nil, err
-	}
-
-	windows := make([]ScheduleWindow, len(schedules))
-	for i, sched := range schedules {
-		windows[i] = ScheduleWindow{
-			Weekday:       sched.Weekday,
-			StartTime:     string(sched.StartTime),
-			EffectiveFrom: sched.EffectiveFrom,
-			EffectiveTo:   sched.EffectiveTo,
+	if class.Status == classes.StatusActive && !class.DeletedAt.Valid {
+		if err := s.generate(ctx, sc, class, from, to); err != nil {
+			return nil, err
 		}
-	}
-
-	classWindow := ClassWindow{StartDate: class.StartDate, EndDate: class.EndDate}
-	generatedDates := Expand(classWindow, windows, from, to, loc)
-
-	candidates := make([]Session, 0, len(generatedDates))
-	for _, sessionDate := range generatedDates {
-		var startTime *classes.TimeOfDay
-		if sw, ok := ScheduleFor(windows, sessionDate); ok && sw.StartTime != "" {
-			t := classes.TimeOfDay(sw.StartTime)
-			startTime = &t
-		}
-		candidates = append(candidates, Session{
-			ID: id.New(),
-			// Generated rows inherit the class's own anchors, not the
-			// caller's — an owner generating a member's class sessions must
-			// not silently reassign them to the owner, matching
-			// classes.AddSchedule's rule for a schedule added to a member's
-			// class.
-			TeacherID:   class.TeacherID,
-			CenterID:    class.CenterID,
-			ClassID:     classID,
-			SessionDate: sessionDate,
-			StartTime:   startTime,
-			Status:      StatusPlanned,
-		})
-	}
-	if err := s.repo.BulkInsertIgnoreConflicts(ctx, candidates); err != nil {
-		return nil, apperror.Internal(err)
 	}
 
 	// The write gate already admitted the caller; the listing itself is a
@@ -188,6 +147,91 @@ func (s *Service) materialiseRange(ctx context.Context, sc authctx.Scope, class 
 		details = append(details, *detail)
 	}
 	return details, nil
+}
+
+// generate inserts the class's missing sessions over [from, to]. It holds a
+// share lock on the class row from before the schedules are read until the
+// insert commits, and re-checks the class's status under that lock. A
+// concurrent schedule change or archive takes the row exclusively to
+// reconcile, so it either waits for this insert and then reconciles the rows
+// it added, or commits first and this generation reads the new timetable and
+// status.
+func (s *Service) generate(ctx context.Context, sc authctx.Scope, class *classes.Class, from, to time.Time) error {
+	// Generation must be viewer-independent — an owner generating a member's
+	// class sees the same dates the member would — so the calendar day comes
+	// from the class's own teacher, never the caller.
+	loc, err := s.teacherLocation(ctx, class.TeacherID)
+	if err != nil {
+		return err
+	}
+	anchor := authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}
+
+	return s.repo.WithinTx(ctx, func(ctx context.Context) error {
+		lock, err := s.repo.LockClass(ctx, anchor, class.ID, false)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return apperror.Internal(err)
+		}
+		if !lock.Active() {
+			return nil
+		}
+		schedules, err := s.classes.ListEffectiveSchedules(ctx, sc, class.ID, from, to)
+		if err != nil {
+			return err
+		}
+		windows := scheduleWindows(schedules)
+		generatedDates := Expand(ClassWindow{StartDate: class.StartDate, EndDate: class.EndDate}, windows, from, to, loc)
+
+		candidates := make([]Session, 0, len(generatedDates))
+		for _, sessionDate := range generatedDates {
+			candidates = append(candidates, Session{
+				ID: id.New(),
+				// Generated rows inherit the class's own anchors, not the
+				// caller's — an owner generating a member's class sessions
+				// must not silently reassign them to the owner, matching
+				// classes.AddSchedule's rule for a schedule added to a
+				// member's class.
+				TeacherID:   class.TeacherID,
+				CenterID:    class.CenterID,
+				ClassID:     class.ID,
+				SessionDate: sessionDate,
+				StartTime:   startTimeFor(windows, sessionDate),
+				Status:      StatusPlanned,
+			})
+		}
+		if err := s.repo.BulkInsertIgnoreConflicts(ctx, candidates); err != nil {
+			return apperror.Internal(err)
+		}
+		return nil
+	})
+}
+
+// scheduleWindows projects schedule rows onto the slice Expand and
+// ScheduleFor work on.
+func scheduleWindows(schedules []classes.Schedule) []ScheduleWindow {
+	windows := make([]ScheduleWindow, len(schedules))
+	for i, sched := range schedules {
+		windows[i] = ScheduleWindow{
+			Weekday:       sched.Weekday,
+			StartTime:     string(sched.StartTime),
+			EffectiveFrom: sched.EffectiveFrom,
+			EffectiveTo:   sched.EffectiveTo,
+		}
+	}
+	return windows
+}
+
+// startTimeFor is the start_time a session generated on date carries: the
+// covering schedule's time, or nil when none covers it or it has no time.
+func startTimeFor(windows []ScheduleWindow, date time.Time) *classes.TimeOfDay {
+	sw, ok := ScheduleFor(windows, date)
+	if !ok || sw.StartTime == "" {
+		return nil
+	}
+	t := classes.TimeOfDay(sw.StartTime)
+	return &t
 }
 
 // ListRangeReadable is the classbook GET port. A caller who may write the
@@ -482,6 +526,18 @@ func (s *Service) getWritableRow(ctx context.Context, sc authctx.Scope, sessionI
 func (s *Service) MarkHeldAndConfirmed(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID, at time.Time) error {
 	roles := authctx.StaffRolesFor(authctx.CapAttendanceWrite)
 	return translate(s.repo.MarkHeldAndConfirmed(ctx, sc, roles, sessionID, at))
+}
+
+// LockForRecord locks the session's class row FOR KEY SHARE and then the
+// session row FOR UPDATE on the context's transaction — the class-then-session
+// order reconciliation takes its locks in. Every write that can turn an untouched session into a touched
+// one — attendance, the class note, marks, scores — calls it first, so it and
+// a schedule reconcile on the same session run one after the other: whichever
+// commits second sees the other's result — the reconcile keeps a session that
+// now has a record, and the write gets a 404 for a session the reconcile
+// removed. The caller has already passed the write gate.
+func (s *Service) LockForRecord(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) error {
+	return translate(s.repo.LockForWrite(ctx, sc, sessionID))
 }
 
 // Cancel marks a session cancelled with a reason — the line parents see on

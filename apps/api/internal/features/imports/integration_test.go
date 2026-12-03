@@ -21,7 +21,9 @@ import (
 	"teka/apps/api/internal/features/contacts"
 	"teka/apps/api/internal/features/enrollments"
 	"teka/apps/api/internal/features/imports"
+	"teka/apps/api/internal/features/sessions"
 	"teka/apps/api/internal/features/students"
+	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/events"
@@ -69,6 +71,11 @@ func newRoster(t *testing.T) roster {
 	contactsSvc := contacts.NewService(contacts.NewRepository(db))
 	enrollmentsSvc := enrollments.NewService(enrollments.NewRepository(db), bus)
 	studentsSvc := students.NewService(students.NewRepository(db), enrollmentsSvc, txMgr)
+	// Wired as router.go does, so a schedule the import adds to an existing
+	// class reconciles that class's sessions exactly as the API would.
+	sessionsSvc := sessions.NewService(sessions.NewRepository(db), classesSvc,
+		teachers.NewService(teachers.NewRepository(db)), enrollmentsSvc)
+	classesSvc.SetSessionReconciler(sessionsSvc)
 
 	_, ownerTeacher := testutil.Teacher(t, db)
 	owner := testutil.ScopeFor(t, db, ownerTeacher.ID)

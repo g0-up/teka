@@ -43,6 +43,11 @@ type SessionSource interface {
 	// carries the given capability; readable-but-not-writable is 403,
 	// unreadable 404.
 	GetWritable(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID, capability authctx.ClassCapability) (*sessions.Session, error)
+	// LockForRecord row-locks the live session on the caller's transaction
+	// before a note or mark lands on it, so a concurrent schedule reconcile
+	// either sees the record and keeps the session, or removes the session
+	// first and the write answers 404 instead of attaching to it.
+	LockForRecord(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) error
 }
 
 // RosterSource is the slice of the enrollments feature teaching needs: the
@@ -317,8 +322,14 @@ func (s *Service) PutNote(ctx context.Context, sc authctx.Scope, sessionID uuid.
 		CenterID:  session.CenterID,
 		Body:      req.Body,
 	}
-	if err := s.repo.UpsertNote(ctx, note); err != nil {
-		return nil, apperror.Internal(err)
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.sessions.LockForRecord(ctx, sc, sessionID); err != nil {
+			return err
+		}
+		return s.repo.UpsertNote(ctx, note)
+	})
+	if err != nil {
+		return nil, recordWriteErr(err)
 	}
 	return &NoteResponse{SessionID: sessionID, Body: note.Body}, nil
 }
@@ -398,13 +409,16 @@ func (s *Service) PutMarks(ctx context.Context, sc authctx.Scope, sessionID uuid
 	// One transaction so the upsert and the empty-row cleanup land (or fail)
 	// together — safe under the web's debounce retries.
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.sessions.LockForRecord(ctx, sc, sessionID); err != nil {
+			return err
+		}
 		if err := s.repo.UpsertMarks(ctx, upserts); err != nil {
 			return err
 		}
 		return s.repo.DeleteMarks(ctx, sc, sessionID, deletes)
 	})
 	if err != nil {
-		return nil, apperror.Internal(err)
+		return nil, recordWriteErr(err)
 	}
 
 	current, err := s.repo.ListMarksBySession(ctx, sc, sessionID)
@@ -462,6 +476,20 @@ func markResponse(mark SessionMark) MarkResponse {
 		Score:        mark.Score,
 		PersonalNote: mark.PersonalNote,
 	}
+}
+
+// recordWriteErr shapes a note or marks transaction error: the session lock's
+// own answer (a 404 for a session removed while the write waited) passes
+// through, anything else is internal.
+func recordWriteErr(err error) error {
+	var appErr *apperror.AppError
+	if errors.As(err, &appErr) {
+		return appErr
+	}
+	if errors.Is(err, sessions.ErrNotFound) {
+		return sessionNotFound()
+	}
+	return apperror.Internal(err)
 }
 
 // resolveSession is resolveClass's session counterpart: resolve on the write

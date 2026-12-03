@@ -195,6 +195,10 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// their repository types, so all three services must exist first.
 	sessionsSvc := sessions.NewService(sessions.NewRepository(db), classesSvc, teachersSvc, enrollmentsSvc)
 	sessions.RegisterRoutes(v1, sessions.NewHandler(sessionsSvc), authChain...)
+	// Schedule edits, window changes, archive and delete realign the class's
+	// untouched future sessions in their own transaction; sessions is built
+	// from classesSvc, so it is wired back in here rather than at NewService.
+	classesSvc.SetSessionReconciler(sessionsSvc)
 
 	// handoff reassigns a class to another teacher. It coordinates classes and
 	// sessions through consumer interfaces and validates the target through

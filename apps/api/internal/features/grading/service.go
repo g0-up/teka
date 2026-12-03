@@ -47,6 +47,11 @@ type SessionSource interface {
 	// GetReadableByID is the read port — the score-grid GET resolves through
 	// it, so any staff assignment on the class can read scores.
 	GetReadableByID(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (*sessions.Session, error)
+	// LockForRecord row-locks the live session on the caller's transaction
+	// before a score lands on it, so a concurrent schedule reconcile either
+	// sees the score and keeps the session, or removes the session first and
+	// the write answers 404 instead of attaching to it.
+	LockForRecord(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) error
 }
 
 // RosterSource is the slice of the enrollments feature grading needs: the
@@ -256,6 +261,13 @@ func (s *Service) PutSessionScores(ctx context.Context, sc authctx.Scope, sessio
 	var out []ScoreResponse
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.repo.LockClassForScoring(ctx, session.ClassID); err != nil {
+			return err
+		}
+		// Class row, then session row — reconciliation's order — so the
+		// score insert's foreign-key lock on the class is already held and
+		// never awaited while this holds the session. Taken after the
+		// class-keyed advisory lock, which reconciliation never takes.
+		if err := s.sessions.LockForRecord(ctx, sc, sessionID); err != nil {
 			return err
 		}
 
