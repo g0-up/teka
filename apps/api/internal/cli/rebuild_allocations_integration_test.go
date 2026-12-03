@@ -122,7 +122,7 @@ func TestRebuildAllocationsDryRunThenApplyThenNothingLeft(t *testing.T) {
 	require.Contains(t, out.String(), "mode: apply")
 	applyLines, err := os.ReadFile(applyPath)
 	require.NoError(t, err)
-	require.Contains(t, string(applyLines), "apply\tcontact\t"+m.centerID.String()+"\t"+m.contactID.String()+"\tchanged\t500000\t500000\n")
+	require.Contains(t, string(applyLines), "apply\tcontact\t"+m.centerID.String()+"\t"+m.contactID.String()+"\tchanged\t500000\t500000\t0\n")
 
 	out.Reset()
 	again, err := runRebuild(ctx, deps, []uuid.UUID{m.centerID}, true, &out, nil)

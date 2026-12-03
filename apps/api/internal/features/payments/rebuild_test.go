@@ -56,22 +56,54 @@ func TestLedgerCheckComparesOutstandingWithTrueDebt(t *testing.T) {
 		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 500_000},
 		{CurrentCharge: 1_000_000, AdjustmentTotal: -100_000, TotalDue: 900_000, PaidAmount: 400_000},
 	}
-	outstanding, trueDebt, overpaid := ledgerCheck(invoices, 900_000)
+	outstanding, trueDebt, credit, overpaid := ledgerCheck(invoices, 900_000)
 	require.EqualValues(t, 500_000, outstanding)
 	require.EqualValues(t, 500_000, trueDebt)
+	require.Zero(t, credit)
 	require.False(t, overpaid)
 
-	_, trueDebt, _ = ledgerCheck(invoices, 2_000_000)
-	require.Zero(t, trueDebt, "a contact who paid ahead owes nothing, not a negative debt")
+	settled := []RebuildInvoice{
+		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 500_000},
+		{CurrentCharge: 1_000_000, AdjustmentTotal: -100_000, TotalDue: 900_000, PaidAmount: 900_000},
+	}
+	outstanding, trueDebt, credit, overpaid = ledgerCheck(settled, 2_000_000)
+	require.Zero(t, outstanding)
+	require.EqualValues(t, -600_000, trueDebt, "a contact who paid ahead has a negative true debt")
+	require.EqualValues(t, 600_000, credit, "the money no invoice has room for is held as credit")
+	require.False(t, overpaid)
+	require.Equal(t, outstanding, trueDebt+credit)
 
 	misplaced := []RebuildInvoice{
 		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 0},
 		{CurrentCharge: 1_000_000, TotalDue: 1_000_000, PaidAmount: 1_500_000},
 	}
-	outstanding, trueDebt, overpaid = ledgerCheck(misplaced, 1_500_000)
+	_, _, _, overpaid = ledgerCheck(misplaced, 1_500_000)
 	require.True(t, overpaid)
-	require.EqualValues(t, 500_000, outstanding)
+
+	stranded := []RebuildInvoice{
+		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 0},
+	}
+	outstanding, trueDebt, credit, overpaid = ledgerCheck(stranded, 300_000)
+	require.False(t, overpaid)
+	require.NotEqual(t, outstanding, trueDebt+credit, "money left unallocated while an invoice is open must not pass")
+}
+
+func TestLedgerCheckNetsAnInvoiceBelowZeroAgainstTheOthers(t *testing.T) {
+	// October owes 500k; November's refund outweighs its own charges.
+	invoices := []RebuildInvoice{
+		{CurrentCharge: 500_000, TotalDue: 500_000, PaidAmount: 300_000},
+		{CurrentCharge: 100_000, AdjustmentTotal: -300_000, TotalDue: -200_000, PaidAmount: 0},
+	}
+	outstanding, trueDebt, credit, overpaid := ledgerCheck(invoices, 300_000)
+	require.Zero(t, outstanding)
 	require.Zero(t, trueDebt)
+	require.Zero(t, credit)
+	require.False(t, overpaid, "an invoice below zero holding nothing is not overpaid")
+
+	invoices[1].PaidAmount = 100_000
+	invoices[0].PaidAmount = 200_000
+	_, _, _, overpaid = ledgerCheck(invoices, 300_000)
+	require.True(t, overpaid, "an invoice below zero has no room for money")
 }
 
 func TestRebuildSummaryCountsEachOutcome(t *testing.T) {
@@ -79,7 +111,7 @@ func TestRebuildSummaryCountsEachOutcome(t *testing.T) {
 	s.Add(ContactRebuild{Outcome: RebuildChanged, InvoicesChanged: []uuid.UUID{uuid.New(), uuid.New()}, MoneyMoved: 500, CreditApplied: 100, Voided: []uuid.UUID{uuid.New()}})
 	s.Add(ContactRebuild{Outcome: RebuildUnchanged})
 	s.Add(ContactRebuild{Outcome: RebuildSkipped, SkipReasons: []string{SkipManualAllocation, SkipHandFixed}})
-	s.Add(ContactRebuild{Outcome: RebuildMismatch, MoneyMoved: 999, InvoicesChanged: []uuid.UUID{uuid.New()}})
+	s.Add(ContactRebuild{Outcome: RebuildMismatch, MoneyMoved: 999, InvoicesChanged: []uuid.UUID{uuid.New()}, HasNegativeTotal: true})
 
 	require.Equal(t, 4, s.Contacts)
 	require.Equal(t, 1, s.Changed)
@@ -91,6 +123,7 @@ func TestRebuildSummaryCountsEachOutcome(t *testing.T) {
 	require.EqualValues(t, 500, s.MoneyMoved)
 	require.Equal(t, 1, s.InvoicesVoided)
 	require.Equal(t, 1, s.CreditForward)
+	require.Equal(t, 1, s.NegativeTotal, "a contact with an invoice below zero is counted whatever its outcome")
 
 	var total RebuildSummary
 	total.Merge(s)
@@ -98,4 +131,5 @@ func TestRebuildSummaryCountsEachOutcome(t *testing.T) {
 	require.Equal(t, 8, total.Contacts)
 	require.Equal(t, 2, total.SkippedBy[SkipHandFixed])
 	require.EqualValues(t, 1_000, total.MoneyMoved)
+	require.Equal(t, 2, total.NegativeTotal)
 }

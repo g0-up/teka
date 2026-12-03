@@ -166,8 +166,9 @@ func TestWriteRebuildLogRecordsTheContactThenSyncs(t *testing.T) {
 		Voided:        []uuid.UUID{voided},
 		CarriedKept:   []uuid.UUID{kept},
 		CreditApplied: 200_000,
-		Outstanding:   500_000,
-		TrueDebt:      500_000,
+		Outstanding:   300_000,
+		TrueDebt:      100_000,
+		Credit:        200_000,
 	}
 	log := &rebuildMemLog{}
 	if err := writeRebuildLog(log, "apply", centerID, c); err != nil {
@@ -176,7 +177,7 @@ func TestWriteRebuildLogRecordsTheContactThenSyncs(t *testing.T) {
 	prefix := func(kind string) string {
 		return "apply\t" + kind + "\t" + centerID.String() + "\t" + contactID.String() + "\t"
 	}
-	want := prefix("contact") + "changed\t500000\t500000\n" +
+	want := prefix("contact") + "changed\t300000\t100000\t200000\n" +
 		prefix("move") + payment.String() + "\t" + oct.String() + "\t0\t500000\n" +
 		prefix("move") + payment.String() + "\t" + nov.String() + "\t1000000\t500000\n" +
 		prefix("void") + voided.String() + "\n" +
@@ -198,7 +199,7 @@ func TestWriteRebuildLogRecordsTheContactThenSyncs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	wantSkipped := "dry-run\tcontact\t" + centerID.String() + "\t" + contactID.String() + "\tskipped\t0\t0\n" +
+	wantSkipped := "dry-run\tcontact\t" + centerID.String() + "\t" + contactID.String() + "\tskipped\t0\t0\t0\n" +
 		"dry-run\tskip\t" + centerID.String() + "\t" + contactID.String() + "\tmanual_allocation,hand_fixed\n"
 	if skipped.String() != wantSkipped {
 		t.Fatalf("log:\n%q\nwant:\n%q", skipped.String(), wantSkipped)
@@ -237,10 +238,11 @@ func TestRebuildReportKeepsTheFirstWriteError(t *testing.T) {
 	rep.printSummary("total", payments.RebuildSummary{
 		Contacts: 3, Changed: 1, Unchanged: 1, Skipped: 1,
 		SkippedBy: map[string]int{payments.SkipContactChanged: 1}, InvoicesChanged: 2, MoneyMoved: 500_000,
+		NegativeTotal: 1,
 	})
 	want := "total: contacts 3, changed 1, unchanged 1, mismatched 0, skipped 1 " +
 		"(manual_allocation 0, contact_changed 1, hand_fixed 0, reversal_mismatch 0)\n" +
-		"  invoices changed 2, money moved 500000, invoices voided 0, carried-only kept for review 0, contacts with credit moved forward 0\n"
+		"  invoices changed 2, money moved 500000, invoices voided 0, carried-only kept for review 0, contacts with credit moved forward 0, contacts with an invoice below zero 1\n"
 	if out.String() != want {
 		t.Fatalf("summary:\n%q\nwant:\n%q", out.String(), want)
 	}

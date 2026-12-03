@@ -46,9 +46,13 @@ invoice still carries, or a hand-entered negative adjustment), or a reversed
 payment whose counter-entry does not cancel it invoice by invoice.
 
 Each contact runs in its own transaction. Before it commits, the contact's
-outstanding must equal its true debt: its own charges and adjustments less
-the money it handed over net of reversals. A contact that misses is rolled
-back, counted as mismatched, and the command exits non-zero after the run.
+outstanding (every invoice's total less what it holds, summed without a
+floor, so an invoice below zero nets against the others) must equal its true
+debt (its own charges and adjustments less the money it handed over net of
+reversals) plus the credit no invoice has room for, and no invoice may hold
+more than its total floored at zero. A contact that misses is rolled back,
+counted as mismatched, and the command exits non-zero after the run. The
+summary also counts contacts holding an invoice whose total is below zero.
 
 It is a dry run by default: every transaction is rolled back and the command
 reports what it would change. --apply commits, requires --log, and in
@@ -58,7 +62,7 @@ race live payment writes. Output carries counts only.
 The log gets tab-separated lines per contact, written and synced to disk
 inside the contact's transaction before it commits:
 
-  <mode> contact <center> <contact> <outcome> <outstanding> <true debt>
+  <mode> contact <center> <contact> <outcome> <outstanding> <true debt> <credit>
   <mode> skip    <center> <contact> <reason,...>
   <mode> move    <center> <contact> <payment> <invoice> <old amount> <new amount>
   <mode> void    <center> <contact> <invoice>
@@ -250,8 +254,8 @@ func (r *rebuildReport) printSummary(label string, s payments.RebuildSummary) {
 	}
 	r.printf("%s: contacts %d, changed %d, unchanged %d, mismatched %d, skipped %d (%s)\n",
 		label, s.Contacts, s.Changed, s.Unchanged, s.Mismatched, s.Skipped, strings.Join(skipped, ", "))
-	r.printf("  invoices changed %d, money moved %d, invoices voided %d, carried-only kept for review %d, contacts with credit moved forward %d\n",
-		s.InvoicesChanged, s.MoneyMoved, s.InvoicesVoided, s.CarriedKept, s.CreditForward)
+	r.printf("  invoices changed %d, money moved %d, invoices voided %d, carried-only kept for review %d, contacts with credit moved forward %d, contacts with an invoice below zero %d\n",
+		s.InvoicesChanged, s.MoneyMoved, s.InvoicesVoided, s.CarriedKept, s.CreditForward, s.NegativeTotal)
 }
 
 // resolveRebuildOwner returns the center owner's scope, or a non-empty skip
@@ -291,7 +295,7 @@ func writeRebuildLog(log rebuildLog, mode string, centerID uuid.UUID, c payments
 	prefix := func(kind string) string {
 		return fmt.Sprintf("%s\t%s\t%s\t%s", mode, kind, centerID, c.ContactID)
 	}
-	lines := []string{fmt.Sprintf("%s\t%s\t%d\t%d", prefix("contact"), c.Outcome, c.Outstanding, c.TrueDebt)}
+	lines := []string{fmt.Sprintf("%s\t%s\t%d\t%d\t%d", prefix("contact"), c.Outcome, c.Outstanding, c.TrueDebt, c.Credit)}
 	if len(c.SkipReasons) > 0 {
 		lines = append(lines, prefix("skip")+"\t"+strings.Join(c.SkipReasons, ","))
 	}

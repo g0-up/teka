@@ -117,10 +117,20 @@ type ContactRebuild struct {
 	// CarriedKept lists carried-only invoices that still hold allocations
 	// (a reversal pair) and so were left for a person to resolve.
 	CarriedKept []uuid.UUID
-	// Outstanding and TrueDebt are the contact's sums after the rebuild;
-	// they differ only when Outcome is RebuildMismatch.
+	// Outstanding (every billed invoice's total less what it holds, summed
+	// without a floor, as the rest of the app reads a balance), TrueDebt
+	// (charges and adjustments less the money received net of reversals)
+	// and Credit (money no invoice has room for) are the contact's figures
+	// after the rebuild. Outstanding equals TrueDebt plus Credit unless
+	// Outcome is RebuildMismatch.
 	Outstanding int64
 	TrueDebt    int64
+	Credit      int64
+	// HasNegativeTotal reports a billed invoice whose total is below zero —
+	// a refund larger than the period's own charges, once the carried
+	// balance no longer props it up. Such an invoice takes no money and its
+	// negative remainder nets against the contact's other periods.
+	HasNegativeTotal bool
 }
 
 // RebuildSummary totals one center's run.
@@ -136,6 +146,9 @@ type RebuildSummary struct {
 	InvoicesVoided  int
 	CarriedKept     int
 	CreditForward   int
+	// NegativeTotal counts contacts holding an invoice whose total is below
+	// zero, whatever their outcome.
+	NegativeTotal int
 }
 
 // Add folds one contact's result into the summary.
@@ -144,6 +157,9 @@ func (s *RebuildSummary) Add(c ContactRebuild) {
 		s.SkippedBy = make(map[string]int, len(SkipReasons))
 	}
 	s.Contacts++
+	if c.HasNegativeTotal {
+		s.NegativeTotal++
+	}
 	switch c.Outcome {
 	case RebuildChanged:
 		s.Changed++
@@ -189,6 +205,7 @@ func (s *RebuildSummary) Merge(o RebuildSummary) {
 	s.InvoicesVoided += o.InvoicesVoided
 	s.CarriedKept += o.CarriedKept
 	s.CreditForward += o.CreditForward
+	s.NegativeTotal += o.NegativeTotal
 }
 
 // errRebuildRollback ends a contact's transaction without committing: a dry
@@ -266,6 +283,11 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 	if err != nil {
 		return out, fmt.Errorf("lock invoices: %w", err)
 	}
+	for _, inv := range before {
+		if inv.TotalDue < 0 {
+			out.HasNegativeTotal = true
+		}
+	}
 	skips, err := r.repo.RebuildSkipReasons(ctx, sc, contactID)
 	if err != nil {
 		return out, fmt.Errorf("skip checks: %w", err)
@@ -327,10 +349,10 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 		return out, fmt.Errorf("net received: %w", err)
 	}
 	var overpaid bool
-	out.Outstanding, out.TrueDebt, overpaid = ledgerCheck(after, received)
+	out.Outstanding, out.TrueDebt, out.Credit, overpaid = ledgerCheck(after, received)
 
 	switch {
-	case overpaid || out.Outstanding != out.TrueDebt:
+	case overpaid || out.Outstanding != out.TrueDebt+out.Credit:
 		out.Outcome = RebuildMismatch
 	case len(out.Moves) > 0 || len(out.Voided) > 0:
 		out.Outcome = RebuildChanged
@@ -490,22 +512,29 @@ func changedInvoices(before, after []RebuildInvoice) []uuid.UUID {
 	return changed
 }
 
-// ledgerCheck returns the contact's outstanding (each billed invoice's
-// unpaid remainder, summed) and true debt (every billed invoice's own
-// charge and adjustments, less the money received net of reversals,
-// floored at zero when the contact paid ahead), and whether any invoice
-// holds more than it is due. The two sums agree exactly when the money sits
-// where FIFO puts it and nothing is lost or counted twice.
-func ledgerCheck(invoices []RebuildInvoice, netReceived int64) (outstanding, trueDebt int64, overpaid bool) {
-	var charged int64
+// ledgerCheck returns the contact's outstanding (every billed invoice's
+// total less what it holds, summed without a floor so an invoice below zero
+// nets against the others, as the rest of the app reads a balance), its true
+// debt (every billed invoice's own charge and adjustments less the money
+// received net of reversals), the credit no invoice has room for, and
+// whether any invoice holds money it has no room for. An invoice's room is
+// its total floored at zero: one below zero takes nothing, as Allocate
+// leaves it.
+//
+// outstanding == trueDebt + credit holds exactly when every received sum
+// sits on some invoice up to the contact's total room, so nothing is lost,
+// stranded while a debt is open, or counted twice.
+func ledgerCheck(invoices []RebuildInvoice, netReceived int64) (outstanding, trueDebt, credit int64, overpaid bool) {
+	var charged, room int64
 	for _, inv := range invoices {
 		charged += inv.CurrentCharge + inv.AdjustmentTotal
-		outstanding += max(inv.TotalDue-inv.PaidAmount, 0)
-		if inv.PaidAmount > inv.TotalDue {
+		outstanding += inv.TotalDue - inv.PaidAmount
+		room += max(inv.TotalDue, 0)
+		if inv.PaidAmount < 0 || inv.PaidAmount > max(inv.TotalDue, 0) {
 			overpaid = true
 		}
 	}
-	return outstanding, max(charged-netReceived, 0), overpaid
+	return outstanding, charged - netReceived, max(netReceived-room, 0), overpaid
 }
 
 // sortedIDs returns the map's keys in uuid string order.

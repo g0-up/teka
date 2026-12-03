@@ -265,8 +265,10 @@ func (l *carriedLedger) snapshot() []string {
 	return out
 }
 
-// requireTrueDebt asserts the contact's outstanding equals its own charges
-// less the money it handed over net of reversals.
+// requireTrueDebt asserts the contact's outstanding, summed without a floor
+// as the rest of the app reads a balance, equals its own charges less the
+// money it handed over net of reversals. It suits a contact holding no
+// credit.
 func (l *carriedLedger) requireTrueDebt(contactID uuid.UUID, want int64) {
 	l.t.Helper()
 	var row struct {
@@ -274,7 +276,7 @@ func (l *carriedLedger) requireTrueDebt(contactID uuid.UUID, want int64) {
 		Charged     int64
 	}
 	require.NoError(l.t, l.db.Raw(`
-		SELECT COALESCE(SUM(GREATEST(total_due - paid_amount, 0)), 0) AS outstanding,
+		SELECT COALESCE(SUM(total_due - paid_amount), 0) AS outstanding,
 		       COALESCE(SUM(current_charge + adjustment_total), 0) AS charged
 		FROM invoices
 		WHERE center_id = ? AND contact_id = ? AND status IN ('issued', 'partially_paid', 'paid')`,
@@ -284,7 +286,7 @@ func (l *carriedLedger) requireTrueDebt(contactID uuid.UUID, want int64) {
 		SELECT COALESCE(SUM(CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0)
 		FROM payments WHERE center_id = ? AND contact_id = ?`, l.sc.CenterID, contactID).Scan(&received).Error)
 	require.EqualValues(l.t, want, row.Outstanding, "outstanding")
-	require.EqualValues(l.t, want, max(row.Charged-received, 0), "true debt")
+	require.EqualValues(l.t, want, row.Charged-received, "true debt")
 }
 
 // oldModelPayment is the shape the carried-balance model produced: October
@@ -562,16 +564,54 @@ func TestRebuildSkipsAContactWhoseReversalDoesNotCancel(t *testing.T) {
 	require.Equal(t, 1, summary.SkippedBy[payments.SkipReversalMismatch])
 }
 
-func TestRebuildRollsBackAContactThatDoesNotComeOutAtItsTrueDebt(t *testing.T) {
+func TestRebuildNetsAnInvoiceBelowZeroAgainstTheContactsOtherPeriods(t *testing.T) {
 	t.Parallel()
 	l := newCarriedLedger(t)
 	contact := l.contact()
 	student := l.student(contact)
-	l.invoice(student, contact, 10, 0, 500_000, 0)
-	// A total below zero cannot be settled, so outstanding can never match
-	// a true debt that nets it against October.
-	nov := l.invoice(student, contact, 11, 500_000, 100_000, -300_000)
-	l.allocate(l.payment(contact, 300_000, "2026-11-10"), nov, 300_000, payments.AllocatedAuto)
+	oct := l.invoice(student, contact, 10, 0, 500_000, 0)
+	nov := l.invoice(student, contact, 11, 500_000, 1_000_000, 0)
+	payment := l.payment(contact, 1_000_000, "2026-11-10")
+	l.allocate(payment, nov, 1_000_000, payments.AllocatedAuto)
+	// December refunds 400k of missed sessions against 100k of its own
+	// charges. The carried 500k kept its total above zero; without it the
+	// total is -300k, holding nothing.
+	dec := l.invoice(student, contact, 12, 500_000, 100_000, -400_000)
+	session := uuid.New()
+	l.adjustment(dec, -400_000, &session)
+	l.settle()
+	l.migrate()
+
+	require.Equal(t, rebuiltInvoice{TotalDue: -300_000, PaidAmount: 0, Status: billing.InvoiceIssued}, l.invoiceState(dec))
+
+	summary, seen := l.rebuild(true)
+
+	res := seen[contact]
+	require.Equal(t, payments.RebuildChanged, res.Outcome, "an invoice below zero is not a mismatch")
+	require.True(t, res.HasNegativeTotal)
+	require.EqualValues(t, 200_000, res.Outstanding)
+	require.EqualValues(t, 200_000, res.TrueDebt)
+	require.Zero(t, res.Credit)
+	require.Equal(t, map[uuid.UUID]int64{oct: 500_000, nov: 500_000}, l.split(payment))
+	require.Equal(t, rebuiltInvoice{TotalDue: 500_000, PaidAmount: 500_000, Status: billing.InvoicePaid}, l.invoiceState(oct))
+	require.Equal(t, rebuiltInvoice{TotalDue: 1_000_000, PaidAmount: 500_000, Status: billing.InvoicePartiallyPaid}, l.invoiceState(nov))
+	require.Equal(t, rebuiltInvoice{TotalDue: -300_000, PaidAmount: 0, Status: billing.InvoiceIssued}, l.invoiceState(dec))
+	l.requireTrueDebt(contact, 200_000)
+	assertLedgerInvariant(t, l.db, l.sc.CenterID)
+
+	require.Equal(t, 1, summary.Changed)
+	require.Zero(t, summary.Mismatched)
+	require.Equal(t, 1, summary.NegativeTotal)
+}
+
+func TestRebuildRollsBackAContactThatDoesNotComeOutAtItsTrueDebt(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	f := seedOldModelPayment(l)
+	// Another family's payment sits on October: no replay of this contact's
+	// own payments can make its invoices add up to its own money.
+	stranger := l.contact()
+	l.allocate(l.payment(stranger, 200_000, "2026-10-20"), f.oct, 200_000, payments.AllocatedAuto)
 	l.settle()
 	l.migrate()
 
@@ -579,10 +619,11 @@ func TestRebuildRollsBackAContactThatDoesNotComeOutAtItsTrueDebt(t *testing.T) {
 	summary, seen := l.rebuild(true)
 
 	require.Equal(t, snap, l.snapshot(), "a mismatched contact is rolled back")
-	require.Equal(t, payments.RebuildMismatch, seen[contact].Outcome)
-	require.NotEqual(t, seen[contact].Outstanding, seen[contact].TrueDebt)
+	require.Equal(t, payments.RebuildMismatch, seen[f.contact].Outcome)
+	require.False(t, seen[f.contact].HasNegativeTotal)
 	require.Equal(t, 1, summary.Mismatched)
 	require.Zero(t, summary.Changed)
+	require.Zero(t, summary.NegativeTotal)
 }
 
 func TestRebuildSecondRunChangesNothing(t *testing.T) {
