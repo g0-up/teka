@@ -400,7 +400,9 @@ type ReconciliationResponse struct {
 // billed this period, plus any other contact whose earlier debt is above
 // zero. It mirrors how statements pick their send targets, so the review's
 // figure equals the sum of "Nợ kỳ trước" (less "Đang dư") across the
-// messages.
+// messages. An invoice with no charge and no adjustment does not bill its
+// contact: closing the period voids it (VoidInvoices), and statements skip
+// void invoices.
 func remindedPriorTotal(compute *PeriodCompute) int64 {
 	byContact := make(map[uuid.UUID]int64, len(compute.PriorDebts))
 	for _, debt := range compute.PriorDebts {
@@ -408,7 +410,9 @@ func remindedPriorTotal(compute *PeriodCompute) int64 {
 	}
 	billed := make(map[uuid.UUID]struct{}, len(compute.Invoices))
 	for _, ci := range compute.Invoices {
-		billed[ci.ContactID] = struct{}{}
+		if ci.CurrentCharge != 0 || ci.AdjustmentTotal != 0 {
+			billed[ci.ContactID] = struct{}{}
+		}
 	}
 	var total int64
 	for contactID, amount := range byContact {

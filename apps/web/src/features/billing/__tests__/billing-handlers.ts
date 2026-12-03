@@ -141,6 +141,8 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
   // Like the real backend: prior-only students are not billed students. The
   // footer nets earlier debt per contact and counts the contacts a reminder
   // goes to: every billed contact, plus any other contact that still owes.
+  // A row with nothing charged or adjusted is voided at close, so it does
+  // not bill its contact.
   const priorByContact = new Map<string, number>();
   for (const row of [...invoices, ...store.priorOnly]) {
     priorByContact.set(
@@ -148,7 +150,11 @@ function buildReviewResponse(nullInvoiceIds: boolean) {
       (priorByContact.get(row.contact_id) ?? 0) + row.prior_outstanding,
     );
   }
-  const billedContacts = new Set(invoices.map((row) => row.contact_id));
+  const billedContacts = new Set(
+    invoices
+      .filter((row) => row.current_charge !== 0 || row.adjustment_total !== 0)
+      .map((row) => row.contact_id),
+  );
   for (const [contactId, amount] of priorByContact) {
     if (billedContacts.has(contactId) || amount > 0) {
       totals.total_prior_outstanding += amount;

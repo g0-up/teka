@@ -447,11 +447,20 @@ func TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo(t *testing.T) {
 // TestRemindedPriorTotalCountsTheFamiliesTheRemindersGoTo pins the review
 // footer to the reminders: earlier debt is netted per contact, a contact
 // billed this period counts whatever its sign (the message prints its debt
-// or its credit), and any other contact counts only while it owes.
+// or its credit), and any other contact counts only while it owes. An
+// invoice with nothing charged or adjusted is voided at close, so it does
+// not make its contact billed.
 func TestRemindedPriorTotalCountsTheFamiliesTheRemindersGoTo(t *testing.T) {
 	billedFamily, owingFamily, creditFamily, nettedFamily := id.New(), id.New(), id.New(), id.New()
+	emptyInvoiceFamily, adjustedOnlyFamily := id.New(), id.New()
 	compute := &PeriodCompute{
-		Invoices: []ComputedInvoice{{StudentID: id.New(), ContactID: billedFamily}},
+		Invoices: []ComputedInvoice{
+			{StudentID: id.New(), ContactID: billedFamily, CurrentCharge: 200_000, TotalDue: 200_000},
+			// Enrolled with no billable session: voided at close, no reminder.
+			{StudentID: id.New(), ContactID: emptyInvoiceFamily},
+			// No session but an adjustment: issued at close, reminded.
+			{StudentID: id.New(), ContactID: adjustedOnlyFamily, AdjustmentTotal: -30_000, TotalDue: -30_000},
+		},
 		PriorDebts: []PriorDebt{
 			// The billed family's two children: one in credit, one departed
 			// and owing. The family nets to a credit and still counts.
@@ -465,16 +474,20 @@ func TestRemindedPriorTotalCountsTheFamiliesTheRemindersGoTo(t *testing.T) {
 			// credit: no reminder either.
 			{StudentID: id.New(), ContactID: nettedFamily, Amount: 50_000},
 			{StudentID: id.New(), ContactID: nettedFamily, Amount: -70_000},
+			// Only an empty invoice this period and a credit: no reminder.
+			{StudentID: id.New(), ContactID: emptyInvoiceFamily, Amount: -25_000},
+			// An adjustment-only invoice bills the family: its credit counts.
+			{StudentID: id.New(), ContactID: adjustedOnlyFamily, Amount: -10_000},
 		},
 	}
-	if got := remindedPriorTotal(compute); got != 150_000 {
-		t.Fatalf("remindedPriorTotal = %d, want 150000 (-50000 billed + 200000 owing)", got)
+	if got := remindedPriorTotal(compute); got != 140_000 {
+		t.Fatalf("remindedPriorTotal = %d, want 140000 (-50000 billed - 10000 adjusted-only + 200000 owing)", got)
 	}
 	resp := buildPreviewResponse(compute, nil)
-	if resp.Totals.TotalPriorOutstanding != 150_000 {
-		t.Fatalf("total_prior_outstanding = %d, want 150000", resp.Totals.TotalPriorOutstanding)
+	if resp.Totals.TotalPriorOutstanding != 140_000 {
+		t.Fatalf("total_prior_outstanding = %d, want 140000", resp.Totals.TotalPriorOutstanding)
 	}
-	if len(resp.PriorOnly) != 6 {
+	if len(resp.PriorOnly) != 8 {
 		t.Fatalf("every earlier debt no invoice row shows is listed, credits included; got %d", len(resp.PriorOnly))
 	}
 }
