@@ -3,6 +3,7 @@
 **Trạng thái:** Draft — chưa validate bằng phỏng vấn khách hàng
 **Người viết:** Nguyễn Văn Thược
 **Ngày:** 03/08/2026
+**Cập nhật 29/11/2026:** bổ sung các tính năng đã có trong code nhưng chưa có trong spec (R8–R16, mục 6) và ghi chú những chỗ code đã khác spec. Phần này viết theo code, không theo phỏng vấn.
 
 > **Cảnh báo trước khi đọc tiếp:** Spec này được viết từ giả thuyết, chưa có dữ liệu phỏng vấn. Toàn bộ phần Requirements chỉ nên đưa vào build sau khi hoàn thành tối thiểu 10 cuộc phỏng vấn chủ lớp. Nếu build trước, đây là một bản thiết kế đẹp cho một sản phẩm có thể không ai cần.
 
@@ -38,6 +39,8 @@ Phương án thay thế hiện tại (thuê trợ giảng làm sổ sách) đắ
 | Điểm số, nhận xét, giao bài, học liệu | Không liên quan tới dòng tiền. Là sản phẩm khác. |
 | Tính năng cho học sinh | Học sinh không có job đủ mạnh trong bài toán này. |
 | Cổng thanh toán tự động (thu hộ) | Cần giấy phép trung gian thanh toán hoặc đối tác. V1 chỉ hiển thị QR chuyển khoản, giáo viên tự xác nhận. |
+
+> **Hiện trạng code (29/11/2026):** hai dòng "Chat, bảng tin…" và "Điểm số, nhận xét, giao bài, học liệu" đã được build: chat nội bộ của lớp (giữa nhân sự, không phải với phụ huynh), sổ điểm, nhận xét theo buổi, giáo án và kho học liệu. Xem R12 và R13. Bảng trên giữ nguyên để lưu lại quyết định ban đầu; cần chốt lại xem đây là mở rộng phạm vi có chủ ý hay không.
 
 ## 4. Quyết định phạm vi quan trọng nhất
 
@@ -206,13 +209,111 @@ Công nợ **ghi nhận theo học sinh** (để biết mỗi lớp thu được
 - [ ] Given phụ huynh có 2 con và trả thiếu, When xem theo lớp, Then thấy rõ phần thiếu được phân bổ vào con nào
 - [ ] Given giáo viên nhắc nợ, When phụ huynh có 2 con cùng nợ, Then chỉ gửi một lời nhắc duy nhất
 
+### P0+ — Đã có trong code, chưa có trong spec gốc
+
+Các mục dưới đây được viết lại từ code (handler, service, migration, trang web), mô tả hành vi đang chạy chứ không phải yêu cầu mới. Thay đổi lớn nhất so với spec gốc: sản phẩm không còn là công cụ của **một** giáo viên mà là của **một trung tâm** có nhiều thành viên. Kỳ học phí vẫn tính theo từng giáo viên.
+
+**R8. Tài khoản, trung tâm, mời thành viên**
+- Đăng nhập bằng SĐT và mật khẩu. Phiên đăng nhập hết hạn sau 15 phút và được tự gia hạn trong tối đa 30 ngày.
+- Không có tự đăng ký. Tài khoản chỉ được tạo qua lời mời: owner gửi link gắn với SĐT, hạn 72 giờ, người được mời tự đặt tên và mật khẩu.
+- Quên mật khẩu: link đặt lại hạn 48 giờ, gửi qua Zalo khi gửi được. Owner không dùng được cách này mà phải đặt lại qua CLI.
+- Mỗi tài khoản thuộc tối đa một trung tâm tại một thời điểm.
+- Hồ sơ cá nhân gồm họ tên và múi giờ. Không đổi được SĐT, chưa có màn hình đổi mật khẩu.
+- CLI quản trị: `serve`, `migrate up|down|status`, `seed`, `create-center`, `reset-password`.
+
+**R9. Phân quyền theo vai trò** *(vượt P1 "phân quyền trợ giảng")*
+- Owner không gắn vai trò và có toàn quyền. Ba vai trò hệ thống là Giáo viên, Học vụ và Trợ giảng.
+- Owner chỉnh được quyền của từng vai trò, và cấp hoặc chặn thêm quyền cho từng thành viên.
+- Quyền hiệu lực = (quyền của vai trò ∪ quyền được cấp) − quyền bị chặn. Một số quyền kéo theo quyền khác, ví dụ `library.publish` kéo theo `library.read`.
+- SĐT phụ huynh chỉ hiện với owner hoặc người có `contacts.view_all`, ở mọi màn hình (danh bạ, thu tiền, đối chiếu Zalo).
+- Điểm danh: owner, Giáo viên và Trợ giảng làm được. Huỷ buổi: chỉ owner và Giáo viên.
+
+**R10. Vận hành lớp và buổi học** *(mở rộng R1, R2)*
+- Lớp có hai loại: *có lịch* (bắt buộc có lịch cố định trong tuần) và *tự học* (không có lịch). Có thống kê lớp, kiểm tra lịch trống, lưu trữ lớp và danh sách lớp đang tuyển sinh. Không xoá được lớp còn học sinh đang học.
+- Nhân sự lớp: owner gán giáo viên và trợ giảng. Mỗi lớp chỉ có một giáo viên chính.
+- Lời mời nhận lớp: owner mời, giáo viên chấp nhận hoặc từ chối, owner nhắc, huỷ hoặc xác nhận. Khi xác nhận vai trò giáo viên, lớp được bàn giao tự động.
+- Bàn giao lớp: chuyển lớp cùng các buổi sắp tới sang giáo viên mới.
+- Đơn giá lớp lấy mặc định từ khoá học, và được chốt vào bản ghi ghi danh tại lúc ghi danh. Ghi danh có ngày bắt đầu (mặc định hôm nay) và ngày kết thúc (tính cả ngày cuối).
+- Buổi học không tạo tay: khi mở danh sách, hệ thống tự sinh buổi theo lịch lớp. Có thể thêm buổi bù ngoài lịch, nhưng mỗi lớp tối đa một buổi mỗi ngày.
+- Huỷ buổi chỉ làm được khi buổi chưa xác nhận điểm danh. Mở lại chỉ áp dụng cho buổi đã huỷ.
+- Điểm danh có bốn trạng thái: có mặt, muộn, vắng, có phép. Web cảnh báo khi buổi thuộc kỳ đã chốt.
+
+**R11. Học sinh, phụ huynh và nhập Excel** *(mở rộng R1)*
+- Học sinh gồm họ tên, một ghi chú ngắn và đúng một phụ huynh. Xoá học sinh là **ẩn danh hoá**: kết thúc các ghi danh đang mở, đổi tên thành "Đã xoá", giữ lịch sử điểm danh.
+- Trang Học sinh hợp nhất có các tab Tất cả, Theo lớp, Chưa vào lớp và Người liên hệ. Ai không có quyền xem toàn trung tâm chỉ thấy học sinh mình tạo hoặc đang học lớp mình dạy.
+- Phụ huynh: họ tên, SĐT (một giáo viên không có hai phụ huynh trùng SĐT) và liên kết Zalo. Không xoá được phụ huynh còn con đang học.
+- Nhập Excel:
+  - tải file mẫu gồm sheet `Lop` và `HocSinh`, chạy kiểm tra thử (mặc định), rồi mới nhập thật;
+  - file tối đa 2 MB, mỗi sheet tối đa 500 dòng, tối đa 10 lần mỗi phút;
+  - chỉ cần một dòng lỗi là cả lần nhập bị huỷ;
+  - phụ huynh đã có SĐT trong hệ thống thì được dùng lại.
+
+**R12. Giảng dạy** *(trước đây là Non-Goal)*
+- Sổ lớp: chương trình học của lớp, nhận xét theo buổi, điểm theo buổi trên thang 0–10.
+- Giáo án đi theo luồng nháp → chờ duyệt → duyệt *hoặc* yêu cầu làm lại (bắt buộc ghi chú) → mở lại. Màn hình Duyệt giáo án dành cho người có quyền `teaching.review_queue`.
+- Điểm thành phần: bộ đầu điểm chép từ chương trình mẫu, chấm theo buổi. Đồng bộ lại vẫn giữ những đầu điểm đã chấm.
+- Áp chương trình mẫu vào lớp (chỉ owner): chép bài học và bộ đầu điểm trong một thao tác. Nếu lớp đã có chương trình khác, hệ thống hỏi xác nhận trước khi ghi đè.
+- Chat nội bộ của lớp giữa nhân sự, tải tin theo trang. Tác giả hoặc owner xoá được tin.
+
+**R13. Học liệu, khoá học, lộ trình** *(trước đây là Non-Goal và Parking lot)*
+- Chương trình mẫu có phiên bản theo luồng nháp → phát hành (khoá nội dung) → lưu trữ. Mỗi chương trình chỉ có một bản nháp; bản nháp mới chép toàn bộ từ bản phát hành gần nhất. Mỗi phiên bản gồm:
+  - bài học (theo lịch hoặc tự học), có nhân bản và sắp xếp;
+  - nhóm bài tập;
+  - các trường nhật ký buổi học;
+  - bộ đầu điểm có trọng số, tối đa 20 đầu điểm.
+- Ngân hàng nội dung (link, tài liệu, video…) và ngân hàng bài tập (độ khó 1–5, kỹ năng, cấp độ, tag).
+- Khoá học gồm mã, đơn giá mặc định, chương trình mẫu mặc định và tối đa 20 gói học phí. **Gói học phí chưa được dùng khi tính học phí**, hiện chỉ để hiển thị; Mục 4 vẫn giữ nguyên.
+- Lộ trình học gồm nhiều chặng, mỗi chặng tối đa 20 khoá học. Giao diện nằm trong mục Khoá học.
+
+**R14. Gửi thông báo qua Zalo cá nhân** *(hiện thực R5, R6; trả lời Q1)*
+- Có hai loại lượt gửi: gửi bảng kê, và nhắc nợ (chỉ gửi cho phụ huynh còn nợ).
+- Bảng kê: mỗi phụ huynh một bảng cho mỗi kỳ đã chốt, có link token hạn 90 ngày và mã VietQR. Link trả về 404 nếu đã bị thu hồi, đã hết hạn hoặc phụ huynh đã trả đủ.
+- Mỗi tin tối đa 1000 ký tự; khi vượt, phần chi tiết từng con được rút gọn.
+- Xem trước chia phụ huynh thành ba nhóm: gửi tự động được, đã ghép Zalo nhưng chưa là bạn, và chưa ghép.
+- Kênh gửi:
+  - *Zalo cá nhân:* giáo viên liên kết Zalo của mình bằng QR. Hệ thống dùng giao thức Zalo **không chính thức** để gửi tin văn bản, tìm tài khoản theo SĐT (tối đa 200 số mỗi lần) và gửi lời mời kết bạn. Thông tin đăng nhập được mã hoá khi lưu.
+  - *Gửi tay (mặc định):* giáo viên copy nội dung rồi đánh dấu đã gửi. Kênh này dùng cho phụ huynh chưa ghép Zalo.
+- Gửi tự động chạy nền:
+  - các tin cách nhau ngẫu nhiên 3–8 giây, mỗi lượt tối đa 50 tin để tránh tài khoản bị Zalo khoá;
+  - kiểm tra lại quyền trước mỗi tin;
+  - dừng khi phiên Zalo hết hạn hoặc gặp 3 lỗi liên tiếp, và tiếp tục lại được sau;
+  - mỗi giáo viên chỉ chạy một lượt gửi tại một thời điểm.
+- ZNS và SMS có trong schema API nhưng chưa dùng được: ZNS báo chưa cấu hình, SMS chưa có bộ gửi.
+
+**R15. Thu tiền, điều chỉnh và công nợ** *(hiện thực R4, R7; trả lời Q5, Q8)*
+- Ghi nhận khoản thu theo phụ huynh (tiền mặt, chuyển khoản hoặc khác). Hệ thống phân bổ ngay xuống hoá đơn của từng con theo thứ tự: kỳ cũ trước, rồi lớp bắt đầu sớm hơn. Trong mỗi hoá đơn, nợ cũ được trừ trước phát sinh mới.
+- Phần trả dư thành tiền dư chưa phân bổ, không tự áp vào kỳ sau.
+- Giáo viên sửa phân bổ tay được. Khoản thu không bị xoá mà được đảo bằng một bút toán ngược.
+- Chốt sổ:
+  - có xem trước và lưu nháp;
+  - không chốt được khi còn buổi đã qua chưa điểm danh;
+  - khi chốt, hoá đơn bằng 0 bị huỷ, các hoá đơn còn lại được phát hành và kỳ bị khoá.
+- Điều chỉnh tay cộng hoặc trừ tiền, bắt buộc ghi lý do (tối đa 500 ký tự).
+- Sửa điểm danh sau khi chốt: hoá đơn cũ giữ nguyên, phần chênh lệch chuyển sang kỳ đang mở kế tiếp (tạo kỳ mới nếu chưa có).
+- Bảng thu tiền xem theo phụ huynh hoặc theo lớp, gồm tổng phải thu, đã thu, còn thiếu, số phụ huynh đã đóng / chưa đóng / đóng thiếu. Tab Người liên hệ có công nợ theo tháng.
+
+**R16. Công việc, nhật ký, tổng quan**
+- Bảng công việc Kanban: mặc định 3 cột, tối đa 8, đổi màu cột được. Lọc theo của tôi / quá hạn / hôm nay / chưa giao. Kéo thả thẻ và khôi phục thẻ đã xoá. Chỉ người tạo hoặc owner sửa được nội dung thẻ; người được giao chỉ chuyển cột.
+- Nhật ký hoạt động ghi đăng nhập/đăng xuất, thay đổi phân quyền, bàn giao và mọi request thay đổi dữ liệu. Lọc được theo người, hành động, đối tượng và khoảng ngày.
+- Tổng quan: cảnh báo buổi chưa điểm danh (hiện thực R2), số học sinh, điểm danh trong tháng, số phải thu và số đã thu (chỉ hiện khi kỳ đã chốt).
+
+**Chỗ code đang khác spec — cần quyết định**
+
+| Spec | Code hiện tại | Ghi chú |
+|---|---|---|
+| R3: tính tiền theo **số buổi có mặt** | Mọi trạng thái điểm danh (có mặt, muộn, vắng, có phép) đều tính tiền; số buổi vắng chỉ để hiển thị | `apps/api/internal/features/attendance/model.go` |
+| R5, US phụ huynh 1–3: link chi tiết có danh sách buổi và QR | Tin nhắn vẫn gửi link `/s/<token>`, nhưng trang web này đã bị gỡ (commit `3db290f`); API công khai `/public/statements` vẫn còn | Phụ huynh bấm link sẽ gặp trang không tìm thấy, trừ khi proxy production xử lý đường dẫn này |
+| R4: kỳ đã chốt bị khoá | Điều chỉnh tay trên hoá đơn của kỳ đã chốt chỉ bị chặn ở web, API vẫn cho phép | `apps/api/internal/features/billing/adjustment.go` |
+| P1: xử lý nghỉ có phép | Đã có trạng thái "có phép" nhưng vẫn tính tiền như có mặt | Liên quan dòng R3 |
+
 ### P1 — Should have (sau khi V1 chạy đúng)
 
 - **Bảng "tiền đang thất thoát"**: nợ cũ chưa thu, buổi đã dạy chưa tính, học sinh có mặt nhưng chưa có trong danh sách thu. Đây là tính năng đồng thời là luận điểm bán hàng mạnh nhất — nó quy nỗi đau ra tiền.
 - Mã QR chuyển khoản có nội dung đối soát tự sinh, khớp giao dịch bán tự động
 - Nhắc nợ tự động sau X ngày
-- Xử lý nghỉ có phép và học bù sang lớp khác
-- Phân quyền trợ giảng: điểm danh được, không xem được tiền
+- Xử lý nghỉ có phép và học bù sang lớp khác *(một phần: đã có trạng thái "có phép" và buổi bù trong cùng lớp, xem R10; chưa có học bù sang lớp khác)*
+- Phân quyền trợ giảng: điểm danh được, không xem được tiền *(cấu hình được bằng phân quyền theo vai trò, xem R9)*
+- Nhắc nợ *(đã có nhắc nợ thủ công, xem R14; chưa tự động theo số ngày)*
 - Thêm liên hệ phụ (bố và mẹ cùng nhận thông báo). Khi làm, quan hệ chuyển từ 1:n sang n:n và phải bổ sung khái niệm liên hệ chính để tránh đếm nợ hai lần.
 
 ### P2 — Future considerations (thiết kế để không chặn đường)
@@ -221,7 +322,7 @@ Công nợ **ghi nhận theo học sinh** (để biết mỗi lớp thu được
 - Xuất hồ sơ minh bạch phục vụ yêu cầu công khai theo TT29/2024 và TT19/2026
 - Xếp lịch nhiều ca, cảnh báo trùng giờ/trùng phòng
 - Thu hộ qua cổng thanh toán, ăn phí giao dịch
-- Điểm số, nhận xét, giao bài
+- Điểm số, nhận xét, giao bài *(đã có điểm số, nhận xét và giáo án, xem R12)*
 
 **Ràng buộc kiến trúc cần giữ từ V1:** mô hình dữ liệu phải tách rời `buổi học` — `sự có mặt` — `khoản phải thu` — `khoản đã thu`. Nếu gộp học phí vào bản ghi học sinh, toàn bộ P1 và P2 sẽ phải viết lại.
 
@@ -256,7 +357,7 @@ Chu kỳ đánh giá phải tính theo **tháng**, không theo tuần: sản ph�
 
 | # | Câu hỏi | Ai trả lời |
 |---|---|---|
-| Q1 | Gửi tin nhắn hàng loạt qua Zalo bằng cơ chế nào? Zalo OA/ZNS có yêu cầu duyệt template, có chi phí theo tin, và có ràng buộc ngành nghề. Nếu không dùng được, phương án dự phòng là gì (sinh sẵn nội dung để giáo viên tự gửi, hay SMS)? Tôi chưa nắm chắc điều kiện ZNS hiện hành — cần kiểm chứng trực tiếp. | Engineering |
+| Q1 | Gửi tin nhắn hàng loạt qua Zalo bằng cơ chế nào? Zalo OA/ZNS có yêu cầu duyệt template, có chi phí theo tin, và có ràng buộc ngành nghề. Nếu không dùng được, phương án dự phòng là gì (sinh sẵn nội dung để giáo viên tự gửi, hay SMS)? Tôi chưa nắm chắc điều kiện ZNS hiện hành — cần kiểm chứng trực tiếp. **Code hiện tại:** gửi qua Zalo cá nhân của giáo viên bằng giao thức không chính thức, kèm kênh gửi tay; ZNS và SMS chưa dùng được (R14). Rủi ro tài khoản bị khoá vẫn còn mở. | Engineering |
 | Q2 | **Đã thu hẹp, chưa đóng.** Phạm vi dữ liệu đã giới hạn ở tên + ngày nhập học + lớp (xem R1). Việc này giảm rủi ro nhưng **không miễn trừ nghĩa vụ**: tên học sinh vẫn là dữ liệu cá nhân của trẻ em. Nghị định 13/2023 có quy định riêng về xử lý dữ liệu trẻ em, theo tôi nhớ là yêu cầu đồng ý của cả cha mẹ/người giám hộ và của chính trẻ từ đủ 7 tuổi trở lên — **tôi không chắc chắn về mốc tuổi và phạm vi áp dụng, phải đọc lại văn bản gốc.** Hai việc còn phải chốt: (a) xác định bạn là bên kiểm soát hay bên xử lý dữ liệu — nếu để giáo viên là bên kiểm soát và bạn là bên xử lý, phần lớn nghĩa vụ lấy đồng ý chuyển sang giáo viên, đổi lại bạn phải cung cấp công cụ để họ làm việc đó; (b) cơ chế thu thập đồng ý ở thời điểm nhập học. | Legal |
 | Q3 | Thông tư 19/2026 (ban hành 31/3/2026) sửa đổi những gì trong TT29/2024? Nếu quy định siết chặt thêm, thị trường có thể co lại — hoặc ngược lại, yêu cầu công khai minh bạch sẽ trở thành wedge bán hàng. Chưa đọc được toàn văn. | Stakeholder |
 | Q4 | Mô hình học phí "trả sau theo buổi thực học" chiếm bao nhiêu phần trăm thị trường thực tế? Nếu dưới 30%, quyết định ở Mục 4 sai. | Nghiên cứu thị trường |
@@ -265,7 +366,7 @@ Chu kỳ đánh giá phải tính theo **tháng**, không theo tuần: sản ph�
 
 | # | Câu hỏi | Ai trả lời |
 |---|---|---|
-| Q5 | Khi giáo viên sửa điểm danh sau khi đã gửi thông báo cho phụ huynh: gửi lại thông báo mới hay chuyển chênh lệch sang kỳ sau? | Product |
+| Q5 | Khi giáo viên sửa điểm danh sau khi đã gửi thông báo cho phụ huynh: gửi lại thông báo mới hay chuyển chênh lệch sang kỳ sau? **Code hiện tại:** chuyển chênh lệch sang kỳ đang mở kế tiếp (R15). | Product |
 | Q6 | ~~Link phụ huynh có nên hết hạn không?~~ **Đã chốt:** tóm tắt gửi thẳng trong tin nhắn Zalo, chi tiết đặt sau link có token, hết hiệu lực sau khi thanh toán xong hoặc sau 90 ngày. Xem R5. | Đã đóng |
 | Q7 | Giáo viên có cần xem lịch sử học phí các kỳ trước ngay từ V1 không? | Nghiên cứu người dùng |
 | Q8 | Phụ huynh có nhiều con trả thiếu tổng số tiền — phân bổ thế nào? Đề xuất mặc định: trả nợ cũ trước, rồi phát sinh kỳ này; trong cùng mức thì chia theo thứ tự lớp bắt đầu sớm hơn. Giáo viên phải override được. **Đang chạy (12/2026):** FIFO theo phiếu cũ nhất trên toàn trung tâm, không phân biệt giáo viên, nên tiền có thể trừ vào phiếu của giáo viên khác trước; giáo viên phân bổ tay được. Cần kiểm chứng xem giáo viên thực tế xử lý ra sao — nhiều người có thể coi đây là "nợ của gia đình" chứ không phân bổ theo từng con. | Product + Nghiên cứu người dùng |
@@ -291,4 +392,4 @@ Chu kỳ đánh giá phải tính theo **tháng**, không theo tuần: sản ph�
 
 ## 10. Parking lot
 
-Ý tưởng tốt nhưng không thuộc phạm vi hiện tại: quản lý tuyển sinh và lead; marketing cho lớp học; kết nối phụ huynh tìm giáo viên; học liệu và ngân hàng đề; ứng dụng cho học sinh; báo cáo thuế và kế toán cho trung tâm.
+Ý tưởng tốt nhưng không thuộc phạm vi hiện tại: quản lý tuyển sinh và lead; marketing cho lớp học; kết nối phụ huynh tìm giáo viên; học liệu và ngân hàng đề *(đã build, xem R13)*; ứng dụng cho học sinh; báo cáo thuế và kế toán cho trung tâm.
