@@ -150,8 +150,12 @@ draft or a void moved no money, so its contact is left alone.
   `opening_balance` back into `total_due` while the allocations already
   follow the new model, so every affected total would be wrong.
 
-The release runs in this order, with the new image already set as
-`API_IMAGE`. `$COMPOSE` stands for the full
+The release runs in this order. Leave `API_IMAGE` on the **previous** image
+until step 3 switches it: the `api` service waits for the `migrate` service,
+which runs `migrate up` from `API_IMAGE`, so any `$COMPOSE up` while the new
+image is set applies 000039. Before step 3 that would migrate without a
+confirmed backup; after a rollback it would migrate again. `$COMPOSE` stands
+for the full
 `docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.homelab.yml`
 prefix from [Validate and start](#validate-and-start). `teka-db` publishes no
 host port (see [Operator-run PostgreSQL](#operator-run-postgresql)), so every
@@ -179,11 +183,16 @@ connection string in `.env.production` is not used on the host.
 
    Go on only if `pg_dump` exited 0, the file is non-empty and 0600, and the
    last command prints a count above zero. Otherwise start the API again
-   (`$COMPOSE up -d api`; nothing has changed yet) and investigate.
+   with `$COMPOSE up -d api` and investigate: `API_IMAGE` is still the
+   previous image, so its `migrate` step has nothing to apply and nothing has
+   changed.
 3. Note the current version with
    `$COMPOSE run --rm --no-deps migrate migrate status` (a restore brings it
-   back), then migrate: `$COMPOSE run --rm --no-deps migrate`, after which
-   `migrate status` must report version 39.
+   back). Only now set `API_IMAGE` in `.env.production` to the new image,
+   then migrate: `$COMPOSE run --rm --no-deps migrate`, after which
+   `migrate status` must report version 39. From here on, every rollback
+   branch below sets `API_IMAGE` back to the previous image before any
+   `$COMPOSE up`.
 4. Rebuild the payment allocations of every live center. List the centers
    with
    `docker exec teka-db psql -U teka -d teka -Atc "SELECT id FROM centers WHERE deleted_at IS NULL ORDER BY id"`
@@ -214,10 +223,11 @@ connection string in `.env.production` is not used on the host.
      a floor, differs from its true debt plus the credit no invoice has room
      for, or an invoice would hold more than its total. Nothing has been
      written yet, so roll back: with the new image still set, run
-     `$COMPOSE run --rm --no-deps migrate migrate down` (one step), set
-     `API_IMAGE` back to the previous image, start the API, and investigate the `mismatch`
-     contacts in the log (`contact` lines, with outstanding, true debt and
-     credit) before trying the release again.
+     `$COMPOSE run --rm --no-deps migrate migrate down` (one step), then set
+     `API_IMAGE` back to the previous image, and only then start the API with
+     `$COMPOSE up -d api`. Investigate the `mismatch` contacts in the log
+     (`contact` lines, with outstanding, true debt and credit) before trying
+     the release again.
    - **Counts differ from the rehearsal: stop.** The dry run's `skipped` count
      per reason and the `contacts with an invoice below zero` count should
      match the rehearsal on the restored copy. A clear difference means the
@@ -257,7 +267,7 @@ connection string in `.env.production` is not used on the host.
 #### Restore the pre-migration backup
 
 Use this only to roll back after `rebuild-allocations --apply` has run (before
-it, `migrate down 1` is enough). It replaces the whole database with the dump
+it, the `migrate down` rollback in step 4 is enough). It replaces the whole database with the dump
 from step 2, so anything written since — there should be nothing, the API
 being stopped — is lost.
 
@@ -270,8 +280,9 @@ docker exec -i teka-db pg_restore -U teka -d teka \
 ```
 
 `--single-transaction` makes the restore all or nothing: on any error the
-database stays as it was. Then set `API_IMAGE` back to the previous image,
-check that `$COMPOSE run --rm --no-deps migrate migrate status` reports the
+database stays as it was. Then set `API_IMAGE` back to the previous image
+before any `$COMPOSE up` (the new image would migrate the restored database
+again), check that `$COMPOSE run --rm --no-deps migrate migrate status` reports the
 version noted in step 3, and start the API with `$COMPOSE up -d api`.
 
 ## Topology
