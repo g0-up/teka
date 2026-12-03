@@ -118,9 +118,12 @@ type PreviewTotals struct {
 	TotalPriorOutstanding int64 `json:"total_prior_outstanding"`
 }
 
-// PriorOnlyStudent is a student who still owes (or holds a credit) on the
-// same teacher's earlier periods but has no fee in this period — typically
-// one who has left. Listed beside the invoices so the review shows every
+// PriorOnlyStudent is earlier debt (or credit) on the same teacher's
+// periods that no invoice row of this period shows: a student with no fee
+// in this period — typically one who has left — or a student whose earlier
+// invoices went to a contact other than this period's. ContactID and
+// ContactName are that earlier contact, the one the period's reminder for
+// this debt goes to. Listed beside the invoices so the review shows every
 // debt the period's reminders will ask for; it is not an invoice and has
 // nothing to adjust or close.
 type PriorOnlyStudent struct {
@@ -135,12 +138,17 @@ type PriorOnlyStudent struct {
 // the period with their per-class session counts, amounts, adjustments, and
 // a grand total. GET /preview returns it unpersisted; POST /draft returns
 // the same shape after writing it, with invoice_id populated. PriorOnly
-// lists the students with earlier debt but no fee this period; it is never
-// null.
+// lists the earlier debt no invoice row shows; it is never null.
 type PreviewResponse struct {
 	Invoices  []PreviewInvoice   `json:"invoices"`
 	PriorOnly []PriorOnlyStudent `json:"prior_only"`
 	Totals    PreviewTotals      `json:"totals"`
+}
+
+// studentContact keys earlier debt by student and the contact it is
+// addressed to.
+type studentContact struct {
+	student, contact uuid.UUID
 }
 
 // buildPreviewResponse renders one PeriodCompute as the wire response both
@@ -151,6 +159,10 @@ type PreviewResponse struct {
 // database (a zeroed line, never a deleted one) but add nothing a teacher
 // needs to review.
 func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UUID]uuid.UUID) *PreviewResponse {
+	priorByPair := make(map[studentContact]PriorDebt, len(compute.PriorDebts))
+	for _, debt := range compute.PriorDebts {
+		priorByPair[studentContact{debt.StudentID, debt.ContactID}] = debt
+	}
 	invoices := make([]PreviewInvoice, 0, len(compute.Invoices))
 	var totals PreviewTotals
 	for _, ci := range compute.Invoices {
@@ -172,7 +184,7 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 			})
 		}
 
-		prior := compute.PriorOutstandingByStudent[ci.StudentID].Amount
+		prior := priorByPair[studentContact{ci.StudentID, ci.ContactID}].Amount
 		var invoiceID *uuid.UUID
 		if resolvedID, ok := invoiceIDByStudent[ci.StudentID]; ok {
 			idCopy := resolvedID
@@ -205,17 +217,17 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 		return invoices[i].StudentID.String() < invoices[j].StudentID.String()
 	})
 
-	billed := make(map[uuid.UUID]struct{}, len(compute.Invoices))
+	billed := make(map[studentContact]struct{}, len(compute.Invoices))
 	for _, ci := range compute.Invoices {
-		billed[ci.StudentID] = struct{}{}
+		billed[studentContact{ci.StudentID, ci.ContactID}] = struct{}{}
 	}
 	priorOnly := make([]PriorOnlyStudent, 0)
-	for studentID, debt := range compute.PriorOutstandingByStudent {
-		if _, ok := billed[studentID]; ok {
+	for _, debt := range compute.PriorDebts {
+		if _, ok := billed[studentContact{debt.StudentID, debt.ContactID}]; ok {
 			continue
 		}
 		priorOnly = append(priorOnly, PriorOnlyStudent{
-			StudentID:        studentID,
+			StudentID:        debt.StudentID,
 			ContactID:        debt.ContactID,
 			StudentName:      debt.StudentName,
 			ContactName:      debt.ContactName,
@@ -227,7 +239,10 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 		if priorOnly[i].StudentName != priorOnly[j].StudentName {
 			return priorOnly[i].StudentName < priorOnly[j].StudentName
 		}
-		return priorOnly[i].StudentID.String() < priorOnly[j].StudentID.String()
+		if priorOnly[i].StudentID != priorOnly[j].StudentID {
+			return priorOnly[i].StudentID.String() < priorOnly[j].StudentID.String()
+		}
+		return priorOnly[i].ContactID.String() < priorOnly[j].ContactID.String()
 	})
 
 	return &PreviewResponse{Invoices: invoices, PriorOnly: priorOnly, Totals: totals}

@@ -135,18 +135,21 @@ type Repository interface {
 	// per invoice for every invoice in periodID, keyed by invoice_id. An
 	// invoice absent from the result has no adjustments.
 	AdjustmentTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error)
-	// PriorOutstandingByStudent sums, per student, what is still owed on the
-	// invoices of every earlier period of the same teacher in the same
-	// center (period_start before periodID's): total_due - paid_amount over
-	// issued, partially_paid and paid invoices. A draft is not billed yet
-	// and a void is cancelled, so neither counts; an overpaid invoice counts
-	// as a negative amount. Students whose sum is zero are left out. A
-	// soft-deleted period, current or earlier, contributes nothing. Each
-	// entry also carries the student's live name and current contact, so a
-	// student with no invoice in periodID can still be shown. One query for
-	// the whole period. a must anchor the period's own teacher/center: that
-	// anchor keeps another teacher's periods out.
-	PriorOutstandingByStudent(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error)
+	// PriorDebts sums, per student and the contact the invoices were
+	// addressed to, what is still owed on the invoices of every earlier
+	// period of the same teacher in the same center (period_start before
+	// periodID's): total_due - paid_amount over issued, partially_paid and
+	// paid invoices. A draft is not billed yet and a void is cancelled, so
+	// neither counts; an overpaid invoice counts as a negative amount. Pairs
+	// whose sum is zero are left out. A soft-deleted period, current or
+	// earlier, contributes nothing. Grouping by the invoices' contact, not
+	// the student's current one, matches who the period's statements remind:
+	// a student who changed contact keeps the old debt with the old contact.
+	// Each entry carries the live student and contact names, so a student
+	// with no invoice in periodID can still be shown. One query for the whole
+	// period. a must anchor the period's own teacher/center: that anchor
+	// keeps another teacher's periods out.
+	PriorDebts(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) ([]PriorDebt, error)
 	// UpsertInvoice writes one row on the natural key uq_invoices
 	// (period_id, student_id): inserts when absent, refreshes the
 	// contact/name snapshots and money columns when the existing row is
@@ -629,17 +632,18 @@ func (r *gormRepository) TeacherTimezone(ctx context.Context, teacherID uuid.UUI
 	return timezones[0], nil
 }
 
-// priorOutstandingByStudentQuery resolves the current period (cur) under the
+// priorDebtsQuery resolves the current period (cur) under the
 // anchor first, then sums the billed invoices of every earlier period of
 // that same teacher, so a foreign periodID yields no rows at all. Payments
 // are still allocated FIFO across every invoice of the contact in the
 // center; this figure only drops once FIFO reaches this teacher's invoices.
-// Names and contact come from the live student and contact rows, with no
-// deleted_at filter, exactly as TallyAttendance resolves them: a student who
-// has left (the usual reason for owing only on earlier periods) must still
-// resolve. invoices' ON DELETE RESTRICT keys keep both rows present.
-const priorOutstandingByStudentQuery = `
-	SELECT i.student_id AS student_id, s.contact_id AS contact_id,
+// The contact is the invoices' own, as statements group it; names come from
+// the live student and contact rows, with no deleted_at filter, exactly as
+// TallyAttendance resolves them: a student who has left (the usual reason
+// for owing only on earlier periods) must still resolve. invoices' ON
+// DELETE RESTRICT keys keep both rows present.
+const priorDebtsQuery = `
+	SELECT i.student_id AS student_id, i.contact_id AS contact_id,
 	       s.full_name AS student_name, c.full_name AS contact_name,
 	       SUM(i.total_due - i.paid_amount) AS amount
 	FROM billing_periods cur
@@ -647,27 +651,23 @@ const priorOutstandingByStudentQuery = `
 	                       AND bp.period_start < cur.period_start
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	JOIN students s         ON s.id = i.student_id AND s.center_id = i.center_id
-	JOIN contacts c         ON c.id = s.contact_id AND c.center_id = s.center_id
+	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
 	  AND cur.deleted_at IS NULL AND bp.deleted_at IS NULL
 	  AND i.status IN ('issued', 'partially_paid', 'paid')
-	GROUP BY i.student_id, s.contact_id, s.full_name, c.full_name
+	GROUP BY i.student_id, i.contact_id, s.full_name, c.full_name
 	HAVING SUM(i.total_due - i.paid_amount) <> 0
 `
 
-func (r *gormRepository) PriorOutstandingByStudent(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error) {
+func (r *gormRepository) PriorDebts(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) ([]PriorDebt, error) {
 	var rows []PriorDebt
 	err := database.FromContext(ctx, r.db).
-		Raw(priorOutstandingByStudentQuery, periodID, a.CenterID, a.TeacherID).
+		Raw(priorDebtsQuery, periodID, a.CenterID, a.TeacherID).
 		Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[uuid.UUID]PriorDebt, len(rows))
-	for _, rr := range rows {
-		out[rr.StudentID] = rr
-	}
-	return out, nil
+	return rows, nil
 }
 
 func (r *gormRepository) AdjustmentTotals(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]int64, error) {

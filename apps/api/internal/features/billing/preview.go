@@ -23,17 +23,19 @@ type PeriodCompute struct {
 	// ExistingByStudent is this period's already-stored invoices (from any
 	// earlier draft or issue), keyed by student_id.
 	ExistingByStudent map[uuid.UUID]Invoice
-	// PriorOutstandingByStudent is each student's live debt on the same
-	// teacher's earlier periods (negative for a credit), including students
-	// with nothing in this period. Shown on the review screen beside this
-	// period's figures, never added into them. Filled by ComputePeriod only:
-	// Close persists invoices and has no use for it.
-	PriorOutstandingByStudent map[uuid.UUID]PriorDebt
+	// PriorDebts is the live debt on the same teacher's earlier periods
+	// (negative for a credit), one entry per student and the contact those
+	// invoices were addressed to, including students with nothing in this
+	// period. Shown on the review screen beside this period's figures, never
+	// added into them. Filled by ComputePeriod only: Close persists invoices
+	// and has no use for it.
+	PriorDebts []PriorDebt
 }
 
 // PriorDebt is one student's live debt on the same teacher's earlier
-// periods, with the live names and current contact needed to show a student
-// who has no invoice in the period under review.
+// periods under one contact — the one those invoices, and so the period's
+// reminder, are addressed to — with the live names needed to show a
+// student who has no invoice in the period under review.
 type PriorDebt struct {
 	StudentID   uuid.UUID
 	ContactID   uuid.UUID
@@ -45,7 +47,7 @@ type PriorDebt struct {
 // ComputePeriod runs the R3 formula for one billing period: attendance tally
 // + adjustments in, one ComputedInvoice per student out. No earlier period's
 // debt is copied in — it stays on that period's own invoice; the live sum of
-// it is read alongside, for display only (PriorOutstandingByStudent). It is
+// it is read alongside, for display only (PriorDebts). It is
 // read-only — no repository method it calls writes anything — so Preview
 // calls it directly and Draft calls it before opening its transaction. sc
 // authorizes the initial GetPeriod; every subsequent repository call is
@@ -61,7 +63,7 @@ func ComputePeriod(ctx context.Context, repo Repository, sc authctx.Scope, perio
 	if err != nil {
 		return nil, err
 	}
-	if compute.PriorOutstandingByStudent, err = repo.PriorOutstandingByStudent(ctx, a, periodID); err != nil {
+	if compute.PriorDebts, err = repo.PriorDebts(ctx, a, periodID); err != nil {
 		return nil, err
 	}
 	return compute, nil

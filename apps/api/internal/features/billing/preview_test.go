@@ -60,17 +60,18 @@ func (f *previewFakeRepository) AdjustmentTotals(_ context.Context, _ authctx.An
 	return out, nil
 }
 
-// PriorOutstandingByStudent mirrors the real query over the fake's
-// invoices: billed invoices of the same teacher and center on periods that
-// start before periodID's, summed per student, zero sums left out. With no
-// student or contact rows to read, names and contact come from the invoices'
+// PriorDebts mirrors the real query over the fake's invoices: billed
+// invoices of the same teacher and center on periods that start before
+// periodID's, summed per student and invoice contact, zero sums left out.
+// With no student or contact rows to read, names come from the invoices'
 // own snapshots.
-func (f *previewFakeRepository) PriorOutstandingByStudent(_ context.Context, a authctx.Anchor, periodID uuid.UUID) (map[uuid.UUID]PriorDebt, error) {
-	out := map[uuid.UUID]PriorDebt{}
+func (f *previewFakeRepository) PriorDebts(_ context.Context, a authctx.Anchor, periodID uuid.UUID) ([]PriorDebt, error) {
 	cur, ok := f.periods[periodID]
 	if !ok || cur.TeacherID != a.TeacherID || cur.CenterID != a.CenterID {
-		return out, nil
+		return nil, nil
 	}
+	sums := map[studentContact]PriorDebt{}
+	var order []studentContact
 	for _, inv := range f.invoices {
 		bp, ok := f.periods[inv.PeriodID]
 		if !ok || bp.TeacherID != cur.TeacherID || bp.CenterID != cur.CenterID || !bp.PeriodStart.Before(cur.PeriodStart) {
@@ -78,18 +79,23 @@ func (f *previewFakeRepository) PriorOutstandingByStudent(_ context.Context, a a
 		}
 		switch inv.Status {
 		case InvoiceIssued, InvoicePartiallyPaid, InvoicePaid:
-			debt := out[inv.StudentID]
+			key := studentContact{inv.StudentID, inv.ContactID}
+			debt, seen := sums[key]
+			if !seen {
+				order = append(order, key)
+			}
 			debt.StudentID = inv.StudentID
 			debt.ContactID = inv.ContactID
 			debt.StudentName = inv.StudentName
 			debt.ContactName = inv.ContactName
 			debt.Amount += inv.TotalDue - inv.PaidAmount
-			out[inv.StudentID] = debt
+			sums[key] = debt
 		}
 	}
-	for sid, debt := range out {
-		if debt.Amount == 0 {
-			delete(out, sid)
+	var out []PriorDebt
+	for _, key := range order {
+		if debt := sums[key]; debt.Amount != 0 {
+			out = append(out, debt)
 		}
 	}
 	return out, nil
@@ -202,21 +208,21 @@ func TestPreviewNeverCopiesEarlierPeriodDebt(t *testing.T) {
 	repo.periods[period.ID] = period
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: period.CenterID}
 
-	enrolledStudent := id.New()
+	enrolledStudent, enrolledContact := id.New(), id.New()
 	enrollmentID := id.New()
 	classID := id.New()
 	repo.tallies[period.ID] = []AttendanceTally{{
-		EnrollmentID: enrollmentID, StudentID: enrolledStudent, ContactID: id.New(),
+		EnrollmentID: enrollmentID, StudentID: enrolledStudent, ContactID: enrolledContact,
 		StudentName: "Nguyen An", ContactName: "Mother of An",
 		ClassID: classID, ClassName: "Toán 5", ClassStartDate: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
 		UnitPrice: 100_000, BillableCount: 4, AbsentCount: 1, PresentCount: 3,
 	}}
 
 	// Both students still owe on January's issued invoices.
-	for _, sid := range []uuid.UUID{enrolledStudent, id.New()} {
+	for sid, contactID := range map[uuid.UUID]uuid.UUID{enrolledStudent: enrolledContact, id.New(): id.New()} {
 		inv := &Invoice{
 			ID: id.New(), TeacherID: teacherID, CenterID: prev.CenterID, PeriodID: prev.ID,
-			StudentID: sid, ContactID: id.New(), CurrentCharge: 250_000, TotalDue: 250_000,
+			StudentID: sid, ContactID: contactID, CurrentCharge: 250_000, TotalDue: 250_000,
 			Status: InvoiceIssued,
 		}
 		repo.invoices[inv.ID] = inv
@@ -285,14 +291,15 @@ func TestPreviewPriorDebtCountsOnlyBilledEarlierInvoicesOfThisTeacher(t *testing
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: jan.CenterID}
 
 	debtor, creditor, enrollmentID := id.New(), id.New(), id.New()
+	contactOf := map[uuid.UUID]uuid.UUID{debtor: id.New(), creditor: id.New()}
 	repo.tallies[mar.ID] = []AttendanceTally{
-		{EnrollmentID: enrollmentID, StudentID: debtor, ContactID: id.New(), StudentName: "An", UnitPrice: 100_000, BillableCount: 2},
-		{EnrollmentID: id.New(), StudentID: creditor, ContactID: id.New(), StudentName: "Bình", UnitPrice: 100_000, BillableCount: 2},
+		{EnrollmentID: enrollmentID, StudentID: debtor, ContactID: contactOf[debtor], StudentName: "An", UnitPrice: 100_000, BillableCount: 2},
+		{EnrollmentID: id.New(), StudentID: creditor, ContactID: contactOf[creditor], StudentName: "Bình", UnitPrice: 100_000, BillableCount: 2},
 	}
 	seed := func(period Period, student uuid.UUID, status string, due, paid int64) {
 		inv := &Invoice{
 			ID: id.New(), TeacherID: period.TeacherID, CenterID: period.CenterID, PeriodID: period.ID,
-			StudentID: student, ContactID: id.New(), CurrentCharge: due, TotalDue: due, PaidAmount: paid, Status: status,
+			StudentID: student, ContactID: contactOf[student], CurrentCharge: due, TotalDue: due, PaidAmount: paid, Status: status,
 		}
 		repo.invoices[inv.ID] = inv
 	}
@@ -338,9 +345,9 @@ func TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods(t *testing.T) {
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: jan.CenterID}
 
 	staying, leftOwing, leftInCredit, leftPaid := id.New(), id.New(), id.New(), id.New()
-	leftOwingContact := id.New()
+	stayingContact, leftOwingContact := id.New(), id.New()
 	repo.tallies[feb.ID] = []AttendanceTally{
-		{EnrollmentID: id.New(), StudentID: staying, ContactID: id.New(), StudentName: "An", UnitPrice: 100_000, BillableCount: 2},
+		{EnrollmentID: id.New(), StudentID: staying, ContactID: stayingContact, StudentName: "An", UnitPrice: 100_000, BillableCount: 2},
 	}
 	seed := func(student, contact uuid.UUID, name string, due, paid int64, status string) {
 		inv := &Invoice{
@@ -350,7 +357,7 @@ func TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods(t *testing.T) {
 		}
 		repo.invoices[inv.ID] = inv
 	}
-	seed(staying, id.New(), "An", 100_000, 0, InvoiceIssued)
+	seed(staying, stayingContact, "An", 100_000, 0, InvoiceIssued)
 	seed(leftOwing, leftOwingContact, "Cường", 300_000, 0, InvoiceIssued)
 	seed(leftInCredit, id.New(), "Bảo", 100_000, 150_000, InvoicePaid)
 	seed(leftPaid, id.New(), "Dung", 200_000, 200_000, InvoicePaid)
@@ -386,6 +393,52 @@ func TestPreviewListsStudentsWhoOnlyOweOnEarlierPeriods(t *testing.T) {
 	}
 	if first.PriorOnly == nil || len(first.PriorOnly) != 0 {
 		t.Fatalf("a period with no earlier debt must send an empty prior_only list, got %#v", first.PriorOnly)
+	}
+}
+
+// TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo pins that earlier
+// debt follows the contact its invoices were addressed to — the one the
+// period's reminder for it goes to — not the student's current contact. A
+// student billed this period under a new contact shows no earlier debt on
+// the row; the old contact's debt is listed under prior_only with that old
+// contact.
+func TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newPreviewTestService()
+	teacherID := id.New()
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
+	jan := openPeriod(repo, teacherID, day(1, 1), day(1, 31), PeriodClosed)
+	feb := openPeriod(repo, teacherID, day(2, 1), day(2, 28), PeriodOpen)
+	feb.CenterID = jan.CenterID
+	repo.periods[feb.ID] = feb
+	sc := authctx.Scope{TeacherID: teacherID, CenterID: jan.CenterID}
+
+	student, oldContact, newContact := id.New(), id.New(), id.New()
+	repo.tallies[feb.ID] = []AttendanceTally{
+		{EnrollmentID: id.New(), StudentID: student, ContactID: newContact, StudentName: "An", ContactName: "Anh Minh", UnitPrice: 100_000, BillableCount: 2},
+	}
+	inv := &Invoice{
+		ID: id.New(), TeacherID: teacherID, CenterID: jan.CenterID, PeriodID: jan.ID,
+		StudentID: student, ContactID: oldContact, StudentName: "An", ContactName: "Chị Hoa",
+		CurrentCharge: 300_000, TotalDue: 300_000, Status: InvoiceIssued,
+	}
+	repo.invoices[inv.ID] = inv
+
+	resp, err := svc.Preview(ctx, sc, feb.ID)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if len(resp.Invoices) != 1 || resp.Invoices[0].ContactID != newContact || resp.Invoices[0].PriorOutstanding != 0 {
+		t.Fatalf("want February's row under the new contact with no earlier debt, got %+v", resp.Invoices)
+	}
+	want := []PriorOnlyStudent{{
+		StudentID: student, ContactID: oldContact, StudentName: "An", ContactName: "Chị Hoa", PriorOutstanding: 300_000,
+	}}
+	if len(resp.PriorOnly) != 1 || resp.PriorOnly[0] != want[0] {
+		t.Fatalf("prior_only = %+v, want %+v", resp.PriorOnly, want)
+	}
+	if resp.Totals.TotalPriorOutstanding != 300_000 {
+		t.Fatalf("total_prior_outstanding = %d, want 300000", resp.Totals.TotalPriorOutstanding)
 	}
 }
 

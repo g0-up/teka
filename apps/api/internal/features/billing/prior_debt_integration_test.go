@@ -120,11 +120,26 @@ func TestPreviewListsADepartedStudentWhoStillOwes(t *testing.T) {
 	require.Zero(t, preview.Totals.TotalPriorOutstanding)
 }
 
-// priorAmounts reduces PriorOutstandingByStudent's result to the amounts,
-// for assertions that only care about the sums.
-func priorAmounts(byStudent map[uuid.UUID]billing.PriorDebt) map[uuid.UUID]int64 {
-	out := make(map[uuid.UUID]int64, len(byStudent))
-	for studentID, debt := range byStudent {
+// priorByStudent keys PriorDebts' result by student, failing if a student
+// appears under more than one contact: callers use it where every student
+// kept one contact throughout.
+func priorByStudent(t *testing.T, debts []billing.PriorDebt) map[uuid.UUID]billing.PriorDebt {
+	t.Helper()
+	out := make(map[uuid.UUID]billing.PriorDebt, len(debts))
+	for _, debt := range debts {
+		_, dup := out[debt.StudentID]
+		require.False(t, dup, "student %s listed under two contacts", debt.StudentID)
+		out[debt.StudentID] = debt
+	}
+	return out
+}
+
+// priorAmounts reduces PriorDebts' result to the amounts per student, for
+// assertions that only care about the sums.
+func priorAmounts(t *testing.T, debts []billing.PriorDebt) map[uuid.UUID]int64 {
+	t.Helper()
+	out := make(map[uuid.UUID]int64, len(debts))
+	for studentID, debt := range priorByStudent(t, debts) {
 		out[studentID] = debt.Amount
 	}
 	return out
@@ -133,6 +148,54 @@ func priorAmounts(byStudent map[uuid.UUID]billing.PriorDebt) map[uuid.UUID]int64
 // priorDebtLedger seeds billing periods and invoices straight into the
 // tables, so one test can lay out every status, period order and teacher
 // the prior-debt rule has to tell apart.
+// TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo follows a student
+// whose family hands over to a new contact between October and November.
+// November's invoice goes to the new contact and shows no earlier debt;
+// October's unpaid fee stays with the old contact — who November's
+// statements remind — and the review lists it under prior_only with the old
+// contact, not the student's current one.
+func TestPreviewKeepsEarlierDebtWithTheContactItWasBilledTo(t *testing.T) {
+	t.Parallel()
+	svc, _, _, _, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	fx := seedDebtFixture(t, db, "2026-10-05", "2026-10-12", "2026-11-02")
+
+	oct, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 10)
+	require.NoError(t, err)
+	_, err = svc.Close(ctx, fx.scope, oct.ID)
+	require.NoError(t, err)
+
+	newContact := testutil.Contact(t, db, fx.scope.TeacherID, testutil.WithContactFullName("Anh Minh"))
+	require.NoError(t, db.Exec(`UPDATE students SET contact_id = ? WHERE id = ?`, newContact.ID, fx.student).Error)
+	nov, err := svc.EnsurePeriod(ctx, fx.scope, 2026, 11)
+	require.NoError(t, err)
+
+	var names struct {
+		StudentName string
+		ContactName string
+	}
+	require.NoError(t, db.Raw(`SELECT s.full_name AS student_name, c.full_name AS contact_name
+		FROM students s JOIN contacts c ON c.id = ? WHERE s.id = ?`, fx.contact, fx.student).Scan(&names).Error)
+
+	preview, err := svc.Preview(ctx, fx.scope, nov.ID)
+	require.NoError(t, err)
+	require.Len(t, preview.Invoices, 1)
+	row := preview.Invoices[0]
+	require.Equal(t, newContact.ID, row.ContactID, "November bills the new contact")
+	require.Zero(t, row.PriorOutstanding, "the new contact owes nothing from October")
+	require.Equal(t, []billing.PriorOnlyStudent{{
+		StudentID: fx.student, ContactID: fx.contact,
+		StudentName: names.StudentName, ContactName: names.ContactName,
+		PriorOutstanding: 200_000,
+	}}, preview.PriorOnly, "October's debt stays with the contact it was billed to")
+	require.EqualValues(t, 200_000, preview.Totals.TotalPriorOutstanding)
+
+	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, fx.scope.AnchorTo(fx.scope.TeacherID), nov.ID)
+	require.NoError(t, err)
+	require.Len(t, byContact, 1)
+	require.EqualValues(t, 200_000, byContact[fx.contact].Amount, "the statements remind the old contact")
+}
+
 type priorDebtLedger struct {
 	t        *testing.T
 	db       *gorm.DB
@@ -199,9 +262,10 @@ func TestPriorDebtCountsOnlyBilledEarlierInvoicesOfThePeriodsTeacher(t *testing.
 	l.invoice(member.ID, memberOct, cancelled.ID, contact.ID, billing.InvoiceIssued, 800_000, 0)    // other teacher
 
 	a := sc.AnchorTo(owner.ID)
-	byStudent, err := repo.PriorOutstandingByStudent(ctx, a, nov)
+	debts, err := repo.PriorDebts(ctx, a, nov)
 	require.NoError(t, err)
-	require.Equal(t, map[uuid.UUID]int64{debtor.ID: 400_000, overpaid.ID: -60_000}, priorAmounts(byStudent),
+	byStudent := priorByStudent(t, debts)
+	require.Equal(t, map[uuid.UUID]int64{debtor.ID: 400_000, overpaid.ID: -60_000}, priorAmounts(t, debts),
 		"students with nothing counted are left out")
 	require.Equal(t, contact.ID, byStudent[debtor.ID].ContactID)
 	require.Equal(t, debtor.FullName, byStudent[debtor.ID].StudentName)
@@ -216,7 +280,7 @@ func TestPriorDebtCountsOnlyBilledEarlierInvoicesOfThePeriodsTeacher(t *testing.
 	require.Equal(t, contact.Phone, got.Phone)
 
 	// The first period has nothing before it.
-	first, err := repo.PriorOutstandingByStudent(ctx, a, sep)
+	first, err := repo.PriorDebts(ctx, a, sep)
 	require.NoError(t, err)
 	require.Empty(t, first)
 
@@ -250,18 +314,18 @@ func TestPriorDebtIgnoresSoftDeletedPeriods(t *testing.T) {
 	nov := l.period(owner.ID, 11)
 
 	a := sc.AnchorTo(owner.ID)
-	byStudent, err := repo.PriorOutstandingByStudent(ctx, a, nov)
+	debts, err := repo.PriorDebts(ctx, a, nov)
 	require.NoError(t, err)
-	require.Equal(t, map[uuid.UUID]int64{student.ID: 300_000}, priorAmounts(byStudent))
+	require.Equal(t, map[uuid.UUID]int64{student.ID: 300_000}, priorAmounts(t, debts))
 	byContact, err := statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
 	require.NoError(t, err)
 	require.Len(t, byContact, 1)
 	require.EqualValues(t, 300_000, byContact[contact.ID].Amount)
 
 	require.NoError(t, db.Exec(`UPDATE billing_periods SET deleted_at = now() WHERE id = ?`, nov).Error)
-	byStudent, err = repo.PriorOutstandingByStudent(ctx, a, nov)
+	debts, err = repo.PriorDebts(ctx, a, nov)
 	require.NoError(t, err)
-	require.Empty(t, byStudent)
+	require.Empty(t, debts)
 	byContact, err = statements.NewRepository(db).PriorOutstandingByContact(ctx, a, nov)
 	require.NoError(t, err)
 	require.Empty(t, byContact)
