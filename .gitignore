@@ -31,5 +31,8 @@ lefthook-local.yml
 # Logs
 *.log
 
+# Database dumps hold personal data; keep them outside the checkout.
+*.dump
+
 # Merge artifacts
 *.orig

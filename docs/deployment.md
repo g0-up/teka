@@ -144,24 +144,49 @@ draft or a void moved no money, so its contact is left alone.
 - Back up the database right before `migrate up`.
 - Rollback before the rebuild is applied: `migrate down 1`, then deploy the
   old image.
-- Rollback after the rebuild is applied: restore that backup. Never run
-  `migrate down` at this point — the down migration adds `opening_balance`
-  back into `total_due` while the allocations already follow the new model,
-  so every affected total would be wrong.
+- Rollback after the rebuild is applied: restore that backup (see
+  [Restore the pre-migration backup](#restore-the-pre-migration-backup)).
+  Never run `migrate down` at this point — the down migration adds
+  `opening_balance` back into `total_due` while the allocations already
+  follow the new model, so every affected total would be wrong.
 
 The release runs in this order, with the new image already set as
 `API_IMAGE`. `$COMPOSE` stands for the full
 `docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.homelab.yml`
-prefix from [Validate and start](#validate-and-start):
+prefix from [Validate and start](#validate-and-start). `teka-db` publishes no
+host port (see [Operator-run PostgreSQL](#operator-run-postgresql)), so every
+database command below runs inside that container with `docker exec`; the
+connection string in `.env.production` is not used on the host.
 
 1. Stop the API: `$COMPOSE stop api`.
-2. Back up the database, for example
-   `pg_dump --format=custom --file=teka-pre-000039.dump "$API_DATABASE_URL"`,
-   and confirm the dump is non-empty before going on.
-3. Migrate: `$COMPOSE run --rm --no-deps migrate`, then
-   `$COMPOSE run --rm --no-deps migrate migrate status` must report version 39.
+2. Back up the database into a private directory outside any git checkout.
+   The dump holds every family's names, phone numbers and payments, so it
+   must never land in the repository: `*.dump` is git-ignored as a last
+   guard, but the path below is what keeps it out. Set `BACKUP` once and
+   reuse it in this shell, including for a restore:
+
+   ```bash
+   set -o pipefail
+   install -d -m 0700 "$HOME/teka-backups"
+   BACKUP="$HOME/teka-backups/teka-pre-000039-$(date +%y%m%d-%H%M).dump"
+   # No -t: a TTY would corrupt the binary dump. umask 077 makes the file 0600.
+   (umask 077 && docker exec teka-db pg_dump -U teka -Fc -d teka > "$BACKUP")
+   chmod 600 "$BACKUP"
+   ls -l "$BACKUP"   # owner-only (-rw-------), size above zero
+   # The archive must read back and list the tables' data.
+   docker exec -i teka-db pg_restore --list < "$BACKUP" | grep -c 'TABLE DATA public'
+   ```
+
+   Go on only if `pg_dump` exited 0, the file is non-empty and 0600, and the
+   last command prints a count above zero. Otherwise start the API again
+   (`$COMPOSE up -d api`; nothing has changed yet) and investigate.
+3. Note the current version with
+   `$COMPOSE run --rm --no-deps migrate migrate status` (a restore brings it
+   back), then migrate: `$COMPOSE run --rm --no-deps migrate`, after which
+   `migrate status` must report version 39.
 4. Rebuild the payment allocations of every live center. List the centers
-   with `psql "$API_DATABASE_URL" -Atc "SELECT id FROM centers WHERE deleted_at IS NULL ORDER BY id"`
+   with
+   `docker exec teka-db psql -U teka -d teka -Atc "SELECT id FROM centers WHERE deleted_at IS NULL ORDER BY id"`
    and pass each as `--center`. The log must be a new file on a host
    directory mounted into the container, outside any git checkout, and
    writable by the image's non-root user (uid 65532):
@@ -188,6 +213,26 @@ prefix from [Validate and start](#validate-and-start):
    split, a student who changed contact, a hand fix, or a reversal that does
    not cancel) and `review` invoices are left for a person to settle.
 5. Start the API: `$COMPOSE up -d api`.
+
+#### Restore the pre-migration backup
+
+Use this only to roll back after `rebuild-allocations --apply` has run (before
+it, `migrate down 1` is enough). It replaces the whole database with the dump
+from step 2, so anything written since — there should be nothing, the API
+being stopped — is lost.
+
+```bash
+$COMPOSE stop api
+# BACKUP is the absolute path set in step 2, e.g.
+# BACKUP="$HOME/teka-backups/teka-pre-000039-<yymmdd-hhmm>.dump"
+docker exec -i teka-db pg_restore -U teka -d teka \
+  --clean --if-exists --single-transaction --exit-on-error < "$BACKUP"
+```
+
+`--single-transaction` makes the restore all or nothing: on any error the
+database stays as it was. Then set `API_IMAGE` back to the previous image,
+check that `$COMPOSE run --rm --no-deps migrate migrate status` reports the
+version noted in step 3, and start the API with `$COMPOSE up -d api`.
 
 ## Topology
 
