@@ -187,31 +187,71 @@ connection string in `.env.production` is not used on the host.
 4. Rebuild the payment allocations of every live center. List the centers
    with
    `docker exec teka-db psql -U teka -d teka -Atc "SELECT id FROM centers WHERE deleted_at IS NULL ORDER BY id"`
-   and pass each as `--center`. The log must be a new file on a host
-   directory mounted into the container, outside any git checkout, and
-   writable by the image's non-root user (uid 65532):
+   and pass each as `--center`. Each run's log must be a new file under
+   `/srv/teka-ops` on the host, mounted into the container as `/ops` and
+   writable by the image's non-root user (uid 65532). Never point `--log`
+   anywhere else: the command refuses a log path inside a git checkout only
+   when it can see the checkout's `.git`, which it cannot from inside the
+   container, so there the mount is the only thing keeping the per-contact
+   ids out of the public repository. The log files are 0600 and owned by
+   uid 65532, so read them on the host with `sudo`.
 
    ```bash
-   install -d -m 0700 -o 65532 /srv/teka-ops
+   sudo install -d -m 0700 -o 65532 /srv/teka-ops
    # Dry run first: prints counts only and writes nothing.
    $COMPOSE run --rm --no-deps -v /srv/teka-ops:/ops migrate \
      rebuild-allocations --center <id> [--center <id> ...] --log /ops/rebuild-dry-run.log
+   ```
+
+   Check that the printed target database is the production one. Stdout
+   carries counts only; the log holds the per-contact detail (contact,
+   payment and invoice ids), so it stays in `/srv/teka-ops` and is never
+   copied into the repository. Then decide before applying:
+
+   - **Mismatch: stop.** If the dry run reports `mismatched` above 0 (it also
+     exits non-zero), do **not** run `--apply`. A mismatch means a contact's
+     rebuilt ledger would not come out right: its outstanding, summed without
+     a floor, differs from its true debt plus the credit no invoice has room
+     for, or an invoice would hold more than its total. Nothing has been
+     written yet, so roll back: with the new image still set, run
+     `$COMPOSE run --rm --no-deps migrate migrate down` (one step), set
+     `API_IMAGE` back to the previous image, start the API, and investigate the `mismatch`
+     contacts in the log (`contact` lines, with outstanding, true debt and
+     credit) before trying the release again.
+   - **Counts differ from the rehearsal: stop.** The dry run's `skipped` count
+     per reason and the `contacts with an invoice below zero` count should
+     match the rehearsal on the restored copy. A clear difference means the
+     data is not what was rehearsed; stop and roll back the same way.
+   - **Skips are not a blocker.** A skipped contact is left exactly as it was,
+     because a person may have set its splits on purpose. The log lists each
+     one on a `skip` line with its reasons: `manual_allocation` (a hand-picked
+     split), `contact_changed` (a student who changed contact),
+     `hand_fixed` (a double count already fixed by hand) or
+     `reversal_mismatch` (a reversal that does not cancel its payment invoice
+     by invoice). Count them with
+     `sudo awk -F'\t' '$2 == "skip" {print $5}' /srv/teka-ops/rebuild-apply.log | sort | uniq -c`
+     after the apply run, and settle each one by hand once the API is back
+     up. `review` lines name carried-only invoices kept because they still
+     hold money; settle those by hand too.
+   - **An invoice below zero is not a blocker.** Its contact's other periods
+     net against it, so the count is for comparison with the rehearsal only.
+
+   Apply only when the dry run is clean, then run once more to confirm:
+
+   ```bash
    # Apply. --force is required against production.
    $COMPOSE run --rm --no-deps -v /srv/teka-ops:/ops migrate \
      rebuild-allocations --center <id> [--center <id> ...] --apply --force --log /ops/rebuild-apply.log
-   # Second run: must report "changed 0".
+   # Second run: must report "changed 0" and "mismatched 0".
    $COMPOSE run --rm --no-deps -v /srv/teka-ops:/ops migrate \
      rebuild-allocations --center <id> [--center <id> ...] --log /ops/rebuild-recheck.log
    ```
 
-   Check that the printed target database is the production one before
-   applying. Stdout carries counts only; the log holds the per-contact detail
-   (contact, payment and invoice ids), so keep it on the host and never commit
-   it. A non-zero exit means some contacts did not come out at their true
-   debt: those were rolled back, the rest were committed, and the log lists
-   them with outcome `mismatch`. Skipped contacts (`skip` lines: a hand-picked
-   split, a student who changed contact, a hand fix, or a reversal that does
-   not cancel) and `review` invoices are left for a person to settle.
+   If the apply run itself reports a mismatch, the contacts in question were
+   rolled back and every other contact was committed. Do not run
+   `migrate down` now; either settle those contacts by hand before starting
+   the API, or roll the whole release back with
+   [Restore the pre-migration backup](#restore-the-pre-migration-backup).
 5. Start the API: `$COMPOSE up -d api`.
 
 #### Restore the pre-migration backup
