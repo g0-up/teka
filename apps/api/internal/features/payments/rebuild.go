@@ -32,7 +32,8 @@ const (
 	// RebuildSkipped: a skip condition holds; nothing was written.
 	RebuildSkipped = "skipped"
 	// RebuildMismatch: the rebuilt ledger did not come out at the contact's
-	// true debt, so the contact's transaction was rolled back.
+	// true debt, or the stored split read back differs from the planned
+	// one, so the contact's transaction was rolled back.
 	RebuildMismatch = "mismatch"
 )
 
@@ -315,6 +316,14 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 	if err := r.writeMoves(ctx, sc, livePayments, planned, out.Moves); err != nil {
 		return out, err
 	}
+	// Read the split back: the ledger check below cannot see money that
+	// landed on the wrong one of two invoices with room for it, so the
+	// stored rows must be exactly the plan before this contact may commit.
+	written, err := r.repo.LiveAllocations(ctx, sc, contactID)
+	if err != nil {
+		return out, fmt.Errorf("re-read allocations: %w", err)
+	}
+	splitDrifted := len(diffSplits(livePayments, splitByPayment(written), planned)) > 0
 
 	after, err := r.repo.LockRebuildInvoices(ctx, sc, contactID)
 	if err != nil {
@@ -352,7 +361,7 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 	out.Outstanding, out.TrueDebt, out.Credit, overpaid = ledgerCheck(after, received)
 
 	switch {
-	case overpaid || out.Outstanding != out.TrueDebt+out.Credit:
+	case splitDrifted || overpaid || out.Outstanding != out.TrueDebt+out.Credit:
 		out.Outcome = RebuildMismatch
 	case len(out.Moves) > 0 || len(out.Voided) > 0:
 		out.Outcome = RebuildChanged

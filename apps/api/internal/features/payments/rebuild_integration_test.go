@@ -626,6 +626,53 @@ func TestRebuildRollsBackAContactThatDoesNotComeOutAtItsTrueDebt(t *testing.T) {
 	require.Zero(t, summary.NegativeTotal)
 }
 
+// misplacingRepo stores every allocation of one payment on a single
+// invoice, whatever split it is asked to write.
+type misplacingRepo struct {
+	payments.RebuildRepository
+	onto uuid.UUID
+}
+
+func (r misplacingRepo) InsertAllocations(ctx context.Context, rows []payments.PaymentAllocation) error {
+	if len(rows) == 0 {
+		return r.RebuildRepository.InsertAllocations(ctx, rows)
+	}
+	merged := rows[0]
+	merged.InvoiceID = r.onto
+	merged.Amount = 0
+	for _, row := range rows {
+		merged.Amount += row.Amount
+	}
+	return r.RebuildRepository.InsertAllocations(ctx, []payments.PaymentAllocation{merged})
+}
+
+func TestRebuildRollsBackAContactWhoseStoredSplitIsNotThePlan(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	f := seedOldModelPayment(l)
+	l.settle()
+	l.migrate()
+
+	// All 1.000k landing on November leaves both invoices within their
+	// totals and the contact at its true debt, so only reading the split
+	// back shows that October was not settled first.
+	repo := misplacingRepo{RebuildRepository: payments.NewRebuildRepository(l.db), onto: f.nov}
+	rb := payments.NewRebuilder(repo, database.NewTxManager(l.db))
+	snap := l.snapshot()
+	var seen payments.ContactRebuild
+	summary, err := rb.RebuildCenter(context.Background(), l.sc, true, func(c payments.ContactRebuild) error {
+		seen = c
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, snap, l.snapshot(), "a contact whose split drifted is rolled back")
+	require.Equal(t, payments.RebuildMismatch, seen.Outcome)
+	require.Equal(t, seen.TrueDebt+seen.Credit, seen.Outstanding, "the ledger figures alone would have passed")
+	require.Equal(t, 1, summary.Mismatched)
+	require.Zero(t, summary.Changed)
+}
+
 func TestRebuildSecondRunChangesNothing(t *testing.T) {
 	t.Parallel()
 	l := newCarriedLedger(t)
