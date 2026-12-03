@@ -4,13 +4,19 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 
 Địa chỉ truy cập: <https://teka-web.cauchuyenlaptrinh.com>
 
+> **Bạn là chủ trung tâm vừa nhận tài khoản?** Bắt đầu với [Bắt đầu vận hành trung tâm](00-bat-dau-van-hanh.md). Trang này hướng dẫn từng bước từ lần đăng nhập đầu tiên tới khi trung tâm chạy đủ một tháng.
+
+> **Gặp vướng mắc?** Xem [Câu hỏi thường gặp](07-cau-hoi-thuong-gap.md).
+
 > **Lưu ý về ảnh minh họa:** Ảnh được chụp từ một tài khoản chủ trung tâm đang hoạt động. Tên người, số điện thoại, số tiền và địa chỉ IP trong ảnh đã được làm mờ có chủ đích. Màn hình của bạn sẽ hiển thị dữ liệu thật.
 
 ## Mục lục
 
 | Nhóm trên thanh bên | Các trang | Tài liệu |
 |---|---|---|
+| — | Hướng dẫn khởi đầu cho chủ trung tâm mới | [00-bat-dau-van-hanh.md](00-bat-dau-van-hanh.md) |
 | — | Đăng nhập, Quên mật khẩu, Hồ sơ giáo viên | Trang này |
+| — | Câu hỏi thường gặp và xử lý sự cố | [07-cau-hoi-thuong-gap.md](07-cau-hoi-thuong-gap.md) |
 | Tổng quan | Tổng quan | [01-tong-quan.md](01-tong-quan.md) |
 | Dạy học | Điểm danh, Sổ lớp | [02-day-hoc.md](02-day-hoc.md) |
 | Lớp học | Học sinh, Danh mục lớp, Lời mời nhận lớp | [03-lop-hoc.md](03-lop-hoc.md) |
@@ -47,10 +53,11 @@ Nếu quên mật khẩu, bấm liên kết **Quên mật khẩu?** ngay dưới
 
 ![Hồ sơ giáo viên](images/profile.png)
 
-Thông tin trong hồ sơ là thông tin hiển thị của bạn trong Teka. Không có trang công khai nào cho phụ huynh.
+Tên hiển thị trong hồ sơ xuất hiện ở chân tin nhắn học phí gửi phụ huynh. Bấm **Lưu hồ sơ** sau khi sửa. Không có trang công khai nào cho phụ huynh.
 
 **Thông tin cá nhân**
-- Chỉnh **Tên hiển thị**, **Môn dạy** và **Số điện thoại (Zalo)**.
+- Chỉnh **Tên hiển thị**. **Số điện thoại (Zalo)** là số đăng nhập và không sửa được ở đây.
+- Ô **Môn dạy** chưa được lưu trên máy chủ (tính năng đang phát triển).
 - Phụ huynh nhận thông báo học phí từ số Zalo này.
 
 **Xem trước chân tin nhắn Zalo**
@@ -63,7 +70,7 @@ Thông tin trong hồ sơ là thông tin hiển thị của bạn trong Teka. Kh
 
 **Tài khoản nhận học phí**
 - Nhập Ngân hàng, Số tài khoản và Chủ tài khoản.
-- Tin nhắn học phí chưa kèm thông tin này. Trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
+- Thông tin này chưa được lưu trên máy chủ (tính năng đang phát triển). Tin nhắn học phí chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
 
 **Dữ liệu của bạn**
 - Teka chỉ lưu tên, ngày nhập học và lớp của học sinh.

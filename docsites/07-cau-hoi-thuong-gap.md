@@ -1,0 +1,164 @@
+# Câu hỏi thường gặp
+
+[← Mục lục](README.md)
+
+Các câu hỏi được nhóm theo chủ đề. Mỗi câu trả lời có liên kết tới trang hướng dẫn chi tiết.
+
+- [Tài khoản và hồ sơ](#tài-khoản-và-hồ-sơ)
+- [Đội ngũ và phân quyền](#đội-ngũ-và-phân-quyền)
+- [Lớp học và học sinh](#lớp-học-và-học-sinh)
+- [Điểm danh và sổ lớp](#điểm-danh-và-sổ-lớp)
+- [Học phí và Zalo](#học-phí-và-zalo)
+- [Dữ liệu](#dữ-liệu)
+
+## Tài khoản và hồ sơ
+
+### Làm sao đổi mật khẩu ban đầu?
+
+Teka chưa có chức năng đổi mật khẩu trong ứng dụng. Hãy đăng xuất, bấm **Quên mật khẩu?** ở màn hình đăng nhập rồi nhập số điện thoại của bạn. Teka gửi liên kết đặt lại mật khẩu qua Zalo của số đó. Xem [Quên mật khẩu](README.md#quên-mật-khẩu).
+
+### Tôi có đổi được số điện thoại đăng nhập không?
+
+Không đổi được trong hồ sơ. **Số điện thoại (Zalo)** trên trang Hồ sơ chính là số đăng nhập và chỉ hiển thị để xem. Xem [Hồ sơ giáo viên](README.md#hồ-sơ-giáo-viên).
+
+### Vì sao ô Môn dạy và Tài khoản nhận học phí không được lưu?
+
+Hai phần này đang được phát triển nên chưa được lưu trên máy chủ. Hiện chỉ **Tên hiển thị** được lưu khi bấm **Lưu hồ sơ**.
+
+### Sửa tên hiển thị có làm đổi các tin nhắn đã gửi không?
+
+Không. Tên hiển thị chỉ áp dụng cho các tin nhắn gửi sau khi bạn lưu hồ sơ. Tin đã gửi giữ nguyên.
+
+### Thẻ Zalo báo "Phiên Zalo đã hết hạn", tôi phải làm gì?
+
+Mở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên), bấm **Quét lại mã** ở thẻ **Kết nối Zalo** rồi quét mã QR bằng Zalo trên điện thoại. Teka cần phiên Zalo còn hiệu lực để gửi thông báo học phí tự động, ghép Zalo cho phụ huynh và gửi lời mời qua Zalo.
+
+## Đội ngũ và phân quyền
+
+### Giáo viên tự đăng ký tài khoản được không?
+
+Không. Thành viên chỉ vào được trung tâm qua lời mời của chủ trung tâm. Xem [Bước 4: Mời đội ngũ](00-bat-dau-van-hanh.md#bước-4-mời-đội-ngũ).
+
+### Giáo viên không nhận được lời mời trên Zalo.
+
+Gửi lời mời mới cho cùng số điện thoại, bấm **Chép** trong hộp thoại **Đã tạo lời mời** và tự gửi liên kết cho họ qua Zalo, tin nhắn hoặc email.
+
+### Liên kết mời báo không dùng được.
+
+Liên kết mời có hạn ngắn (mặc định 3 ngày) và chỉ dùng được một lần. Liên kết không dùng được khi đã hết hạn, đã được dùng, hoặc đã bị thay bằng lời mời mới cho cùng số. Gửi lời mời mới cho số đó.
+
+### Thành viên không thấy một mục trên menu.
+
+Vai trò của họ chưa có quyền xem mục đó. Kiểm tra ở [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò), hoặc cấp riêng qua nút **Phân quyền** cạnh tên họ trong [Cài đặt trung tâm](06-trung-tam.md#cài-đặt-trung-tâm).
+
+### Tôi đã cấp quyền cho vai trò nhưng một người vẫn không dùng được.
+
+Có thể người đó đang bị **Chặn riêng** quyền này. Chặn riêng luôn thắng, kể cả khi vai trò có quyền. Mở **Phân quyền** cạnh tên họ và chuyển quyền đó về **Theo vai trò**. Xem [Bước 5](00-bat-dau-van-hanh.md#51-đổi-vai-trò-cho-một-người).
+
+### Vì sao giáo viên không thấy trang Phân quyền vai trò?
+
+Trang này chỉ hiện với chủ trung tâm. Xem [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò).
+
+### Một thành viên nghỉ việc thì làm thế nào?
+
+Bàn giao các lớp của họ cho người khác trước, sau đó bấm **Xoá** cạnh tên họ trong [Cài đặt trung tâm](06-trung-tam.md#cài-đặt-trung-tâm). Xem cách bàn giao ở [Giao lớp cho giáo viên](00-bat-dau-van-hanh.md#giao-lớp-cho-giáo-viên).
+
+### Bàn giao lớp có làm mất buổi đã dạy hay học phí đã chốt không?
+
+Không. Chỉ lớp, lịch học và các buổi đã lên lịch từ hôm nay trở đi chuyển sang giáo viên mới. Buổi đã dạy và học phí đã chốt giữ nguyên.
+
+## Lớp học và học sinh
+
+### Giáo viên được mời vào lớp nhưng lớp chưa hiện trong đội ngũ.
+
+Giáo viên phải bấm **Chấp nhận** ở trang **Lời mời nhận lớp** của họ, sau đó bạn bấm xác nhận để phân công chính thức. Xem [Lời mời nhận lớp](03-lop-hoc.md#lời-mời-nhận-lớp).
+
+### Lớp không có buổi nào để điểm danh.
+
+Kiểm tra lớp đã có **Lịch học hàng tuần** và ngày khai giảng chưa. Teka sinh buổi học từ lịch của lớp, nên lớp thiếu lịch sẽ không có buổi. Xem [Tab Buổi học](03-lop-hoc.md#tab-buổi-học).
+
+### Sửa lịch học của lớp có làm đổi các buổi đã điểm danh không?
+
+Không. Thay đổi trong **Sửa lớp** được áp dụng ngay, nhưng lịch đã điểm danh không bị đổi. Xem [Sửa lớp](03-lop-hoc.md#sửa-lớp).
+
+### Tab Bài tập và Tài liệu của lớp trống.
+
+Lớp chưa áp dụng chương trình mẫu. Áp dụng chương trình ở tab **Thông tin** của lớp. Xem [Kho học liệu](04-hoc-lieu.md#kho-học-liệu).
+
+### Hai học sinh trùng tên thì phân biệt thế nào?
+
+Khi thêm học sinh, điền ô **Ghi chú phân biệt**, ví dụ "An lớp 9A". Xem [Thêm học sinh](00-bat-dau-van-hanh.md#82-thêm-học-sinh).
+
+### Nhập lại cùng một file Excel có tạo bản ghi trùng không?
+
+Không. Teka nhận ra những dòng đã có. Xem [Nhập từ file Excel](03-lop-hoc.md#nhập-từ-file-excel).
+
+### File Excel nhập vào bị bỏ mất dòng đầu tiên.
+
+Dòng 2 của file mẫu là dòng ví dụ và luôn bị bỏ qua. Nhập dữ liệu thật từ **dòng 3**, giữ nguyên tên sheet và dòng tiêu đề.
+
+## Điểm danh và sổ lớp
+
+### Vì sao phải điểm danh ngay sau mỗi buổi?
+
+Buổi chưa điểm danh thì chưa được tính tiền, và cuối tháng không chốt sổ được nếu còn buổi thiếu. Trang [Tổng quan](01-tong-quan.md) báo băng đỏ khi còn buổi chưa điểm danh.
+
+### Buổi học không diễn ra thì điểm danh thế nào?
+
+Mở buổi đó ở trang [Điểm danh](02-day-hoc.md#điểm-danh) và bấm **Huỷ buổi học**.
+
+### Điểm danh lại một buổi thuộc kỳ đã chốt sổ thì sao?
+
+Teka cảnh báo trước khi bạn xác nhận, vì việc này có thể làm thay đổi số tiền đã chốt. Chỉ xác nhận khi bạn chắc chắn cần sửa.
+
+### Tôi rời trang Sổ lớp khi chưa lưu điểm.
+
+Teka hỏi bạn chọn **Lưu và đóng** hoặc bỏ các ô vừa sửa. Chân bảng hiện "N ô chưa lưu" và nút **Lưu điểm** để lưu ngay. Xem [Sổ lớp](02-day-hoc.md#chế-độ-buổi-học).
+
+### Nút Yêu cầu sửa giáo án bị mờ.
+
+Nút này chỉ bật khi bạn đã ghi nhận xét vào ô **Nhận xét của chủ trung tâm**, để giáo viên biết cần sửa gì. Xem [Duyệt giáo án](06-trung-tam.md#duyệt-giáo-án).
+
+## Học phí và Zalo
+
+### Không bấm được chốt sổ.
+
+Kỳ còn buổi đã qua nhưng chưa điểm danh. Bấm **Điểm danh buổi còn thiếu** trên trang [Chốt sổ](05-hoc-phi.md#chốt-sổ) để xử lý hết.
+
+### Học sinh ghi danh giữa tháng bị tính tiền từ khi nào?
+
+Từ buổi có mặt đầu tiên. Kỳ học phí đã chốt không bị thay đổi.
+
+### Tin nhắn học phí có kèm số tài khoản hay mã QR không?
+
+Không. Tin nhắn học phí chỉ ghi số tiền. Trung tâm tự gửi thông tin chuyển khoản cho phụ huynh, rồi bấm **Ghi nhận thu** ở trang [Thu tiền](05-hoc-phi.md#thu-tiền) khi nhận được tiền.
+
+### Phụ huynh có trang riêng để xem học phí không?
+
+Không. Teka không có trang công khai cho phụ huynh. Phụ huynh chỉ nhận tin nhắn học phí qua Zalo.
+
+### Lượt gửi thông báo tự động bị dừng giữa chừng.
+
+Bấm **Gửi tiếp** để gửi nốt các tin còn lại. Nếu phiên Zalo đã hết hạn, bấm **Quét lại mã** trước. Xem [Gửi thông báo](05-hoc-phi.md#gửi-thông-báo).
+
+### Tự động ghép Zalo không ghép được phụ huynh.
+
+Chức năng này cần đã kết nối Zalo ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên) và ghép theo số điện thoại. Kiểm tra số điện thoại của người liên hệ là số Zalo của phụ huynh. Xem [Tab Người liên hệ](03-lop-hoc.md#tab-người-liên-hệ).
+
+### Một khoản tiền đóng cho nhiều học sinh hoặc nhiều lớp thì ghi thế nào?
+
+Ghi nhận khoản thu, rồi dùng **Phân bổ** và bấm **Cập nhật phân bổ**. Xem [Thu tiền](05-hoc-phi.md#thu-tiền).
+
+## Dữ liệu
+
+### Xóa học sinh thì dữ liệu tài chính có mất không?
+
+Xóa học sinh sẽ xóa thật dữ liệu cá nhân của em đó. Bản ghi tài chính được giữ lại ở dạng ẩn danh.
+
+### Làm sao xem ai đã thay đổi dữ liệu?
+
+Mở [Nhật ký hoạt động](06-trung-tam.md#nhật-ký-hoạt-động). Trang này ghi lại mọi thao tác thay đổi dữ liệu, kèm người thao tác và thời gian.
+
+### Làm sao tải toàn bộ dữ liệu của trung tâm?
+
+Ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên), bấm **Tải toàn bộ dữ liệu (.xlsx)**.
