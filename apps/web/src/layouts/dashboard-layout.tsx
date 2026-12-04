@@ -568,7 +568,11 @@ export function DashboardLayout() {
   return (
     <NavPathsContext.Provider value={navPaths}>
       <div className="flex min-h-svh bg-cream-100">
-        <aside className="hidden lg:flex lg:w-[236px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-200 lg:bg-white">
+        {/* Both side navs are pinned to the viewport (sticky + h-svh) rather
+          than stretched by the flex row, so a long page never drags the
+          period card and footer below the fold; the window stays the only
+          page scroller and the nav scrolls inside its own min-h-0 region. */}
+        <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-[236px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-200 lg:bg-white">
           <div className="flex items-center gap-3 p-6 pb-4">
             <img src="/favicon.svg" alt="" aria-hidden="true" className="h-10 w-10 shrink-0" />
             <div>
@@ -605,7 +609,7 @@ export function DashboardLayout() {
           <SidebarFooter />
         </aside>
 
-        <aside className="hidden md:flex md:w-[72px] md:shrink-0 md:flex-col md:items-center md:border-r md:border-line-200 md:bg-white lg:hidden">
+        <aside className="hidden md:sticky md:top-0 md:flex md:h-svh md:w-[72px] md:shrink-0 md:flex-col md:items-center md:border-r md:border-line-200 md:bg-white lg:hidden">
           <img src="/favicon.svg" alt="Teka" className="mt-6 h-9 w-9 shrink-0" />
           <nav
             aria-label="Main"
