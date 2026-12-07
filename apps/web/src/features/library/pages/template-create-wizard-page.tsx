@@ -15,14 +15,15 @@ import { cn } from "@/lib/utils";
 import { TemplateFields } from "../components/template-fields";
 import { useCreateTemplate } from "../hooks/use-library";
 import {
+  MAX_TEMPLATE_LESSONS,
   templateFormSchema,
   toTemplateInput,
   type TemplateFormInput,
   type TemplateFormValues,
 } from "../schemas/library-schemas";
 
-const MAX_LESSONS = 100;
 const DEFAULT_LESSON_COUNT = 10;
+const LESSON_COUNT_MESSAGE = `Số buổi từ 1 đến ${MAX_TEMPLATE_LESSONS}`;
 
 const EMPTY_TEMPLATE: TemplateFormInput = {
   code: "",
@@ -34,10 +35,10 @@ const EMPTY_TEMPLATE: TemplateFormInput = {
 
 const lessonCountSchema = z.object({
   lesson_count: z.coerce
-    .number({ message: "Số buổi từ 1 đến 100" })
-    .int("Số buổi từ 1 đến 100")
-    .min(1, "Số buổi từ 1 đến 100")
-    .max(MAX_LESSONS, "Số buổi từ 1 đến 100"),
+    .number({ message: LESSON_COUNT_MESSAGE })
+    .int(LESSON_COUNT_MESSAGE)
+    .min(1, LESSON_COUNT_MESSAGE)
+    .max(MAX_TEMPLATE_LESSONS, LESSON_COUNT_MESSAGE),
 });
 type LessonCountInput = z.input<typeof lessonCountSchema>;
 type LessonCountValues = z.output<typeof lessonCountSchema>;
@@ -206,7 +207,7 @@ export function TemplateCreateWizardPage() {
                   type="number"
                   inputMode="numeric"
                   min={1}
-                  max={MAX_LESSONS}
+                  max={MAX_TEMPLATE_LESSONS}
                   className="w-[120px]"
                   aria-invalid={Boolean(countForm.formState.errors.lesson_count)}
                   {...countForm.register("lesson_count")}

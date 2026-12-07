@@ -262,6 +262,22 @@ describe("TemplateDetailPage lessons tab authoring", () => {
     expect(draftPositions()).toEqual(["Số tự nhiên", "Phân số", "Ôn tập chương 1"]);
   });
 
+  it("caps a bulk add at the lessons the version still has room for", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("row", { name: /Phân số/ });
+
+    await user.click(screen.getByRole("button", { name: /Buổi học/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Thêm nhiều buổi" }));
+    const dialog = await screen.findByRole("dialog", { name: "Thêm nhiều buổi" });
+    await user.clear(within(dialog).getByLabelText("Số buổi"));
+    await user.type(within(dialog).getByLabelText("Số buổi"), "99");
+    await user.click(within(dialog).getByRole("button", { name: "Thêm" }));
+
+    expect(await screen.findByText("Số buổi phải từ 1 đến 98")).toBeInTheDocument();
+    expect(draftPositions()).toEqual(["Số tự nhiên", "Phân số"]);
+  });
+
   it("appends several lessons at once with sequential titles", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -276,7 +292,7 @@ describe("TemplateDetailPage lessons tab authoring", () => {
 
     expect(await screen.findByText("Đã thêm 3 buổi")).toBeInTheDocument();
     await waitFor(() => {
-      expect(draftPositions()).toEqual(["Số tự nhiên", "Phân số", "Buổi 1", "Buổi 2", "Buổi 3"]);
+      expect(draftPositions()).toEqual(["Số tự nhiên", "Phân số", "Buổi 3", "Buổi 4", "Buổi 5"]);
     });
   });
 

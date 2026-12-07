@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 /**
+ * Upper bound on lessons in one template version. Mirrors the API's
+ * `teaching.MaxCurriculumLessons` (100): a class program can only apply a
+ * template whose lesson list fits the class curriculum.
+ */
+export const MAX_TEMPLATE_LESSONS = 100;
+
+/**
  * Wire shapes of `apps/api/internal/features/library/dto.go`. Optional text
  * columns are `*string` server-side and serialize as `null`, never omitted,
  * hence `.nullable()` throughout.

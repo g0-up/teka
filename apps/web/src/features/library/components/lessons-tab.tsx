@@ -34,7 +34,11 @@ import { useSearch } from "../hooks/use-search";
 import { LessonDialog } from "./lesson-form";
 import { LessonsTable } from "./lessons-table";
 import { LessonsTree } from "./lessons-tree";
-import type { TemplateLesson, TemplateVersion } from "../schemas/library-schemas";
+import {
+  MAX_TEMPLATE_LESSONS,
+  type TemplateLesson,
+  type TemplateVersion,
+} from "../schemas/library-schemas";
 
 function apiMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
@@ -48,7 +52,6 @@ const viewOptions: HvSegmentedOption<ViewMode>[] = [
 ];
 
 const MIN_BULK = 1;
-const MAX_BULK = 50;
 
 interface LessonsTabProps {
   version: TemplateVersion;
@@ -88,14 +91,22 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
   }
 
   async function submitBulk() {
+    const existing = lessons.data?.length ?? 0;
+    const remaining = MAX_TEMPLATE_LESSONS - existing;
+    if (remaining < MIN_BULK) {
+      hvToast(`Chương trình đã đủ ${MAX_TEMPLATE_LESSONS} buổi`, { variant: "danger" });
+      return;
+    }
     const count = Number(bulkCount);
-    if (!Number.isInteger(count) || count < MIN_BULK || count > MAX_BULK) {
-      hvToast(`Số buổi phải từ ${MIN_BULK} đến ${MAX_BULK}`, { variant: "danger" });
+    if (!Number.isInteger(count) || count < MIN_BULK || count > remaining) {
+      hvToast(`Số buổi phải từ ${MIN_BULK} đến ${remaining}`, { variant: "danger" });
       return;
     }
     setBulkPending(true);
     try {
-      for (let position = 1; position <= count; position += 1) {
+      // Titles continue from the current end of the list, so a second batch
+      // never repeats "Buổi 1…" next to the first one.
+      for (let position = existing + 1; position <= existing + count; position += 1) {
         // Lessons must append in order, so each POST waits for the previous one.
         await createLesson(version.id, {
           title: `Buổi ${position}`,
@@ -234,7 +245,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
         open={addingMany}
         onOpenChange={setAddingMany}
         title="Thêm nhiều buổi"
-        description="Tạo liên tiếp các buổi mang tiêu đề Buổi 1, Buổi 2… theo số lượng nhập."
+        description={`Tạo liên tiếp các buổi nối tiếp danh sách hiện có, tối đa ${MAX_TEMPLATE_LESSONS} buổi mỗi phiên bản.`}
         footer={
           <>
             <HvButton type="button" variant="ghost" onClick={() => setAddingMany(false)}>
@@ -249,7 +260,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
         <Input
           type="number"
           min={MIN_BULK}
-          max={MAX_BULK}
+          max={Math.max(MIN_BULK, MAX_TEMPLATE_LESSONS - allRows.length)}
           aria-label="Số buổi"
           value={bulkCount}
           onChange={(event) => setBulkCount(event.target.value)}
