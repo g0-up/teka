@@ -188,6 +188,16 @@ resolves, yet its tab must still highlight while a matching route is open.
 Missing either registration breaks only the mobile view, not desktop, so it
 is easy to miss without deliberately checking both sets when adding an entry.
 
+The sticky top bar
+([`layouts/dashboard-topbar.tsx`](../apps/web/src/layouts/dashboard-topbar.tsx))
+derives its breadcrumb from the same entries: the entry the nav highlights,
+then a period-scoped entry whose optional `family` (e.g. `/billing`) covers
+the route, so a past period's page still reads "Học phí / Chốt sổ"; `/profile`
+reads "Tài khoản / Hồ sơ giáo viên", and any other route shows none. The top
+bar is also the only home for the current-period chip (a link into Chốt sổ
+only with `billing.read`) and the account menu holding "Hồ sơ giáo viên" and
+"Đăng xuất" at every width.
+
 ## Permission gating
 
 - Gate role-dependent nav entries and pages on the caller's effective
