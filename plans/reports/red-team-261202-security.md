@@ -42,7 +42,7 @@ Quyết định đã chốt, không đề xuất đảo: 404 thay 403 cho tài n
 
 **Vấn đề.** Rehearsal ghi "Σ outstanding theo từng contact, số payment còn hiệu lực và tổng tiền" (phase-06:49), dry-run in "theo từng contact" id và số tiền (phase-06:42-43), rồi "Ghi kết quả vào `plans/reports/`" (phase-06:58); phase-02:109 cũng ghi số lượng theo lớp vào báo cáo.
 
-**Bằng chứng.** `plans/` được track trong git (691 file, `git ls-files plans`), remote `0pen-future/teka` và `gh repo view` trả `"visibility":"PUBLIC"`. Contact UUID kèm số nợ là dữ liệu tài chính giả danh về gia đình có trẻ em thật; khớp với DB (hoặc với bất kỳ dump/ảnh chụp màn hình nào bị lộ) là định danh được.
+**Bằng chứng.** `plans/` được track trong git (691 file, `git ls-files plans`), remote `g0-up/teka` và `gh repo view` trả `"visibility":"PUBLIC"`. Contact UUID kèm số nợ là dữ liệu tài chính giả danh về gia đình có trẻ em thật; khớp với DB (hoặc với bất kỳ dump/ảnh chụp màn hình nào bị lộ) là định danh được.
 
 **Đề xuất.**
 - Báo cáo trong `plans/reports/` chỉ chứa số **tổng hợp**: số contact bị ảnh hưởng, tổng tiền dịch chuyển, số phiếu void, kết quả pass/fail của từng bất biến, số thay đổi ở lần chạy thứ hai.
