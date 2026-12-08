@@ -3,14 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
+import { ZALO_CONSENT } from "@/features/zalo";
+import { mockZaloLink, testLinkId, testQrPng } from "@/features/zalo/__tests__/zalo-handlers";
 import { API_URL, fail, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders } from "@/test/utils";
 
 import { ZaloLinkModal } from "../components/zalo-link-modal";
-import { ZALO_CONSENT } from "../schemas/zalo-schemas";
-
-import { mockZaloLink, testLinkId, testQrPng } from "./zalo-handlers";
 
 /** Polls run on a ~1.5s interval; give a scripted transition room to land. */
 const pollTimeout = { timeout: 6000 };

@@ -2,8 +2,7 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { HvButton, HvCard, HvModal, hvToast } from "@/components/hv";
-
-import { useUnlinkZalo, useZaloStatus, zaloKeys } from "../hooks/use-zalo";
+import { useUnlinkZalo, useZaloStatus, zaloKeys } from "@/features/zalo";
 
 import { ZaloLinkModal } from "./zalo-link-modal";
 

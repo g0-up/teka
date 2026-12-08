@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { HvButton, HvModal } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-import { useZaloFriends, type ZaloFriend } from "@/features/profile";
+import { useZaloFriends, type ZaloFriend } from "@/features/zalo";
 import { ApiError } from "@/lib/api/errors";
 import { foldVietnamese } from "@/lib/utils";
 

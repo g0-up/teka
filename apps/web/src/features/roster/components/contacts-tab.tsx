@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { HvBadge, HvButton, HvCard } from "@/components/hv";
 import { useContactMonthlyBalances } from "@/features/collections";
-import { useZaloStatus } from "@/features/profile";
+import { useZaloStatus } from "@/features/zalo";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
 import { useContactsInfinite } from "../hooks/use-contacts";
