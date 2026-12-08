@@ -3,7 +3,7 @@
 # The same image serves and migrates: default CMD is `serve`; run with
 # `migrate up` as a pre-deploy step (migrations are embedded in the binary).
 # Digest-pinned for reproducible builds; Dependabot (docker ecosystem) bumps it.
-FROM golang:1.27-alpine@sha256:4c9fe60190a2a3350ddc51de80d0224b8a6698d12bdfc999fee45ea9d6c46dbc AS build
+FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 
 WORKDIR /src
 
