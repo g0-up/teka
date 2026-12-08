@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/billing/invoicestatus"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/pagination"
 )
@@ -393,10 +394,10 @@ func (r *gormRepository) MarkReversed(ctx context.Context, a authctx.Anchor, pay
 }
 
 // recalcInvoicePaidQuery re-derives paid_amount from scratch — the sum of
-// non-reversal allocations minus reversal allocations — and moves status
-// among issued/partially_paid/paid using the same rule billing's own
-// paid_amount-derived recompute uses, so the two packages can never disagree
-// about what "paid" means. void and draft are left untouched.
+// non-reversal allocations minus reversal allocations — and moves status by
+// invoicestatus's rule, the one billing's adjustment recompute applies too,
+// so the two packages can never disagree about what "paid" means. void and
+// draft are left untouched.
 //
 // target pins a single-row anchor for invoiceID before the LEFT JOIN: an
 // invoice that currently holds zero allocation rows (Reallocate dropped its
@@ -408,15 +409,10 @@ func (r *gormRepository) MarkReversed(ctx context.Context, a authctx.Anchor, pay
 // The trailing i.center_id = ? is keyed the same way candidateInvoicesQuery
 // is — see invoiceCenterScoped — since the invoice this recomputes can carry
 // any teacher_id in the center, not necessarily the payment's own anchor.
-const recalcInvoicePaidQuery = `
+var recalcInvoicePaidQuery = `
 	UPDATE invoices i SET
 	  paid_amount = COALESCE(x.paid, 0),
-	  status = CASE
-	      WHEN i.status IN ('void', 'draft') THEN i.status
-	      WHEN COALESCE(x.paid,0) >= i.total_due AND i.total_due > 0 THEN 'paid'
-	      WHEN COALESCE(x.paid,0) > 0 THEN 'partially_paid'
-	      ELSE 'issued'
-	  END,
+	  status = ` + invoicestatus.CaseSQL("i.status", "i.total_due", "COALESCE(x.paid,0)") + `,
 	  updated_at = now()
 	FROM (SELECT ?::uuid AS invoice_id) target
 	LEFT JOIN (

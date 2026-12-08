@@ -79,41 +79,6 @@ func TestResolveDeltaSkipsStudentWithNoInvoice(t *testing.T) {
 	}
 }
 
-func TestDeriveInvoiceStatusNeverTouchesDraftOrVoid(t *testing.T) {
-	if got := deriveInvoiceStatus(InvoiceDraft, 0, 100); got != InvoiceDraft {
-		t.Fatalf("draft must stay draft, got %s", got)
-	}
-	if got := deriveInvoiceStatus(InvoiceVoid, 500, 100); got != InvoiceVoid {
-		t.Fatalf("void must stay void even when paid_amount exceeds total_due, got %s", got)
-	}
-}
-
-func TestDeriveInvoiceStatusTransitionsAmongIssuedPartiallyPaidPaid(t *testing.T) {
-	cases := []struct {
-		name       string
-		current    string
-		paidAmount int64
-		totalDue   int64
-		want       string
-	}{
-		{"nothing paid stays issued", InvoiceIssued, 0, 100_000, InvoiceIssued},
-		{"partial payment", InvoiceIssued, 40_000, 100_000, InvoicePartiallyPaid},
-		{"paid in full", InvoicePartiallyPaid, 100_000, 100_000, InvoicePaid},
-		{"overpaid still reads as paid", InvoicePaid, 120_000, 100_000, InvoicePaid},
-		{"paid then adjusted to nothing due is not paid", InvoicePaid, 100_000, 0, InvoicePartiallyPaid},
-		{"paid then adjusted to a credit is not paid", InvoicePaid, 100_000, -20_000, InvoicePartiallyPaid},
-		{"nothing due and nothing paid stays issued", InvoiceIssued, 0, 0, InvoiceIssued},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := deriveInvoiceStatus(tc.current, tc.paidAmount, tc.totalDue)
-			if got != tc.want {
-				t.Fatalf("deriveInvoiceStatus(%s, %d, %d) = %s, want %s", tc.current, tc.paidAmount, tc.totalDue, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestNextCalendarMonthRollsYearOverAtDecember(t *testing.T) {
 	year, month := nextCalendarMonth(2026, 12)
 	if year != 2027 || month != 1 {

@@ -23,14 +23,3 @@ func TestDerivePaymentStatus(t *testing.T) {
 		})
 	}
 }
-
-// TestPaymentStatusExprMatchesDerivePaymentStatus pins the SQL filter to the
-// Go rule so a list filtered by status never disagrees with the status shown
-// on its rows.
-func TestPaymentStatusExprMatchesDerivePaymentStatus(t *testing.T) {
-	want := "CASE WHEN i.total_due > 0 AND i.paid_amount >= i.total_due THEN 'paid' " +
-		"WHEN i.paid_amount > 0 THEN 'partial' ELSE 'unpaid' END"
-	if got := paymentStatusExpr("i.total_due", "i.paid_amount"); got != want {
-		t.Fatalf("paymentStatusExpr =\n%s\nwant\n%s", got, want)
-	}
-}

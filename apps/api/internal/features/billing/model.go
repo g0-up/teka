@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	"teka/apps/api/internal/features/billing/invoicestatus"
 )
 
 // Billing period status values — mirrors billing_periods.status CHECK.
@@ -18,13 +20,14 @@ const (
 	PeriodClosed = "closed"
 )
 
-// Invoice status values — mirrors invoices.status CHECK.
+// Invoice status values — mirrors invoices.status CHECK. invoicestatus owns
+// them along with the rule that moves an invoice among them.
 const (
-	InvoiceDraft         = "draft"
-	InvoiceIssued        = "issued"
-	InvoicePartiallyPaid = "partially_paid"
-	InvoicePaid          = "paid"
-	InvoiceVoid          = "void"
+	InvoiceDraft         = invoicestatus.Draft
+	InvoiceIssued        = invoicestatus.Issued
+	InvoicePartiallyPaid = invoicestatus.PartiallyPaid
+	InvoicePaid          = invoicestatus.Paid
+	InvoiceVoid          = invoicestatus.Void
 )
 
 // Period is one teacher's calendar month close. At most one row per
