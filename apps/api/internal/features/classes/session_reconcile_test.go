@@ -199,20 +199,61 @@ func TestClassWritesApplyToTheRowCommittedBeforeTheirLock(t *testing.T) {
 		"DeleteSchedule": func(svc *Service, sc authctx.Scope, class *Class) error {
 			return svc.DeleteSchedule(ctx, sc, class.ID, class.Schedules[0].ID)
 		},
+		"AddSchedule": func(svc *Service, sc authctx.Scope, class *Class) error {
+			_, err := svc.AddSchedule(ctx, sc, class.ID, ScheduleRequest{Weekday: &monday, StartTime: "10:00", DurationMin: 60})
+			return err
+		},
 	}
 	for name, write := range writes {
 		t.Run(name+" after a handoff", func(t *testing.T) {
 			svc, repo, rec, owner, class := reconcileSetup(t)
-			successor := id.New()
-			repo.beforeLock = func() { repo.classes[class.ID].TeacherID = successor }
+			successor := handOffWhileLocking(repo, class.ID)
 			if err := write(svc, owner, class); err != nil {
 				t.Fatalf("an owner's write must not fail because the class changed hands while it waited: %v", err)
 			}
 			if len(rec.calls) != 1 || rec.calls[0].anchor.TeacherID != successor {
 				t.Fatalf("reconcile must be anchored on the class's current teacher %s, got %+v", successor, rec.calls)
 			}
+			for _, s := range repo.liveSchedules(class.ID) {
+				if s.TeacherID != successor {
+					t.Fatalf("schedule %s must carry the class's current teacher %s, got %s", s.ID, successor, s.TeacherID)
+				}
+			}
 		})
 	}
+
+	t.Run("LockForReconcile after a handoff", func(t *testing.T) {
+		svc, repo, _, owner, class := reconcileSetup(t)
+		want := len(repo.liveSchedules(class.ID))
+		successor := handOffWhileLocking(repo, class.ID)
+		got, schedules, err := svc.LockForReconcile(ctx, owner, class.ID)
+		if err != nil {
+			t.Fatalf("a handoff while the lock was pending must not hide the class: %v", err)
+		}
+		if got.TeacherID != successor {
+			t.Fatalf("locked class teacher = %s, want the successor %s", got.TeacherID, successor)
+		}
+		if len(schedules) != want || want == 0 {
+			t.Fatalf("timetable must be listed under the successor's anchor: got %d schedules, want %d", len(schedules), want)
+		}
+	})
+}
+
+// handOffWhileLocking arranges for the class to change hands, schedules
+// included as the real handoff does, at the moment the next class lock is
+// granted, and returns the successor teacher.
+func handOffWhileLocking(repo *fakeRepository, classID uuid.UUID) uuid.UUID {
+	successor := id.New()
+	repo.beforeLock = func() {
+		repo.beforeLock = nil
+		repo.classes[classID].TeacherID = successor
+		for _, s := range repo.schedules {
+			if s.ClassID == classID {
+				s.TeacherID = successor
+			}
+		}
+	}
+	return successor
 }
 
 func TestReconcileFailureFailsTheWrite(t *testing.T) {

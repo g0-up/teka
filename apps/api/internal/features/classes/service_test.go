@@ -51,7 +51,7 @@ type fakeRepository struct {
 	courseCenters   map[uuid.UUID]uuid.UUID
 	staff           map[uuid.UUID][]uuid.UUID // classID -> active class_staff teacher ids
 	members         []fakeMember              // center directory rows, for ActiveMemberDirectory
-	beforeLock      func()                    // runs as LockScoped is granted: a write committed while it waited
+	beforeLock      func()                    // runs as a class lock is granted: a write committed while it waited
 }
 
 // addStaff registers classID's active class_staff teacher ids, for
@@ -190,6 +190,9 @@ func (f *fakeRepository) CreateWithSchedules(_ context.Context, class *Class, sc
 }
 
 func (f *fakeRepository) LockAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) (*Class, error) {
+	if f.beforeLock != nil {
+		f.beforeLock()
+	}
 	c, ok := f.classes[classID]
 	if !ok || c.deleted || c.CenterID != a.CenterID || c.TeacherID != a.TeacherID {
 		return nil, ErrNotFound
