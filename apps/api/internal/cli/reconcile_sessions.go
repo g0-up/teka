@@ -5,15 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"sort"
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 
-	"teka/apps/api/internal/app"
 	"teka/apps/api/internal/config"
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/centers"
@@ -75,43 +72,23 @@ a log written to the container's own filesystem is lost with the container.`,
 		if err != nil {
 			return err
 		}
-		if err := checkReconcileForce(cfg, reconcileApply, reconcileForce); err != nil {
+		if err := checkProductionForce(cfg, reconcileApply, reconcileForce); err != nil {
 			return err
 		}
 
-		var log changeLog
-		if reconcileLogPath != "" {
-			f, openErr := openChangeLog(reconcileLogPath)
-			if openErr != nil {
-				return openErr
-			}
-			// err is the named result here, so a failed close of an
-			// otherwise clean run still exits non-zero.
-			defer func() {
-				cerr := f.Close()
-				switch {
-				case cerr == nil:
-				case err == nil:
-					err = fmt.Errorf("close change log: %w", cerr)
-				default:
-					cmd.PrintErrln("close change log:", cerr)
-				}
-			}()
-			log = f
+		log, closeLog, err := openOptionalChangeLog(cmd, reconcileLogPath, "change log")
+		if err != nil {
+			return err
 		}
+		defer closeLog(&err)
 
-		c, err := app.NewContainer(cfg)
+		c, err := connectOperator(cmd, cfg)
 		if err != nil {
 			return err
 		}
 		defer c.Close()
 
 		ctx := cmd.Context()
-		target, err := describeTarget(ctx, c.DB)
-		if err != nil {
-			return err
-		}
-		cmd.Println("target database:", target)
 
 		deps := newReconcileDeps(c.DB, c.TxManager, c.Teachers, c.Centers)
 		_, err = runReconcile(ctx, deps, centerIDs, reconcileApply, cmd.OutOrStdout(), log)
@@ -126,22 +103,9 @@ func init() {
 	reconcileSessionsCmd.Flags().StringVar(&reconcileLogPath, "log", "", "new file (created 0600, outside any git checkout) to write the change log to")
 }
 
-// changeLog is where the per-session changes are recorded. Sync must make
-// what was written durable: it runs before each class's transaction commits.
-type changeLog interface {
-	io.Writer
-	Sync() error
-}
-
 // errDryRunRollback aborts a dry-run class transaction after the reconcile
 // has run, so its writes are rolled back; runReconcile swallows it.
 var errDryRunRollback = errors.New("dry run: roll back")
-
-// centerLookup is the one centers repository read the command needs: the
-// row, so a dissolved center (soft-deleted) is told apart from a live one.
-type centerLookup interface {
-	GetCenter(ctx context.Context, centerID uuid.UUID) (*centers.Center, error)
-}
 
 // reconcileDeps is everything runReconcile touches, so the integration test
 // can drive it against a real database without building app.Container.
@@ -202,7 +166,7 @@ func runReconcile(ctx context.Context, deps reconcileDeps, centerIDs []uuid.UUID
 		if rep.err != nil {
 			return totals, rep.err
 		}
-		sc, reason, err := resolveCenterOwner(ctx, deps, centerID)
+		sc, reason, err := resolveCenterOwner(ctx, deps.centerRepo, deps.centers, centerID)
 		if err != nil {
 			return totals, fmt.Errorf("center %s: %w", centerID, err)
 		}
@@ -248,49 +212,6 @@ func runReconcile(ctx context.Context, deps reconcileDeps, centerIDs []uuid.UUID
 	rep.printf("total (%s): centers %d, skipped %d, classes %d, remove %d, retime %d\n",
 		mode, totals.Centers, len(totals.SkippedCenters), totals.Classes, totals.Removed, totals.Retimed)
 	return totals, rep.err
-}
-
-// reportWriter keeps the first write error, so a broken output stream stops
-// the run at the next class instead of being silently dropped.
-type reportWriter struct {
-	w   io.Writer
-	err error
-}
-
-func (r *reportWriter) printf(format string, args ...any) {
-	if r.err != nil {
-		return
-	}
-	if _, err := fmt.Fprintf(r.w, format, args...); err != nil {
-		r.err = fmt.Errorf("write report: %w", err)
-	}
-}
-
-// resolveCenterOwner returns the center owner's scope, or a non-empty skip
-// reason when the center is dissolved or its owner cannot sign in. The scope
-// comes from centers.Service.ResolveScope — the same resolution a request
-// carries — never a hand-built one.
-func resolveCenterOwner(ctx context.Context, deps reconcileDeps, centerID uuid.UUID) (authctx.Scope, string, error) {
-	center, err := deps.centerRepo.GetCenter(ctx, centerID)
-	if errors.Is(err, centers.ErrNotFound) {
-		return authctx.Scope{}, "dissolved or unknown center", nil
-	}
-	if err != nil {
-		return authctx.Scope{}, "", err
-	}
-	sc, err := deps.centers.ResolveScope(ctx, center.OwnerID)
-	if apperror.From(err).Code == apperror.CodeUnauthorized {
-		return authctx.Scope{}, "owner account is not active", nil
-	}
-	if err != nil {
-		return authctx.Scope{}, "", err
-	}
-	// The owner's teacher row points at their current center; an owner who
-	// moved elsewhere no longer resolves into this one.
-	if sc.CenterID != centerID || !sc.IsOwner {
-		return authctx.Scope{}, "owner no longer belongs to the center", nil
-	}
-	return sc, "", nil
 }
 
 // centerClassIDs lists the center's live classes, active and archived, in id
@@ -385,85 +306,4 @@ func logTime(t *classes.TimeOfDay) string {
 		return "none"
 	}
 	return string(*t)
-}
-
-// parseCenterIDs validates and de-duplicates --center, keeping first-seen
-// order.
-func parseCenterIDs(raw []string) ([]uuid.UUID, error) {
-	if len(raw) == 0 {
-		return nil, errors.New("at least one --center is required")
-	}
-	seen := make(map[uuid.UUID]bool, len(raw))
-	out := make([]uuid.UUID, 0, len(raw))
-	for _, v := range raw {
-		parsed, err := uuid.Parse(v)
-		if err != nil {
-			return nil, fmt.Errorf("--center %q is not a uuid", v)
-		}
-		if !seen[parsed] {
-			seen[parsed] = true
-			out = append(out, parsed)
-		}
-	}
-	return out, nil
-}
-
-// checkReconcileForce refuses --apply against production without --force;
-// a dry run is always allowed since it rolls back.
-func checkReconcileForce(cfg *config.Config, apply, force bool) error {
-	if apply && cfg.IsProduction() && !force {
-		return errors.New("refusing to apply against a production database; re-run with --force to confirm")
-	}
-	return nil
-}
-
-// openChangeLog creates the change log as a new 0600 file. It refuses a path
-// inside a git checkout — the log holds production ids and the repository is
-// public — and refuses to overwrite an existing file.
-func openChangeLog(path string) (*os.File, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, fmt.Errorf("--log: %w", err)
-	}
-	if root, ok := enclosingCheckout(filepath.Dir(abs)); ok {
-		return nil, fmt.Errorf("--log %s is inside the git checkout %s; write it outside any repository", abs, root)
-	}
-	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // operator-chosen output path, refused inside a checkout, never overwritten
-	if err != nil {
-		return nil, fmt.Errorf("--log: %w", err)
-	}
-	return f, nil
-}
-
-// enclosingCheckout walks up from dir looking for a .git entry (a directory
-// in a clone, a file in a worktree).
-func enclosingCheckout(dir string) (string, bool) {
-	for {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir, true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", false
-		}
-		dir = parent
-	}
-}
-
-// describeTarget names the database the command is connected to, as the
-// server reports it, so the operator sees where writes will land before any
-// happen. No credentials are printed.
-func describeTarget(ctx context.Context, db *gorm.DB) (string, error) {
-	var row struct {
-		Name string
-		Host string
-		Port int
-	}
-	err := db.WithContext(ctx).Raw(`SELECT current_database() AS name,
-		COALESCE(host(inet_server_addr()), 'local socket') AS host,
-		COALESCE(inet_server_port(), 0) AS port`).Scan(&row).Error
-	if err != nil {
-		return "", fmt.Errorf("describe target database: %w", err)
-	}
-	return fmt.Sprintf("%s on %s:%d", row.Name, row.Host, row.Port), nil
 }

@@ -54,10 +54,7 @@ func TestRebuildAllocationsRejectsBadFlagsBeforeConnecting(t *testing.T) {
 // refused after the config loads and before the log is created or a database
 // connection is attempted (the URL points nowhere).
 func TestRebuildAllocationsRefusesProductionApplyWithoutForce(t *testing.T) {
-	t.Setenv("API_ENV", config.EnvProduction)
-	t.Setenv("API_DATABASE_URL", "postgres://u:p@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
-	t.Setenv("API_JWT_SECRET", strings.Repeat("s", 64))
-	t.Setenv("API_ZALO_CRED_KEY", strings.Repeat("cd", 32))
+	setUnreachableDatabaseEnv(t, config.EnvProduction)
 	logPath := filepath.Join(t.TempDir(), "rebuild.log")
 
 	err := runRebuildCmd(t, "--center", uuid.NewString(), "--apply", "--log", logPath)
@@ -69,88 +66,19 @@ func TestRebuildAllocationsRefusesProductionApplyWithoutForce(t *testing.T) {
 	}
 }
 
-func TestParseRebuildCentersDeduplicatesInOrder(t *testing.T) {
-	a, b := uuid.New(), uuid.New()
-	got, err := parseRebuildCenters([]string{a.String(), b.String(), a.String()})
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	if len(got) != 2 || got[0] != a || got[1] != b {
-		t.Fatalf("want [%s %s], got %v", a, b, got)
-	}
-}
+// --log inside a git checkout is refused before the command connects (the
+// URL points nowhere), and nothing is written there.
+func TestRebuildAllocationsRefusesALogInsideACheckoutBeforeConnecting(t *testing.T) {
+	setUnreachableDatabaseEnv(t, config.EnvDevelopment)
+	logPath := filepath.Join(fakeCheckout(t), "rebuild.log")
 
-func TestCheckRebuildForceGuardsOnlyProductionApply(t *testing.T) {
-	prod := &config.Config{Env: config.EnvProduction}
-	dev := &config.Config{Env: config.EnvDevelopment}
-	if err := checkRebuildForce(prod, true, false); err == nil || !strings.Contains(err.Error(), "--force") {
-		t.Fatalf("production --apply without --force must be refused, got %v", err)
-	}
-	for name, err := range map[string]error{
-		"production apply with force": checkRebuildForce(prod, true, true),
-		"production dry run":          checkRebuildForce(prod, false, false),
-		"development apply":           checkRebuildForce(dev, true, false),
-	} {
-		if err != nil {
-			t.Fatalf("%s must be allowed, got %v", name, err)
-		}
-	}
-}
-
-func TestOpenRebuildLogCreatesAPrivateFileOutsideAnyCheckout(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "rebuild.log")
-	f, err := openRebuildLog(path)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("log must be 0600, got %o", perm)
-	}
-
-	if _, err := openRebuildLog(path); err == nil {
-		t.Fatalf("an existing log must never be overwritten")
-	}
-
-	checkout := t.TempDir()
-	// A worktree marks its root with a .git file rather than a directory.
-	if err := os.WriteFile(filepath.Join(checkout, ".git"), []byte("gitdir: elsewhere\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	nested := filepath.Join(checkout, "plans", "reports")
-	if err := os.MkdirAll(nested, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := openRebuildLog(filepath.Join(nested, "rebuild.log")); err == nil || !strings.Contains(err.Error(), "git checkout") {
+	err := runRebuildCmd(t, "--center", uuid.NewString(), "--log", logPath)
+	if err == nil || !strings.Contains(err.Error(), "git checkout") {
 		t.Fatalf("a log inside a git checkout must be refused, got %v", err)
 	}
-}
-
-// rebuildMemLog is an in-memory log that counts syncs and can be told to fail
-// a write or a sync.
-type rebuildMemLog struct {
-	bytes.Buffer
-	syncs    int
-	writeErr error
-	syncErr  error
-}
-
-func (l *rebuildMemLog) Write(p []byte) (int, error) {
-	if l.writeErr != nil {
-		return 0, l.writeErr
+	if _, statErr := os.Stat(logPath); !os.IsNotExist(statErr) {
+		t.Fatalf("a refused run must not create the log, stat: %v", statErr)
 	}
-	return l.Buffer.Write(p)
-}
-
-func (l *rebuildMemLog) Sync() error {
-	l.syncs++
-	return l.syncErr
 }
 
 func TestWriteRebuildLogRecordsTheContactThenSyncs(t *testing.T) {
@@ -170,7 +98,7 @@ func TestWriteRebuildLogRecordsTheContactThenSyncs(t *testing.T) {
 		TrueDebt:      100_000,
 		Credit:        200_000,
 	}
-	log := &rebuildMemLog{}
+	log := &memLog{}
 	if err := writeRebuildLog(log, "apply", centerID, c); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -190,7 +118,7 @@ func TestWriteRebuildLogRecordsTheContactThenSyncs(t *testing.T) {
 		t.Fatalf("the log must be synced once after the contact's lines, got %d", log.syncs)
 	}
 
-	skipped := &rebuildMemLog{}
+	skipped := &memLog{}
 	err := writeRebuildLog(skipped, "dry-run", centerID, payments.ContactRebuild{
 		ContactID:   contactID,
 		Outcome:     payments.RebuildSkipped,
@@ -214,28 +142,20 @@ func TestWriteRebuildLogReturnsWriteAndSyncErrors(t *testing.T) {
 	c := payments.ContactRebuild{ContactID: uuid.New(), Outcome: payments.RebuildUnchanged}
 	diskFull := errors.New("no space left on device")
 
-	err := writeRebuildLog(&rebuildMemLog{writeErr: diskFull}, "apply", uuid.New(), c)
+	err := writeRebuildLog(&memLog{writeErr: diskFull}, "apply", uuid.New(), c)
 	if !errors.Is(err, diskFull) {
 		t.Fatalf("a failed write must be returned, got %v", err)
 	}
-	err = writeRebuildLog(&rebuildMemLog{syncErr: diskFull}, "apply", uuid.New(), c)
+	err = writeRebuildLog(&memLog{syncErr: diskFull}, "apply", uuid.New(), c)
 	if !errors.Is(err, diskFull) || !strings.Contains(err.Error(), "sync") {
 		t.Fatalf("a failed sync must be returned, got %v", err)
 	}
 }
 
-func TestRebuildReportKeepsTheFirstWriteError(t *testing.T) {
-	broken := errors.New("broken pipe")
-	rep := &rebuildReport{w: failingWriter{err: broken}}
-	rep.printf("one\n")
-	rep.printSummary("total", payments.RebuildSummary{})
-	if !errors.Is(rep.err, broken) {
-		t.Fatalf("want the write error kept, got %v", rep.err)
-	}
-
+func TestPrintRebuildSummaryPrintsTwoLinesOfCounts(t *testing.T) {
 	var out bytes.Buffer
-	rep = &rebuildReport{w: &out}
-	rep.printSummary("total", payments.RebuildSummary{
+	rep := &reportWriter{w: &out}
+	printRebuildSummary(rep, "total", payments.RebuildSummary{
 		Contacts: 3, Changed: 1, Unchanged: 1, Skipped: 1,
 		SkippedBy: map[string]int{payments.SkipContactChanged: 1}, InvoicesChanged: 2, MoneyMoved: 500_000,
 		NegativeTotal: 1,
@@ -247,7 +167,3 @@ func TestRebuildReportKeepsTheFirstWriteError(t *testing.T) {
 		t.Fatalf("summary:\n%q\nwant:\n%q", out.String(), want)
 	}
 }
-
-type failingWriter struct{ err error }
-
-func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
