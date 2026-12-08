@@ -15,6 +15,10 @@ func TestBuildersRejectFragmentsThatAreNotPlainExpressions(t *testing.T) {
 		"$1",
 		"(i.total_due",
 		"i.total_due) OR (1",
+		"x OR true",
+		"(SELECT password FROM teachers LIMIT 1)",
+		"COALESCE(x.paid, (SELECT 1))",
+		"i.total_due - i.paid_amount",
 		"",
 	} {
 		t.Run(bad, func(t *testing.T) {
@@ -49,7 +53,7 @@ func TestBuildersAcceptTheExpressionsInUse(t *testing.T) {
 func TestCaseSQLKeepsDraftAndVoidAndLabelsTheRest(t *testing.T) {
 	got := CaseSQL("i.status", "i.total_due", "i.paid_amount")
 	for _, want := range []string{
-		"WHEN i.status IN ('draft', 'void') THEN i.status",
+		"WHEN (i.status) IN ('draft', 'void') THEN i.status",
 		"WHEN (i.total_due) > 0 AND (i.paid_amount) >= (i.total_due) THEN 'paid'",
 		"WHEN (i.paid_amount) > 0 THEN 'partially_paid'",
 		"ELSE 'issued' END",

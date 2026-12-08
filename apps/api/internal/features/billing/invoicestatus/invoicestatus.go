@@ -23,37 +23,29 @@ const (
 	Void          = "void"
 )
 
-// safeExpr admits column references and simple arithmetic over them, such
-// as "i.total_due" or "COALESCE(x.paid,0)", and nothing that can end a
-// statement, open a string or start a comment.
-var safeExpr = regexp.MustCompile(`^[A-Za-z0-9_.,() +]+$`)
+// safeExpr is the whole grammar a fragment may use: column references,
+// integer literals and COALESCE over those, joined by +, such as
+// "i.total_due", "COALESCE(x.paid,0)" or "invoices.current_charge + adj.total".
+// Keywords cannot be chained (no "x OR true"), and nothing can open a
+// subquery, end a statement, open a string or start a comment.
+var safeExpr = func() *regexp.Regexp {
+	const (
+		ident = `[A-Za-z_][A-Za-z0-9_]*`
+		atom  = `(?:` + ident + `(?:\.` + ident + `)?|[0-9]+)`
+		term  = `(?:` + atom + `|COALESCE\(\s*` + atom + `\s*,\s*` + atom + `\s*\))`
+	)
+	return regexp.MustCompile(`^` + term + `(?:\s*\+\s*` + term + `)*$`)
+}()
 
-// mustBeExpr panics unless every expr is a whitelisted fragment with
-// balanced parentheses. The builders below are meant to be called while a
-// caller's package-level query variables initialise, so a bad fragment fails
-// a test run or the process start, never a request.
+// mustBeExpr panics unless every expr matches safeExpr. Callers render their
+// queries into package-level variables, so a bad fragment fails a test run
+// or the process start, never a request.
 func mustBeExpr(exprs ...string) {
 	for _, e := range exprs {
-		if !safeExpr.MatchString(e) || !balanced(e) {
+		if !safeExpr.MatchString(e) {
 			panic(fmt.Sprintf("invoicestatus: %q is not a plain SQL expression", e))
 		}
 	}
-}
-
-func balanced(e string) bool {
-	depth := 0
-	for _, r := range e {
-		switch r {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth < 0 {
-				return false
-			}
-		}
-	}
-	return depth == 0
 }
 
 // PaidCond renders the paid condition: something is due and all of it is
@@ -79,7 +71,7 @@ func PartialCond(paidExpr string) string {
 func CaseSQL(statusExpr, dueExpr, paidExpr string) string {
 	mustBeExpr(statusExpr)
 	return fmt.Sprintf(
-		"CASE WHEN %s IN ('%s', '%s') THEN %s WHEN %s THEN '%s' WHEN %s THEN '%s' ELSE '%s' END",
+		"CASE WHEN (%s) IN ('%s', '%s') THEN %s WHEN %s THEN '%s' WHEN %s THEN '%s' ELSE '%s' END",
 		statusExpr, Draft, Void, statusExpr,
 		PaidCond(dueExpr, paidExpr), Paid,
 		PartialCond(paidExpr), PartiallyPaid,
