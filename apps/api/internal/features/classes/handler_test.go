@@ -462,7 +462,7 @@ func TestListFiltersByQueryTimetableTagAndPhase(t *testing.T) {
 	}`)
 	morning := createClass(t, r, token, `{
 		"name": "Văn 9", "code": "VAN9", "tags": ["Văn"],
-		"start_date": "2026-10-01", "default_unit_price": 150000,
+		"start_date": "2099-01-01", "default_unit_price": 150000,
 		"schedules": [{"weekday": 6, "start_time": "08:00", "duration_min": 90}]
 	}`)
 

@@ -320,6 +320,7 @@ describe("ClassDetailPage", () => {
 
   describe("Buổi học tab", () => {
     it("queries the class window from start_date to end_date and labels the source", async () => {
+      // A fixed end_date passes through verbatim; only an open-ended class reads today.
       const seen: URLSearchParams[] = [];
       server.use(
         http.get(`${API_URL}/classes/:classId/sessions`, ({ request }) => {

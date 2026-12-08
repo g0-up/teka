@@ -278,6 +278,7 @@ describe("month window", () => {
       from: "2026-09-01",
       to: "2026-09-30",
     });
+    // Fixed dates are pure data: monthWindow takes "today" as an argument.
     expect(monthWindow("2028-02", "2026-08-20").to).toBe("2028-02-29");
   });
 
@@ -291,6 +292,7 @@ describe("month window", () => {
 
   it("shifts across year boundaries", () => {
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    // Pure month arithmetic; nothing here reads the clock.
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-08", 0)).toBe("2026-08");
   });
