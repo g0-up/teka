@@ -53,6 +53,9 @@ jobs:
       contents: read
       security-events: write
     strategy:
+      # Each image is scanned on its own: a finding in one must not cancel the
+      # other leg and hide its result.
+      fail-fast: false
       matrix:
         app: [api, web]
     steps:
