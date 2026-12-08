@@ -1,6 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-
-import { teachingKeys } from "@/features/teaching";
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import {
   applyClassProgram,
@@ -37,6 +35,19 @@ export function useCourseDefaultTemplate(courseId: string | undefined) {
 }
 
 /**
+ * The teaching caches a program write makes stale, matched by key prefix:
+ * teaching builds on roster, so roster must not import teaching's key factory.
+ * Session score grids carry their own column list, keyed by session rather
+ * than class, so every cached grid is matched.
+ */
+function isTeachingQueryForClass(queryKey: QueryKey, classId: string): boolean {
+  const [root, group, id] = queryKey;
+  if (root !== "teaching") return false;
+  if (group === "curriculum" || group === "score-components") return id === classId;
+  return group === "session-scores";
+}
+
+/**
  * Applying or swapping rewrites the class curriculum's lesson titles
  * server-side and can seed the class's score components from the template,
  * so the classbook's curriculum, score-component and session-score caches are
@@ -51,11 +62,9 @@ function useProgramWrite<TVars>(classId: string, mutationFn: (vars: TVars) => Pr
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: classProgramKeys.detail(classId) });
       void queryClient.invalidateQueries({ queryKey: classProgramKeys.lessons(classId) });
-      void queryClient.invalidateQueries({ queryKey: teachingKeys.curriculum(classId) });
-      void queryClient.invalidateQueries({ queryKey: teachingKeys.scoreComponents(classId) });
-      // Session score grids carry their own column list, keyed by session rather
-      // than class, so every cached grid is refreshed.
-      void queryClient.invalidateQueries({ queryKey: [...teachingKeys.all, "session-scores"] });
+      void queryClient.invalidateQueries({
+        predicate: (query) => isTeachingQueryForClass(query.queryKey, classId),
+      });
     },
   });
 }
