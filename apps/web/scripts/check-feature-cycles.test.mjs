@@ -67,6 +67,52 @@ describe("collectEdges", () => {
       { from: "dashboard", to: "sessions", file: "src/features/dashboard/index.ts", line: 4 },
     ]);
   });
+
+  it("resolves relative imports that leave the feature and ignores ones that stay", () => {
+    const edges = collectEdges([
+      file(
+        "roster",
+        [
+          'import { useCenter } from "../../center";',
+          'import { teachingKeys } from "../../teaching/api/keys";',
+          'import { ContactsTab } from "../components/contacts-tab";',
+          'import { rosterKeys } from "..";',
+          'import { client } from "../../../lib/api/client";',
+        ].join("\n"),
+        "hooks/use-roster.ts",
+      ),
+    ]);
+
+    expect(edges.map(({ to, line }) => ({ to, line }))).toEqual([
+      { to: "center", line: 1 },
+      { to: "teaching", line: 2 },
+    ]);
+  });
+
+  it("counts a template-literal dynamic import and skips imports inside comments", () => {
+    const edges = collectEdges([
+      file(
+        "billing",
+        [
+          "// moved from import '@/features/roster'",
+          '/* import("@/features/zalo") */',
+          "const page = () => import(`@/features/library/routes`);",
+          "const lazy = (name) => import(`@/features/${name}`);",
+        ].join("\n"),
+      ),
+    ]);
+
+    expect(edges.map(({ to, line }) => ({ to, line }))).toEqual([{ to: "library", line: 3 }]);
+  });
+
+  it("finds a cycle that one side closes through a relative import", () => {
+    const edges = collectEdges([
+      file("a", 'import { b } from "@/features/b";'),
+      file("b", 'import { a } from "../../a/hooks/x";', "y/y.ts"),
+    ]);
+
+    expect(findCycles(edges).map((cycle) => cycle.features)).toEqual([["a", "b"]]);
+  });
 });
 
 describe("findCycles", () => {
