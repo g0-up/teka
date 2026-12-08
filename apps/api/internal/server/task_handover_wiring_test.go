@@ -30,7 +30,7 @@ func TestRegisterFeaturesWiresTaskHandover(t *testing.T) {
 	cfg := &config.Config{
 		Env:      config.EnvTest,
 		LogLevel: "info",
-		HTTP:     config.HTTPConfig{Port: 0, MaxBodyBytes: 1 << 20},
+		HTTP:     config.HTTPConfig{Port: 0, MaxBodyBytes: 1 << 20, LoginRateLimitPerMinute: 10},
 		Database: config.DatabaseConfig{ConnMaxLifetime: time.Minute},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -90,22 +90,20 @@ func (s *Service) reconcileSessions(ctx context.Context, a authctx.Anchor, class
 	return s.sessions.ReconcileFutureSessions(ctx, a, *class, schedules)
 }
 
-// LockForReconcile resolves a live class (active or archived) through sc,
-// locks its row and returns it with its full live timetable, read after the
-// lock so a concurrent schedule edit cannot hand back a stale one. It exists
-// for the operator's bulk session reconciliation and must run inside a
+// LockForReconcile locks the live class row (active or archived) that sc
+// reaches and returns it with its full live timetable. The row is locked
+// before it is read, so the anchor the timetable is listed under is the
+// class's teacher as committed last: a handoff that landed while the lock
+// was pending cannot turn the lookup into a false not-found, and a
+// concurrent schedule edit cannot hand back a stale timetable. It exists for
+// the operator's bulk session reconciliation and must run inside a
 // transaction: the lock is held until that transaction ends.
 func (s *Service) LockForReconcile(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, []Schedule, error) {
-	class, err := s.repo.GetByID(ctx, sc, classID)
+	locked, err := s.repo.LockScoped(ctx, sc, classID)
 	if err != nil {
 		return nil, nil, translate(err)
 	}
-	a := classAnchor(class)
-	locked, err := s.repo.LockAnchored(ctx, a, classID)
-	if err != nil {
-		return nil, nil, translate(err)
-	}
-	schedules, err := s.repo.ListSchedulesAnchored(ctx, a, classID)
+	schedules, err := s.repo.ListSchedulesAnchored(ctx, classAnchor(locked), classID)
 	if err != nil {
 		return nil, nil, apperror.Internal(err)
 	}
@@ -754,27 +752,22 @@ func (s *Service) Delete(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 	}))
 }
 
-// addSchedule is the shared core behind AddSchedule and AddScheduleAnchored:
-// it builds one schedule row anchored on a — startDate defaults a blank
-// effective_from — and inserts it, then reconciles the class's sessions in
-// the same transaction. a must be the class's own anchor.
-func (s *Service) addSchedule(ctx context.Context, a authctx.Anchor, classID uuid.UUID, startDate time.Time, req ScheduleRequest) (*Schedule, error) {
-	schedule, err := scheduleFromRequest(a.TeacherID, a.CenterID, classID, startDate, req)
+// addScheduleLocked is the shared core behind AddSchedule and
+// AddScheduleAnchored. The caller holds the row lock on locked inside the
+// transaction. The new row inherits the class's own teacher and center as
+// read under that lock — startDate defaults a blank effective_from — and the
+// class's sessions are reconciled in the same transaction.
+func (s *Service) addScheduleLocked(ctx context.Context, locked *Class, startDate time.Time, req ScheduleRequest) (*Schedule, error) {
+	a := classAnchor(locked)
+	schedule, err := scheduleFromRequest(a.TeacherID, a.CenterID, locked.ID, startDate, req)
 	if err != nil {
 		return nil, err
 	}
-	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		locked, err := s.repo.LockAnchored(ctx, a, classID)
-		if err != nil {
-			return err
-		}
-		if err := s.repo.AddSchedule(ctx, schedule); err != nil {
-			return err
-		}
-		return s.reconcileSessions(ctx, a, locked)
-	})
-	if err != nil {
-		return nil, translate(err)
+	if err := s.repo.AddSchedule(ctx, schedule); err != nil {
+		return nil, err
+	}
+	if err := s.reconcileSessions(ctx, a, locked); err != nil {
+		return nil, err
 	}
 	return schedule, nil
 }
@@ -783,25 +776,46 @@ func (s *Service) addSchedule(ctx context.Context, a authctx.Anchor, classID uui
 // close-and-replace flow for changing a weekly slot. The new row inherits the
 // parent class's own teacher and center, not the caller's scope: an owner
 // adding a schedule to a member's class must not stamp themselves as its
-// teacher.
+// teacher. The class is locked before it is read, so a handoff committed
+// while the lock was pending stamps the new teacher instead of answering 404.
 func (s *Service) AddSchedule(ctx context.Context, sc authctx.Scope, classID uuid.UUID, req ScheduleRequest) (*Schedule, error) {
-	class, err := s.repo.GetByID(ctx, sc, classID)
+	var schedule *Schedule
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockScoped(ctx, sc, classID)
+		if err != nil {
+			return err
+		}
+		if locked.StudyMode == StudyModeSelfPaced {
+			return selfPacedNoScheduleError()
+		}
+		schedule, err = s.addScheduleLocked(ctx, locked, locked.StartDate, req)
+		return err
+	})
 	if err != nil {
 		return nil, translate(err)
 	}
-	if class.StudyMode == StudyModeSelfPaced {
-		return nil, selfPacedNoScheduleError()
-	}
-	return s.addSchedule(ctx, authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}, classID, class.StartDate, req)
+	return schedule, nil
 }
 
 // AddScheduleAnchored is AddSchedule's import counterpart: the caller already
 // resolved the class (FindActiveByName) and holds its own anchor and start
-// date directly, so this skips the GetByID re-fetch AddSchedule needs to
-// learn them. It reconciles sessions like AddSchedule: the import adds slots
-// to a class that may already have sessions on file.
+// date directly, so the class is locked under that anchor instead of a
+// scope. It reconciles sessions like AddSchedule: the import adds slots to a
+// class that may already have sessions on file.
 func (s *Service) AddScheduleAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID, startDate time.Time, req ScheduleRequest) (*Schedule, error) {
-	return s.addSchedule(ctx, a, classID, startDate, req)
+	var schedule *Schedule
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.repo.LockAnchored(ctx, a, classID)
+		if err != nil {
+			return err
+		}
+		schedule, err = s.addScheduleLocked(ctx, locked, startDate, req)
+		return err
+	})
+	if err != nil {
+		return nil, translate(err)
+	}
+	return schedule, nil
 }
 
 // UpdateSchedule edits one row in place — for correcting a mistake or closing

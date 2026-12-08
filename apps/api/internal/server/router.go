@@ -327,12 +327,13 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 }
 
 // loginLimits is the limiter chain in front of POST /auth/login. Login is
-// throttled per normalized phone regardless of topology. A per-IP limiter
+// throttled per normalized phone (API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE,
+// default 10) regardless of topology. A per-IP limiter
 // is only worth mounting once the operator has named the proxies whose
 // X-Forwarded-For may be believed: without them ClientIP() is Traefik's
 // socket address and every caller would share one bucket.
 func loginLimits(cfg *config.Config) []gin.HandlerFunc {
-	limits := []gin.HandlerFunc{middleware.RateLimit(middleware.PhoneKey("phone"), 10, time.Minute)}
+	limits := []gin.HandlerFunc{middleware.RateLimit(middleware.PhoneKey("phone"), cfg.HTTP.LoginRateLimitPerMinute, time.Minute)}
 	if len(cfg.HTTP.TrustedProxies) > 0 {
 		limits = append([]gin.HandlerFunc{middleware.RateLimit(middleware.ClientIPKey(), 60, time.Minute)}, limits...)
 	}

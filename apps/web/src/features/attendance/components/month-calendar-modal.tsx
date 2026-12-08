@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { HvModal } from "@/components/hv";
+import { useSessionsList, type Session } from "@/features/sessions";
 import { cn, formatSessionDate } from "@/lib/utils";
 
-import { useSessionsList } from "../hooks/use-sessions";
 import {
   bySessionOrder,
   mondayFirstWeekday,
@@ -12,7 +12,6 @@ import {
   shiftMonth,
 } from "../lib/session-dates";
 import { sessionStatusInfo } from "../lib/session-status-info";
-import type { Session } from "../schemas/attendance-schemas";
 
 const WEEKDAY_HEADERS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 

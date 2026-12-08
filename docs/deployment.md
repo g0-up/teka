@@ -448,6 +448,24 @@ Operational notes:
   and must match the credential inside `API_DATABASE_URL` in
   `.env.production`.
 
+### Gate on CI first
+
+Production deploys only a commit that CI on master has proven. Run this before
+building or pulling any image; a failure means stop:
+
+```bash
+git fetch origin
+make ci-gate SHA=<commit to deploy>   # SHA defaults to HEAD
+```
+
+[`scripts/check-ci-green.sh`](../scripts/check-ci-green.sh) requires the commit
+to be on `origin/master`, finds the nearest master run of API CI and Web CI at
+or below it, and refuses if that run did not succeed or if a later commit
+touches a path the workflow watches (read from its `on.push.paths`). Security
+is not path-filtered, so its latest master run must be green; push does not
+trigger it, so run it with `workflow_dispatch` after pushing. The script only
+reads from GitHub, so a pull-only `gh` login is enough.
+
 ### Prepare images and environment
 
 Pin both images to immutable version (`X.Y.Z`) tags. The web API URL is a Vite
@@ -564,7 +582,8 @@ so handle `--log` with care:
   the container's own filesystem is lost with the container. The image is
   distroless and runs as `nonroot` (uid 65532), so that uid must be able to
   write to the directory, and the directory must sit outside any git
-  checkout.
+  checkout. The command resolves symlinks in the directory before checking,
+  so a link from outside into a checkout is refused too.
 - The file must not exist yet: it is created exclusively and never
   overwritten. A dry run with `--log` and the `--apply` that follows
   therefore need different file names.

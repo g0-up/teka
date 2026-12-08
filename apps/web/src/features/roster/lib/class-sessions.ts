@@ -1,4 +1,4 @@
-import type { Session } from "@/features/attendance";
+import type { Session } from "@/features/sessions";
 
 import type { Schedule } from "../schemas/roster-schemas";
 

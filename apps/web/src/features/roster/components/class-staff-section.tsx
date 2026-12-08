@@ -1,8 +1,7 @@
 import { useState } from "react";
 
 import { HvBadge, HvButton, HvCard, HvModal, HvSelect, hvToast } from "@/components/hv";
-import { useCenter, type CenterMember } from "@/features/center";
-import { useCenterContext } from "@/features/teaching";
+import { useCenter, useCenterContext, type CenterMember } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/utils/format";
 

@@ -808,7 +808,7 @@ func TestHandoffMovesSessionWriteRights(t *testing.T) {
 
 	class := testutil.Class(t, db, oldGV.ID, testutil.WithClassStartDate(date("2026-01-01")))
 	past := testutil.Session(t, db, oldGV.ID, class.ID, date("2026-01-06"))
-	future := testutil.Session(t, db, oldGV.ID, class.ID, date("2027-01-05"))
+	future := testutil.Session(t, db, oldGV.ID, class.ID, date("2099-01-06"))
 
 	// Handoff mirrors handoff.ReassignTeacher's writes: the class and future
 	// planned sessions move, the past session keeps the old anchor, the old

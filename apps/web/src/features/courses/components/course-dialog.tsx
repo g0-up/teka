@@ -6,7 +6,7 @@ import { HvButton, HvModal, HvSelect } from "@/components/hv";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useTemplatesList, useVersions, versionStatusLabel } from "@/features/library";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { cn } from "@/lib/utils";

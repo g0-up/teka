@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 
-import type { AttendanceRow, Session } from "@/features/attendance";
+import type { AttendanceRow } from "@/features/attendance";
 import type { AuditLog } from "@/features/audit";
 import {
   exerciseBai1,
@@ -12,6 +12,7 @@ import {
   templateToan6,
   versionToan6Published,
 } from "@/features/library/__tests__/library-handlers";
+import type { Session } from "@/features/sessions";
 import {
   API_URL,
   defaultMemberDirectory,

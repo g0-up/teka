@@ -29,6 +29,16 @@ async function findBottomNav() {
   return { moreTab, nav: nav! };
 }
 
+/**
+ * The role line under the sidebar's center card. The account trigger repeats
+ * the role, so the card is found through the center name, which only it shows.
+ * The role appearing at all proves `/centers/me` resolved.
+ */
+async function findCenterCardRole(role: string) {
+  const name = await screen.findByText("Trung Tâm Bình Minh");
+  return within(name.parentElement!).findByText(role);
+}
+
 afterEach(() => {
   useAuthStore.getState().clearSession();
   localStorage.clear();
@@ -154,8 +164,7 @@ describe("grouped sidebar", () => {
   it("shows the center card with name, prefix-stripped initial, and owner role", async () => {
     renderLayout();
     // Default /centers/me handler is owner-shaped for Trung Tâm Bình Minh.
-    expect(await screen.findByText("Trung Tâm Bình Minh")).toBeInTheDocument();
-    expect(screen.getByText("Chủ trung tâm")).toBeInTheDocument();
+    expect(await findCenterCardRole("Chủ trung tâm")).toBeInTheDocument();
     // The disc drops the generic "Trung Tâm" prefix: Bình Minh → B.
     expect(screen.getByText("B")).toBeInTheDocument();
   });
@@ -380,7 +389,7 @@ describe("teaching v2 nav", () => {
       ),
     );
     renderLayout();
-    await screen.findByText("Giáo viên");
+    await findCenterCardRole("Giáo viên");
     expect(screen.queryByRole("link", { name: "Phân quyền vai trò" })).not.toBeInTheDocument();
   });
 
@@ -400,7 +409,7 @@ describe("teaching v2 nav", () => {
     );
     renderLayout();
     // Member role label proves /centers/me resolved member-shaped.
-    await screen.findByText("Giáo viên");
+    await findCenterCardRole("Giáo viên");
     expect(screen.queryByRole("link", { name: "Nhật ký hoạt động" })).not.toBeInTheDocument();
   });
 
@@ -430,7 +439,7 @@ describe("teaching v2 nav", () => {
     );
     renderLayout();
     // Member role label proves /centers/me resolved member-shaped.
-    await screen.findByText("Giáo viên");
+    await findCenterCardRole("Giáo viên");
     expect(screen.queryByRole("link", { name: "Công việc" })).not.toBeInTheDocument();
   });
 
@@ -516,7 +525,7 @@ describe("teaching v2 nav", () => {
     );
     renderLayout();
     // Member role label proves /centers/me resolved member-shaped.
-    await screen.findByText("Giáo viên");
+    await findCenterCardRole("Giáo viên");
     expect(screen.queryByRole("link", { name: "Duyệt giáo án" })).not.toBeInTheDocument();
     // The nav-dot query is role-gated: a member must never hit the endpoint.
     expect(queueRequests).toBe(0);
@@ -560,7 +569,7 @@ describe("teaching v2 nav", () => {
     asMember([]);
     renderLayout();
     // Member role label proves /centers/me resolved member-shaped.
-    await screen.findByText("Giáo viên");
+    await findCenterCardRole("Giáo viên");
     expect(screen.queryByText("Gửi thông báo")).not.toBeInTheDocument();
     expect(screen.queryByText("Gửi báo cáo")).not.toBeInTheDocument();
   });
@@ -642,7 +651,7 @@ describe("Lớp học nav group", () => {
       ),
     );
     renderLayout();
-    await screen.findByText("Giáo viên");
+    await findCenterCardRole("Giáo viên");
     expect(screen.queryByText("Danh mục lớp")).not.toBeInTheDocument();
   });
 
@@ -740,21 +749,179 @@ describe("Học liệu nav group", () => {
   });
 });
 
-describe("current period disc", () => {
-  it("shows the rail's period disc to a member holding billing.read", async () => {
+describe("top bar period chip", () => {
+  it("links a billing.read holder to the current period's Chốt sổ", async () => {
     asMember(["billing.read"]);
     renderLayout();
-    expect(await screen.findByRole("link", { name: /^Kỳ hiện tại: tháng / })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/billing\//),
+    const chip = await screen.findByRole("link", {
+      name: /^Kỳ hiện tại: tháng \d+\/\d+, đang mở$/,
+    });
+    expect(chip).toHaveAttribute("href", expect.stringMatching(/^\/billing\/.+/));
+    expect(chip).toHaveAttribute("title", expect.stringMatching(/^Mở Chốt sổ tháng \d+\/\d+$/));
+  });
+
+  it("shows a static chip to a member who can open periods but not review them", async () => {
+    asMember(["billing.create"]);
+    renderLayout();
+    const label = await screen.findByText(/^Kỳ hiện tại: tháng /);
+    expect(label.closest("a")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Kỳ hiện tại: tháng / })).not.toBeInTheDocument();
+  });
+
+  it("shows no chip when the current period cannot resolve", async () => {
+    let lookedUp = false;
+    server.use(
+      http.post(`${API_URL}/billing-periods`, () => {
+        lookedUp = true;
+        return HttpResponse.json(fail("FORBIDDEN", "missing billing.create"), { status: 403 });
+      }),
+    );
+    asMember(["sessions.list"]);
+    renderLayout();
+    await findCenterCardRole("Giáo viên");
+    await waitFor(() => expect(lookedUp).toBe(true));
+    expect(screen.queryByText(/^Kỳ hiện tại: tháng /)).not.toBeInTheDocument();
+  });
+});
+
+describe("top bar breadcrumb", () => {
+  const findCrumb = () => screen.findByRole("navigation", { name: "Vị trí hiện tại" });
+
+  it("names only the entry on Tổng quan", async () => {
+    renderLayout("/");
+    const crumb = await findCrumb();
+    expect(crumb).toHaveTextContent(/^Tổng quan$/);
+    expect(within(crumb).getByText("Tổng quan")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("names the group and the entry the nav highlights", async () => {
+    renderLayout("/students/s1");
+    const crumb = await findCrumb();
+    expect(crumb).toHaveTextContent(/^Lớp học\s*\/\s*Học sinh$/);
+  });
+
+  it("names a past period's page by its entry family", async () => {
+    renderLayout("/billing/some-earlier-period");
+    const crumb = await findCrumb();
+    expect(crumb).toHaveTextContent(/^Học phí\s*\/\s*Chốt sổ$/);
+  });
+
+  it("names a contact's page under Học sinh, which opens it", async () => {
+    renderLayout("/contacts/c1");
+    const crumb = await findCrumb();
+    expect(crumb).toHaveTextContent(/^Lớp học\s*\/\s*Học sinh$/);
+  });
+
+  it("puts the profile page under Tài khoản", async () => {
+    renderLayout("/profile");
+    const crumb = await findCrumb();
+    expect(crumb).toHaveTextContent(/^Tài khoản\s*\/\s*Hồ sơ giáo viên$/);
+  });
+
+  it("shows no breadcrumb on a route outside every entry", async () => {
+    renderLayout("/no-such-page");
+    await findCenterCardRole("Chủ trung tâm");
+    expect(screen.queryByRole("navigation", { name: "Vị trí hiện tại" })).not.toBeInTheDocument();
+  });
+});
+
+describe("account menu", () => {
+  const findTrigger = () => screen.findByRole("button", { name: "Tài khoản: Cô Lan" });
+
+  it("is the only home for profile and logout", async () => {
+    renderLayout();
+    await findTrigger();
+    await findCenterCardRole("Chủ trung tâm");
+    expect(screen.queryByRole("button", { name: "Đăng xuất" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Hồ sơ giáo viên" })).not.toBeInTheDocument();
+  });
+
+  it("opens on click with who is signed in and where", async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    await findCenterCardRole("Chủ trung tâm");
+    const trigger = await findTrigger();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(trigger);
+
+    const menu = await screen.findByRole("menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(within(menu).getByText("Cô Lan")).toBeInTheDocument();
+    expect(
+      within(menu).getByText(testPrimaryTeacher.phone.replace(/^\+84/, "0")),
+    ).toBeInTheDocument();
+    expect(within(menu).getByText("Chủ trung tâm · Bình Minh")).toBeInTheDocument();
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Hồ sơ giáo viên", "Đăng xuất"]);
+    expect(items[0]).toHaveAttribute("href", "/profile");
+    expect(items[0]).not.toHaveAttribute("aria-current");
+  });
+
+  it("follows the menu button keyboard pattern", async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    const trigger = await findTrigger();
+    trigger.focus();
+
+    await user.keyboard("{Enter}");
+    const menu = await screen.findByRole("menu");
+    const [profile, logout] = within(menu).getAllByRole("menuitem");
+    await waitFor(() => expect(profile).toHaveFocus());
+
+    await user.keyboard("{ArrowDown}");
+    expect(logout).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
+  it("marks Hồ sơ giáo viên current on the profile page", async () => {
+    const user = userEvent.setup();
+    renderLayout("/profile");
+    await user.click(await findTrigger());
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Hồ sơ giáo viên" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
   });
 
-  it("hides the rail's period disc from a member without billing.read", async () => {
-    asMember(["sessions.list"]);
+  it("navigates to the profile page and closes", async () => {
+    const user = userEvent.setup();
+    const { router } = renderLayout();
+    await user.click(await findTrigger());
+    await user.click(await screen.findByRole("menuitem", { name: "Hồ sơ giáo viên" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/profile"));
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  });
+
+  it("keeps the menu open on a disabled item while logout is in flight", async () => {
+    let release!: () => void;
+    const revoked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    server.use(
+      http.post(`${API_URL}/auth/logout`, async () => {
+        calls += 1;
+        await revoked;
+        return HttpResponse.json(ok({ message: "logged out" }));
+      }),
+    );
+    const user = userEvent.setup();
     renderLayout();
-    // The sidebar period card proves the current period resolved.
-    await screen.findByText(/^Tháng \d+\/\d+$/);
-    expect(screen.queryByRole("link", { name: /^Kỳ hiện tại: tháng / })).not.toBeInTheDocument();
+    await user.click(await findTrigger());
+    await user.click(await screen.findByRole("menuitem", { name: "Đăng xuất" }));
+
+    const pending = await screen.findByRole("menuitem", { name: "Đang đăng xuất…" });
+    expect(pending).toHaveAttribute("aria-disabled", "true");
+    await user.click(pending);
+    expect(calls).toBe(1);
+    expect(useAuthStore.getState().user).not.toBeNull();
+
+    release();
+    await waitFor(() => expect(useAuthStore.getState().user).toBeNull());
   });
 });

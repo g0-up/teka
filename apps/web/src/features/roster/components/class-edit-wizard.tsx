@@ -6,7 +6,7 @@ import { HvButton, HvModal, HvSelect, HvStateBlock, hvToast } from "@/components
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/features/auth";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { useMemberDirectory } from "@/features/tasks";
 import { ApiError } from "@/lib/api/errors";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";

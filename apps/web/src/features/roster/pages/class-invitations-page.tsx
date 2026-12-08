@@ -10,7 +10,7 @@ import {
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/utils/format";

@@ -1,8 +1,7 @@
 import { Link } from "react-router";
 
+import type { Session } from "@/features/sessions";
 import { cn, formatSessionDate } from "@/lib/utils";
-
-import type { Session } from "../schemas/attendance-schemas";
 
 export interface SessionListItemProps {
   session: Session;

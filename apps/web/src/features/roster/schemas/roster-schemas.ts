@@ -33,6 +33,18 @@ export const contactSchema = z.object({
 export type Contact = z.infer<typeof contactSchema>;
 
 /**
+ * `collections.ContactOutstanding` — one family's outstanding balance summed
+ * over every billing period of a month. Families with nothing owed are
+ * absent from the list.
+ */
+export const contactOutstandingSchema = z.object({
+  contact_id: z.string(),
+  outstanding: z.number(),
+});
+
+export type ContactOutstanding = z.infer<typeof contactOutstandingSchema>;
+
+/**
  * `contacts.ZaloMappingRequest` — both values come straight from the picked
  * `GET /me/zalo/friends` row; the name is stored so lists render without
  * refetching the live friend list.

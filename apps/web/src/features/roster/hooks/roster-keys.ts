@@ -20,6 +20,18 @@ export const contactsKeys = {
   detail: (id: string) => [...contactsKeys.details(), id] as const,
 };
 
+/**
+ * Month-wide outstanding balance per family, shown on the contacts tab. The
+ * value keeps the `["collections", "list", ...]` root it was created under:
+ * collections' payment writes invalidate every query under that prefix, so a
+ * recorded or reallocated payment still refreshes these figures without
+ * collections importing this factory.
+ */
+export const contactBalancesKeys = {
+  monthly: (year: number, month: number) =>
+    ["collections", "list", "monthly-balances", year, month] as const,
+};
+
 export const studentsKeys = {
   all: ["roster", "students"] as const,
   lists: () => [...studentsKeys.all, "list"] as const,

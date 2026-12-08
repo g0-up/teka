@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teka — Preview top bar + menu người dùng</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap&subset=vietnamese" rel="stylesheet" />
+<style>
+/* Tokens copied from apps/web/src/styles/tokens/*.css ("Dịu Mát"). */
+:root {
+  --cream-50:#fbfdfb; --cream-100:#f4f8f3; --cream-200:#eaf1ea; --cream-300:#dfe9df;
+  --ink-900:#1c3a31; --ink-700:#27433b; --ink-500:#536c63; --ink-400:#86998f; --ink-300:#aab9b1;
+  --white:#ffffff;
+  --mint-50:#e9f7f1; --mint-100:#d3efe3; --mint-200:#a9e0cb; --mint-400:#5cc9a7; --mint-500:#3fa888; --mint-600:#24775c; --mint-700:#1f6b53;
+  --coral-100:#ffe7e1; --coral-400:#ff7a66; --coral-600:#b23a28;
+  --line-100:#eef4ee; --line-200:#e2ece2; --line-300:#cfe0d4;
+  --text-on-brand: var(--ink-900);
+
+  --radius-xs:8px; --radius-sm:12px; --radius-md:16px; --radius-lg:20px; --radius-pill:999px;
+  --shadow-xs:0 1px 2px rgba(28,58,49,.06);
+  --shadow-lg:0 18px 40px -18px rgba(28,58,49,.28);
+  --ring:0 0 0 4px var(--mint-200);
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --dur-fast:140ms; --dur-base:220ms;
+
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:20px; --space-6:24px; --space-7:32px;
+  --font-display:"Baloo 2", system-ui, sans-serif;
+  --font-body:"Nunito", system-ui, sans-serif;
+  --text-2xs:12px; --text-xs:13px; --text-sm:15px; --text-lg:20px; --text-xl:24px;
+
+  --w-sidebar:236px; --w-rail:72px; --h-topbar:64px; --h-tabbar:56px;
+  --w-page:1080px;
+}
+*,*::before,*::after { box-sizing:border-box; }
+html,body { margin:0; }
+body {
+  font-family:var(--font-body); font-weight:600; color:var(--ink-700);
+  background:var(--cream-100); -webkit-font-smoothing:antialiased;
+}
+a { color:inherit; text-decoration:none; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+:focus-visible { outline:none; box-shadow:var(--ring); }
+.icon { width:20px; height:20px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.icon-sm { width:18px; height:18px; }
+.icon-xs { width:16px; height:16px; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* ---------- Shell ---------- */
+.shell { display:flex; min-height:100svh; }
+.sidebar, .rail { display:none; }
+.main-col { flex:1; min-width:0; display:flex; flex-direction:column; }
+
+/* ---------- Sidebar (lg+) ---------- */
+@media (min-width:1024px) {
+  .sidebar {
+    display:flex; flex-direction:column; position:sticky; top:0; height:100svh;
+    width:var(--w-sidebar); flex-shrink:0; background:var(--white); border-right:1px solid var(--line-200);
+  }
+}
+.brand { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-5) var(--space-6) var(--space-4); }
+.brand img { width:40px; height:40px; }
+.brand-name { font-family:var(--font-display); font-size:22px; font-weight:800; color:var(--ink-900); line-height:1.1; margin:0; }
+.brand-sub { font-size:var(--text-2xs); color:var(--ink-500); margin:0; }
+
+.center-card {
+  margin:0 var(--space-4) var(--space-2); display:flex; align-items:center; gap:10px;
+  padding:var(--space-2) 10px; border:1.5px solid var(--line-200); background:var(--cream-100); border-radius:var(--radius-md);
+}
+.center-disc {
+  width:34px; height:34px; flex-shrink:0; display:grid; place-items:center; border-radius:10px;
+  background:var(--mint-400); color:var(--text-on-brand); font-family:var(--font-display); font-weight:800; font-size:15px;
+}
+.center-name { display:block; font-size:13.5px; font-weight:800; color:var(--ink-900); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.center-role { display:block; font-size:11.5px; color:var(--ink-500); }
+
+.nav { flex:1; min-height:0; overflow-y:auto; padding:0 var(--space-4) var(--space-5); display:flex; flex-direction:column; }
+.nav-group { display:flex; flex-direction:column; gap:2px; }
+.nav-header {
+  padding:14px var(--space-3) var(--space-1); margin:0; font-size:11px; font-weight:800;
+  text-transform:uppercase; letter-spacing:.8px; color:var(--ink-500);
+}
+.nav-item {
+  position:relative; display:flex; align-items:center; gap:var(--space-3);
+  min-height:44px; padding:0 var(--space-3); border-radius:14px; font-size:14px; color:var(--ink-500);
+  transition:background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.nav-item span.label { font-family:var(--font-display); font-weight:700; }
+.nav-item:hover { background:var(--cream-100); color:var(--ink-700); }
+.nav-item[aria-current="page"] { background:var(--mint-50); color:var(--mint-600); }
+.nav-item[aria-current="page"]::before {
+  content:""; position:absolute; left:-16px; top:10px; bottom:10px; width:4px; border-radius:0 4px 4px 0; background:var(--mint-400);
+}
+.icon-wrap { position:relative; display:inline-flex; }
+.dot { position:absolute; right:-2px; top:-2px; width:8px; height:8px; border-radius:50%; background:var(--coral-400); box-shadow:0 0 0 2px var(--white); }
+
+/* ---------- Rail (md–lg) ---------- */
+@media (min-width:768px) and (max-width:1023.98px) {
+  .rail {
+    display:flex; flex-direction:column; align-items:center; position:sticky; top:0; height:100svh;
+    width:var(--w-rail); flex-shrink:0; background:var(--white); border-right:1px solid var(--line-200);
+  }
+}
+.rail img { width:36px; height:36px; margin:14px 0 var(--space-2); }
+.rail-nav { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; align-items:center; gap:var(--space-2); padding:var(--space-2) 0 var(--space-6); }
+.rail-group { display:flex; flex-direction:column; align-items:center; gap:var(--space-1); }
+.rail-group + .rail-group { border-top:1px solid var(--line-200); padding-top:var(--space-2); }
+.rail-item {
+  position:relative; width:48px; height:48px; display:grid; place-items:center; border-radius:14px; color:var(--ink-500);
+  transition:background-color var(--dur-fast) var(--ease-out);
+}
+.rail-item:hover { background:var(--cream-100); }
+.rail-item[aria-current="page"] { background:var(--mint-50); color:var(--mint-600); }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position:sticky; top:0; z-index:30; height:var(--h-topbar);
+  display:flex; align-items:center; gap:var(--space-3);
+  padding:0 var(--space-4); background:rgba(255,255,255,.92); backdrop-filter:saturate(1.4) blur(8px);
+  border-bottom:1px solid var(--line-200);
+}
+@media (min-width:768px) { .topbar { padding:0 var(--space-6); } }
+@media (min-width:1024px) { .topbar { padding:0 var(--space-7); } }
+
+.topbar-brand { display:flex; align-items:center; gap:var(--space-2); min-height:44px; border-radius:var(--radius-sm); }
+.topbar-brand img { width:32px; height:32px; }
+.topbar-brand span { font-family:var(--font-display); font-weight:800; font-size:var(--text-lg); color:var(--ink-900); }
+@media (min-width:768px) { .topbar-brand { display:none; } }
+
+.crumbs { display:none; align-items:center; gap:var(--space-2); min-width:0; font-size:var(--text-xs); color:var(--ink-500); }
+.crumbs .sep { color:var(--ink-300); }
+.crumbs .current { font-family:var(--font-display); font-weight:700; font-size:var(--text-sm); color:var(--ink-900); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (min-width:768px) { .crumbs { display:flex; } }
+
+.topbar-actions { margin-left:auto; display:flex; align-items:center; gap:var(--space-2); }
+
+.period-chip {
+  display:inline-flex; align-items:center; gap:var(--space-2); min-height:44px; padding:0 14px;
+  border-radius:var(--radius-pill); background:var(--mint-50); color:var(--mint-600);
+  font-size:var(--text-xs); font-weight:800; white-space:nowrap;
+  transition:background-color var(--dur-fast) var(--ease-out);
+}
+.period-chip:hover { background:var(--mint-100); }
+.period-chip .status { display:inline-flex; align-items:center; gap:6px; color:var(--ink-500); font-weight:700; }
+.period-chip .status::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--mint-400); }
+.period-chip .long { display:none; }
+@media (min-width:768px) { .period-chip .long { display:inline; } .period-chip .short { display:none; } }
+.period-chip .status { display:none; }
+@media (min-width:1024px) { .period-chip .status { display:inline-flex; } }
+
+.vdivider { width:1px; height:28px; background:var(--line-200); margin:0 var(--space-1); }
+
+/* ---------- User menu ---------- */
+.user-menu { position:relative; }
+.user-trigger {
+  display:flex; align-items:center; gap:10px; min-height:44px; padding:4px; border-radius:var(--radius-pill);
+  border:1.5px solid transparent;
+  transition:background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+@media (min-width:1024px) { .user-trigger { padding:4px 12px 4px 4px; } }
+.user-trigger:hover { background:var(--cream-100); }
+.user-trigger[aria-expanded="true"] { background:var(--mint-50); border-color:var(--mint-200); }
+.avatar {
+  width:36px; height:36px; flex-shrink:0; display:grid; place-items:center; border-radius:50%;
+  background:var(--mint-100); color:var(--mint-700); font-family:var(--font-display); font-weight:800; font-size:16px;
+}
+.avatar-lg { width:44px; height:44px; font-size:19px; }
+.user-meta { display:none; text-align:left; line-height:1.2; }
+.user-meta .name { display:block; font-size:13.5px; font-weight:800; color:var(--ink-900); max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.user-meta .role { display:block; font-size:var(--text-2xs); color:var(--ink-500); }
+.user-trigger .chev { display:none; color:var(--ink-400); transition:transform var(--dur-fast) var(--ease-out); }
+.user-trigger[aria-expanded="true"] .chev { transform:rotate(180deg); }
+@media (min-width:1024px) { .user-meta, .user-trigger .chev { display:block; } }
+
+.menu {
+  position:absolute; right:0; top:calc(100% + 8px); width:288px;
+  max-width:calc(100vw - 32px);
+  background:var(--white); border:1px solid var(--line-200); border-radius:var(--radius-lg);
+  box-shadow:var(--shadow-lg); padding:var(--space-2);
+  opacity:0; transform:translateY(-4px) scale(.98); transform-origin:top right; visibility:hidden;
+  transition:opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast);
+}
+.menu:focus { outline:none; box-shadow:var(--shadow-lg); }
+.menu[data-open="true"] { opacity:1; transform:none; visibility:visible; transition-delay:0s; }
+.menu-head { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3); }
+.menu-head .name { margin:0; font-size:var(--text-sm); font-weight:800; color:var(--ink-900); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.menu-head .sub { margin:2px 0 0; font-size:var(--text-2xs); color:var(--ink-500); }
+.role-chip {
+  display:inline-block; margin-top:6px; padding:2px 8px; border-radius:var(--radius-pill);
+  background:var(--cream-200); color:var(--ink-700); font-size:11.5px; font-weight:800;
+}
+.menu-sep { height:1px; background:var(--line-200); margin:var(--space-1) var(--space-2); border:0; }
+.menu-item {
+  display:flex; align-items:center; gap:var(--space-3); width:100%; min-height:44px; padding:0 var(--space-3);
+  border-radius:var(--radius-sm); font-size:14px; font-weight:800; color:var(--ink-700); text-align:left;
+  transition:background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.menu-item .icon { color:var(--ink-500); }
+.menu-item .hint { margin-left:auto; font-size:var(--text-2xs); font-weight:700; color:var(--ink-400); }
+.menu-item:hover, .menu-item:focus-visible { background:var(--cream-100); box-shadow:none; }
+.menu-item:focus-visible { outline:2px solid var(--mint-400); outline-offset:-2px; }
+.menu-item[aria-current="page"] { background:var(--mint-50); color:var(--mint-600); }
+.menu-item[aria-current="page"] .icon { color:var(--mint-600); }
+.menu-item.danger { color:var(--coral-600); }
+.menu-item.danger .icon { color:var(--coral-600); }
+.menu-item.danger:hover, .menu-item.danger:focus-visible { background:var(--coral-100); }
+.menu-item:disabled { cursor:progress; opacity:.6; }
+.spinner { width:16px; height:16px; border-radius:50%; border:2px solid var(--coral-100); border-top-color:var(--coral-600); animation:spin .7s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* ---------- Page content (placeholder) ---------- */
+main { flex:1; width:100%; padding:var(--space-5) var(--space-4) calc(var(--h-tabbar) + var(--space-6)); }
+@media (min-width:768px) { main { max-width:720px; margin:0 auto; padding:var(--space-6); } }
+@media (min-width:1024px) { main { max-width:var(--w-page); padding:28px var(--space-7); } }
+.page-title { margin:0 0 var(--space-1); font-family:var(--font-display); font-weight:700; font-size:var(--text-xl); color:var(--ink-900); line-height:1.25; }
+.page-sub { margin:0 0 var(--space-6); font-size:var(--text-xs); color:var(--ink-500); }
+.grid { display:grid; gap:var(--space-4); grid-template-columns:1fr; }
+@media (min-width:768px) { .grid { grid-template-columns:repeat(2,1fr); } }
+@media (min-width:1024px) { .grid { grid-template-columns:repeat(3,1fr); } }
+.card { background:var(--white); border:1px solid var(--line-200); border-radius:var(--radius-lg); padding:var(--space-5); }
+.card.wide { grid-column:1 / -1; }
+.ph-label { margin:0 0 var(--space-3); font-size:var(--text-2xs); font-weight:800; color:var(--ink-500); text-transform:uppercase; letter-spacing:.6px; }
+.bar { height:10px; border-radius:var(--radius-pill); background:var(--cream-200); margin-top:var(--space-2); }
+.bar.w60 { width:60%; } .bar.w40 { width:40%; } .bar.w80 { width:80%; }
+
+.callout {
+  margin-bottom:var(--space-6); padding:var(--space-4); border-radius:var(--radius-md);
+  background:var(--white); border:1.5px dashed var(--line-300); font-size:var(--text-xs); color:var(--ink-500); line-height:1.55;
+}
+.callout strong { color:var(--ink-900); }
+.callout ul { margin:var(--space-2) 0 0; padding-left:18px; }
+
+/* ---------- Bottom tab bar (<md) ---------- */
+.tabbar {
+  position:fixed; inset:auto 0 0 0; z-index:40; display:flex; background:var(--white); border-top:1px solid var(--line-200);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+@media (min-width:768px) { .tabbar { display:none; } }
+.tab {
+  flex:1; min-height:var(--h-tabbar); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  font-size:11px; font-weight:700; color:var(--ink-500);
+}
+.tab[aria-current="page"] { color:var(--mint-600); }
+
+/* ---------- "Thêm" sheet ---------- */
+.sheet-backdrop { position:fixed; inset:0; z-index:50; background:rgba(28,58,49,.35); display:none; }
+.sheet-backdrop[data-open="true"] { display:block; }
+.sheet {
+  position:absolute; inset:auto 0 0 0; max-height:80svh; overflow-y:auto; background:var(--white);
+  border-radius:var(--radius-lg) var(--radius-lg) 0 0; padding:var(--space-4) var(--space-4) var(--space-6);
+}
+.sheet-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-2); }
+.sheet-head h2 { margin:0; font-family:var(--font-display); font-size:var(--text-lg); color:var(--ink-900); }
+.icon-btn { width:44px; height:44px; display:grid; place-items:center; border-radius:var(--radius-sm); color:var(--ink-500); }
+.icon-btn:hover { background:var(--cream-100); }
+
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { transition-duration:0s !important; animation-duration:0s !important; }
+  .spinner { animation:none; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-book-marked" viewBox="0 0 24 24"><path d="M10 2v8l3-3 3 3V2"/><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+    <symbol id="i-mail-plus" viewBox="0 0 24 24"><path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h8"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/><path d="M19 16v6"/><path d="M16 19h6"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+    <symbol id="i-grad" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-kanban" viewBox="0 0 24 24"><path d="M6 5v11"/><path d="M12 5v6"/><path d="M18 5v14"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  </defs>
+</svg>
+
+<div class="shell">
+  <!-- Sidebar ≥1024px: no more period card or profile/logout footer. -->
+  <aside class="sidebar" aria-label="Điều hướng chính">
+    <div class="brand">
+      <img src="../../apps/web/public/favicon.svg" alt="" />
+      <div><p class="brand-name">Teka</p><p class="brand-sub">Quản lý lớp học</p></div>
+    </div>
+    <div class="center-card">
+      <span class="center-disc" aria-hidden="true">Á</span>
+      <span style="min-width:0;flex:1">
+        <span class="center-name">Trung tâm Ánh Sao</span>
+        <span class="center-role">Chủ trung tâm</span>
+      </span>
+    </div>
+    <nav class="nav" aria-label="Main" data-nav="sidebar"></nav>
+  </aside>
+
+  <!-- Rail 768–1023px: no more profile disc / period disc at the bottom. -->
+  <aside class="rail" aria-label="Điều hướng chính">
+    <img src="../../apps/web/public/favicon.svg" alt="Teka" />
+    <nav class="rail-nav" aria-label="Main" data-nav="rail"></nav>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <a class="topbar-brand" href="#" aria-label="Teka — Tổng quan">
+        <img src="../../apps/web/public/favicon.svg" alt="" /><span>Teka</span>
+      </a>
+      <div class="crumbs" aria-label="Vị trí hiện tại">
+        <span data-crumb-group>Tổng quan</span>
+        <span class="sep" data-crumb-sep aria-hidden="true">/</span>
+        <span class="current" data-crumb-current>Tổng quan</span>
+      </div>
+
+      <div class="topbar-actions">
+        <a class="period-chip" href="#" data-goto="Chốt sổ" title="Mở Chốt sổ tháng 12/2026">
+          <svg class="icon icon-xs"><use href="#i-cal"/></svg>
+          <span class="short">T12</span>
+          <span class="long">Tháng 12/2026</span>
+          <span class="status">Đang mở</span>
+        </a>
+        <span class="vdivider" aria-hidden="true"></span>
+
+        <div class="user-menu">
+          <button class="user-trigger" id="user-trigger" type="button"
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"
+                  aria-label="Tài khoản: Nguyễn Thu Hà">
+            <span class="avatar" aria-hidden="true">H</span>
+            <span class="user-meta" aria-hidden="true">
+              <span class="name">Nguyễn Thu Hà</span>
+              <span class="role">Chủ trung tâm</span>
+            </span>
+            <svg class="icon icon-xs chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </button>
+
+          <div class="menu" id="user-menu" role="menu" aria-labelledby="user-trigger" tabindex="-1" data-open="false">
+            <div class="menu-head" role="presentation">
+              <span class="avatar avatar-lg" aria-hidden="true">H</span>
+              <div style="min-width:0">
+                <p class="name">Nguyễn Thu Hà</p>
+                <p class="sub">0901 234 567</p>
+                <span class="role-chip">Chủ trung tâm · Ánh Sao</span>
+              </div>
+            </div>
+            <hr class="menu-sep" role="separator" />
+            <a class="menu-item" role="menuitem" href="#" tabindex="-1" data-goto="Hồ sơ giáo viên">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg>
+              Hồ sơ giáo viên
+            </a>
+            <hr class="menu-sep" role="separator" />
+            <button class="menu-item danger" role="menuitem" type="button" tabindex="-1" id="logout">
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-logout"/></svg>
+              <span data-logout-label>Đăng xuất</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <div class="callout">
+        <strong>Bản preview tĩnh.</strong> Tên, số điện thoại, trung tâm là dữ liệu mẫu; khối xám bên dưới chỉ là khung nội dung trang (giữ nguyên, không thuộc phạm vi thay đổi).
+        <ul>
+          <li>Bấm avatar góc phải để mở menu: Hồ sơ giáo viên, Đăng xuất. Thử bàn phím: Enter/↓ mở, ↑↓ di chuyển, Esc đóng.</li>
+          <li>Kỳ hiện tại chuyển từ đáy sidebar lên chip trên top bar (bấm → Chốt sổ).</li>
+          <li>Kéo hẹp cửa sổ để xem rail (768–1023px) và tab bar mobile (&lt;768px).</li>
+        </ul>
+      </div>
+      <h1 class="page-title" data-page-title>Tổng quan</h1>
+      <p class="page-sub">Khung nội dung minh hoạ</p>
+      <div class="grid">
+        <section class="card"><p class="ph-label">Khối nội dung</p><div class="bar w80"></div><div class="bar w60"></div><div class="bar w40"></div></section>
+        <section class="card"><p class="ph-label">Khối nội dung</p><div class="bar w60"></div><div class="bar w80"></div><div class="bar w40"></div></section>
+        <section class="card"><p class="ph-label">Khối nội dung</p><div class="bar w40"></div><div class="bar w60"></div><div class="bar w80"></div></section>
+        <section class="card wide"><p class="ph-label">Khối nội dung</p><div class="bar w80"></div><div class="bar w80"></div><div class="bar w60"></div><div class="bar w40"></div></section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<nav class="tabbar" aria-label="Main" data-nav="tabbar"></nav>
+
+<div class="sheet-backdrop" id="sheet" data-open="false">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <h2 id="sheet-title">Thêm</h2>
+      <button class="icon-btn" type="button" data-close-sheet aria-label="Đóng"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div data-nav="sheet" style="display:flex;flex-direction:column;gap:2px"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const GROUPS = [
+    { header: null, entries: [{ label: "Tổng quan", icon: "home" }] },
+    { header: "Dạy học", entries: [
+      { label: "Điểm danh", icon: "check", pending: true },
+      { label: "Sổ lớp", icon: "book-open" } ] },
+    { header: "Lớp học", entries: [
+      { label: "Học sinh", icon: "users" },
+      { label: "Danh mục lớp", icon: "book-marked" },
+      { label: "Lời mời nhận lớp", icon: "mail-plus" } ] },
+    { header: "Học liệu", entries: [
+      { label: "Lộ trình học", icon: "route" },
+      { label: "Khóa học", icon: "grad" },
+      { label: "Kho học liệu", icon: "library" } ] },
+    { header: "Học phí", entries: [
+      { label: "Chốt sổ", icon: "file" },
+      { label: "Gửi thông báo", icon: "send" },
+      { label: "Thu tiền", icon: "wallet" } ] },
+    { header: "Trung tâm", entries: [
+      { label: "Duyệt giáo án", icon: "clip", pending: true },
+      { label: "Nhật ký hoạt động", icon: "history" },
+      { label: "Công việc", icon: "kanban" },
+      { label: "Phân quyền vai trò", icon: "shield" },
+      { label: "Cài đặt trung tâm", icon: "building" } ] },
+  ];
+  const PRIMARY_TABS = new Set(["Tổng quan", "Điểm danh", "Thu tiền"]);
+  const groupOf = new Map(GROUPS.flatMap(g => g.entries.map(e => [e.label, g.header])));
+  let current = "Tổng quan";
+
+  const svg = (id, cls = "icon") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+  const iconWithDot = e => `<span class="icon-wrap">${svg(e.icon)}${e.pending ? '<span class="dot"></span>' : ""}</span>`;
+  const item = (e, cls, inner, extra = "") =>
+    `<a href="#" class="${cls}" data-goto="${e.label}" ${extra}>${inner}</a>`;
+
+  function render() {
+    const sidebar = GROUPS.map(g => `
+      <div class="nav-group" ${g.header ? `role="group" aria-label="${g.header}"` : ""}>
+        ${g.header ? `<p class="nav-header" aria-hidden="true">${g.header}</p>` : ""}
+        ${g.entries.map(e => item(e, "nav-item", `${iconWithDot(e)}<span class="label">${e.label}</span>`)).join("")}
+      </div>`).join("");
+    document.querySelector('[data-nav="sidebar"]').innerHTML = sidebar;
+
+    document.querySelector('[data-nav="rail"]').innerHTML = GROUPS.map(g => `
+      <div class="rail-group" ${g.header ? `role="group" aria-label="${g.header}"` : ""}>
+        ${g.entries.map(e => item(e, "rail-item", iconWithDot(e), `title="${e.label}" aria-label="${e.label}"`)).join("")}
+      </div>`).join("");
+
+    const all = GROUPS.flatMap(g => g.entries);
+    document.querySelector('[data-nav="tabbar"]').innerHTML =
+      all.filter(e => PRIMARY_TABS.has(e.label))
+        .map(e => item(e, "tab", `${iconWithDot(e)}<span>${e.label}</span>`)).join("") +
+      `<button type="button" class="tab" data-open-sheet>${svg("more")}<span>Thêm</span></button>`;
+
+    document.querySelector('[data-nav="sheet"]').innerHTML =
+      all.filter(e => !PRIMARY_TABS.has(e.label))
+        .map(e => item(e, "nav-item", `${iconWithDot(e)}<span class="label">${e.label}</span>`)).join("");
+
+    syncActive();
+  }
+
+  function syncActive() {
+    document.querySelectorAll("[data-goto]").forEach(el => {
+      if (el.classList.contains("period-chip")) return;
+      if (el.dataset.goto === current) el.setAttribute("aria-current", "page");
+      else el.removeAttribute("aria-current");
+    });
+    const moreTab = document.querySelector("[data-open-sheet]");
+    if (moreTab) {
+      const inSheet = !PRIMARY_TABS.has(current) && groupOf.has(current);
+      inSheet ? moreTab.setAttribute("aria-current", "page") : moreTab.removeAttribute("aria-current");
+    }
+    const group = groupOf.get(current);
+    document.querySelector("[data-crumb-group]").textContent = group ?? "Tài khoản";
+    const isRoot = current === "Tổng quan";
+    document.querySelector("[data-crumb-group]").hidden = isRoot;
+    document.querySelector("[data-crumb-sep]").hidden = isRoot;
+    document.querySelector("[data-crumb-current]").textContent = current;
+    document.querySelector("[data-page-title]").textContent = current;
+  }
+
+  /* ---------- User menu ---------- */
+  const trigger = document.getElementById("user-trigger");
+  const menu = document.getElementById("user-menu");
+  const items = () => [...menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+
+  // Keyboard opens land on an item; a pointer open focuses the menu itself so
+  // no item shows a focus ring the user did not ask for.
+  function openMenu(focusIndex) {
+    menu.dataset.open = "true";
+    trigger.setAttribute("aria-expanded", "true");
+    const list = items();
+    if (focusIndex === null) menu.focus();
+    else list[(focusIndex + list.length) % list.length]?.focus();
+  }
+  function closeMenu(returnFocus = true) {
+    if (menu.dataset.open !== "true") return;
+    menu.dataset.open = "false";
+    trigger.setAttribute("aria-expanded", "false");
+    if (returnFocus) trigger.focus();
+  }
+
+  trigger.addEventListener("click", e =>
+    menu.dataset.open === "true" ? closeMenu() : openMenu(e.detail === 0 ? 0 : null));
+  trigger.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); openMenu(0); }
+    if (e.key === "ArrowUp") { e.preventDefault(); openMenu(-1); }
+  });
+  menu.addEventListener("keydown", e => {
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    const move = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (move !== undefined) { e.preventDefault(); list[(move + list.length) % list.length].focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); closeMenu(); }
+    else if (e.key === "Tab") { closeMenu(false); }
+  });
+  document.addEventListener("pointerdown", e => {
+    if (!menu.contains(e.target) && !trigger.contains(e.target)) closeMenu(false);
+  });
+
+  const logout = document.getElementById("logout");
+  logout.addEventListener("click", () => {
+    logout.disabled = true;
+    logout.querySelector(".icon").outerHTML = '<span class="spinner" aria-hidden="true"></span>';
+    logout.querySelector("[data-logout-label]").textContent = "Đang đăng xuất…";
+    setTimeout(() => {
+      logout.disabled = false;
+      logout.querySelector(".spinner").outerHTML = svg("logout", "icon icon-sm");
+      logout.querySelector("[data-logout-label]").textContent = "Đăng xuất";
+      closeMenu();
+    }, 1400);
+  });
+
+  /* ---------- Sheet ---------- */
+  const sheet = document.getElementById("sheet");
+  let sheetOpener = null;
+  const closeSheet = () => { sheet.dataset.open = "false"; sheetOpener?.focus(); };
+  sheet.addEventListener("click", e => { if (e.target === sheet || e.target.closest("[data-close-sheet]")) closeSheet(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && sheet.dataset.open === "true") closeSheet(); });
+
+  /* ---------- Navigation (static) ---------- */
+  document.addEventListener("click", e => {
+    const opener = e.target.closest("[data-open-sheet]");
+    if (opener) {
+      sheetOpener = opener;
+      sheet.dataset.open = "true";
+      sheet.querySelector("[data-close-sheet]").focus();
+      return;
+    }
+    const link = e.target.closest("[data-goto]");
+    if (!link) return;
+    e.preventDefault();
+    current = link.dataset.goto;
+    syncActive();
+    if (menu.contains(link)) closeMenu();
+    if (sheet.dataset.open === "true") closeSheet();
+  });
+
+  render();
+  if (new URLSearchParams(location.search).get("menu") === "open") openMenu(null);
+})();
+</script>
+</body>
+</html>

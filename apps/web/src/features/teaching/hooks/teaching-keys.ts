@@ -1,7 +1,7 @@
 /**
  * Query-key factory for the teaching endpoints, shared by the read hooks and
  * the mutations' cache writes/invalidations (mirrors `sessionsKeys` in
- * `@/features/attendance`).
+ * `@/features/sessions`).
  */
 export const teachingKeys = {
   all: ["teaching"] as const,

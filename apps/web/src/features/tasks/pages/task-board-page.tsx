@@ -4,7 +4,7 @@ import { Navigate } from "react-router";
 
 import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
 import { useAuthStore } from "@/features/auth/stores/auth-store";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { ColumnId, DropTarget, TaskId } from "@/lib/kanban";
 import { useKanban } from "@/lib/kanban";

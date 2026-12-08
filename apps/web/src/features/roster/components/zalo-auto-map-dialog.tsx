@@ -8,7 +8,7 @@ import {
   useSendZaloFriendRequest,
   ZALO_MATCH_MAX_PHONES,
   type ZaloFriendMatch,
-} from "@/features/profile";
+} from "@/features/zalo";
 import { ApiError } from "@/lib/api/errors";
 import { formatPhoneLocal } from "@/lib/utils";
 

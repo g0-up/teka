@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
 import type { Class } from "@/features/roster";
+import type { Session } from "@/features/sessions";
 import { formatSessionDate } from "@/lib/utils";
 import { API_URL, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { SessionsPage } from "../pages/sessions-page";
-import type { Session } from "../schemas/attendance-schemas";
 import {
   attendanceHandlers,
   fixtureClass,

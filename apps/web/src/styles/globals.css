@@ -207,6 +207,11 @@
   * {
     @apply border-border;
   }
+  /* Focus moves, skip links and in-page anchors scroll their target below
+     the sticky top bar instead of under it. */
+  html:has([data-app-topbar]) {
+    scroll-padding-top: var(--h-topbar);
+  }
   body {
     background: var(--surface-page);
     color: var(--text-body);

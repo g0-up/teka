@@ -1,6 +1,6 @@
 # Debug Report — PR #22 (feat/imports: Excel roster import)
 
-**PR:** https://github.com/0pen-future/teka/pull/22 · branch `feature/import-class-student` (1 commit `e2fdcd1`) → `master`
+**PR:** https://github.com/g0-up/teka/pull/22 · branch `feature/import-class-student` (1 commit `e2fdcd1`) → `master`
 **Status:** OPEN, `mergeable: CONFLICTING`, zero CI checks reported.
 
 ## Executive Summary

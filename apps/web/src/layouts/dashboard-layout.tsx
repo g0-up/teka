@@ -8,14 +8,13 @@ import {
   HistoryIcon,
   KanbanIcon,
   LibraryBigIcon,
-  LogOutIcon,
   MailPlusIcon,
   RouteIcon,
   ShieldCheckIcon,
   type LucideProps,
 } from "lucide-react";
 import { createContext, useContext, useState, type ComponentType } from "react";
-import { NavLink, Outlet, Link, useLocation } from "react-router";
+import { Outlet, Link, useLocation } from "react-router";
 
 import {
   HvCheckIcon,
@@ -26,11 +25,14 @@ import {
   HvUsersIcon,
   HvWalletIcon,
 } from "@/components/hv";
-import { useAuthStore, useLogout } from "@/features/auth";
 import { useCurrentPeriod } from "@/features/billing";
+import { useCenterContext } from "@/features/center";
 import { usePendingSessions } from "@/features/dashboard/hooks/use-dashboard";
-import { useCenterContext, usePendingPlanCount } from "@/features/teaching";
-import { cn, nameInitial } from "@/lib/utils";
+import { usePendingPlanCount } from "@/features/teaching";
+import { cn } from "@/lib/utils";
+
+import { memberRoleLabel, shortCenterName } from "./center-labels";
+import { DashboardTopbar, type Crumb } from "./dashboard-topbar";
 
 interface NavEntry {
   label: string;
@@ -49,6 +51,13 @@ interface NavEntry {
    * per-period send page opened from the period list the entry links to.
    */
   activePrefixes?: readonly string[];
+  /**
+   * A route family the entry owns for the breadcrumb only (never the nav
+   * highlight): a past period's page under a period-scoped entry, even before
+   * the current period resolves and `to` is still null, or a detail page
+   * opened from the entry, like a contact under Học sinh.
+   */
+  family?: string;
 }
 
 interface NavGroup {
@@ -94,7 +103,13 @@ function useNavGroups(): NavGroup[] {
       entries: [
         // One page for every student, the per-class roster and — for
         // contacts.view_all — the contacts; the page gates its own actions.
-        { label: "Học sinh", to: "/students", Icon: HvUsersIcon, perm: "students.list" },
+        {
+          label: "Học sinh",
+          to: "/students",
+          family: "/contacts",
+          Icon: HvUsersIcon,
+          perm: "students.list",
+        },
         {
           label: "Danh mục lớp",
           to: "/classes",
@@ -121,6 +136,7 @@ function useNavGroups(): NavGroup[] {
         {
           label: "Chốt sổ",
           to: periodId ? `/billing/${periodId}` : null,
+          family: "/billing",
           Icon: HvFileIcon,
           perm: "billing.read",
         },
@@ -137,6 +153,7 @@ function useNavGroups(): NavGroup[] {
         {
           label: "Thu tiền",
           to: periodId ? `/collections/${periodId}` : null,
+          family: "/collections",
           Icon: HvWalletIcon,
           perm: "billing.read",
         },
@@ -226,6 +243,9 @@ const OVERFLOW_PATH_PREFIXES = [
  */
 const NavPathsContext = createContext<readonly string[]>([]);
 
+const covers = (pathname: string, base: string) =>
+  pathname === base || pathname.startsWith(`${base}/`);
+
 /**
  * Active-state for a nav entry with "most specific wins": a parent entry
  * (/students) covers its whole subtree, but a deeper sibling destination
@@ -233,23 +253,53 @@ const NavPathsContext = createContext<readonly string[]>([]);
  * `NavLink`'s prefix matching cannot express without also dropping the parent
  * on genuine children like /students/:id.
  */
-function useNavActive(to: string | null, activePrefixes?: readonly string[]): boolean {
-  const { pathname } = useLocation();
-  const paths = useContext(NavPathsContext);
+function isNavActive(
+  pathname: string,
+  paths: readonly string[],
+  to: string | null,
+  activePrefixes?: readonly string[],
+): boolean {
   if (!to) {
     return false;
   }
   if (to === "/") {
     return pathname === "/";
   }
-  const covers = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
-  if (activePrefixes?.some(covers)) {
+  if (activePrefixes?.some((prefix) => covers(pathname, prefix))) {
     return true;
   }
-  if (!covers(to)) {
+  if (!covers(pathname, to)) {
     return false;
   }
-  return !paths.some((other) => other.length > to.length && covers(other));
+  return !paths.some((other) => other.length > to.length && covers(pathname, other));
+}
+
+function useNavActive(to: string | null, activePrefixes?: readonly string[]): boolean {
+  const { pathname } = useLocation();
+  const paths = useContext(NavPathsContext);
+  return isNavActive(pathname, paths, to, activePrefixes);
+}
+
+/**
+ * The top bar's location: the entry the nav itself highlights, else the
+ * period-scoped entry whose family covers the route, else the account pages.
+ * Routes outside every visible entry get no breadcrumb rather than a guess.
+ */
+function useCrumb(groups: NavGroup[], paths: readonly string[]): Crumb | null {
+  const { pathname } = useLocation();
+  const located = groups.flatMap((group) =>
+    group.entries.map((entry) => ({ group: group.header, entry })),
+  );
+  const match =
+    located.find(({ entry }) => isNavActive(pathname, paths, entry.to, entry.activePrefixes)) ??
+    located.find(({ entry }) => entry.family && covers(pathname, entry.family));
+  if (match) {
+    return { group: match.group, label: match.entry.label };
+  }
+  if (covers(pathname, "/profile")) {
+    return { group: "Tài khoản", label: "Hồ sơ giáo viên" };
+  }
+  return null;
 }
 
 function PendingDot() {
@@ -393,18 +443,8 @@ function MoreTab({ entries }: { entries: NavEntry[] }) {
   );
 }
 
-/**
- * The prototype strips the generic "Trung tâm" prefix before taking the
- * disc letter, so "Trung tâm Ánh Sao" reads "Á" — the distinctive part of
- * the name, not the boilerplate.
- */
 function centerInitial(name: string) {
-  return (
-    name
-      .replace(/^trung tâm\s+/i, "")
-      .trim()
-      .charAt(0) || name.trim().charAt(0)
-  );
+  return shortCenterName(name).charAt(0);
 }
 
 /**
@@ -429,131 +469,10 @@ function CenterCard() {
           {name ?? "Đang tải…"}
         </span>
         <span className="block text-[11.5px] text-ink-500">
-          {name ? (isOwner ? "Chủ trung tâm" : "Giáo viên") : " "}
+          {name ? memberRoleLabel(isOwner) : " "}
         </span>
       </span>
     </div>
-  );
-}
-
-function CurrentPeriodCard() {
-  const { data: period } = useCurrentPeriod();
-  return (
-    <div className="m-4 rounded-[var(--radius-lg)] bg-mint-50 p-4">
-      <p className="text-[11px] font-semibold tracking-wide text-ink-500 uppercase">Kỳ hiện tại</p>
-      {period ? (
-        <>
-          <p className="mt-1 font-display text-[15px] font-bold text-mint-600">
-            Tháng {period.month}/{period.year}
-          </p>
-          <p className="text-[12px] text-ink-500">
-            {period.status === "open" ? "Đang mở" : "Đã chốt"}
-          </p>
-        </>
-      ) : (
-        <p className="mt-1 text-[12px] text-ink-500">Đang tải…</p>
-      )}
-    </div>
-  );
-}
-
-/** Links into Chốt sổ, so it follows that entry's billing.read gate. */
-function CurrentPeriodDisc() {
-  const { has } = useCenterContext();
-  const { data: period } = useCurrentPeriod();
-  if (!has("billing.read") || !period) {
-    return null;
-  }
-  return (
-    <Link
-      to={`/billing/${period.id}`}
-      title="Kỳ hiện tại"
-      aria-label={`Kỳ hiện tại: tháng ${period.month}`}
-      className="mb-6 flex size-11 items-center justify-center rounded-full bg-mint-50 font-display text-[13px] font-bold text-mint-600"
-    >
-      T{period.month}
-    </Link>
-  );
-}
-
-function LogoutButton() {
-  const logoutMutation = useLogout();
-  return (
-    <button
-      type="button"
-      onClick={() => logoutMutation.mutate()}
-      disabled={logoutMutation.isPending}
-      className="inline-flex items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-[13px] font-semibold text-ink-500 transition-colors hover:bg-cream-100 hover:text-coral-600 disabled:opacity-50"
-    >
-      <LogOutIcon aria-hidden className="size-4" />
-      Đăng xuất
-    </button>
-  );
-}
-
-/**
- * Sidebar footer per the prototype: below the period card, split by a border —
- * the profile nav entry (avatar disc + name) on top of the Đăng xuất row.
- */
-function SidebarFooter() {
-  const user = useAuthStore((state) => state.user);
-  const logoutMutation = useLogout();
-  return (
-    <div className="mx-4 mb-4 border-t border-line-200 pt-3">
-      <NavLink
-        to="/profile"
-        className={({ isActive }) =>
-          cn(
-            "flex items-center gap-2.5 rounded-[14px] px-2.5 py-2 transition-colors hover:bg-cream-200",
-            isActive && "bg-mint-50",
-          )
-        }
-      >
-        <span
-          aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-mint-100 font-display text-[16px] font-extrabold text-mint-600"
-        >
-          {nameInitial(user?.full_name ?? "")}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-extrabold text-ink-900">
-            {user?.full_name}
-          </span>
-          <span className="block text-[12px] text-ink-500">Hồ sơ giáo viên</span>
-        </span>
-      </NavLink>
-      <button
-        type="button"
-        onClick={() => logoutMutation.mutate()}
-        disabled={logoutMutation.isPending}
-        className="flex w-full cursor-pointer items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left text-[13.5px] font-extrabold text-ink-500 transition-colors hover:bg-cream-200 hover:text-coral-500 disabled:opacity-50"
-      >
-        <span className="inline-flex w-9 justify-center">
-          <LogOutIcon aria-hidden className="size-[18px]" />
-        </span>
-        Đăng xuất
-      </button>
-    </div>
-  );
-}
-
-/** Rail avatar disc → /profile, mirroring the sidebar footer at md–lg. */
-function ProfileDisc() {
-  const user = useAuthStore((state) => state.user);
-  return (
-    <NavLink
-      to="/profile"
-      title="Hồ sơ giáo viên"
-      aria-label="Hồ sơ giáo viên"
-      className={({ isActive }) =>
-        cn(
-          "mb-2 flex size-11 items-center justify-center rounded-full bg-mint-100 font-display text-[15px] font-bold text-mint-600",
-          isActive && "ring-2 ring-mint-400",
-        )
-      }
-    >
-      {nameInitial(user?.full_name ?? "")}
-    </NavLink>
   );
 }
 
@@ -564,14 +483,15 @@ export function DashboardLayout() {
   const primaryTabs = entries.filter((entry) => !OVERFLOW_LABELS.has(entry.label));
   const overflowEntries = entries.filter((entry) => OVERFLOW_LABELS.has(entry.label));
   const navPaths = entries.map((entry) => entry.to).filter((to): to is string => to !== null);
+  const crumb = useCrumb(groups, navPaths);
 
   return (
     <NavPathsContext.Provider value={navPaths}>
       <div className="flex min-h-svh bg-cream-100">
         {/* Both side navs are pinned to the viewport (sticky + h-svh) rather
-          than stretched by the flex row, so a long page never drags the
-          period card and footer below the fold; the window stays the only
-          page scroller and the nav scrolls inside its own min-h-0 region. */}
+          than stretched by the flex row, so a long page never scrolls the
+          nav away with it; the window stays the only page scroller and the
+          nav scrolls inside its own min-h-0 region. */}
         <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-[236px] lg:shrink-0 lg:flex-col lg:border-r lg:border-line-200 lg:bg-white">
           <div className="flex items-center gap-3 p-6 pb-4">
             <img src="/favicon.svg" alt="" aria-hidden="true" className="h-10 w-10 shrink-0" />
@@ -582,7 +502,7 @@ export function DashboardLayout() {
           </div>
           <CenterCard />
           {/* min-h-0 + overflow so short viewports scroll the nav instead of
-            clipping the period card and footer below it. */}
+            clipping its last entries. */}
           <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
             {groups.map((group) => (
               <div
@@ -605,8 +525,6 @@ export function DashboardLayout() {
               </div>
             ))}
           </nav>
-          <CurrentPeriodCard />
-          <SidebarFooter />
         </aside>
 
         <aside className="hidden md:sticky md:top-0 md:flex md:h-svh md:w-[72px] md:shrink-0 md:flex-col md:items-center md:border-r md:border-line-200 md:bg-white lg:hidden">
@@ -628,11 +546,10 @@ export function DashboardLayout() {
               </div>
             ))}
           </nav>
-          <ProfileDisc />
-          <CurrentPeriodDisc />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
+          <DashboardTopbar crumb={crumb} />
           <main
             id="main-content"
             className={cn(
@@ -641,17 +558,6 @@ export function DashboardLayout() {
               "lg:max-w-[var(--w-page)] lg:px-8 lg:py-7",
             )}
           >
-            {/* At lg+ the sidebar footer owns profile + logout; below that the
-              header row keeps both reachable for the rail and bottom tabs. */}
-            <div className="mb-2 flex items-center justify-end gap-1 lg:hidden">
-              <Link
-                to="/profile"
-                className="inline-flex items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-[13px] font-semibold text-ink-500 transition-colors hover:bg-cream-100 hover:text-mint-600"
-              >
-                Hồ sơ giáo viên
-              </Link>
-              <LogoutButton />
-            </div>
             <Outlet />
           </main>
         </div>

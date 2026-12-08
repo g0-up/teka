@@ -6,7 +6,11 @@
 // writes, no transaction manager.
 package collections
 
-import "fmt"
+import (
+	"fmt"
+
+	"teka/apps/api/internal/features/billing/invoicestatus"
+)
 
 // View query parameter values for GET /billing-periods/:id/collections.
 // Contact is the default: one row per parent with every child's debt merged,
@@ -64,12 +68,20 @@ func derivePaymentStatus(due, paid int64) string {
 
 // paymentStatusExpr renders derivePaymentStatus's rule as a SQL CASE
 // expression over the given due/paid column (or alias) expressions, for use
-// in a WHERE clause filtering on the status query parameter. dueExpr and
-// paidExpr must already be safe, non-user-controlled SQL fragments (a column
-// or table-qualified column name), never request input.
+// in a WHERE clause filtering on the status query parameter. The conditions
+// are invoicestatus's own; only the labels are this package's. dueExpr and
+// paidExpr are SQL fragments written in code, never request input.
 func paymentStatusExpr(dueExpr, paidExpr string) string {
 	return fmt.Sprintf(
-		"CASE WHEN %s > 0 AND %s >= %s THEN '%s' WHEN %s > 0 THEN '%s' ELSE '%s' END",
-		dueExpr, paidExpr, dueExpr, StatusPaid, paidExpr, StatusPartial, StatusUnpaid,
+		"CASE WHEN %s THEN '%s' WHEN %s THEN '%s' ELSE '%s' END",
+		invoicestatus.PaidCond(dueExpr, paidExpr), StatusPaid,
+		invoicestatus.PartialCond(paidExpr), StatusPartial,
+		StatusUnpaid,
 	)
 }
+
+// The status filters the two views apply, rendered once at package init.
+var (
+	contactPaymentStatusSQL = paymentStatusExpr("vcb.total_due", "vcb.total_paid")
+	classPaymentStatusSQL   = paymentStatusExpr("i.total_due", "i.paid_amount")
+)

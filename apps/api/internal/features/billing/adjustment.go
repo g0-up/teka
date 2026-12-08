@@ -129,27 +129,6 @@ func validateAdjustmentReason(reason string) error {
 	return nil
 }
 
-// deriveInvoiceStatus moves an invoice among issued, partially_paid and paid
-// from paid_amount and total_due, and never touches draft or void — those
-// stay owned by Draft and VoidInvoice. An invoice is paid only when something
-// is due on it and all of it is paid, so one with nothing due (total_due <= 0)
-// is never paid. RecalcInvoiceTotals and payments' recalcInvoicePaidQuery
-// apply this same rule inline in SQL, so each recompute commits as a single
-// atomic UPDATE; this Go copy keeps the rule unit-testable in one place.
-func deriveInvoiceStatus(currentStatus string, paidAmount, totalDue int64) string {
-	if currentStatus == InvoiceDraft || currentStatus == InvoiceVoid {
-		return currentStatus
-	}
-	switch {
-	case totalDue > 0 && paidAmount >= totalDue:
-		return InvoicePaid
-	case paidAmount > 0:
-		return InvoicePartiallyPaid
-	default:
-		return InvoiceIssued
-	}
-}
-
 // resolveDelta is the pure arithmetic core of a post-close reconciliation:
 // how much a closed invoice's charge would differ today from what it
 // actually billed, net of any carry already posted for the same closed

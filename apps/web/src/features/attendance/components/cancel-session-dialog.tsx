@@ -7,7 +7,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { cn } from "@/lib/utils";
 
-import { useCancelSession } from "../hooks/use-sessions";
+import { useCancelSession } from "../hooks/use-attendance";
 import { cancelSessionInputSchema, type CancelSessionInput } from "../schemas/attendance-schemas";
 
 export interface CancelSessionDialogProps {

@@ -3,7 +3,8 @@ import { useBlocker, useNavigate, useParams } from "react-router";
 
 import { HvButton, HvModal, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
+import { useSession } from "@/features/sessions";
 import { formatSessionDate } from "@/lib/utils";
 
 import { AttendanceRow } from "../components/attendance-row";
@@ -17,12 +18,7 @@ import { CancelSessionDialog } from "../components/cancel-session-dialog";
 import { ClosedPeriodWarning } from "../components/closed-period-warning";
 import { ConfirmAttendanceBar } from "../components/confirm-attendance-bar";
 import { StatusCountChips } from "../components/status-count-chips";
-import {
-  useSaveAttendance,
-  useSession,
-  useSessionRoster,
-  usePeriodForDate,
-} from "../hooks/use-sessions";
+import { useSaveAttendance, useSessionRoster, usePeriodForDate } from "../hooks/use-attendance";
 import type { AttendanceRow as AttendanceRowData } from "../schemas/attendance-schemas";
 
 export interface AttendancePageProps {

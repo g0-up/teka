@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { sessionsKeys } from "@/features/attendance";
+import { sessionsKeys } from "@/features/sessions";
 
 import {
   createEnrollment,

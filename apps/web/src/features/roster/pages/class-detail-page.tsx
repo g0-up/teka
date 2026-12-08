@@ -2,7 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import { HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 
 import { ClassChatPanel } from "../components/class-chat-panel";

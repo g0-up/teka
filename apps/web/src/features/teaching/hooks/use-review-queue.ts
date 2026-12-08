@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { useCenterContext } from "@/features/center";
+
 import { getReviewQueue } from "../api/teaching-api";
 import type { QueueItemResponse } from "../schemas/teaching-schemas";
 import { teachingKeys } from "./teaching-keys";
-import { useCenterContext } from "./use-center-context";
 
 /**
  * Pending-plan count for the sidebar nav dot — the review-queue endpoint's

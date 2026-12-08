@@ -11,6 +11,7 @@ import (
 
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/attendance"
+	"teka/apps/api/internal/features/billing/invoicestatus"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classscope"
 	"teka/apps/api/internal/shared/pagination"
@@ -240,11 +241,10 @@ type Repository interface {
 	// RecalcInvoiceTotals re-derives adjustment_total, total_due, and status
 	// from invoiceID's own current_charge/paid_amount plus a fresh SUM over
 	// its non-deleted adjustments, in one UPDATE ... FROM so the total_due
-	// CHECK can never observe a partial write. status only ever moves among
-	// issued/partially_paid/paid here, by the same rule payments'
-	// recalcInvoicePaidQuery applies — paid needs total_due > 0, so an
-	// invoice adjusted down to nothing is never marked paid. draft and void
-	// are left untouched, owned by Draft and VoidInvoice respectively. a is the
+	// CHECK can never observe a partial write. status moves by
+	// invoicestatus's rule, the one payments' recalcInvoicePaidQuery applies
+	// too — paid needs total_due > 0, so an invoice adjusted down to nothing
+	// is never marked paid; draft and void are left untouched. a is the
 	// invoice's own anchor — AddAdjustment already settled the write gate via
 	// GetInvoiceForWrite before calling this, so an owner adjusting a
 	// member's invoice recalculates the member's own row, never the owner's.
@@ -922,30 +922,28 @@ func (r *gormRepository) AdjustmentsBySourcePeriod(ctx context.Context, a authct
 	return total, nil
 }
 
+// recalcInvoiceTotalsQuery backs RecalcInvoiceTotals: one UPDATE ... FROM
+// over a fresh adjustment SUM, so adjustment_total, total_due and status
+// move together.
+var recalcInvoiceTotalsQuery = `
+	UPDATE invoices
+	SET adjustment_total = adj.total,
+	    total_due = invoices.current_charge + adj.total,
+	    status = ` + invoicestatus.CaseSQL("invoices.status", "invoices.current_charge + adj.total", "invoices.paid_amount") + `,
+	    updated_at = now()
+	FROM (
+	    SELECT COALESCE(SUM(amount), 0) AS total
+	    FROM invoice_adjustments
+	    WHERE invoice_id = ? AND center_id = ? AND deleted_at IS NULL
+	) adj
+	WHERE invoices.id = ? AND invoices.center_id = ? AND invoices.teacher_id = ?
+`
+
 func (r *gormRepository) RecalcInvoiceTotals(ctx context.Context, a authctx.Anchor, invoiceID uuid.UUID) error {
 	// Unconditional teacher_id filter: the write gate is already settled by
 	// the caller's prior GetInvoiceForWrite/LockInvoice, so no WriteWide
 	// short-circuit is needed here — a is already the invoice's own anchor.
-	res := database.FromContext(ctx, r.db).Exec(`
-		UPDATE invoices
-		SET adjustment_total = adj.total,
-		    total_due = invoices.current_charge + adj.total,
-		    status = CASE
-		        WHEN invoices.status IN (?, ?) THEN invoices.status
-		        WHEN invoices.paid_amount >= (invoices.current_charge + adj.total)
-		             AND (invoices.current_charge + adj.total) > 0 THEN ?
-		        WHEN invoices.paid_amount > 0 THEN ?
-		        ELSE ?
-		    END,
-		    updated_at = now()
-		FROM (
-		    SELECT COALESCE(SUM(amount), 0) AS total
-		    FROM invoice_adjustments
-		    WHERE invoice_id = ? AND center_id = ? AND deleted_at IS NULL
-		) adj
-		WHERE invoices.id = ? AND invoices.center_id = ? AND invoices.teacher_id = ?
-	`,
-		InvoiceDraft, InvoiceVoid, InvoicePaid, InvoicePartiallyPaid, InvoiceIssued,
+	res := database.FromContext(ctx, r.db).Exec(recalcInvoiceTotalsQuery,
 		invoiceID, a.CenterID,
 		invoiceID, a.CenterID, a.TeacherID,
 	)

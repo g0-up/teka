@@ -1,8 +1,8 @@
 # Teka
 
-[![API CI](https://github.com/0pen-future/teka/actions/workflows/api-ci.yml/badge.svg)](https://github.com/0pen-future/teka/actions/workflows/api-ci.yml)
-[![Web CI](https://github.com/0pen-future/teka/actions/workflows/web-ci.yml/badge.svg)](https://github.com/0pen-future/teka/actions/workflows/web-ci.yml)
-[![Security](https://github.com/0pen-future/teka/actions/workflows/security.yml/badge.svg)](https://github.com/0pen-future/teka/actions/workflows/security.yml)
+[![API CI](https://github.com/g0-up/teka/actions/workflows/api-ci.yml/badge.svg)](https://github.com/g0-up/teka/actions/workflows/api-ci.yml)
+[![Web CI](https://github.com/g0-up/teka/actions/workflows/web-ci.yml/badge.svg)](https://github.com/g0-up/teka/actions/workflows/web-ci.yml)
+[![Security](https://github.com/g0-up/teka/actions/workflows/security.yml/badge.svg)](https://github.com/g0-up/teka/actions/workflows/security.yml)
 
 Full-stack application: Go API (Gin + GORM + PostgreSQL) and React web app
 (TypeScript + Vite + Tailwind + shadcn/ui) in a single monorepo.
@@ -40,6 +40,7 @@ Run `make help` for the full annotated list. The everyday ones:
 | `make api-docs` | Regenerate the OpenAPI spec from swag annotations |
 | `make migrate-up` / `make seed` | Apply migrations / seed dev users |
 | `make build` | Build both production Docker images |
+| `make ci-gate SHA=<sha>` | Refuse a production deploy unless CI on master proved that commit |
 
 CI (`.github/workflows/`) runs the same targets — a green local run means a
 green pipeline. See [`docs/deployment.md`](./docs/deployment.md) for how the

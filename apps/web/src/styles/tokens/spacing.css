@@ -31,4 +31,7 @@
   --w-phone: 390px; /* kid app design width */
   --w-content: 720px; /* parent dashboard content column */
   --w-page: 1080px; /* parent dashboard full width */
+
+  /* sticky app chrome */
+  --h-topbar: 64px; /* dashboard top bar; sticky content below it offsets by this */
 }

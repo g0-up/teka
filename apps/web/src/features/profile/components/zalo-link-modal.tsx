@@ -2,9 +2,13 @@ import * as React from "react";
 
 import { HvButton, HvModal } from "@/components/hv";
 import { Spinner } from "@/components/shared/spinner";
-
-import { useStartZaloLink, useZaloLinkStatus, ZALO_MAX_POLL_ERRORS } from "../hooks/use-zalo";
-import { isTerminalLinkState, ZALO_CONSENT } from "../schemas/zalo-schemas";
+import {
+  isTerminalLinkState,
+  useStartZaloLink,
+  useZaloLinkStatus,
+  ZALO_CONSENT,
+  ZALO_MAX_POLL_ERRORS,
+} from "@/features/zalo";
 
 /**
  * How long the server lets one attempt run. The countdown is informational —

@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
 import { HvButton, HvCard, HvNotice, hvButtonVariants, hvToast } from "@/components/hv";
-import { useSessionsList } from "@/features/attendance";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
+import { useSessionsList } from "@/features/sessions";
 import { cn, formatDayMonth } from "@/lib/utils";
 
 import { AnonymizeStudentDialog } from "../components/anonymize-student-dialog";

@@ -1,5 +1,6 @@
-import type { AttendanceResponse, Session } from "@/features/attendance";
+import type { AttendanceResponse } from "@/features/attendance";
 import type { Enrollment } from "@/features/roster";
+import type { Session } from "@/features/sessions";
 
 import { SESSION_COST_VND, type TeachingState } from "./teaching-store";
 

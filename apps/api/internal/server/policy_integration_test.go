@@ -47,7 +47,7 @@ func newPolicyEnv(t *testing.T) *policyEnv {
 		CORSOrigins: []string{"http://localhost:5173"},
 		// Load() guarantees a positive body cap; a hand-built config must
 		// set it too or BodyLimit refuses every request with a body.
-		HTTP:     config.HTTPConfig{MaxBodyBytes: 1 << 20},
+		HTTP:     config.HTTPConfig{MaxBodyBytes: 1 << 20, LoginRateLimitPerMinute: 10},
 		JWT:      config.JWTConfig{Secret: testutil.JWTSecret, AccessTTL: 15 * time.Minute, RefreshTTL: time.Hour},
 		Database: config.DatabaseConfig{ConnMaxLifetime: time.Minute},
 	}

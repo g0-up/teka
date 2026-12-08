@@ -15,6 +15,12 @@ function trackRequests(page: Page, fragment: string): Request[] {
   return seen;
 }
 
+/** Logout lives in the top bar's account menu at every viewport width. */
+async function logOut(page: Page) {
+  await page.getByRole("button", { name: /^Tài khoản: / }).click();
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
+}
+
 test("visiting a protected page unauthenticated redirects to login", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
@@ -42,7 +48,7 @@ test("logs in, keeps the session across a reload, and logs out", async ({ page }
   await expect(page.getByText(/Chào buổi (sáng|trưa|chiều|tối), Cô Lan!/)).toBeVisible();
   await expect(page).not.toHaveURL(/\/login/);
 
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await logOut(page);
   await expect(page).toHaveURL(/\/login$/);
 
   // The refresh cookie is revoked: a reload must not resurrect the session.
@@ -92,7 +98,7 @@ test("after logout the next load attempts refresh exactly once and gives up", as
   await page.getByRole("button", { name: "Đăng nhập" }).click();
   await expect(page.getByText(/Chào buổi (sáng|trưa|chiều|tối), Cô Lan!/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await logOut(page);
   await expect(page).toHaveURL(/\/login$/);
 
   // The revoked family must yield exactly one failed refresh on the next

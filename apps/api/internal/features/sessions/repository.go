@@ -427,6 +427,11 @@ func (r *gormRepository) LockClass(ctx context.Context, a authctx.Anchor, classI
 // tables that hang off class_sessions. Any row counts, soft-deleted
 // attendance included: a record that once existed means someone opened the
 // sheet, and reconciliation must leave that session to a human.
+//
+// A new table or column that references class_sessions, with or without a
+// foreign key, belongs here unless a row in it does not mean work on the
+// session; TestUntouchedPredicateCoversEverySessionReference fails until it
+// is classified one way or the other.
 const untouchedPredicate = `NOT EXISTS (SELECT 1 FROM attendance_records WHERE attendance_records.session_id = class_sessions.id)
 	AND NOT EXISTS (SELECT 1 FROM session_notes WHERE session_notes.session_id = class_sessions.id)
 	AND NOT EXISTS (SELECT 1 FROM session_marks WHERE session_marks.session_id = class_sessions.id)

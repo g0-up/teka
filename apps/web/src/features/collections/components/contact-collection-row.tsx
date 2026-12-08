@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { HvButton, HvCard, StatusPill } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
 import type { ContactBalanceRow } from "../schemas/collections-schemas";

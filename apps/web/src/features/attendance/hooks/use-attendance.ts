@@ -1,28 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { sessionsKeys } from "@/features/sessions";
+
 import {
   cancelSession,
   confirmAttendance,
   getPeriodForDate,
-  getSession,
   getSessionRoster,
-  listClassSessions,
-  type ListClassSessionsParams,
 } from "../api/attendance-api";
 import type { CancelSessionInput, ConfirmAttendanceInput } from "../schemas/attendance-schemas";
-
-export const sessionsKeys = {
-  all: ["attendance", "sessions"] as const,
-  lists: () => [...sessionsKeys.all, "list"] as const,
-  list: (classId: string, params: ListClassSessionsParams) =>
-    [...sessionsKeys.lists(), classId, params] as const,
-  details: () => [...sessionsKeys.all, "detail"] as const,
-  detail: (id: string) => [...sessionsKeys.details(), id] as const,
-  rosters: () => [...sessionsKeys.all, "roster"] as const,
-  roster: (id: string) => [...sessionsKeys.rosters(), id] as const,
-  periods: () => [...sessionsKeys.all, "period-for-date"] as const,
-  periodForDate: (sessionDate: string) => [...sessionsKeys.periods(), sessionDate] as const,
-};
 
 /**
  * `dashboard.dashboardKeys.pendingSessions()`
@@ -40,22 +26,6 @@ const dashboardPendingSessionsKey = ["dashboard", "pending-sessions"] as const;
  * card that reads the current period must refetch too.
  */
 const billingCurrentPeriodKey = ["billing", "period", "current"] as const;
-
-export function useSessionsList(classId: string | undefined, params: { from: string; to: string }) {
-  return useQuery({
-    queryKey: sessionsKeys.list(classId ?? "", params),
-    queryFn: () => listClassSessions(classId!, params),
-    enabled: Boolean(classId),
-  });
-}
-
-export function useSession(sessionId: string | undefined) {
-  return useQuery({
-    queryKey: sessionsKeys.detail(sessionId ?? ""),
-    queryFn: () => getSession(sessionId!),
-    enabled: Boolean(sessionId),
-  });
-}
 
 export function useSessionRoster(sessionId: string | undefined) {
   return useQuery({

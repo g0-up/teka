@@ -521,6 +521,7 @@ func TestListRangeRejectsRangeOver400Days(t *testing.T) {
 	deps.teachers.addTeacher(teacherID, "Asia/Ho_Chi_Minh")
 	classID := deps.classes.addClass(teacherID, d("2020-01-01"), nil)
 
+	// Fixed dates: the 400-day bound is arithmetic on from/to, not relative to today.
 	_, err := svc.ListRange(ctx, sc, classID, d("2026-01-01"), d("2027-06-01"))
 	var appErr *apperror.AppError
 	if !errors.As(err, &appErr) || appErr.Code != apperror.CodeValidation {
@@ -974,6 +975,7 @@ func TestListRangeExistingNeverGeneratesAndCountsRosterPerDate(t *testing.T) {
 	left := d("2026-01-13")
 	deps.enrolls.addEnrollment(classID, d("2026-01-06"), &left)
 
+	// Fixed dates: a read-only listing never compares the range with today.
 	rows, err := svc.ListRangeExisting(ctx, sc, classID, d("2026-01-01"), d("2028-01-31"))
 	if err != nil {
 		t.Fatalf("read-only listing over a range beyond the generation cap must succeed: %v", err)

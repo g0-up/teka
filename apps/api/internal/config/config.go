@@ -42,6 +42,11 @@ type HTTPConfig struct {
 	// X-Forwarded-For the router may believe. Empty trusts none, so
 	// ClientIP() is the socket address and no per-IP login limiter runs.
 	TrustedProxies []string `env:"HTTP_TRUSTED_PROXIES" envSeparator:","`
+	// LoginRateLimitPerMinute caps POST /auth/login attempts per normalized
+	// phone. Keep the default in production; only the dev/e2e compose stack
+	// raises it, because its suite logs the same seeded phones in far more
+	// than ten times a minute.
+	LoginRateLimitPerMinute int `env:"HTTP_LOGIN_RATE_LIMIT_PER_MINUTE" envDefault:"10"`
 }
 
 // DatabaseConfig configures the PostgreSQL connection and pool.
@@ -206,6 +211,9 @@ func (c *Config) validate() error {
 	}
 	if c.HTTP.MaxBodyBytes <= 0 {
 		return fmt.Errorf("API_HTTP_MAX_BODY_BYTES must be positive, got %d", c.HTTP.MaxBodyBytes)
+	}
+	if c.HTTP.LoginRateLimitPerMinute <= 0 {
+		return fmt.Errorf("API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE must be positive, got %d", c.HTTP.LoginRateLimitPerMinute)
 	}
 	if err := c.normalizeTrustedProxies(); err != nil {
 		return err

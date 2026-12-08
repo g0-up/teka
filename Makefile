@@ -141,6 +141,10 @@ migrate-status: ## Show migration status
 seed: ## Seed the database with development data
 	@cd $(API_DIR) && go run ./cmd/api seed
 
+.PHONY: ci-gate
+ci-gate: ## Refuse a deploy unless CI on master proved SHA (default HEAD); run first
+	@./scripts/check-ci-green.sh $(or $(SHA),HEAD)
+
 .PHONY: build
 build: build-image-api build-image-web ## Build both production Docker images
 

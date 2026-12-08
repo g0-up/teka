@@ -1,8 +1,8 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 
-import { listClassSessions, sessionsKeys } from "@/features/attendance";
 import type { Period } from "@/features/billing";
 import { listStudents, studentsKeys, type Class } from "@/features/roster";
+import { listClassSessions, sessionsKeys } from "@/features/sessions";
 
 import { getPendingSessions, getPeriodPreview } from "../api/dashboard-api";
 

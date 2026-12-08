@@ -11,6 +11,7 @@ import {
   createContact,
   deleteContact,
   getContact,
+  listContactMonthlyBalances,
   listContacts,
   setContactZaloMapping,
   updateContact,
@@ -18,7 +19,7 @@ import {
 } from "../api/contacts-api";
 import type { ContactInput, ZaloMappingInput } from "../schemas/roster-schemas";
 import { nextPageAfter } from "./next-page";
-import { contactsKeys, studentsKeys } from "./roster-keys";
+import { contactBalancesKeys, contactsKeys, studentsKeys } from "./roster-keys";
 
 export { contactsKeys };
 
@@ -53,6 +54,18 @@ export function useContact(id: string | undefined) {
     queryKey: contactsKeys.detail(id ?? ""),
     queryFn: () => getContact(id!),
     enabled: Boolean(id),
+  });
+}
+
+/**
+ * Month-wide outstanding balance per family. `enabled` keeps the request off
+ * for callers without billing.view_all, whose call would only 403.
+ */
+export function useContactMonthlyBalances(year: number, month: number, enabled: boolean) {
+  return useQuery({
+    queryKey: contactBalancesKeys.monthly(year, month),
+    queryFn: () => listContactMonthlyBalances(year, month),
+    enabled,
   });
 }
 

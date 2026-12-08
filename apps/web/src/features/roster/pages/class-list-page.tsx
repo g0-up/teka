@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { HvButton, HvNotice, HvStateBlock } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 
 import type { ListClassesParams } from "../api/classes-api";
 import { ClassDialog } from "../components/class-dialog";

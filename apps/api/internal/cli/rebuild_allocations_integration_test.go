@@ -72,7 +72,7 @@ func rebuildPaidAmount(t *testing.T, db *gorm.DB, invoiceID uuid.UUID) int64 {
 func openTestRebuildLog(t *testing.T, name string) (*os.File, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
-	f, err := openRebuildLog(path)
+	f, err := openChangeLog(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = f.Close() })
 	return f, path
@@ -139,7 +139,7 @@ func TestRebuildAllocationsRollsBackAContactWhoseLogCannotBeSynced(t *testing.T)
 
 	var out bytes.Buffer
 	_, err := runRebuild(context.Background(), newRebuildDeps(e.db, e.tx, e.centersSvc),
-		[]uuid.UUID{m.centerID}, true, &out, &rebuildMemLog{syncErr: os.ErrClosed})
+		[]uuid.UUID{m.centerID}, true, &out, &memLog{syncErr: os.ErrClosed})
 	require.ErrorIs(t, err, os.ErrClosed)
 	require.EqualValues(t, 1_000_000, rebuildPaidAmount(t, e.db, m.nov), "an unlogged change is never committed")
 	require.Zero(t, rebuildPaidAmount(t, e.db, m.oct))

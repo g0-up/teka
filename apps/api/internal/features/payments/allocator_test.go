@@ -140,6 +140,7 @@ func TestAllocateSinglePassSettlesOlderPeriodsBeforeNewerOnes(t *testing.T) {
 	oct := mustID("inv-oct")
 	nov := mustID("inv-nov")
 	dec := mustID("inv-dec")
+	// Fixed dates are pure data: the allocator orders by period and never reads the clock.
 	candidates := []Candidate{
 		{InvoiceID: dec, PeriodStart: d("2026-12-01"), EarliestClassStart: dp("2026-09-01"), TotalDue: 400_000, PaidAmount: 0},
 		{InvoiceID: nov, PeriodStart: d("2026-11-01"), EarliestClassStart: dp("2026-09-01"), TotalDue: 1_000_000, PaidAmount: 0},

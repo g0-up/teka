@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { sessionsKeys } from "@/features/sessions";
+
 import {
   acceptClassInvitation,
   cancelClassInvitation,
@@ -10,7 +12,6 @@ import {
   sendClassInvitation,
   type ListClassInvitationsParams,
 } from "../api/class-invitations-api";
-import { sessionsKeys } from "@/features/attendance";
 
 import type { ClassInvitationSendInput } from "../schemas/roster-schemas";
 import { classInvitationsKeys, classStaffKeys, classesKeys } from "./roster-keys";

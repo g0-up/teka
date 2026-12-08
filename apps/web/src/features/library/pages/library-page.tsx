@@ -1,7 +1,7 @@
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 
 import { ExercisesBank } from "../components/exercises-bank";
 import { MaterialsBank } from "../components/materials-bank";

@@ -3,9 +3,9 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import { HvBadge, HvButton, HvCard, hvToast, type HvBadgeVariant } from "@/components/hv";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { useZaloStatus } from "@/features/profile";
+import { useZaloStatus } from "@/features/zalo";
 import { canSendClassReports, useClass } from "@/features/roster";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { copyToClipboard, cn, formatDateTime } from "@/lib/utils";
 

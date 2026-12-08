@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 
+import type { Session } from "@/features/sessions";
 import { cn, formatSessionDate } from "@/lib/utils";
 
 import { formatAttendanceSummary, sessionStatusInfo } from "../lib/session-status-info";
-import type { Session } from "../schemas/attendance-schemas";
 
 export interface SessionTrioPickerProps {
   /** Session right before the anchor in the class's sequence, if any. */

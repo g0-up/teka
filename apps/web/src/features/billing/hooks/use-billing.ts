@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import {
   closePeriod,
@@ -100,12 +100,36 @@ export function useCreateAdjustment(invoiceId: string, periodId: string) {
 }
 
 /**
+ * Query-key prefixes owned by other features that show a period's status.
+ * They are matched as literals so billing does not depend on the features
+ * that display its periods; dashboard already imports billing, so importing
+ * its key factory would close a dependency cycle. `use-close-period.test.tsx`
+ * builds each key with the owning factory, so a change to any of these
+ * shapes fails that test.
+ */
+const PERIOD_STATUS_PREFIXES: readonly (readonly string[])[] = [
+  // Every collections and notifications screen only exists once a period is closed.
+  ["collections"],
+  ["notifications"],
+  // `sessionsKeys.periods()`: the attendance sheet's lookup of the session date's period.
+  ["attendance", "sessions", "period-for-date"],
+  // `reportsKeys.periods()`: the center-wide period list behind the reports view.
+  ["reports", "periods"],
+  // `dashboardKeys.periodPreview(id)` minus the id: the dashboard's period card.
+  ["dashboard", "period-preview"],
+];
+
+function showsPeriodStatus(queryKey: QueryKey): boolean {
+  return PERIOD_STATUS_PREFIXES.some((prefix) =>
+    prefix.every((part, index) => queryKey[index] === part),
+  );
+}
+
+/**
  * Closing a period is irreversible and fans out beyond billing's own cache:
- * the review and current-period queries obviously go stale, and so do the
- * collections and notifications screens (phase 4's other half), which only
- * exist once a period is closed. Those keys are matched by predicate rather
- * than imported literally — `features/collections` is a sibling feature
- * built in parallel and billing does not depend on its query-key factory.
+ * the review and current-period queries go stale, and so does every other
+ * feature's query that shows the period or its status (see
+ * `PERIOD_STATUS_PREFIXES`).
  */
 export function useClosePeriod(periodId: string) {
   const queryClient = useQueryClient();
@@ -117,8 +141,7 @@ export function useClosePeriod(periodId: string) {
       void queryClient.invalidateQueries({ queryKey: billingKeys.currentPeriod() });
       void queryClient.invalidateQueries({ queryKey: billingKeys.periodsList() });
       void queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === "collections" || query.queryKey[0] === "notifications",
+        predicate: (query) => showsPeriodStatus(query.queryKey),
       });
     },
   });

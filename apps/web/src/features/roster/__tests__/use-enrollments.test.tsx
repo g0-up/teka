@@ -4,8 +4,8 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { sessionsKeys } from "@/features/attendance";
 import { useAuthStore } from "@/features/auth";
+import { sessionsKeys } from "@/features/sessions";
 import { API_URL } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { signInAs, testPrimaryTeacher } from "@/test/utils";

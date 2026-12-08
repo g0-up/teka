@@ -1,4 +1,4 @@
-import type { AttendanceSummary, Session } from "../schemas/attendance-schemas";
+import type { AttendanceSummary, Session } from "@/features/sessions";
 
 export interface SessionStatusInfo {
   text: string;

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import { HvBadge, HvButton, HvChip, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { cn } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";

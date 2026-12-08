@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet, useMatches, useNavigate, useSearchParams } from "react-router";
 
 import { HvCard } from "@/components/hv";
+import { useSessionsList, type Session } from "@/features/sessions";
 import { cn } from "@/lib/utils";
 import {
   ClassSearchEmptyNote,
@@ -13,9 +14,7 @@ import {
 import { MonthCalendarModal } from "../components/month-calendar-modal";
 import { SessionListItem } from "../components/session-list-item";
 import { SessionTrioPicker } from "../components/session-trio-picker";
-import { useSessionsList } from "../hooks/use-sessions";
 import { addDaysIso, bySessionOrder, monthOf, resolveAnchor, todayIso } from "../lib/session-dates";
-import type { Session } from "../schemas/attendance-schemas";
 
 /**
  * Half-width of the session window queried around the anchor. Wide enough

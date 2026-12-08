@@ -8,7 +8,7 @@ import {
   HvStateBlock,
   HvTableScroll,
 } from "@/components/hv";
-import { listClassSessions, sessionsKeys, type Session } from "@/features/attendance";
+import { listClassSessions, sessionsKeys, type Session } from "@/features/sessions";
 import { cn } from "@/lib/utils";
 
 import { useClassProgram, useClassProgramLessons } from "../hooks/use-class-program";

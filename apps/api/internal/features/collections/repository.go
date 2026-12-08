@@ -115,7 +115,7 @@ func (r *gormRepository) contactBalanceQuery(ctx context.Context, sc authctx.Sco
 		q = q.Where("vcb.teacher_id = ?", sc.TeacherID)
 	}
 	if filter.Status != "" {
-		q = q.Where(paymentStatusExpr("vcb.total_due", "vcb.total_paid")+" = ?", filter.Status)
+		q = q.Where(contactPaymentStatusSQL+" = ?", filter.Status)
 	}
 	if filter.Query != "" {
 		q = q.Where("c.full_name ILIKE ?", "%"+filter.Query+"%")
@@ -270,7 +270,7 @@ func (r *gormRepository) classCollectionsQuery(ctx context.Context, sc authctx.S
 		q = q.Where("e.class_id = ?", *filter.ClassID)
 	}
 	if filter.Status != "" {
-		q = q.Where(paymentStatusExpr("i.total_due", "i.paid_amount")+" = ?", filter.Status)
+		q = q.Where(classPaymentStatusSQL+" = ?", filter.Status)
 	}
 	if filter.Query != "" {
 		like := "%" + filter.Query + "%"

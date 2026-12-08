@@ -192,6 +192,7 @@ describe("classSchema catalog fields", () => {
 });
 
 describe("toClassUpdateInput", () => {
+  // Fixed dates are pure data: toClassUpdateInput copies them without comparing to today.
   const klass: Class = classSchema.parse({
     id: "c1",
     name: "Toán 9C",
