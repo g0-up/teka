@@ -107,6 +107,9 @@ describe("text token contrast on surfaces", () => {
     ["mint-600", "white"],
     ["mint-600", "mint-50"],
     ["coral-600", "coral-100"],
+    ["mint-700", "mint-100"],
+    ["ink-700", "cream-100"],
+    ["ink-700", "cream-200"],
   ];
 
   it.each(PAIRS)("%s on %s meets AA", (fg, bg) => {
