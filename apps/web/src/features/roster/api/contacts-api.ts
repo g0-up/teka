@@ -1,10 +1,12 @@
 import { apiClient } from "@/lib/api/client";
-import { parseData, parseList, type Paginated } from "@/lib/api/envelope";
+import { parseArray, parseData, parseList, type Paginated } from "@/lib/api/envelope";
 
 import {
+  contactOutstandingSchema,
   contactSchema,
   type Contact,
   type ContactInput,
+  type ContactOutstanding,
   type ZaloMappingInput,
 } from "../schemas/roster-schemas";
 
@@ -51,4 +53,19 @@ export async function setContactZaloMapping(id: string, input: ZaloMappingInput)
 /** Detaches the contact from its Zalo friend. Idempotent 204. */
 export async function clearContactZaloMapping(id: string): Promise<void> {
   await apiClient.delete(`/contacts/${id}/zalo-mapping`);
+}
+
+/**
+ * `GET /collections/contact-balances?year=&month=` — each family's
+ * outstanding balance summed over every period of the month. Requires
+ * billing.view_all; unpaginated.
+ */
+export async function listContactMonthlyBalances(
+  year: number,
+  month: number,
+): Promise<ContactOutstanding[]> {
+  const res = await apiClient.get<unknown>("/collections/contact-balances", {
+    params: { year, month },
+  });
+  return parseArray(contactOutstandingSchema, res.data);
 }

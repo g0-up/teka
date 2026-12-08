@@ -55,18 +55,6 @@ export const contactBalanceRowSchema = z.object({
 export type ContactBalanceRow = z.infer<typeof contactBalanceRowSchema>;
 
 /**
- * `collections.ContactOutstanding` — one family's outstanding balance summed
- * over every billing period of a month. Families with nothing owed are
- * absent from the list.
- */
-export const contactOutstandingSchema = z.object({
-  contact_id: z.string(),
-  outstanding: z.number(),
-});
-
-export type ContactOutstanding = z.infer<typeof contactOutstandingSchema>;
-
-/**
  * `collections.ClassCollectionRow` — the by-class view's row shape, one per
  * invoice line for the requested class. `line_*` describes just this line;
  * the `invoice_*` fields describe the whole invoice the line belongs to.

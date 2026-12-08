@@ -6,6 +6,7 @@ export { useClass, useClassesList, useClassStats, classesKeys } from "./hooks/us
 export { ClassSearchEmptyNote, ClassSearchInput } from "./components/class-search";
 export { useClassSearch } from "./hooks/use-class-search";
 export { useContact, useContactsList, contactsKeys } from "./hooks/use-contacts";
+export { contactBalancesKeys } from "./hooks/roster-keys";
 export { useEnrollment, useEnrollmentsList, enrollmentsKeys } from "./hooks/use-enrollments";
 export { useStudent, useStudentsList, studentsKeys } from "./hooks/use-students";
 
