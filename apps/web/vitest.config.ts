@@ -11,8 +11,9 @@ export default defineConfig({
     },
   },
   test: {
-    // Playwright owns e2e/*.spec.ts; vitest runs only the src unit suite.
-    include: ["src/**/*.test.{ts,tsx}"],
+    // Playwright owns e2e/*.spec.ts; vitest runs the src unit suite and the
+    // tests for the build/lint scripts.
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     // Tests run fully offline: MSW intercepts every request, and env.ts needs
