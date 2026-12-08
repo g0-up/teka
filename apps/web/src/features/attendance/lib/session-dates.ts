@@ -1,4 +1,4 @@
-import type { Session } from "../schemas/attendance-schemas";
+import type { Session } from "@/features/sessions";
 
 /**
  * Pure date helpers for the session picker and month calendar. Everything

@@ -1,15 +1,12 @@
 // Public surface of the attendance feature. Other features import ONLY from
 // here; routes.tsx stays a separate entry so the router can mount pages
-// without pulling them into every consumer's chunk.
-export { useSession, useSessionRoster, useSessionsList, sessionsKeys } from "./hooks/use-sessions";
+// without pulling them into every consumer's chunk. Session reads (list,
+// detail, key factory) live in `@/features/sessions`.
+export { useSessionRoster } from "./hooks/use-attendance";
 
-// Raw fetchers for consumers that need a dynamic number of queries
+// Raw fetcher for consumers that need a dynamic number of queries
 // (`useQueries`), which a fixed hook call cannot express.
-export { getSessionRoster, listClassSessions } from "./api/attendance-api";
+export { getSessionRoster } from "./api/attendance-api";
 
-export {
-  sessionSchema,
-  attendanceRowSchema,
-  attendanceResponseSchema,
-} from "./schemas/attendance-schemas";
-export type { Session, AttendanceRow, AttendanceResponse } from "./schemas/attendance-schemas";
+export { attendanceRowSchema, attendanceResponseSchema } from "./schemas/attendance-schemas";
+export type { AttendanceRow, AttendanceResponse } from "./schemas/attendance-schemas";

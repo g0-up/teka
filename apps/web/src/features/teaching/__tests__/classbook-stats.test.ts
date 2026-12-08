@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { AttendanceResponse, Session } from "@/features/attendance";
+import type { AttendanceResponse } from "@/features/attendance";
 import type { Enrollment } from "@/features/roster";
+import type { Session } from "@/features/sessions";
 
 import {
   activeHeadcount,

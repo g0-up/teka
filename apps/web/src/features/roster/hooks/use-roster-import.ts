@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { sessionsKeys } from "@/features/attendance";
+import { sessionsKeys } from "@/features/sessions";
 
 import { downloadTemplate, importRoster, type ImportRosterInput } from "../api/imports-api";
 import { classesKeys, contactsKeys, enrollmentsKeys, studentsKeys } from "./roster-keys";

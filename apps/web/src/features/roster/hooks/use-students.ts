@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { sessionsKeys } from "@/features/attendance";
+import { sessionsKeys } from "@/features/sessions";
 
 import {
   anonymizeStudent,

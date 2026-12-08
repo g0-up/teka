@@ -3,9 +3,9 @@ import { Navigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 
 import { hvToast } from "@/components/hv";
-import { listClassSessions, sessionsKeys } from "@/features/attendance";
 import { useCenterContext } from "@/features/center";
 import { currentMonth, useClassesList } from "@/features/roster";
+import { listClassSessions, sessionsKeys } from "@/features/sessions";
 
 import { getCurriculum, listPlans } from "../api/teaching-api";
 import { PlanReviewPanel } from "../components/plan-review-panel";

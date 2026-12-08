@@ -1,12 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 
-import {
-  getSessionRoster,
-  sessionsKeys,
-  useSessionsList,
-  type AttendanceResponse,
-  type Session,
-} from "@/features/attendance";
+import { getSessionRoster, type AttendanceResponse } from "@/features/attendance";
+import { sessionsKeys, useSessionsList, type Session } from "@/features/sessions";
 
 import { monthWindow, type MonthWindow } from "../lib/classbook-stats";
 

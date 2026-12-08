@@ -1,14 +1,10 @@
 import { http, HttpResponse } from "msw";
 
 import type { Class } from "@/features/roster";
+import type { AttendanceSummary, Session } from "@/features/sessions";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 
-import type {
-  AttendanceRow,
-  AttendanceSummary,
-  ConfirmAttendanceInput,
-  Session,
-} from "../schemas/attendance-schemas";
+import type { AttendanceRow, ConfirmAttendanceInput } from "../schemas/attendance-schemas";
 
 /**
  * Fixture dates are relative to the run's current date, not a fixed calendar
