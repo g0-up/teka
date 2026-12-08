@@ -30,6 +30,10 @@ Go module `teka/apps/api`. Entrypoint `cmd/api/main.go`; DI wiring in
 - MUST NOT modify an existing migration in `migrations/`. Add the next numbered
   `NNNNNN_slug.up.sql` / `.down.sql` pair; migrations are embedded via
   `embed.go` and covered by `migrations_test.go`.
+- A new table that references `class_sessions` (foreign key or not) MUST be
+  added to `untouchedPredicate` in `internal/features/sessions/repository.go`,
+  or session reconciliation can soft-delete a session and hide that table's
+  rows. `TestUntouchedPredicateCoversEverySessionReference` enforces it.
 - Dev seed data lives in `seeds/seed.go` (`make seed`).
 
 ## Verification
