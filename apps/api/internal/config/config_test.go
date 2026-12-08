@@ -36,6 +36,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.HTTP.MaxBodyBytes != 1<<20 {
 		t.Errorf("HTTP.MaxBodyBytes = %d, want 1 MiB", cfg.HTTP.MaxBodyBytes)
 	}
+	if cfg.HTTP.LoginRateLimitPerMinute != 10 {
+		t.Errorf("HTTP.LoginRateLimitPerMinute = %d, want 10", cfg.HTTP.LoginRateLimitPerMinute)
+	}
 	if cfg.JWT.RefreshReuseGrace != 15*time.Second {
 		t.Errorf("JWT.RefreshReuseGrace = %v, want 15s", cfg.JWT.RefreshReuseGrace)
 	}
@@ -222,6 +225,16 @@ func TestLoadErrors(t *testing.T) {
 			wantSub: "API_HTTP_MAX_BODY_BYTES",
 		},
 		{
+			name:    "zero login rate limit",
+			mutate:  func(t *testing.T) { t.Setenv("API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE", "0") },
+			wantSub: "API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE",
+		},
+		{
+			name:    "negative login rate limit",
+			mutate:  func(t *testing.T) { t.Setenv("API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE", "-5") },
+			wantSub: "API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE",
+		},
+		{
 			name:    "malformed trusted proxy",
 			mutate:  func(t *testing.T) { t.Setenv("API_HTTP_TRUSTED_PROXIES", "10.0.0.0/8,abc") },
 			wantSub: "API_HTTP_TRUSTED_PROXIES",
@@ -302,6 +315,7 @@ func TestParsesOverrides(t *testing.T) {
 	t.Setenv("API_HTTP_PORT", "9999")
 	t.Setenv("API_CORS_ORIGINS", "https://a.example,https://b.example")
 	t.Setenv("API_HTTP_TRUSTED_PROXIES", "10.0.0.0/8, 172.18.0.1")
+	t.Setenv("API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE", "1000")
 
 	cfg, err := Load()
 	if err != nil {
@@ -312,6 +326,9 @@ func TestParsesOverrides(t *testing.T) {
 	}
 	if len(cfg.CORSOrigins) != 2 {
 		t.Errorf("CORSOrigins = %v, want 2 entries", cfg.CORSOrigins)
+	}
+	if cfg.HTTP.LoginRateLimitPerMinute != 1000 {
+		t.Errorf("HTTP.LoginRateLimitPerMinute = %d, want 1000", cfg.HTTP.LoginRateLimitPerMinute)
 	}
 	if want := []string{"10.0.0.0/8", "172.18.0.1"}; !slices.Equal(cfg.HTTP.TrustedProxies, want) {
 		t.Errorf("HTTP.TrustedProxies = %v, want %v", cfg.HTTP.TrustedProxies, want)

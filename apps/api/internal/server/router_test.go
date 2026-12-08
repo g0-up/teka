@@ -44,7 +44,7 @@ func newTestRouterWith(t *testing.T, env string, trustedProxies []string) http.H
 		Env:         env,
 		LogLevel:    "info",
 		CORSOrigins: []string{"http://localhost:5173"},
-		HTTP:        config.HTTPConfig{Port: 0, MaxBodyBytes: 1 << 20, TrustedProxies: trustedProxies},
+		HTTP:        config.HTTPConfig{Port: 0, MaxBodyBytes: 1 << 20, TrustedProxies: trustedProxies, LoginRateLimitPerMinute: 10},
 		Database:    config.DatabaseConfig{ConnMaxLifetime: time.Minute},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -216,6 +216,33 @@ func TestLoginIPLimiterOnlyMountedWithTrustedProxies(t *testing.T) {
 	}
 	if code := loginFromDistinctPhones(t, trusted, 1, "10.0.0.1:4000"); code != http.StatusTooManyRequests {
 		t.Fatalf("request %d from one IP: status = %d, want 429", perIPPerMinute+1, code)
+	}
+}
+
+// TestLoginPhoneLimiterHonoursConfiguredLimit proves the per-phone login
+// limit comes from configuration rather than a constant: the attempt after
+// the configured count from the same phone is refused.
+func TestLoginPhoneLimiterHonoursConfiguredLimit(t *testing.T) {
+	const perPhone = 3
+	gin.SetMode(gin.TestMode)
+	cfg := &config.Config{HTTP: config.HTTPConfig{LoginRateLimitPerMinute: perPhone}}
+	r := gin.New()
+	r.POST("/login", append(loginLimits(cfg), func(c *gin.Context) { c.Status(http.StatusOK) })...)
+
+	attempt := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(`{"phone":"+84901000001"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := range perPhone {
+		if code := attempt(); code != http.StatusOK {
+			t.Fatalf("attempt %d: status = %d, want 200", i+1, code)
+		}
+	}
+	if code := attempt(); code != http.StatusTooManyRequests {
+		t.Fatalf("attempt %d: status = %d, want 429", perPhone+1, code)
 	}
 }
 

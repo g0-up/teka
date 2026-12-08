@@ -27,7 +27,8 @@ func Run(ctx context.Context, cfg *config.Config, log *slog.Logger, handler http
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("http server listening", "addr", srv.Addr, "env", cfg.Env)
+		log.Info("http server listening", "addr", srv.Addr, "env", cfg.Env,
+			"login_rate_limit_per_minute", cfg.HTTP.LoginRateLimitPerMinute)
 		errCh <- srv.ListenAndServe()
 	}()
 

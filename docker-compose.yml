@@ -69,6 +69,10 @@ services:
       # only covers direct-port usage (curl, host-mode web).
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       API_STATEMENTS_PUBLIC_BASE_URL: ${API_STATEMENTS_PUBLIC_BASE_URL:-http://localhost:5173}
+      # Dev and e2e only: the Playwright suite logs the same seeded phones in far
+      # more than the production default of 10 per minute. Never set this in a
+      # production compose or env file.
+      API_HTTP_LOGIN_RATE_LIMIT_PER_MINUTE: 1000
       # Dev fallback: unset gets a per-process generated key (logged as a
       # fingerprint, never the key itself), so each restart generates a new
       # key and any Zalo account linked in a previous run stops decrypting.
