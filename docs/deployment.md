@@ -582,7 +582,8 @@ so handle `--log` with care:
   the container's own filesystem is lost with the container. The image is
   distroless and runs as `nonroot` (uid 65532), so that uid must be able to
   write to the directory, and the directory must sit outside any git
-  checkout.
+  checkout. The command resolves symlinks in the directory before checking,
+  so a link from outside into a checkout is refused too.
 - The file must not exist yet: it is created exclusively and never
   overwritten. A dry run with `--log` and the `--apply` that follows
   therefore need different file names.

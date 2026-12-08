@@ -70,9 +70,12 @@ func checkProductionForce(cfg *config.Config, apply, force bool) error {
 // a git checkout — the log holds production ids and the repository is public
 // — and refuses to overwrite an existing file. The directory is resolved
 // through symlinks before the check, so a link from outside into a checkout
-// is refused too, and the file is created in the resolved directory, so the
-// link cannot be repointed between the check and the create. The file name
-// itself needs no resolving: O_EXCL fails on an existing symlink.
+// is refused too, and the file is created in the resolved directory rather
+// than through the link the operator typed. The guard is against operator
+// mistakes, not a hostile local user: whoever can write to a parent of that
+// directory can still swap a path component between the check and the
+// create. The file name itself needs no resolving: O_EXCL fails on an
+// existing symlink.
 func openChangeLog(path string) (*os.File, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
