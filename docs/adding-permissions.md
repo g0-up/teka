@@ -19,7 +19,7 @@ Executable owners:
   [route_policy_enforce.go](../apps/api/internal/server/route_policy_enforce.go)
   enforces the policy half.
 - [the centers feature](../apps/api/internal/features/centers) owns assignment.
-- [use-center-context.ts](../apps/web/src/features/teaching/hooks/use-center-context.ts)
+- [use-center-context.ts](../apps/web/src/features/center/hooks/use-center-context.ts)
   owns frontend permission lookup.
 
 ## 1. Define the capability
