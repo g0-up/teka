@@ -15,7 +15,7 @@ import {
   type TemplateVersion,
 } from "@/features/library";
 import { formatScheduleSummary, useClassesList } from "@/features/roster";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { cn, formatDateTime } from "@/lib/utils";
 

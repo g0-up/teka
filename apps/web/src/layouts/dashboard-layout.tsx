@@ -28,8 +28,9 @@ import {
 } from "@/components/hv";
 import { useAuthStore, useLogout } from "@/features/auth";
 import { useCurrentPeriod } from "@/features/billing";
+import { useCenterContext } from "@/features/center";
 import { usePendingSessions } from "@/features/dashboard/hooks/use-dashboard";
-import { useCenterContext, usePendingPlanCount } from "@/features/teaching";
+import { usePendingPlanCount } from "@/features/teaching";
 import { cn, nameInitial } from "@/lib/utils";
 
 interface NavEntry {

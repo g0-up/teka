@@ -14,7 +14,7 @@ import {
   type HvSegmentedOption,
 } from "@/components/hv";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 

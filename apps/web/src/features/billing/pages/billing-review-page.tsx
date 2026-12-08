@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { HvButton, hvButtonVariants, hvToast } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { formatMoney } from "@/lib/utils";
 
 import { AdjustmentDialog } from "../components/adjustment-dialog";

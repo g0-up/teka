@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Navigate } from "react-router";
 
 import { HvButton } from "@/components/hv";
-import { useCenter } from "@/features/center";
-import { useCenterContext } from "@/features/teaching";
+import { useCenter, useCenterContext } from "@/features/center";
 
 import { AuditFilters } from "../components/audit-filters";
 import { AuditTable } from "../components/audit-table";

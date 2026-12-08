@@ -4,12 +4,12 @@ import { useQueries } from "@tanstack/react-query";
 
 import { hvToast } from "@/components/hv";
 import { listClassSessions, sessionsKeys } from "@/features/attendance";
+import { useCenterContext } from "@/features/center";
 import { currentMonth, useClassesList } from "@/features/roster";
 
 import { getCurriculum, listPlans } from "../api/teaching-api";
 import { PlanReviewPanel } from "../components/plan-review-panel";
 import { ReviewQueueTable, type ReviewQueueRow } from "../components/review-queue-table";
-import { useCenterContext } from "../hooks/use-center-context";
 import { toLessonPlan } from "../hooks/use-class-teaching";
 import { teachingKeys } from "../hooks/teaching-keys";
 import { usePlanAction } from "../hooks/use-teaching-mutations";

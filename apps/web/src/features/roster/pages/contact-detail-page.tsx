@@ -4,7 +4,7 @@ import { Link, Navigate, useParams } from "react-router";
 import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useZaloStatus } from "@/features/profile";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { formatPhoneLocal } from "@/lib/utils";
 
 import { ContactDialog } from "../components/contact-dialog";

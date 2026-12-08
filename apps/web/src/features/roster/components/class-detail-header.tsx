@@ -2,7 +2,7 @@ import { ArrowLeftIcon, CopyIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { HvBadge, HvButton, hvToast } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { copyToClipboard } from "@/lib/utils";
 
 import { phaseLabel, phaseVariant } from "../lib/class-labels";

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import { HvNotice, HvStateBlock, HvTableScroll } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { cn, formatPhoneLocal } from "@/lib/utils";
 
 import { useEnrollmentsList } from "../hooks/use-enrollments";

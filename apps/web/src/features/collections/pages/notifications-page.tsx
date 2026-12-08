@@ -5,7 +5,7 @@ import { HvBadge, HvButton, HvCard, hvToast, type HvBadgeVariant } from "@/compo
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useZaloStatus } from "@/features/profile";
 import { canSendClassReports, useClass } from "@/features/roster";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { copyToClipboard, cn, formatDateTime } from "@/lib/utils";
 

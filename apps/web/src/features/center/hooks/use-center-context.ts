@@ -1,4 +1,4 @@
-import { useCenter } from "@/features/center";
+import { useCenter } from "./use-center";
 
 export interface CenterContext {
   /** Teaching-store namespace key; null until `GET /centers/me` resolves. */

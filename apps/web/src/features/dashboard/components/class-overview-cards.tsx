@@ -5,7 +5,7 @@ import { Spinner } from "@/components/shared/spinner";
 import type { Session } from "@/features/attendance";
 import { useCurrentPeriod } from "@/features/billing";
 import { formatScheduleSummary, useClassesList, type Class } from "@/features/roster";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "@/features/center";
 import { cn, formatMoney } from "@/lib/utils";
 
 import { useClassPeriodSessions, useClassStudentCounts } from "../hooks/use-dashboard";

@@ -1,7 +1,7 @@
 import { Navigate } from "react-router";
 
 import { HvCard } from "@/components/hv";
-import { useCenterContext } from "@/features/teaching";
+import { useCenterContext } from "../hooks/use-center-context";
 
 import { PermissionMatrix } from "../components/permission-matrix";
 
