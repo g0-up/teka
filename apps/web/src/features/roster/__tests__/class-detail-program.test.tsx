@@ -99,7 +99,9 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
       const user = userEvent.setup();
       renderPage();
       const card = await screen.findByRole("region", { name: "Chương trình học" });
-      expect(within(card).getByText("Lớp chưa áp dụng chương trình mẫu.")).toBeInTheDocument();
+      expect(
+        await within(card).findByText("Lớp chưa áp dụng chương trình mẫu."),
+      ).toBeInTheDocument();
 
       await user.click(within(card).getByRole("button", { name: "Thiết lập chương trình" }));
       const templatePicker = within(card).getByRole("combobox", { name: "Chương trình mẫu" });
