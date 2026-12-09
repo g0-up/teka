@@ -1,0 +1,30 @@
+# Reusable backend gate shared by API CI and API Release: golangci-lint, then
+# the test suite (with coverage floor) only once lint has passed. Callers own
+# triggers and concurrency.
+name: API Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.9.0
+          working-directory: apps/api
+
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      # Integration tests use testcontainers; ubuntu runners ship with Docker.
+      - run: make test-api

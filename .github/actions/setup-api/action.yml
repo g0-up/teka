@@ -1,0 +1,10 @@
+name: Set up api
+description: Install the Go toolchain pinned by apps/api/go.mod with the module and build cache. Run after actions/checkout.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: apps/api/go.mod
+        cache-dependency-path: apps/api/go.sum

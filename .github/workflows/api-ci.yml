@@ -1,9 +1,10 @@
-# Path-filtered backend pipeline: lint, tests (with coverage floor), and
-# swagger drift. Every check step runs the same make target as local dev. The
-# production image is built and pushed by api-release.yml on version tags —
-# an accepted trade-off: the production Dockerfile is not exercised on PRs or
-# master pushes (only by the weekly trivy job in security.yml), so a build
-# break surfaces at release-tag time.
+# Path-filtered backend pipeline: the shared lint -> test gate from
+# api-checks.yml (tests with coverage floor), plus swagger drift. Every check
+# step runs the same make target as local dev. The production image is built
+# and pushed by api-release.yml on version tags — an accepted trade-off: the
+# production Dockerfile is not exercised on PRs or master pushes (only by the
+# weekly trivy job in security.yml), so a build break surfaces at release-tag
+# time.
 name: API CI
 
 on:
@@ -11,6 +12,8 @@ on:
     paths:
       - "apps/api/**"
       - ".github/workflows/api-ci.yml"
+      - ".github/workflows/api-checks.yml"
+      - ".github/actions/setup-api/**"
       # CI runs make targets, so Makefile edits must trigger this pipeline.
       - "Makefile"
   push:
@@ -18,6 +21,8 @@ on:
     paths:
       - "apps/api/**"
       - ".github/workflows/api-ci.yml"
+      - ".github/workflows/api-checks.yml"
+      - ".github/actions/setup-api/**"
       - "Makefile"
 
 concurrency:
@@ -28,38 +33,14 @@ permissions:
   contents: read
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.9.0
-          working-directory: apps/api
-
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
-      # Integration tests use testcontainers; ubuntu runners ship with Docker.
-      - run: make test-api
+  checks:
+    uses: ./.github/workflows/api-checks.yml
 
   swagger-drift:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
+      - uses: ./.github/actions/setup-api
       - run: make api-docs
       # git status (not diff) so newly-untracked generated files also fail.
       - name: Fail if generated OpenAPI spec is stale
