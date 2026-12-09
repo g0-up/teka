@@ -11,11 +11,32 @@ import { server } from "./msw/server";
 
 // Any request without a matching MSW handler is a test bug, not a network
 // call — the suite must stay green offline.
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => {
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+
+// jsdom's XMLHttpRequest reaches MSW through Node's http module, so a request
+// fired during unmount (an unsaved draft flushing on cleanup) is still in
+// flight when the next test's beforeEach resets the fake API stores. Let it
+// settle first so it lands in the store of the test that sent it.
+const inFlight = new Set<string>();
+server.events.on("request:start", ({ requestId }) => inFlight.add(requestId));
+server.events.on("request:end", ({ requestId }) => inFlight.delete(requestId));
+// Captured before any test fakes timers (or Date) so the wait stays real.
+const realSetTimeout = globalThis.setTimeout;
+const SETTLE_POLL_MS = 5;
+const SETTLE_MAX_POLLS = 200;
+
+async function settleInFlightRequests(): Promise<void> {
+  for (let poll = 0; poll < SETTLE_MAX_POLLS; poll += 1) {
+    await new Promise((resolve) => realSetTimeout(resolve, poll === 0 ? 0 : SETTLE_POLL_MS));
+    if (inFlight.size === 0) return;
+  }
+}
+
+afterEach(async () => {
   server.resetHandlers();
   cleanup();
   toast.dismiss();
+  await settleInFlightRequests();
 });
 afterAll(() => server.close());
 

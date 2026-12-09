@@ -15,7 +15,14 @@ export default defineConfig({
     // tests for the build/lint scripts.
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     environment: "jsdom",
+    // Same origin as VITE_API_URL: MSW sees requests after jsdom's own
+    // XMLHttpRequest, which enforces CORS, so a cross-origin page would send
+    // unmocked OPTIONS preflights before every write.
+    environmentOptions: { jsdom: { url: "http://localhost:8080" } },
     setupFiles: ["./src/test/setup.ts"],
+    // Multi-step dialog flows run 3–5s under a parallel coverage run, where
+    // the 5s default flakes; a real hang still fails, just later.
+    testTimeout: 15_000,
     // Tests run fully offline: MSW intercepts every request, and env.ts needs
     // a valid URL to pass its boot validation. Nothing listens on this port.
     env: {

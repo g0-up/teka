@@ -428,7 +428,9 @@ describe("ClassDialog edit mode (class wizard)", () => {
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
     // Shown inline and as a toast, so it is not missed after scrolling.
-    expect(await screen.findAllByText(/Chỉ lưu được một phần thay đổi/)).toHaveLength(2);
+    await waitFor(() =>
+      expect(screen.getAllByText(/Chỉ lưu được một phần thay đổi/)).toHaveLength(2),
+    );
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(savedClass()?.course?.id).toBe(courseOptionToan.id);
   });
