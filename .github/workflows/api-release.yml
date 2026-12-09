@@ -1,10 +1,10 @@
 # Release pipeline for the api image: a vX.Y.Z tag builds the production
 # binary and pushes it to GHCR tagged with the semver version (plus a moving
-# latest and the commit sha). The build is gated on the same lint and test
-# jobs as API CI (swagger drift is not re-run; the image regenerates the spec
-# during its own build), so a tag on a bad commit fails before any image is
-# pushed. Prerelease tags (v1.2.3-rc1) do not match the filter and never
-# build.
+# latest and the commit sha). The build is gated on the same reusable
+# lint -> test workflow as API CI (api-checks.yml; swagger drift is not re-run,
+# the image regenerates the spec during its own build), so a tag on a bad
+# commit fails before any image is pushed. Prerelease tags (v1.2.3-rc1) do
+# not match the filter and never build.
 name: API Release
 
 on:
@@ -24,34 +24,11 @@ permissions:
   contents: read
 
 jobs:
-  # Mirrors the lint job in api-ci.yml.
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.9.0
-          working-directory: apps/api
-
-  # Mirrors the test job in api-ci.yml.
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
-      # Integration tests use testcontainers; ubuntu runners ship with Docker.
-      - run: make test-api
+  checks:
+    uses: ./.github/workflows/api-checks.yml
 
   build:
-    needs: [lint, test]
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,9 +1,9 @@
 # Release pipeline for the web image: a vX.Y.Z tag builds the production
 # bundle and pushes it to GHCR tagged with the semver version (plus a moving
-# latest and the commit sha). The build is gated on the same lint and
-# unit-test jobs as Web CI (e2e is not re-run), so a tag on a bad commit
-# fails before any image is pushed. Prerelease tags (v1.2.3-rc1) do not match
-# the filter and never build.
+# latest and the commit sha). The build is gated on the same reusable
+# lint -> unit-test workflow as Web CI (web-checks.yml; e2e is not re-run), so
+# a tag on a bad commit fails before any image is pushed. Prerelease tags
+# (v1.2.3-rc1) do not match the filter and never build.
 name: Web Release
 
 on:
@@ -23,44 +23,11 @@ permissions:
   contents: read
 
 jobs:
-  # Mirrors the lint job in web-ci.yml. The working-directory default is
-  # scoped to the JS jobs so any future `run` step in build stays at repo
-  # root.
-  lint:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-
-  # Mirrors the test job in web-ci.yml, minus the coverage artifact.
-  test:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      - run: npm run test:coverage
+  checks:
+    uses: ./.github/workflows/web-checks.yml
 
   build:
-    needs: [lint, test]
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read

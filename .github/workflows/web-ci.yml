@@ -1,10 +1,11 @@
-# Path-filtered frontend pipeline: lint/format/types and unit tests with a
-# coverage artifact. The full-stack Playwright e2e job is quarantined to
-# master pushes so the PR loop stays fast. The production image is built and
-# pushed by web-release.yml on version tags — an accepted trade-off: the
-# production Dockerfile is not exercised on PRs or master pushes (only by the
-# weekly trivy job in security.yml), so a build break surfaces at release-tag
-# time.
+# Path-filtered frontend pipeline: the shared lint -> unit-test gate from
+# web-checks.yml (with a coverage artifact), then the full-stack Playwright
+# e2e job, quarantined to master pushes so the PR loop stays fast and gated on
+# the checks so a lint or unit failure never boots the stack. The production
+# image is built and pushed by web-release.yml on version tags — an accepted
+# trade-off: the production Dockerfile is not exercised on PRs or master
+# pushes (only by the weekly trivy job in security.yml), so a build break
+# surfaces at release-tag time.
 name: Web CI
 
 on:
@@ -12,6 +13,8 @@ on:
     paths:
       - "apps/web/**"
       - ".github/workflows/web-ci.yml"
+      - ".github/workflows/web-checks.yml"
+      - ".github/actions/setup-web/**"
       # The e2e job consumes the compose stack and its env contract.
       - "Makefile"
       - "docker-compose.yml"
@@ -21,6 +24,8 @@ on:
     paths:
       - "apps/web/**"
       - ".github/workflows/web-ci.yml"
+      - ".github/workflows/web-checks.yml"
+      - ".github/actions/setup-web/**"
       - "Makefile"
       - "docker-compose.yml"
       - ".env.example"
@@ -37,54 +42,22 @@ defaults:
     working-directory: apps/web
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      # Same checks as `make lint-web`.
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      # Same script locally and in CI — no CI-only invocation drift.
-      - run: npm run test:coverage
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-coverage
-          path: apps/web/coverage
-          retention-days: 14
+  checks:
+    uses: ./.github/workflows/web-checks.yml
+    with:
+      upload-coverage: true
 
   e2e:
+    needs: checks
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      # npm ci must run before the stack starts: compose bind-mounts
-      # ./apps/web with an anonymous node_modules volume, and if the host
-      # directory doesn't exist yet Docker creates the mountpoint root-owned,
-      # which makes a later npm ci fail with EACCES.
-      - run: npm ci
+      # npm ci (inside setup-web) must run before the stack starts: compose
+      # bind-mounts ./apps/web with an anonymous node_modules volume, and if
+      # the host directory doesn't exist yet Docker creates the mountpoint
+      # root-owned, which makes a later npm ci fail with EACCES.
+      - uses: ./.github/actions/setup-web
       # Compose interpolates the repo-root .env; the example values are the
       # dev-stack defaults and contain no real secrets.
       - name: Create .env from example

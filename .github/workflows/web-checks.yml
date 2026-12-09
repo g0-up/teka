@@ -1,0 +1,45 @@
+# Reusable frontend gate shared by Web CI and Web Release: lint/format/types,
+# then unit tests only once lint has passed. Callers own triggers and
+# concurrency.
+name: Web Checks
+
+on:
+  workflow_call:
+    inputs:
+      upload-coverage:
+        description: Upload apps/web/coverage as the web-coverage artifact.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/web
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-web
+      # Same checks as `make lint-web`.
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-web
+      # Same script locally and in CI — no CI-only invocation drift.
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v7
+        if: inputs.upload-coverage
+        with:
+          name: web-coverage
+          path: apps/web/coverage
+          retention-days: 14
