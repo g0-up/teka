@@ -62,6 +62,6 @@ describe("BlockingSessionsPanel", () => {
       "/sessions/toan-1/attendance",
       "/sessions/toan-2/attendance",
     ]);
-    expect(links[0]).toHaveAccessibleName(expect.stringMatching(/^Điểm danh Toán 6A, /));
+    expect(links[0]).toHaveAccessibleName(/^Điểm danh Toán 6A, /);
   });
 });
