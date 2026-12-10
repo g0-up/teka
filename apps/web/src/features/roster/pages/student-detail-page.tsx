@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
@@ -30,6 +30,10 @@ export function StudentDetailPage() {
   // contacts.view_all, so without it the contact name is plain text.
   const { isOwner, has } = useCenterContext();
   const canOpenContact = has("contacts.view_all");
+  // The student list is the default way back, but only for a viewer it would
+  // not bounce. A teacher opening the student from a class roster still gets a
+  // link back to that class through the opening link's `state.from`.
+  const canOpenStudentList = has("students.list");
 
   if (isPending) {
     return <HvStateBlock state="loading" title="Đang tải học sinh" />;
@@ -58,47 +62,53 @@ export function StudentDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <HvCard className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-display text-[22px] font-bold text-ink-900">{student.full_name}</h1>
-            {student.display_note ? <HvBadge variant="info">{student.display_note}</HvBadge> : null}
-          </div>
-          {canOpenContact ? (
-            <Link
-              to={`/contacts/${student.contact_id}`}
-              className="mt-1 inline-block text-[14px] text-ink-500 hover:text-mint-600"
-            >
-              {student.contact_name}
-            </Link>
-          ) : (
-            <span className="mt-1 inline-block text-[14px] text-ink-500">
-              {student.contact_name}
-            </span>
-          )}
-          {student.contact_phone ? (
-            <>
-              {" · "}
-              <a
-                href={`tel:${student.contact_phone}`}
-                className="text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
+      <HvPageHeader
+        level="detail"
+        back={{ to: canOpenStudentList ? "/students" : undefined, label: "Quay lại" }}
+        title={student.full_name}
+        meta={
+          student.display_note ? (
+            <HvBadge variant="info">{student.display_note}</HvBadge>
+          ) : undefined
+        }
+        description={
+          <>
+            {canOpenContact ? (
+              <Link
+                to={`/contacts/${student.contact_id}`}
+                className="inline-block text-[14px] text-ink-500 hover:text-mint-600"
               >
-                {formatPhoneLocal(student.contact_phone)}
-              </a>
+                {student.contact_name}
+              </Link>
+            ) : (
+              <span className="inline-block text-[14px] text-ink-500">{student.contact_name}</span>
+            )}
+            {student.contact_phone ? (
+              <>
+                {" · "}
+                <a
+                  href={`tel:${student.contact_phone}`}
+                  className="text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
+                >
+                  {formatPhoneLocal(student.contact_phone)}
+                </a>
+              </>
+            ) : null}
+          </>
+        }
+        actions={
+          isOwner ? (
+            <>
+              <HvButton variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
+                Sửa
+              </HvButton>
+              <HvButton variant="danger" size="sm" onClick={() => setAnonymizeOpen(true)}>
+                Xoá
+              </HvButton>
             </>
-          ) : null}
-        </div>
-        {isOwner ? (
-          <div className="flex gap-2">
-            <HvButton variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
-              Sửa
-            </HvButton>
-            <HvButton variant="danger" size="sm" onClick={() => setAnonymizeOpen(true)}>
-              Xoá
-            </HvButton>
-          </div>
-        ) : null}
-      </HvCard>
+          ) : undefined
+        }
+      />
 
       <div className="flex items-center justify-between">
         <h2 className="font-display text-[16px] font-bold text-ink-900">Ghi danh</h2>

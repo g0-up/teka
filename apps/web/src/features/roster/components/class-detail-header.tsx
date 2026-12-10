@@ -1,7 +1,7 @@
-import { ArrowLeftIcon, CopyIcon } from "lucide-react";
+import { CopyIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, hvToast } from "@/components/hv";
+import { HvBadge, HvButton, HvPageHeader, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { copyToClipboard } from "@/lib/utils";
 
@@ -32,53 +32,48 @@ export function ClassDetailHeader({ klass, canWrite, onEdit }: ClassDetailHeader
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <Link
-        to="/classes"
-        className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-      >
-        <ArrowLeftIcon aria-hidden="true" className="size-4" />
-        Danh mục lớp
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-[26px] font-extrabold text-ink-900">{klass.name}</h1>
-            <HvBadge variant={phaseVariant[klass.phase]} dot>
-              {phaseLabel[klass.phase]}
-            </HvBadge>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-ink-500">
-            <span>Mã lớp: {klass.code}</span>
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              disabled={klass.code === ""}
-              className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 font-display text-[12px] font-bold text-mint-600 hover:bg-mint-50 disabled:opacity-50"
+    <HvPageHeader
+      level="detail"
+      back={{ to: "/classes", label: "Quay lại danh mục lớp" }}
+      title={klass.name}
+      meta={
+        <HvBadge variant={phaseVariant[klass.phase]} dot>
+          {phaseLabel[klass.phase]}
+        </HvBadge>
+      }
+      description={
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Mã lớp: {klass.code}</span>
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            disabled={klass.code === ""}
+            className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 font-display text-[12px] font-bold text-mint-600 hover:bg-mint-50 disabled:opacity-50"
+          >
+            <CopyIcon aria-hidden="true" className="size-3.5" />
+            Sao chép
+          </button>
+          {klass.course && canOpenCourse ? (
+            <Link
+              to={`/courses/${klass.course.id}`}
+              className={`${courseChipClassName} hover:bg-sky-100`}
             >
-              <CopyIcon aria-hidden="true" className="size-3.5" />
-              Sao chép
-            </button>
-            {klass.course && canOpenCourse ? (
-              <Link
-                to={`/courses/${klass.course.id}`}
-                className={`${courseChipClassName} hover:bg-sky-100`}
-              >
-                Khóa: {klass.course.code} · {klass.course.name}
-              </Link>
-            ) : klass.course ? (
-              <span className={courseChipClassName}>
-                Khóa: {klass.course.code} · {klass.course.name}
-              </span>
-            ) : null}
-          </div>
+              Khóa: {klass.course.code} · {klass.course.name}
+            </Link>
+          ) : klass.course ? (
+            <span className={courseChipClassName}>
+              Khóa: {klass.course.code} · {klass.course.name}
+            </span>
+          ) : null}
         </div>
-        {canWrite ? (
+      }
+      actions={
+        canWrite ? (
           <HvButton variant="secondary" onClick={onEdit}>
             Sửa lớp
           </HvButton>
-        ) : null}
-      </div>
-    </div>
+        ) : undefined
+      }
+    />
   );
 }

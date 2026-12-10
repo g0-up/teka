@@ -135,7 +135,9 @@ describe("LibraryPage templates tab", () => {
   it("lists every template as a card with subject, counts and version chips, linking to the detail page", async () => {
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Kho học liệu" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Kho học liệu" }),
+    ).toBeInTheDocument();
     const toan = await screen.findByRole("article", { name: "Toán 6 cơ bản" });
     expect(within(toan).getByText("Toán · Lớp 6")).toBeInTheDocument();
     expect(within(toan).getByText("2 buổi mẫu · 2 phiên bản · 0 lớp đang gắn")).toBeInTheDocument();

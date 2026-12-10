@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvPageHeader, hvToast } from "@/components/hv";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useZaloStatus } from "@/features/zalo";
 import { useCenterContext } from "@/features/center";
@@ -156,6 +156,9 @@ function ContactDetailContent() {
   // reports.send, the same gate the API applies.
   const { isOwner, has } = useCenterContext();
   const canMapZalo = has("reports.send");
+  // The contacts tab lives on the student list, which needs students.list on
+  // top of the contacts.view_all this page already holds.
+  const canOpenContactList = has("students.list");
 
   if (isPending) {
     return <p className="text-[13px] text-ink-500">Đang tải…</p>;
@@ -167,22 +170,29 @@ function ContactDetailContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <HvCard className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[22px] font-bold text-ink-900">{contact.full_name}</h1>
+      <HvPageHeader
+        level="detail"
+        back={{
+          to: canOpenContactList ? "/students?tab=contacts" : undefined,
+          label: "Quay lại trang học sinh",
+        }}
+        title={contact.full_name}
+        description={
           <a
             href={`tel:${contact.phone}`}
-            className="mt-1 inline-block text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
+            className="inline-block text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
           >
             {formatPhoneLocal(contact.phone)}
           </a>
-        </div>
-        {isOwner ? (
-          <HvButton variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
-            Sửa
-          </HvButton>
-        ) : null}
-      </HvCard>
+        }
+        actions={
+          isOwner ? (
+            <HvButton variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
+              Sửa
+            </HvButton>
+          ) : undefined
+        }
+      />
 
       {canMapZalo ? (
         <ContactZaloCard contact={contact} />

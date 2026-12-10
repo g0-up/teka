@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { HvNotice, HvStateBlock, HvTableScroll } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
@@ -19,6 +19,9 @@ const cellClassName = "border-t border-line-100 px-[18px] py-[11px]";
  * roster itself still renders for everyone who can open the class.
  */
 export function ClassStudentsTab({ klass }: { klass: Class }) {
+  // The student page links back here, to this class tab.
+  const location = useLocation();
+  const backState = { from: location.pathname + location.search };
   const { has, isOwner } = useCenterContext();
   const enrollments = useEnrollmentsList({ class_id: klass.id, active: true, per_page: 100 });
   const canReadStudents = has("students.list");
@@ -88,6 +91,7 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
                     <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
                       <Link
                         to={`/students/${enrollment.student_id}`}
+                        state={backState}
                         className="hover:text-mint-600"
                       >
                         {enrollment.student_name}

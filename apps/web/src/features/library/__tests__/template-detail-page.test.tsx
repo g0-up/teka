@@ -79,10 +79,15 @@ describe("TemplateDetailPage header and version picker", () => {
   it("renders the header, lands on the open draft and lists its lessons in order", async () => {
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Toán 6 cơ bản" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 cơ bản" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Mã: TOAN6")).toBeInTheDocument();
     expect(screen.getByText("Toán · Lớp 6")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Kho học liệu" })).toHaveAttribute("href", "/library");
+    expect(screen.getByRole("link", { name: "Quay lại kho học liệu" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
 
     const picker = screen.getByRole("radiogroup", { name: "Phiên bản" });
     expect(within(picker).getByRole("radio", { name: "v2 · Bản nháp" })).toHaveAttribute(
@@ -160,7 +165,9 @@ describe("TemplateDetailPage header and version picker", () => {
   it("renders a template whose only version is an empty draft", async () => {
     renderPage(`/library/templates/${templateVan9.id}`);
 
-    expect(await screen.findByRole("heading", { name: "Văn 9 luyện thi" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" }),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText("Chưa có buổi mẫu nào — thêm buổi hoặc nhập từ file."),
     ).toBeInTheDocument();
@@ -170,7 +177,7 @@ describe("TemplateDetailPage header and version picker", () => {
   it("edits the template's own fields from the dialog", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 cơ bản" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 cơ bản" });
 
     await user.click(screen.getByRole("button", { name: "Sửa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa chương trình mẫu" });
@@ -179,7 +186,9 @@ describe("TemplateDetailPage header and version picker", () => {
     await user.type(within(dialog).getByLabelText("Tên chương trình"), "Toán 6 nâng cao");
     await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
 
-    expect(await screen.findByRole("heading", { name: "Toán 6 nâng cao" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 nâng cao" }),
+    ).toBeInTheDocument();
     expect(getLibraryStore().templates.find((t) => t.id === templateToan6.id)?.name).toBe(
       "Toán 6 nâng cao",
     );
@@ -188,7 +197,7 @@ describe("TemplateDetailPage header and version picker", () => {
   it("deletes the template after confirming and returns to the library", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 cơ bản" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 cơ bản" });
 
     await user.click(screen.getByRole("button", { name: "Xoá chương trình" }));
     const dialog = await screen.findByRole("dialog", { name: /Xoá chương trình "Toán 6 cơ bản"/ });
@@ -395,7 +404,7 @@ describe("TemplateDetailPage aggregate tabs", () => {
   it("shows the empty state on a version with no lessons", async () => {
     const user = userEvent.setup();
     renderPage(`/library/templates/${templateVan9.id}`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
     await selectTab(user, "Bài tập");
     expect(await screen.findByText("Không có bài tập nào khớp.")).toBeInTheDocument();

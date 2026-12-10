@@ -1,6 +1,6 @@
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
-import { HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
+import { HvPageHeader, HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 
 import { ExercisesBank } from "../components/exercises-bank";
@@ -53,13 +53,10 @@ export function LibraryPage({ tab }: { tab: LibraryTab }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">Kho học liệu</h1>
-        <p className="mt-1 text-[14px] text-ink-500">
-          Ba cấp: ngân hàng nội dung, ngân hàng bài tập và chương trình mẫu. Chương trình mẫu chỉ
-          tham chiếu tới hai ngân hàng — không giữ bản sao.
-        </p>
-      </div>
+      <HvPageHeader
+        title="Kho học liệu"
+        description="Ba cấp: ngân hàng nội dung, ngân hàng bài tập và chương trình mẫu. Chương trình mẫu chỉ tham chiếu tới hai ngân hàng — không giữ bản sao."
+      />
 
       <HvSegmented
         variant="tabs"

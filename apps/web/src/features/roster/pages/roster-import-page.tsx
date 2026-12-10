@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { HvButton, HvCard } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader } from "@/components/hv";
 import { useCenter } from "@/features/center";
 import { apiErrorMessage } from "@/lib/api/errors";
 
@@ -50,13 +50,10 @@ export function RosterImportPage() {
 
 function ImportPageHeading() {
   return (
-    <div>
-      <h1 className="font-display text-[26px] font-extrabold text-ink-900">Nhập từ file Excel</h1>
-      <p className="mt-1 text-[13.5px] text-ink-500">
-        Tạo hàng loạt lớp, lịch học, phụ huynh, học sinh và ghi danh từ một file. Nhập lại cùng một
-        file sẽ không tạo trùng — hệ thống nhận ra những dòng đã có.
-      </p>
-    </div>
+    <HvPageHeader
+      title="Nhập từ file Excel"
+      description="Tạo hàng loạt lớp, lịch học, phụ huynh, học sinh và ghi danh từ một file. Nhập lại cùng một file sẽ không tạo trùng — hệ thống nhận ra những dòng đã có."
+    />
   );
 }
 

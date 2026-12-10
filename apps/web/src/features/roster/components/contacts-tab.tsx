@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 import { HvBadge, HvButton, HvCard } from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
@@ -36,6 +36,9 @@ interface ContactsTabProps {
  * those months, so the picker reads "Nợ phát sinh tháng".
  */
 export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: ContactsTabProps) {
+  // Detail pages return here with the list's filters intact.
+  const location = useLocation();
+  const backState = { from: location.pathname + location.search };
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const rawMonth = searchParams.get("month") ?? "";
@@ -107,7 +110,7 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
           const outstanding = outstandingByContact.get(contact.id) ?? 0;
           return (
             <li key={contact.id}>
-              <Link to={`/contacts/${contact.id}`}>
+              <Link to={`/contacts/${contact.id}`} state={backState}>
                 <HvCard
                   variant="flat"
                   interactive

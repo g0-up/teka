@@ -1,8 +1,8 @@
-import { ArrowLeftIcon } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import {
+  HvPageHeader,
   HvBadge,
   HvNotice,
   HvSegmented,
@@ -101,23 +101,16 @@ function LessonView({ template, version, lesson }: LessonViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to={`/library/templates/${template.id}`}
-          className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          {template.name}
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">
-            Buổi {lesson.position} · {lesson.title}
-          </h1>
+      <HvPageHeader
+        level="detail"
+        back={{ to: `/library/templates/${template.id}`, label: `Quay lại ${template.name}` }}
+        title={`Buổi ${lesson.position} · ${lesson.title}`}
+        meta={
           <HvBadge variant={versionStatusVariant[version.status]} dot>
             {versionLabel(version)}
           </HvBadge>
-        </div>
-      </div>
+        }
+      />
 
       {!editable ? (
         <HvNotice tone="info">

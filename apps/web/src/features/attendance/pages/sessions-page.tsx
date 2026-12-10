@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
-import { HvCard } from "@/components/hv";
+import { HvCard, HvPageHeader } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
 import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
@@ -120,12 +120,10 @@ export function SessionsPage() {
           the open panel takes over the screen, so this block hides with
           the list. */}
       <div className={cn("flex-col gap-4", hasSelection ? "hidden lg:flex" : "flex")}>
-        <div>
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Điểm danh</h1>
-          <p className="mt-1 text-[14px] text-ink-500">
-            Mặc định cả lớp đúng giờ — chỉ chạm vào bạn muộn hoặc vắng, rồi xác nhận.
-          </p>
-        </div>
+        <HvPageHeader
+          title="Điểm danh"
+          description="Mặc định cả lớp đúng giờ — chỉ chạm vào bạn muộn hoặc vắng, rồi xác nhận."
+        />
 
         {classes.length === 0 ? (
           <HvCard variant="flat" className="text-center text-[13px] text-ink-500">

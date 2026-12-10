@@ -49,7 +49,7 @@ describe("CoursesPage", () => {
   it("lists every course with code, stage, duration, price, template and status, opening the detail page", async () => {
     const user = userEvent.setup();
     const { router } = renderPage();
-    expect(await screen.findByRole("heading", { name: "Khóa học" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Khóa học" })).toBeInTheDocument();
 
     const toan = await screen.findByRole("row", { name: /Toán 6 nền tảng/ });
     expect(within(toan).getByText("TOAN-6")).toBeInTheDocument();

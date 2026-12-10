@@ -52,10 +52,15 @@ afterEach(() => {
 describe("PathDetailPage", () => {
   it("renders the header, the description and the stage timeline with course chips", async () => {
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Lộ trình Toán THCS" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Mã: LT-TOAN")).toBeInTheDocument();
     expect(screen.getByText("Đang hoạt động")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Lộ trình học" })).toHaveAttribute("href", "/paths");
+    expect(screen.getByRole("link", { name: "Quay lại lộ trình học" })).toHaveAttribute(
+      "href",
+      "/paths",
+    );
     expect(screen.getByText("Từ nền tảng lớp 6 tới ôn thi vào 10.")).toBeInTheDocument();
 
     const first = stageRegion("Giai đoạn 1: Nền tảng");
@@ -86,7 +91,7 @@ describe("PathDetailPage", () => {
   it("adds a stage through the dialog", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     await user.click(screen.getByRole("button", { name: "Thêm giai đoạn" }));
     const dialog = await screen.findByRole("dialog", { name: "Thêm chặng" });
@@ -105,7 +110,7 @@ describe("PathDetailPage", () => {
   it("edits and deletes a stage, keeping positions dense", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     await user.click(
       within(stageRegion("Giai đoạn 1: Nền tảng")).getByRole("button", {
@@ -135,7 +140,7 @@ describe("PathDetailPage", () => {
   it("moves a stage down and up with the reorder buttons", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     // Every control names its stage, so a screen reader's button list
     // does not read as N identical "Lên"/"Xuống" entries.
@@ -157,7 +162,7 @@ describe("PathDetailPage", () => {
   it("adds an active course to a stage from the picker and removes one", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     // Only active courses are offered, and Toán 6 already sits in stage 1.
     const first = stageRegion("Giai đoạn 1: Nền tảng");
@@ -193,7 +198,7 @@ describe("PathDetailPage", () => {
   it("edits the path from the dialog", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     await user.click(screen.getByRole("button", { name: "Sửa lộ trình" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa lộ trình học" });
@@ -202,14 +207,16 @@ describe("PathDetailPage", () => {
     await user.type(name, "Lộ trình Toán 6-9");
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByRole("heading", { name: "Lộ trình Toán 6-9" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán 6-9" }),
+    ).toBeInTheDocument();
     expect(getPathsStore().paths[0]!.name).toBe("Lộ trình Toán 6-9");
   });
 
   it("deletes the path after confirmation and returns to the list", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     await user.click(screen.getByRole("button", { name: "Xoá lộ trình" }));
     const confirm = await screen.findByRole("dialog", {
@@ -229,7 +236,7 @@ describe("PathDetailPage", () => {
       ),
     );
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được danh mục khóa học.");
     const first = stageRegion("Giai đoạn 1: Nền tảng");
@@ -245,7 +252,7 @@ describe("PathDetailPage", () => {
   it("hides every editing control from a member who can only read", async () => {
     server.use(memberWith("paths.read", "courses.read"));
     renderPage();
-    await screen.findByRole("heading", { name: "Lộ trình Toán THCS" });
+    await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
     expect(screen.queryByRole("button", { name: "Sửa lộ trình" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Xoá lộ trình" })).not.toBeInTheDocument();

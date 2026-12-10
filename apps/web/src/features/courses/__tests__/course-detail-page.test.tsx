@@ -102,23 +102,25 @@ afterEach(() => {
 });
 
 describe("CourseDetailPage", () => {
-  it("renders the header card with code, status and where the course sits", async () => {
+  it("renders the header with code, status and where the course sits", async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Toán 6 nền tảng" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("TOAN-6")).toBeInTheDocument();
     expect(screen.getByText("Đang hoạt động")).toBeInTheDocument();
     expect(await screen.findByText("Lộ trình Toán THCS → Nền tảng")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sửa khóa" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dừng hoạt động" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "← Danh sách khóa học" }));
+    await user.click(screen.getByRole("link", { name: "Quay lại danh sách khoá học" }));
     expect(await screen.findByText("courses-list-stub")).toBeInTheDocument();
   });
 
   it("shows the eight tabs with Thông tin chung selected", async () => {
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
     expect(tabs).toEqual([
       "Thông tin chung",
@@ -138,7 +140,7 @@ describe("CourseDetailPage", () => {
 
   it("lists the general facts, the change history and the setup rows on the info tab", async () => {
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     const info = screen.getByRole("tabpanel");
     expect(within(info).getByText("90 phút")).toBeInTheDocument();
     expect(within(info).getByText(/^180\.000\s₫$/)).toBeInTheDocument();
@@ -162,7 +164,7 @@ describe("CourseDetailPage", () => {
 
   it("marks unset rows for a course without a template or packs", async () => {
     renderPage(`/courses/${courseVan9.id}`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
     expect(screen.getByText("Nháp")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Chương trình học.*Chưa thiết lập/ }),
@@ -173,7 +175,7 @@ describe("CourseDetailPage", () => {
   it("edits the duration and price in place and says when nothing changed", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     await user.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
@@ -198,7 +200,7 @@ describe("CourseDetailPage", () => {
   it("hides the history from a member without audit.read", async () => {
     server.use(memberWith("courses.read", "classes.read"));
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     expect(screen.getByText("Chỉ chủ trung tâm xem được lịch sử thay đổi.")).toBeInTheDocument();
   });
 
@@ -210,7 +212,7 @@ describe("CourseDetailPage", () => {
   it("edits the course through the dialog and keeps the default template", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     await user.click(screen.getByRole("button", { name: "Sửa khóa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa khóa học" });
@@ -219,7 +221,9 @@ describe("CourseDetailPage", () => {
     await user.type(name, "Toán 6 nền tảng mới");
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByRole("heading", { name: "Toán 6 nền tảng mới" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng mới" }),
+    ).toBeInTheDocument();
     expect(stored().default_template_version_id).toBe(courseToan6.default_template_version_id);
     expect(stored().default_unit_price).toBe(180000);
   });
@@ -227,7 +231,7 @@ describe("CourseDetailPage", () => {
   it("unbinds the default template through the dialog", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     await user.click(screen.getByRole("button", { name: "Sửa khóa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa khóa học" });
@@ -248,7 +252,7 @@ describe("CourseDetailPage", () => {
     version.status = "archived";
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     await user.click(screen.getByRole("button", { name: "Sửa khóa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa khóa học" });
@@ -258,7 +262,9 @@ describe("CourseDetailPage", () => {
     await user.type(name, "Toán 6 bản cũ");
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByRole("heading", { name: "Toán 6 bản cũ" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 bản cũ" }),
+    ).toBeInTheDocument();
     expect(stored().default_template_version_id).toBe(courseToan6.default_template_version_id);
   });
 
@@ -268,7 +274,7 @@ describe("CourseDetailPage", () => {
     orphan.default_template = null;
     const user = userEvent.setup();
     renderPage(`/courses/${courseVan9.id}`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
     await user.click(screen.getByRole("button", { name: "Sửa khóa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa khóa học" });
@@ -288,7 +294,7 @@ describe("CourseDetailPage", () => {
     server.use(memberWith("courses.read", "courses.edit", "classes.read"));
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     await user.click(screen.getByRole("button", { name: "Sửa khóa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa khóa học" });
@@ -306,7 +312,7 @@ describe("CourseDetailPage", () => {
   it("deletes a course from the dialog and returns to the list", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseVan9.id}`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
     await user.click(screen.getByRole("button", { name: "Sửa khóa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa khóa học" });
@@ -327,7 +333,7 @@ describe("CourseDetailPage", () => {
   it("refuses to stop a course with open classes", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     await user.click(screen.getByRole("button", { name: "Dừng hoạt động" }));
     expect(
@@ -339,7 +345,7 @@ describe("CourseDetailPage", () => {
   it("stops a course without open classes and reactivates it", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseVan9.id}`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
     await user.click(screen.getByRole("button", { name: "Dừng hoạt động" }));
     expect(
@@ -355,7 +361,7 @@ describe("CourseDetailPage", () => {
   it("binds a published template version from setup and can clear it", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseVan9.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
     expect(screen.getByRole("tab", { name: "Thông tin chung" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -379,7 +385,7 @@ describe("CourseDetailPage", () => {
   it("marks draft versions as unbindable and refuses them", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseToan6.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     const picker = screen.getByRole("combobox", { name: "Phiên bản mặc định cho khóa" });
     const draft = await within(picker).findByRole("option", {
@@ -395,7 +401,7 @@ describe("CourseDetailPage", () => {
   it("reports a default version that was archived since it was chosen", async () => {
     stored().default_template = { ...stored().default_template!, status: "archived" };
     renderPage(`/courses/${courseToan6.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     expect(
       screen.getByText("Phiên bản này đã lưu trữ; chọn phiên bản đã phát hành khác cho lớp mới."),
     ).toBeInTheDocument();
@@ -404,7 +410,7 @@ describe("CourseDetailPage", () => {
   it("keeps the stored id but says so when the template was deleted", async () => {
     stored().default_template = null;
     renderPage(`/courses/${courseToan6.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     expect(
       screen.getByText("Chương trình mẫu đã gắn không còn trong kho; chọn chương trình khác."),
     ).toBeInTheDocument();
@@ -414,7 +420,7 @@ describe("CourseDetailPage", () => {
   it("explains instead of showing the picker to an editor who cannot read the library", async () => {
     server.use(memberWith("courses.read", "courses.edit", "classes.read"));
     renderPage(`/courses/${courseVan9.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
     expect(screen.queryByRole("combobox", { name: "Chương trình mẫu" })).not.toBeInTheDocument();
     expect(
       screen.getByText("Cần quyền xem Kho học liệu để chọn chương trình mẫu."),
@@ -424,7 +430,7 @@ describe("CourseDetailPage", () => {
   it("lists the classes and the version each one runs in setup", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseToan6.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     expect(await screen.findByText("Toán 6A")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Đổi phiên bản" }));
@@ -434,7 +440,7 @@ describe("CourseDetailPage", () => {
   it("adds and removes tuition packs, saving them wholesale", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseToan6.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     // 12 × 180.000đ = 2.160.000đ, so the 2.000.000đ pack saves 7%.
     expect(screen.getByText("−7%")).toBeInTheDocument();
@@ -456,7 +462,7 @@ describe("CourseDetailPage", () => {
   it("rejects a pack without a name before calling the API", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseVan9.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
     await user.click(screen.getByRole("button", { name: "+ Thêm gói" }));
     expect(await screen.findByText("Điền tên gói, số buổi và giá")).toBeInTheDocument();
@@ -465,7 +471,7 @@ describe("CourseDetailPage", () => {
 
   it("shows the bound version's lessons on the template tab", async () => {
     renderPage(`/courses/${courseToan6.id}?tab=template`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     expect(await screen.findByText("Buổi 1 Số tự nhiên")).toBeInTheDocument();
     expect(screen.getByText("Buổi 2 Phân số")).toBeInTheDocument();
     expect(screen.getByText("Toán 6 cơ bản · v1 · 2 buổi")).toBeInTheDocument();
@@ -475,7 +481,7 @@ describe("CourseDetailPage", () => {
   it("points an unbound course's template tab at setup", async () => {
     const user = userEvent.setup();
     const { router } = renderPage(`/courses/${courseVan9.id}?tab=template`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
     expect(screen.getByText("Khóa chưa gắn chương trình mẫu")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Mở thiết lập" }));
     expect(router.state.location.search).toBe("?tab=setup");
@@ -484,7 +490,7 @@ describe("CourseDetailPage", () => {
   it("lists the attached classes on the classes tab and opens one", async () => {
     const user = userEvent.setup();
     renderPage(`/courses/${courseToan6.id}?tab=classes`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     const row = await screen.findByRole("row", { name: /Toán 6A/ });
     expect(within(row).getByText("0 HV")).toBeInTheDocument();
@@ -494,14 +500,14 @@ describe("CourseDetailPage", () => {
 
   it("explains the operations tabs that have no screen yet", async () => {
     renderPage(`/courses/${courseToan6.id}?tab=report`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
     expect(screen.getByText("Báo cáo — chưa có màn hình chi tiết")).toBeInTheDocument();
   });
 
   it("hides every editing control from a member who can only read", async () => {
     server.use(memberWith("courses.read", "classes.read"));
     renderPage(`/courses/${courseToan6.id}?tab=setup`);
-    await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     expect(screen.queryByRole("button", { name: "Sửa khóa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dừng hoạt động" })).not.toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { HvCard } from "@/components/hv";
+import { HvCard, HvPageHeader } from "@/components/hv";
 import { useClassesList } from "@/features/roster";
 import { cn, formatMoney } from "@/lib/utils";
 
@@ -74,7 +74,7 @@ export function CollectionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-display text-[22px] font-bold text-ink-900">Thu tiền</h1>
+      <HvPageHeader title="Thu tiền" />
 
       {summary ? (
         <HvCard variant="flat" className="flex flex-col gap-3">

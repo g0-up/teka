@@ -81,7 +81,7 @@ describe("TemplateLessonPage", () => {
       renderPage(lessonPublishedSoTuNhien.id);
 
       expect(
-        await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" }),
+        await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" }),
       ).toBeInTheDocument();
       expect(
         await screen.findByText(
@@ -115,7 +115,7 @@ describe("TemplateLessonPage", () => {
     it("switches to self-study mode and saves the duration in a step of 15 minutes", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       const info = screen.getByRole("region", { name: "Thông tin chung" });
 
       await user.click(within(info).getByRole("button", { name: "Sửa" }));
@@ -141,7 +141,7 @@ describe("TemplateLessonPage", () => {
     it("rejects a duration that is not a multiple of 15 minutes before calling the API", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       const info = screen.getByRole("region", { name: "Thông tin chung" });
       await user.click(within(info).getByRole("button", { name: "Sửa" }));
 
@@ -160,7 +160,7 @@ describe("TemplateLessonPage", () => {
     it("locks the form when the save is refused because the version was published meanwhile", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       const info = screen.getByRole("region", { name: "Thông tin chung" });
       await user.click(within(info).getByRole("button", { name: "Sửa" }));
 
@@ -184,7 +184,7 @@ describe("TemplateLessonPage", () => {
     it("creates new content from the menu, posting the material then attaching it with a PUT", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
 
       await user.click(screen.getByRole("button", { name: "Thêm nội dung" }));
       await user.click(await screen.findByRole("menuitem", { name: "Video" }));
@@ -212,7 +212,7 @@ describe("TemplateLessonPage", () => {
         active: false,
       });
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
 
       await user.click(screen.getByRole("button", { name: "Thêm nội dung" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chọn từ ngân hàng nội dung" }));
@@ -322,7 +322,7 @@ describe("TemplateLessonPage", () => {
           extraRoutes: [{ path: "/library/templates/:id", element: <div>template-stub</div> }],
         },
       );
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       expect(
         within(await screen.findByRole("row", { name: /Video phân số/ })).getByText("—"),
       ).toBeInTheDocument();

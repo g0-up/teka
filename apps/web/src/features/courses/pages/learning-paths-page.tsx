@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import {
+  HvPageHeader,
   HvBadge,
   HvButton,
   HvChip,
@@ -85,16 +86,15 @@ export function LearningPathsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-[260px] flex-1">
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Lộ trình học</h1>
-          <p className="mt-1 text-[14px] text-ink-500">
-            Starters → Movers → KET → PET. Một lộ trình gồm nhiều chặng, mỗi chặng chứa các khóa
-            học.
-          </p>
-        </div>
-        {canEdit ? <HvButton onClick={() => setCreating(true)}>+ Tạo lộ trình</HvButton> : null}
-      </div>
+      <HvPageHeader
+        title="Lộ trình học"
+        description="Starters → Movers → KET → PET. Một lộ trình gồm nhiều chặng, mỗi chặng chứa các khóa học."
+        actions={
+          canEdit ? (
+            <HvButton onClick={() => setCreating(true)}>+ Tạo lộ trình</HvButton>
+          ) : undefined
+        }
+      />
 
       <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {filters.map((filter) => (

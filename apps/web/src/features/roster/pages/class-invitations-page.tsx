@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import {
+  HvPageHeader,
   HvBadge,
   HvButton,
   HvChip,
@@ -87,12 +88,10 @@ export function ClassInvitationsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">Lời mời nhận lớp</h1>
-        <p className="mt-1 text-[14px] text-ink-500">
-          Giáo viên được mời vào lớp phải xác nhận trước khi xuất hiện trong Đội ngũ giảng dạy.
-        </p>
-      </div>
+      <HvPageHeader
+        title="Lời mời nhận lớp"
+        description="Giáo viên được mời vào lớp phải xác nhận trước khi xuất hiện trong Đội ngũ giảng dạy."
+      />
 
       <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {invitationViews.map((item) => (

@@ -63,7 +63,9 @@ describe("LearningPathsPage", () => {
   it("lists every path as a row with status and counts, and expands its stages", async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Lộ trình học" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lộ trình học" }),
+    ).toBeInTheDocument();
     await screen.findByText("Lộ trình Toán THCS");
 
     const toan = pathRow("Lộ trình Toán THCS");

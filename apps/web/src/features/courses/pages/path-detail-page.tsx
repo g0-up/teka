@@ -1,8 +1,9 @@
-import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import {
+  HvPageHeader,
   HvBadge,
   HvButton,
   HvConfirmDialog,
@@ -99,18 +100,13 @@ function PathWorkspace({ path }: { path: LearningPath }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to="/paths"
-          className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          Lộ trình học
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-[26px] font-extrabold text-ink-900">{path.name}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-ink-500">
+      <HvPageHeader
+        level="detail"
+        back={{ to: "/paths", label: "Quay lại lộ trình học" }}
+        title={path.name}
+        description={
+          <>
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[13px]">Mã: {path.code}</span>
               <HvBadge variant={pathStatusVariant[path.status]} size="sm" dot>
                 {pathStatusLabel[path.status]}
@@ -121,19 +117,21 @@ function PathWorkspace({ path }: { path: LearningPath }) {
                 {path.description}
               </p>
             ) : null}
-          </div>
-          {canEdit ? (
-            <div className="flex flex-wrap gap-2">
+          </>
+        }
+        actions={
+          canEdit ? (
+            <>
               <HvButton size="sm" variant="secondary" onClick={() => setEditing(true)}>
                 Sửa lộ trình
               </HvButton>
               <HvButton size="sm" variant="ghost" onClick={() => setDeleting(true)}>
                 Xoá lộ trình
               </HvButton>
-            </div>
-          ) : null}
-        </div>
-      </div>
+            </>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-[18px] font-extrabold text-ink-900">

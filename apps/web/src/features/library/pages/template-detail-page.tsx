@@ -1,9 +1,9 @@
-import { ArrowLeftIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import {
+  HvPageHeader,
   HvBadge,
   HvButton,
   HvConfirmDialog,
@@ -155,27 +155,20 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to="/library"
-          className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          Kho học liệu
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+      <HvPageHeader
+        level="detail"
+        back={{ to: "/library", label: "Quay lại kho học liệu" }}
+        title={template.name}
+        meta={
+          selected ? (
+            <HvBadge variant={versionStatusVariant[selected.status]}>
+              v{selected.version_no}
+            </HvBadge>
+          ) : undefined
+        }
+        description={
+          <>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-[26px] font-extrabold text-ink-900">
-                {template.name}
-              </h1>
-              {selected ? (
-                <HvBadge variant={versionStatusVariant[selected.status]}>
-                  v{selected.version_no}
-                </HvBadge>
-              ) : null}
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-ink-500">
               <span className="font-mono text-[13px]">Mã: {template.code}</span>
               {[template.subject, template.level].filter(Boolean).join(" · ") ? (
                 <span>{[template.subject, template.level].filter(Boolean).join(" · ")}</span>
@@ -184,9 +177,11 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             {template.description ? (
               <p className="mt-2 max-w-[640px] text-[14px] text-ink-700">{template.description}</p>
             ) : null}
-          </div>
-          {canEdit ? (
-            <div className="flex flex-wrap gap-2">
+          </>
+        }
+        actions={
+          canEdit ? (
+            <>
               <HvButton size="sm" variant="secondary" onClick={() => setEditing(true)}>
                 Sửa
               </HvButton>
@@ -203,10 +198,10 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
               >
                 Xoá chương trình
               </HvButton>
-            </div>
-          ) : null}
-        </div>
-      </div>
+            </>
+          ) : undefined
+        }
+      />
 
       <VersionChips
         versions={versions}

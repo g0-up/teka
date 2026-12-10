@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { HvBadge, HvButton, HvCard, HvTableScroll } from "@/components/hv";
 import { cn, formatPhoneLocal } from "@/lib/utils";
@@ -49,12 +49,15 @@ export function RosterTable({
   onEdit,
   onAnonymize,
 }: RosterTableProps) {
+  // Detail pages return here with the list's filters intact.
+  const location = useLocation();
+  const backState = { from: location.pathname + location.search };
   const isUnenrolled = variant === "unenrolled";
   const showEnrollmentColumns = variant !== "all";
 
   function contactName(student: Student, className: string) {
     return canOpenContact ? (
-      <Link to={`/contacts/${student.contact_id}`} className={className}>
+      <Link to={`/contacts/${student.contact_id}`} state={backState} className={className}>
         {student.contact_name}
       </Link>
     ) : (
@@ -90,6 +93,7 @@ export function RosterTable({
             <div className="flex items-center justify-between">
               <Link
                 to={`/students/${student.id}`}
+                state={backState}
                 className="font-display text-[15px] font-bold text-ink-900"
               >
                 {student.full_name}
@@ -162,6 +166,7 @@ export function RosterTable({
                   <td className={tableCellClassName}>
                     <Link
                       to={`/students/${student.id}`}
+                      state={backState}
                       className="font-extrabold text-ink-900 hover:text-mint-600"
                     >
                       {student.full_name}

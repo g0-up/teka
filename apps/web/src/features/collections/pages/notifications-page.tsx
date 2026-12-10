@@ -1,7 +1,14 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard, hvToast, type HvBadgeVariant } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvPageHeader,
+  hvToast,
+  type HvBadgeVariant,
+} from "@/components/hv";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useZaloStatus } from "@/features/zalo";
 import { canSendClassReports, useClass } from "@/features/roster";
@@ -350,45 +357,45 @@ export function NotificationsPage() {
   } as const;
 
   const header = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="font-display text-[22px] font-bold text-ink-900">
-        {classId ? `Gửi thông báo — lớp ${klass?.name ?? "…"}` : "Gửi thông báo"}
-      </h1>
-      <div
-        role="tablist"
-        aria-label="Loại thông báo"
-        aria-orientation="horizontal"
-        className="inline-flex rounded-[var(--radius-pill)] border border-line-200 bg-white p-1"
-      >
-        {purposeOptions.map((option) => {
-          const selected = purpose === option.value;
-          return (
-            <button
-              key={option.value}
-              ref={(node) => {
-                if (node) purposeTabRefs.current.set(option.value, node);
-                else purposeTabRefs.current.delete(option.value);
-              }}
-              type="button"
-              role="tab"
-              id={`${PURPOSE_ID_BASE}-tab-${option.value}`}
-              aria-selected={selected}
-              // Only the selected tab's panel is rendered, so only it names one.
-              aria-controls={selected ? purposePanelProps.id : undefined}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => selectPurpose(option.value)}
-              onKeyDown={handlePurposeKeyDown}
-              className={cn(
-                "min-h-9 rounded-[var(--radius-pill)] px-4 font-display text-[14px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4",
-                selected ? "bg-mint-400 text-on-brand" : "text-ink-500 hover:bg-cream-100",
-              )}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <HvPageHeader
+      title={classId ? `Gửi thông báo — lớp ${klass?.name ?? "…"}` : "Gửi thông báo"}
+      actions={
+        <div
+          role="tablist"
+          aria-label="Loại thông báo"
+          aria-orientation="horizontal"
+          className="inline-flex rounded-[var(--radius-pill)] border border-line-200 bg-white p-1"
+        >
+          {purposeOptions.map((option) => {
+            const selected = purpose === option.value;
+            return (
+              <button
+                key={option.value}
+                ref={(node) => {
+                  if (node) purposeTabRefs.current.set(option.value, node);
+                  else purposeTabRefs.current.delete(option.value);
+                }}
+                type="button"
+                role="tab"
+                id={`${PURPOSE_ID_BASE}-tab-${option.value}`}
+                aria-selected={selected}
+                // Only the selected tab's panel is rendered, so only it names one.
+                aria-controls={selected ? purposePanelProps.id : undefined}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectPurpose(option.value)}
+                onKeyDown={handlePurposeKeyDown}
+                className={cn(
+                  "min-h-9 rounded-[var(--radius-pill)] px-4 font-display text-[14px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4",
+                  selected ? "bg-mint-400 text-on-brand" : "text-ink-500 hover:bg-cream-100",
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      }
+    />
   );
 
   // D8: a plain member keeps this page as a read-only ledger — what was sent

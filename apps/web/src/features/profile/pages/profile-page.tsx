@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { HvButton, HvCard, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/features/auth";
@@ -72,8 +72,7 @@ export function ProfilePage() {
 
   return (
     <div>
-      <h1 className="font-display text-[26px] font-extrabold text-ink-900">Hồ sơ giáo viên</h1>
-      <p className="mt-1 text-[14px] text-ink-500">Thông tin hiển thị của bạn trong Teka.</p>
+      <HvPageHeader title="Hồ sơ giáo viên" description="Thông tin hiển thị của bạn trong Teka." />
 
       <div className="mt-[18px] flex flex-wrap items-start gap-5">
         <form

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate } from "react-router";
 
-import { HvButton } from "@/components/hv";
+import { HvButton, HvPageHeader } from "@/components/hv";
 import { useCenter, useCenterContext } from "@/features/center";
 
 import { AuditFilters } from "../components/audit-filters";
@@ -37,7 +37,7 @@ export function AuditPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-[22px] font-extrabold text-ink-900">Nhật ký hoạt động</h1>
+      <HvPageHeader title="Nhật ký hoạt động" />
       <AuditFilters members={members} filters={filters} onChange={setFilters} />
       {/* isError can coexist with populated data (a failed fetchNextPage or
         background refetch), so the error renders inline and never replaces

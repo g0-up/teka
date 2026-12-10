@@ -101,7 +101,7 @@ describe("ClassDetailPage teacher handoff", () => {
     renderClassSettings();
 
     // The detail still loads; only the owner-only card is absent.
-    await screen.findByRole("heading", { name: "Toán 6A" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
     expect(screen.queryByText("Giáo viên phụ trách")).not.toBeInTheDocument();
   });
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { HvButton, hvButtonVariants, hvToast } from "@/components/hv";
+import { HvButton, hvButtonVariants, HvPageHeader, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { formatMoney } from "@/lib/utils";
 
@@ -101,15 +101,11 @@ export function BillingReviewPage() {
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[18px] font-bold text-ink-900">
-            Chốt sổ tháng {period.month}/{period.year}
-          </h1>
-          <p className="text-[13px] text-ink-500">{closed ? "Kỳ đã khoá" : "Kỳ đang mở"}</p>
-        </div>
-        <PeriodSwitcher currentPeriodId={periodId} />
-      </div>
+      <HvPageHeader
+        title={`Chốt sổ tháng ${period.month}/${period.year}`}
+        description={closed ? "Kỳ đã khoá" : "Kỳ đang mở"}
+        actions={<PeriodSwitcher currentPeriodId={periodId} />}
+      />
 
       {blocked ? <BlockingSessionsPanel sessions={blockingSessions ?? []} /> : null}
 

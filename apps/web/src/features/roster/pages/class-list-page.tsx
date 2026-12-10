@@ -1,8 +1,8 @@
 import { RefreshCwIcon } from "lucide-react";
 import { useCallback, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 
-import { HvButton, HvNotice, HvStateBlock } from "@/components/hv";
+import { HvButton, HvNotice, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { localTodayIso } from "@/lib/utils";
 
@@ -27,6 +27,9 @@ import { canWriteClass } from "../lib/class-permissions";
  */
 export function ClassListPage() {
   const navigate = useNavigate();
+  // Detail pages return here with the list's filters intact.
+  const location = useLocation();
+  const backState = { from: location.pathname + location.search };
   const { has, isOwner } = useCenterContext();
   const canCreate = has("classes.create");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,36 +80,35 @@ export function ClassListPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="mb-1 flex flex-wrap items-start gap-3">
-        <div className="min-w-[260px] flex-1">
-          <h1 className="mb-1 font-display text-[26px] font-extrabold text-ink-900">
-            Danh mục lớp
-          </h1>
-          <p className="text-[14px] text-ink-500">
-            Theo dõi, tổ chức và quản lý các lớp học của trung tâm.
-          </p>
-        </div>
-        <button
-          type="button"
-          title="Tải lại"
-          aria-label="Tải lại"
-          onClick={() => {
-            void list.refetch();
-            void stats.refetch();
-          }}
-          className="flex size-11 items-center justify-center rounded-[14px] border-2 border-line-200 bg-white text-ink-500 hover:border-mint-400 hover:text-mint-600"
-        >
-          <RefreshCwIcon
-            aria-hidden="true"
-            className={list.isFetching ? "size-[18px] animate-spin" : "size-[18px]"}
-          />
-        </button>
-        {canCreate ? (
-          <HvButton size="sm" onClick={() => setCreating(true)}>
-            + Lớp học
-          </HvButton>
-        ) : null}
-      </div>
+      <HvPageHeader
+        className="mb-1"
+        title="Danh mục lớp"
+        description="Theo dõi, tổ chức và quản lý các lớp học của trung tâm."
+        actions={
+          <>
+            <button
+              type="button"
+              title="Tải lại"
+              aria-label="Tải lại"
+              onClick={() => {
+                void list.refetch();
+                void stats.refetch();
+              }}
+              className="flex size-11 items-center justify-center rounded-[14px] border-2 border-line-200 bg-white text-ink-500 hover:border-mint-400 hover:text-mint-600"
+            >
+              <RefreshCwIcon
+                aria-hidden="true"
+                className={list.isFetching ? "size-[18px] animate-spin" : "size-[18px]"}
+              />
+            </button>
+            {canCreate ? (
+              <HvButton size="sm" onClick={() => setCreating(true)}>
+                + Lớp học
+              </HvButton>
+            ) : null}
+          </>
+        }
+      />
 
       <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
         <ClassFilterBar q={q} weekday={weekday} shift={shift} onChange={handleFilterChange} />
@@ -140,7 +142,7 @@ export function ClassListPage() {
         <ClassTable
           classes={classes}
           today={today}
-          onOpen={(klass) => void navigate(`/classes/${klass.id}`)}
+          onOpen={(klass) => void navigate(`/classes/${klass.id}`, { state: backState })}
           canEdit={(klass) => canWriteClass(isOwner, klass)}
           onEdit={(klass) => setEditingId(klass.id)}
           emptyLabel={

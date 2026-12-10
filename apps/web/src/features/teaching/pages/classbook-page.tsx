@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import {
+  HvPageHeader,
   HvButton,
   HvIcon,
   HvSegmented,
@@ -320,7 +321,7 @@ export function ClassbookPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-3">
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">Sổ lớp</h1>
+        <HvPageHeader title="Sổ lớp" />
         <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
           {classes.length > 0 ? (
             <ClassSelect

@@ -2,7 +2,14 @@ import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { HvBadge, HvButton, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvPageHeader,
+  HvStateBlock,
+  HvTableScroll,
+  hvToast,
+} from "@/components/hv";
 import { actorLabel, useAuditLogs, type AuditLog } from "@/features/audit";
 import {
   materialFormatLabel,
@@ -183,66 +190,51 @@ function CourseWorkspace({ course }: { course: Course }) {
 
   return (
     <div className="flex flex-col">
-      <button
-        type="button"
-        onClick={() => void navigate("/courses")}
-        className={cn(linkButtonClassName, "self-start text-[13.5px]")}
-      >
-        ← Danh sách khóa học
-      </button>
-
-      <div className={cn(cardClassName, "mt-2.5")}>
-        <div className="flex flex-wrap items-start gap-4">
-          <div
-            aria-hidden="true"
-            className="flex size-16 flex-none items-center justify-center rounded-[18px] bg-sky-100 font-display text-[22px] font-extrabold text-sky-600"
-          >
-            {course.name.slice(0, 1).toUpperCase()}
+      <HvPageHeader
+        level="detail"
+        back={{ to: "/courses", label: "Quay lại danh sách khoá học" }}
+        title={course.name}
+        meta={
+          <HvBadge variant={courseStatusVariant[course.status]} size="sm">
+            {courseStatusLabel[course.status]}
+          </HvBadge>
+        }
+        description={
+          <div className="flex flex-wrap items-center gap-2.5 text-[13.5px]">
+            <span className="whitespace-nowrap">
+              Mã khóa học: <b className="text-ink-900">{course.code}</b>
+            </span>
+            <button
+              type="button"
+              title="Sao chép mã"
+              onClick={() => void copyCourseCode(course.code)}
+              className="rounded-[8px] bg-cream-200 px-2 py-[3px] text-[11.5px] font-extrabold text-ink-500 hover:bg-sky-100 hover:text-sky-600"
+            >
+              Sao chép
+            </button>
+            <span aria-hidden="true" className="text-line-300">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={showHistory}
+              className={cn(linkButtonClassName, "text-[13px]")}
+            >
+              Lịch sử
+            </button>
+            {meta ? (
+              <>
+                <span aria-hidden="true" className="text-line-300">
+                  ·
+                </span>
+                <span>{meta}</span>
+              </>
+            ) : null}
           </div>
-          <div className="min-w-[240px] flex-1">
-            <div className="text-[12.5px] font-bold text-ink-500">Khóa học</div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="m-0 font-display text-[28px] font-extrabold text-ink-900">
-                {course.name}
-              </h1>
-              <HvBadge variant={courseStatusVariant[course.status]} size="sm">
-                {courseStatusLabel[course.status]}
-              </HvBadge>
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[13.5px] text-ink-500">
-              <span className="whitespace-nowrap">
-                Mã khóa học: <b className="text-ink-900">{course.code}</b>
-              </span>
-              <button
-                type="button"
-                title="Sao chép mã"
-                onClick={() => void copyCourseCode(course.code)}
-                className="rounded-[8px] bg-cream-200 px-2 py-[3px] text-[11.5px] font-extrabold text-ink-500 hover:bg-sky-100 hover:text-sky-600"
-              >
-                Sao chép
-              </button>
-              <span aria-hidden="true" className="text-line-300">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={showHistory}
-                className={cn(linkButtonClassName, "text-[13px]")}
-              >
-                Lịch sử
-              </button>
-              {meta ? (
-                <>
-                  <span aria-hidden="true" className="text-line-300">
-                    ·
-                  </span>
-                  <span>{meta}</span>
-                </>
-              ) : null}
-            </div>
-          </div>
-          {canEdit ? (
-            <div className="flex gap-2 self-start">
+        }
+        actions={
+          canEdit ? (
+            <>
               <button
                 type="button"
                 onClick={() => setEditing(true)}
@@ -261,10 +253,10 @@ function CourseWorkspace({ course }: { course: Course }) {
               >
                 {stopped ? "Kích hoạt lại" : "Dừng hoạt động"}
               </button>
-            </div>
-          ) : null}
-        </div>
-      </div>
+            </>
+          ) : undefined
+        }
+      />
 
       <div
         role="tablist"

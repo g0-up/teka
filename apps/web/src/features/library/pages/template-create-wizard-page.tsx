@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 
-import { HvButton, HvStateBlock } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
@@ -140,17 +140,10 @@ export function TemplateCreateWizardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to="/library"
-          className="self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          ← Kho học liệu
-        </Link>
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">
-          Tạo chương trình mẫu
-        </h1>
-      </div>
+      <HvPageHeader
+        back={{ to: "/library", label: "Quay lại kho học liệu" }}
+        title="Tạo chương trình mẫu"
+      />
 
       <ol className="flex flex-wrap gap-2" aria-label="Các bước">
         {STEPS.map((label, index) => (

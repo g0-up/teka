@@ -34,7 +34,7 @@ describe("StudentDetailPage load states", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Đang tải học sinh");
     expect(
-      await screen.findByRole("heading", { name: studentSiblingOne.full_name }),
+      await screen.findByRole("heading", { level: 1, name: studentSiblingOne.full_name }),
     ).toBeInTheDocument();
   });
 
@@ -76,7 +76,7 @@ describe("StudentDetailPage load states", () => {
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
 
     expect(
-      await screen.findByRole("heading", { name: studentSiblingOne.full_name }),
+      await screen.findByRole("heading", { level: 1, name: studentSiblingOne.full_name }),
     ).toBeInTheDocument();
   });
 

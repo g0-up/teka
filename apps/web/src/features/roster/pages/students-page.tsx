@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
-import { HvButton, HvCard, HvNotice, hvButtonVariants, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  hvButtonVariants,
+  HvCard,
+  HvNotice,
+  HvPageHeader,
+  hvToast,
+} from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
 import { useSessionsList } from "@/features/sessions";
@@ -275,46 +282,44 @@ function StudentsPageContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Học sinh</h1>
-          <p className="mt-1 text-[13.5px] text-ink-500">
-            Chỉ lưu: họ tên · ngày nhập học · lớp · người liên hệ. Không thu thập gì thêm.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canImport ? (
-            <Link
-              to="/students/import"
-              className={hvButtonVariants({ variant: "secondary", size: "sm" })}
-            >
-              Nhập từ Excel
-            </Link>
-          ) : null}
-          {canManageStudents &&
-          isByClassTab &&
-          selectedClass &&
-          canWriteClass(isOwner, selectedClass) ? (
-            // Hidden while the URL points at a stale/mistyped class —
-            // selectedClass is undefined then and there is no class to
-            // enroll into.
-            <HvButton variant="secondary" size="sm" onClick={() => setEnrollExistingOpen(true)}>
-              + Ghi danh học sinh
-            </HvButton>
-          ) : null}
-          {canManageStudents ? (
-            <HvButton
-              size="sm"
-              onClick={() => {
-                setEditingStudent(undefined);
-                setStudentDialogOpen(true);
-              }}
-            >
-              + Thêm học sinh
-            </HvButton>
-          ) : null}
-        </div>
-      </div>
+      <HvPageHeader
+        title="Học sinh"
+        description="Chỉ lưu: họ tên · ngày nhập học · lớp · người liên hệ. Không thu thập gì thêm."
+        actions={
+          <>
+            {canImport ? (
+              <Link
+                to="/students/import"
+                className={hvButtonVariants({ variant: "secondary", size: "sm" })}
+              >
+                Nhập từ Excel
+              </Link>
+            ) : null}
+            {canManageStudents &&
+            isByClassTab &&
+            selectedClass &&
+            canWriteClass(isOwner, selectedClass) ? (
+              // Hidden while the URL points at a stale/mistyped class —
+              // selectedClass is undefined then and there is no class to
+              // enroll into.
+              <HvButton variant="secondary" size="sm" onClick={() => setEnrollExistingOpen(true)}>
+                + Ghi danh học sinh
+              </HvButton>
+            ) : null}
+            {canManageStudents ? (
+              <HvButton
+                size="sm"
+                onClick={() => {
+                  setEditingStudent(undefined);
+                  setStudentDialogOpen(true);
+                }}
+              >
+                + Thêm học sinh
+              </HvButton>
+            ) : null}
+          </>
+        }
+      />
 
       {!canManageStudents ? (
         <HvNotice tone="info">Liên hệ chủ trung tâm để thêm hoặc sửa học sinh.</HvNotice>

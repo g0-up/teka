@@ -86,7 +86,7 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
 
   it("enables the Chat, Bài tập and Tài liệu tabs", async () => {
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6A" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
     for (const name of ["Chat", "Bài tập", "Tài liệu"]) {
       const tab = screen.getByRole("tab", { name });
       expect(tab).toBeEnabled();

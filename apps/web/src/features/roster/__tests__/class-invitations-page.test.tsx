@@ -52,7 +52,9 @@ describe("ClassInvitationsPage as the invited member", () => {
   it("lists every invitation with class, role and status, answering only the pending one", async () => {
     renderWithProviders(<ClassInvitationsPage />);
 
-    expect(await screen.findByRole("heading", { name: "Lời mời nhận lớp" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lời mời nhận lớp" }),
+    ).toBeInTheDocument();
     const pending = await screen.findByRole("row", { name: /Cô Hương/ });
     expect(within(pending).getByText("Toán 6A")).toBeInTheDocument();
     expect(within(pending).getByText("Trợ giảng")).toBeInTheDocument();

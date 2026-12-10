@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { HvBadge, HvStateBlock, HvTableScroll } from "@/components/hv";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,9 @@ export function ClassTable({
   canEdit,
   emptyLabel,
 }: ClassTableProps) {
+  // Detail pages return here with the list's filters intact.
+  const location = useLocation();
+  const backState = { from: location.pathname + location.search };
   // An empty row inside the wide table would sit off-screen on a phone.
   if (classes.length === 0 && emptyLabel) return <HvStateBlock state="empty" title={emptyLabel} />;
 
@@ -92,6 +95,7 @@ export function ClassTable({
                 <td className={cellClassName}>
                   <Link
                     to={`/classes/${klass.id}`}
+                    state={backState}
                     onClick={(event) => event.stopPropagation()}
                     className="font-extrabold text-ink-900 hover:text-mint-600"
                   >

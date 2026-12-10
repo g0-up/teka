@@ -2,7 +2,7 @@ import { Columns2Icon } from "lucide-react";
 import { useState } from "react";
 import { Navigate } from "react-router";
 
-import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
 import { useAuthStore } from "@/features/auth/stores/auth-store";
 import { useCenterContext } from "@/features/center";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
@@ -32,14 +32,14 @@ import type { BoardCounts } from "../schemas/task-schemas";
  * empty "0 quá hạn · 0 hôm nay" reads as noise, not reassurance — but the
  * leading "N việc" always shows, even at zero, so the line is never blank.
  */
-function BoardSummary({ counts, canViewAll }: { counts: BoardCounts; canViewAll: boolean }) {
+function boardSummary(counts: BoardCounts, canViewAll: boolean): string {
   if (canViewAll) {
-    return <p className="mt-1 text-[13px] text-ink-500">Toàn trung tâm · {counts.all} việc</p>;
+    return `Toàn trung tâm · ${counts.all} việc`;
   }
   const parts = [`${counts.all} việc`];
   if (counts.overdue > 0) parts.push(`${counts.overdue} quá hạn`);
   if (counts.today > 0) parts.push(`${counts.today} hôm nay`);
-  return <p className="mt-1 text-[13px] text-ink-500">{parts.join(" · ")}</p>;
+  return parts.join(" · ");
 }
 
 /** Vietnamese copy for the headless lib's `[`/`]` keyboard-move announcement (see `src/lib/kanban/README.md` "Locale"). */
@@ -268,18 +268,18 @@ export function TaskBoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[22px] font-extrabold text-ink-900">Công việc</h1>
-          {counts ? <BoardSummary counts={counts} canViewAll={canViewAll} /> : null}
-        </div>
-        {canManageBoard ? (
-          <HvButton type="button" variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
-            <Columns2Icon aria-hidden className="size-4" />
-            Cấu hình cột
-          </HvButton>
-        ) : null}
-      </div>
+      <HvPageHeader
+        title="Công việc"
+        description={counts ? boardSummary(counts, canViewAll) : undefined}
+        actions={
+          canManageBoard ? (
+            <HvButton type="button" variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
+              <Columns2Icon aria-hidden className="size-4" />
+              Cấu hình cột
+            </HvButton>
+          ) : undefined
+        }
+      />
 
       {canViewAll && counts ? (
         <BoardFilterBar

@@ -1,8 +1,16 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { HvBadge, HvButton, HvChip, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvChip,
+  HvPageHeader,
+  HvStateBlock,
+  HvTableScroll,
+  hvToast,
+} from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { cn, formatMoney } from "@/lib/utils";
 
@@ -58,6 +66,9 @@ function stageNamesByCourse(paths: LearningPath[]): Map<string, string[]> {
  */
 export function CoursesPage() {
   const navigate = useNavigate();
+  // Detail pages return here with the list's filters intact.
+  const location = useLocation();
+  const backState = { from: location.pathname + location.search };
   const [searchParams, setSearchParams] = useSearchParams();
   const status: StatusFilter = statusFilterSchema.parse(searchParams.get("status") ?? undefined);
   const { has, isResolved } = useCenterContext();
@@ -90,16 +101,15 @@ export function CoursesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-[260px] flex-1">
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Khóa học</h1>
-          <p className="mt-1 text-[14px] text-ink-500">
-            Khóa học gắn một phiên bản chương trình mẫu làm mặc định. Lịch dạy, giáo viên, học phí
-            thuộc khóa/lớp — không thuộc template.
-          </p>
-        </div>
-        {canEdit ? <HvButton onClick={() => setCreating(true)}>+ Tạo khóa học</HvButton> : null}
-      </div>
+      <HvPageHeader
+        title="Khóa học"
+        description="Khóa học gắn một phiên bản chương trình mẫu làm mặc định. Lịch dạy, giáo viên, học phí thuộc khóa/lớp — không thuộc template."
+        actions={
+          canEdit ? (
+            <HvButton onClick={() => setCreating(true)}>+ Tạo khóa học</HvButton>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
@@ -182,7 +192,7 @@ export function CoursesPage() {
                 <tr
                   key={course.id}
                   className="cursor-pointer transition-colors hover:bg-cream-100"
-                  onClick={() => void navigate(`/courses/${course.id}`)}
+                  onClick={() => void navigate(`/courses/${course.id}`, { state: backState })}
                 >
                   <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
                   <td className={cn(cellClassName, "text-[12.5px] font-extrabold text-ink-500")}>

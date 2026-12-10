@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvCard } from "@/components/hv";
+import { HvBadge, HvCard, HvPageHeader } from "@/components/hv";
 
 import { useReportPeriods } from "../hooks/use-reports";
 import type { ReportPeriod } from "../schemas/reports-schemas";
@@ -45,10 +45,10 @@ export function SendReportsPage() {
 
   return (
     <div>
-      <h1 className="font-display text-[26px] font-extrabold text-ink-900">Gửi thông báo</h1>
-      <p className="mt-1 text-[14px] text-ink-500">
-        Chọn kỳ của một giáo viên để gửi thông báo học phí hoặc nhắc nợ cho phụ huynh.
-      </p>
+      <HvPageHeader
+        title="Gửi thông báo"
+        description="Chọn kỳ của một giáo viên để gửi thông báo học phí hoặc nhắc nợ cho phụ huynh."
+      />
 
       <div className="mt-[18px] flex flex-col gap-4">
         {isPending ? (

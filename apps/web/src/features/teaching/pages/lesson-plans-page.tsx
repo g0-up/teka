@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 
-import { hvToast } from "@/components/hv";
+import { HvPageHeader, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { currentMonth, useClassesList } from "@/features/roster";
 import { listClassSessions, sessionsKeys } from "@/features/sessions";
@@ -148,14 +148,14 @@ export function LessonPlansPage() {
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <header>
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">Duyệt giáo án</h1>
-        <p className="mt-1 text-[14px] text-ink-500">
-          {pendingCount > 0
+      <HvPageHeader
+        title="Duyệt giáo án"
+        description={
+          pendingCount > 0
             ? `Còn ${pendingCount} giáo án buổi tới chờ duyệt — duyệt xong giáo viên mới lên lớp.`
-            : "Không có giáo án nào chờ duyệt."}
-        </p>
-      </header>
+            : "Không có giáo án nào chờ duyệt."
+        }
+      />
 
       {queue.length === 0 ? (
         <div className="rounded-[24px] bg-white p-6 text-center text-[13px] text-ink-500 shadow-soft-md">
