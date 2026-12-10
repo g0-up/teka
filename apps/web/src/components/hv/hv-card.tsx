@@ -20,8 +20,11 @@ const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
       // rounded corners without making the card a scroll container, so a
       // `sticky` descendant still sticks to the viewport. The clip would cut
       // the outer focus ring of an `HvTableScroll` filling the card, so that
-      // region draws its ring inside instead.
-      none: "overflow-clip p-0 [&_[role=region]:focus-visible]:ring-inset",
+      // region draws its ring inside instead. Unlike `overflow-hidden`, a clip
+      // keeps a flex or grid item's automatic minimum width at its content's
+      // width, so `min-w-0` lets a wide table scroll inside instead of
+      // widening the page.
+      none: "min-w-0 overflow-clip p-0 [&_[role=region]:focus-visible]:ring-inset",
       sm: "p-[var(--space-3)]",
       md: "p-[var(--pad-card)]",
       lg: "p-[var(--space-6)]",

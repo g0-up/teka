@@ -20,7 +20,7 @@ describe("HvCard", () => {
     );
     const card = screen.getByTestId("card");
 
-    expect(card).toHaveClass("p-0", "overflow-clip");
+    expect(card).toHaveClass("p-0", "overflow-clip", "min-w-0");
     // `overflow-hidden` would make the card a scroll container and unstick a
     // `sticky` action bar placed inside it.
     expect(card).not.toHaveClass("overflow-hidden");
