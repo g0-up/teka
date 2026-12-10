@@ -2,7 +2,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import {
   getCollectionsSummary,
-  getPeriod,
   listClassCollections,
   listContactCollections,
   recordPayment,
@@ -15,14 +14,13 @@ import type {
 } from "../types/collections-types";
 
 /**
- * Query key factory for the collections domain (period header, both
- * collection views, and the summary bar). Kept in one place so payment
+ * Query key factory for the collections domain (both collection views and
+ * the summary bar). Kept in one place so payment
  * mutations can invalidate every dependent query without importing across
  * hook files.
  */
 export const collectionsKeys = {
   all: ["collections"] as const,
-  period: (periodId: string) => [...collectionsKeys.all, "period", periodId] as const,
   /**
    * Payment writes invalidate this prefix, which also covers roster's
    * month-wide family balances (`contactBalancesKeys.monthly`, kept under
@@ -37,14 +35,6 @@ export const collectionsKeys = {
   summaries: () => [...collectionsKeys.all, "summary"] as const,
   summary: (periodId: string) => [...collectionsKeys.summaries(), periodId] as const,
 };
-
-export function usePeriod(periodId: string | undefined) {
-  return useQuery({
-    queryKey: collectionsKeys.period(periodId ?? ""),
-    queryFn: () => getPeriod(periodId!),
-    enabled: Boolean(periodId),
-  });
-}
 
 export function useContactCollectionsList(
   periodId: string | undefined,

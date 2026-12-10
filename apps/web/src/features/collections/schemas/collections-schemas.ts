@@ -1,23 +1,5 @@
 import { z } from "zod";
 
-/**
- * Minimal `billing_periods` shape, duplicated from `features/billing` rather
- * than imported — the two features are owned by different phase-4 workstreams
- * and must not couple through source imports (see `adr.md`). Mirrors
- * `billing.PeriodResponse` (`apps/api/internal/features/billing/dto.go`).
- */
-export const periodSchema = z.object({
-  id: z.string(),
-  year: z.number().int(),
-  month: z.number().int(),
-  period_start: z.string(),
-  period_end: z.string(),
-  status: z.enum(["open", "closed"]),
-  closed_at: z.string().nullable(),
-});
-
-export type Period = z.infer<typeof periodSchema>;
-
 /** `collections.ContactBalanceRow`/`ClassCollectionRow.payment_status` (`apps/api/internal/features/collections/model.go`). */
 export const paymentStatusSchema = z.enum(["unpaid", "partial", "paid"]);
 
