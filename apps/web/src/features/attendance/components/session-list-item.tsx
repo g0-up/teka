@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import type { Session } from "@/features/sessions";
 import { cn, formatSessionDate } from "@/lib/utils";
@@ -50,9 +50,11 @@ function rowColor(session: Session, unconfirmedPast: boolean) {
 /** The whole row is the link target — thumb-friendly, min-height 44px. */
 export function SessionListItem({ session, unconfirmedPast, selected }: SessionListItemProps) {
   const status = statusText(session, unconfirmedPast);
+  // Carry the page's query string (class choice, class filters) into the panel.
+  const location = useLocation();
   return (
     <Link
-      to={`/sessions/${session.id}/attendance`}
+      to={{ pathname: `/sessions/${session.id}/attendance`, search: location.search }}
       className={cn(
         "flex min-h-11 items-center gap-2 rounded-[12px] border-2 px-3 py-[9px] text-[13.5px] transition-colors",
         rowColor(session, unconfirmedPast),

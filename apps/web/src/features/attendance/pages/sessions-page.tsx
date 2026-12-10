@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Outlet, useMatches, useNavigate, useSearchParams } from "react-router";
+import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
 import { HvCard } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
 import { cn } from "@/lib/utils";
 import {
-  ClassSearchEmptyNote,
-  ClassSearchInput,
+  ClassFilterBar,
+  ClassPickerPills,
   useClassesList,
-  useClassSearch,
+  useClassPickerFilters,
 } from "@/features/roster";
 
 import { MonthCalendarModal } from "../components/month-calendar-modal";
@@ -48,6 +48,7 @@ function useSelectedSessionId(): string | undefined {
 export function SessionsPage() {
   const selectedId = useSelectedSessionId();
   const navigate = useNavigate();
+  const location = useLocation();
   // `null` means "no explicit choice yet" — falls back to the first active
   // class below, without needing an effect to seed it once classes load.
   const [explicitClassId, setExplicitClassId] = useState<string | null>(null);
@@ -59,9 +60,15 @@ export function SessionsPage() {
 
   const { data: classesPage } = useClassesList({ status: "active", per_page: 100 });
   const classes = classesPage?.items ?? [];
-  // Search narrows which pills render; selection still falls back to the
-  // full list so filtering can never change the selected class.
-  const classSearch = useClassSearch(classes);
+  // The filters narrow which pills render; selection, the deep link and the
+  // empty state all read the unfiltered list, so filtering never changes the
+  // selected class. Unfiltered, both queries share one key and one request.
+  const filters = useClassPickerFilters();
+  const { data: filteredPage } = useClassesList({
+    status: "active",
+    per_page: 100,
+    ...filters.params,
+  });
   // Read-only deep link from the dashboard's class cards (`?class_id=`);
   // an id not in the active list (stale link, other teacher) is ignored so
   // the sessions query never fires against a class this account can't read.
@@ -100,7 +107,7 @@ export function SessionsPage() {
     if (session.id === sorted[0]?.id || session.id === sorted.at(-1)?.id) {
       setWindowCenter(session.session_date);
     }
-    void navigate(`/sessions/${session.id}/attendance`);
+    void navigate({ pathname: `/sessions/${session.id}/attendance`, search: location.search });
   };
 
   const hasSelection = Boolean(selectedId);
@@ -125,45 +132,21 @@ export function SessionsPage() {
             Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh.
           </HvCard>
         ) : (
-          <div className="flex flex-col gap-2">
-            <h2 className="text-[12px] font-extrabold tracking-[var(--tracking-wide)] text-ink-500">
-              CHỌN LỚP
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              {classSearch.showSearch ? (
-                <ClassSearchInput value={classSearch.query} onChange={classSearch.setQuery} />
-              ) : null}
-              {/* A tablist must own at least one tab, so the container leaves
-                  the tree entirely when the filter matches nothing.
-                  `contents` dissolves its box so each tab wraps individually
-                  in the row shared with the search pill and empty note —
-                  otherwise the whole tab strip drops to its own line. */}
-              {classSearch.filtered.length > 0 ? (
-                <div role="tablist" aria-label="Lớp" className="contents">
-                  {classSearch.filtered.map((klass) => (
-                    <button
-                      key={klass.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={selectedClassId === klass.id}
-                      onClick={() => setExplicitClassId(klass.id)}
-                      className={cn(
-                        // The shadow utilities override the base :focus-visible
-                        // box-shadow ring, so the ring must be re-added explicitly
-                        // (same trap HvButton guards against).
-                        "min-h-11 rounded-full px-[18px] font-display text-[14px] font-extrabold transition-[background-color,color,box-shadow] focus-visible:outline-none focus-visible:ring-4",
-                        selectedClassId === klass.id
-                          ? "bg-mint-400 text-on-brand shadow-press-mint"
-                          : "bg-white text-ink-500 shadow-soft-sm hover:bg-cream-100",
-                      )}
-                    >
-                      {klass.name}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {classSearch.emptyNote ? <ClassSearchEmptyNote note={classSearch.emptyNote} /> : null}
-            </div>
+          // Same filter card as /classes, with the class pills in place of
+          // its status chips.
+          <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+            <ClassFilterBar
+              q={filters.q}
+              weekday={filters.weekday}
+              shift={filters.shift}
+              onChange={filters.set}
+            />
+            <ClassPickerPills
+              classes={filteredPage?.items ?? []}
+              selectedId={selectedClassId}
+              onSelect={setExplicitClassId}
+              emptyLabel={filteredPage ? "Không có lớp nào khớp bộ lọc." : undefined}
+            />
           </div>
         )}
       </div>
@@ -253,7 +236,10 @@ export function SessionsPage() {
           onPickSession={(session) => {
             setCalendarOpen(false);
             setWindowCenter(session.session_date);
-            void navigate(`/sessions/${session.id}/attendance`);
+            void navigate({
+              pathname: `/sessions/${session.id}/attendance`,
+              search: location.search,
+            });
           }}
         />
       ) : null}

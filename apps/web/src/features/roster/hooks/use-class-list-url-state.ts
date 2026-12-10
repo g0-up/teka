@@ -11,16 +11,17 @@ export function isClassPhaseView(view: ClassListView): view is ClassPhase {
   return (classPhases as readonly string[]).includes(view);
 }
 
-const weekdayValues = ["", "0", "1", "2", "3", "4", "5", "6"] as const;
-const shiftValues = ["", "morning", "afternoon", "evening"] as const;
+/** URL values of the weekday / shift selects; "" means no filter. */
+export const classWeekdayValues = ["", "0", "1", "2", "3", "4", "5", "6"] as const;
+export const classShiftValues = ["", "morning", "afternoon", "evening"] as const;
 
 // A malformed value degrades to "no filter" rather than a 422 from the list
 // query; the API only ever sees values that passed these enums.
 const classListUrlStateSchema = z.object({
   view: z.enum(classListViews).catch("all").default("all"),
   q: z.string().catch("").default(""),
-  weekday: z.enum(weekdayValues).catch("").default(""),
-  shift: z.enum(shiftValues).catch("").default(""),
+  weekday: z.enum(classWeekdayValues).catch("").default(""),
+  shift: z.enum(classShiftValues).catch("").default(""),
 });
 
 export type ClassListUrlValues = z.infer<typeof classListUrlStateSchema>;

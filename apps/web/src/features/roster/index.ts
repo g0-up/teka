@@ -3,8 +3,9 @@
 // reference); routes.tsx stays a separate entry so the router can mount
 // pages without pulling them into every consumer's chunk.
 export { useClass, useClassesList, useClassStats, classesKeys } from "./hooks/use-classes";
-export { ClassSearchEmptyNote, ClassSearchInput } from "./components/class-search";
-export { useClassSearch } from "./hooks/use-class-search";
+export { ClassFilterBar } from "./components/class-filter-bar";
+export { ClassPickerPills } from "./components/class-picker-pills";
+export { useClassPickerFilters } from "./hooks/use-class-picker-filters";
 export { useContact, useContactsList, contactsKeys } from "./hooks/use-contacts";
 export { contactBalancesKeys } from "./hooks/roster-keys";
 export { useEnrollment, useEnrollmentsList, enrollmentsKeys } from "./hooks/use-enrollments";
