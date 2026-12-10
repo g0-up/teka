@@ -74,6 +74,25 @@ export {
   versionsKeys,
 };
 
+/**
+ * A write that marks `keys` stale once it settles. Settled, not success:
+ * a failed write (a 409 VERSION_LOCKED or IN_USE, a lost response) still
+ * means the cache may be behind the server, and the refetch is what swaps
+ * stale rows and buttons for the current state.
+ */
+function useInvalidatingMutation<TVars, TData>(
+  mutationFn: (vars: TVars) => Promise<TData>,
+  keys: readonly (readonly unknown[])[],
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: () => {
+      for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
 export function useTemplatesList(params: ListTemplatesParams = {}, enabled = true) {
   return useQuery({
     queryKey: templatesKeys.list(params),
@@ -131,36 +150,30 @@ export function useVersions(templateId: string | undefined) {
   });
 }
 
-/** Refetch the template too: its draft/published summary and version count moved. */
-function useVersionWrite<TVars, TData>(
-  templateId: string,
-  mutationFn: (vars: TVars) => Promise<TData>,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    // Settled, not success: a 409 means the version changed under the
-    // caller, and the refetch is what replaces the stale row and its buttons.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: versionsKeys.list(templateId) });
-      void queryClient.invalidateQueries({ queryKey: templatesKeys.detail(templateId) });
-      void queryClient.invalidateQueries({ queryKey: templatesKeys.lists() });
-    },
-  });
+/** Version writes refetch the template too: its draft/published summary and version count moved. */
+function versionWriteKeys(templateId: string) {
+  return [versionsKeys.list(templateId), templatesKeys.detail(templateId), templatesKeys.lists()];
 }
 
 export function useCreateVersion(templateId: string) {
-  return useVersionWrite(templateId, (changelog: string | null) =>
-    createVersion(templateId, changelog),
+  return useInvalidatingMutation(
+    (changelog: string | null) => createVersion(templateId, changelog),
+    versionWriteKeys(templateId),
   );
 }
 
 export function usePublishVersion(templateId: string) {
-  return useVersionWrite(templateId, (versionId: string) => publishVersion(versionId));
+  return useInvalidatingMutation(
+    (versionId: string) => publishVersion(versionId),
+    versionWriteKeys(templateId),
+  );
 }
 
 export function useArchiveVersion(templateId: string) {
-  return useVersionWrite(templateId, (versionId: string) => archiveVersion(versionId));
+  return useInvalidatingMutation(
+    (versionId: string) => archiveVersion(versionId),
+    versionWriteKeys(templateId),
+  );
 }
 
 export function useLessons(versionId: string | undefined) {
@@ -180,29 +193,34 @@ export function useLesson(id: string | undefined) {
 }
 
 /**
- * Invalidates every cache a version's lesson or exercise-group content
- * changes stale: the lessons list and every cached lesson detail (a group
- * delete clears the `group_id` those details embed), the version's own
- * detail (its aggregate exercises/materials tabs) and its exercise groups,
- * and — because lesson and group counts roll up into the template's card
- * counts and the material/exercise banks' "Dùng trong" column — the
- * template lists/detail and the catalog bank lists too.
+ * Every cache a version's lesson or exercise-group content changes stale:
+ * the lessons list and every cached lesson detail (a group delete clears the
+ * `group_id` those details embed), the version's own detail (its aggregate
+ * exercises/materials tabs) and its exercise groups, and — because lesson
+ * and group counts roll up into the template's card counts and the
+ * material/exercise banks' "Dùng trong" column — the template lists/detail
+ * and the catalog bank lists too.
  */
+function versionContentKeys(versionId: string, templateId?: string) {
+  return [
+    lessonsKeys.list(versionId),
+    lessonsKeys.details(),
+    versionsKeys.detail(versionId),
+    exerciseGroupsKeys.list(versionId),
+    templatesKeys.lists(),
+    materialsKeys.lists(),
+    exercisesKeys.lists(),
+    ...(templateId ? [versionsKeys.list(templateId), templatesKeys.detail(templateId)] : []),
+  ];
+}
+
 export function invalidateVersionContent(
   queryClient: QueryClient,
   versionId: string,
   templateId?: string,
 ) {
-  void queryClient.invalidateQueries({ queryKey: lessonsKeys.list(versionId) });
-  void queryClient.invalidateQueries({ queryKey: lessonsKeys.details() });
-  void queryClient.invalidateQueries({ queryKey: versionsKeys.detail(versionId) });
-  void queryClient.invalidateQueries({ queryKey: exerciseGroupsKeys.list(versionId) });
-  void queryClient.invalidateQueries({ queryKey: templatesKeys.lists() });
-  void queryClient.invalidateQueries({ queryKey: materialsKeys.lists() });
-  void queryClient.invalidateQueries({ queryKey: exercisesKeys.lists() });
-  if (templateId) {
-    void queryClient.invalidateQueries({ queryKey: versionsKeys.list(templateId) });
-    void queryClient.invalidateQueries({ queryKey: templatesKeys.detail(templateId) });
+  for (const queryKey of versionContentKeys(versionId, templateId)) {
+    void queryClient.invalidateQueries({ queryKey });
   }
 }
 
@@ -211,33 +229,24 @@ export function invalidateVersionContent(
  * refetches alongside the lessons. Reorder and delete also renumber the
  * sibling lessons, so every cached lesson detail goes stale with them.
  */
-function useLessonListWrite<TVars, TData>(
-  versionId: string,
-  templateId: string,
-  mutationFn: (vars: TVars) => Promise<TData>,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSettled: () => {
-      invalidateVersionContent(queryClient, versionId, templateId);
-    },
-  });
-}
-
 export function useCreateLesson(versionId: string, templateId: string) {
-  return useLessonListWrite(versionId, templateId, (input: LessonInput) =>
-    createLesson(versionId, input),
+  return useInvalidatingMutation(
+    (input: LessonInput) => createLesson(versionId, input),
+    versionContentKeys(versionId, templateId),
   );
 }
 
 export function useDeleteLesson(versionId: string, templateId: string) {
-  return useLessonListWrite(versionId, templateId, (id: string) => deleteLesson(id));
+  return useInvalidatingMutation(
+    (id: string) => deleteLesson(id),
+    versionContentKeys(versionId, templateId),
+  );
 }
 
 export function useReorderLessons(versionId: string, templateId: string) {
-  return useLessonListWrite(versionId, templateId, (lessonIds: string[]) =>
-    reorderLessons(versionId, lessonIds),
+  return useInvalidatingMutation(
+    (lessonIds: string[]) => reorderLessons(versionId, lessonIds),
+    versionContentKeys(versionId, templateId),
   );
 }
 
@@ -260,11 +269,17 @@ export function useUpdateLesson(id: string, versionId: string, templateId: strin
 }
 
 export function useDuplicateLesson(versionId: string, templateId: string) {
-  return useLessonListWrite(versionId, templateId, (id: string) => duplicateLesson(id));
+  return useInvalidatingMutation(
+    (id: string) => duplicateLesson(id),
+    versionContentKeys(versionId, templateId),
+  );
 }
 
 export function useClearLessons(versionId: string, templateId: string) {
-  return useLessonListWrite(versionId, templateId, () => clearLessons(versionId));
+  return useInvalidatingMutation(
+    () => clearLessons(versionId),
+    versionContentKeys(versionId, templateId),
+  );
 }
 
 /**
@@ -281,34 +296,21 @@ export function useVersionDetail(versionId: string | undefined) {
 }
 
 /**
- * Wholesale replace of one version-level list. Settled, not success: a
- * 409 VERSION_LOCKED means the version was published under the author, and
- * refetching the versions is what swaps the editor for the read-only view.
+ * Wholesale replace of one version-level list. A 409 VERSION_LOCKED means
+ * the version was published under the author, and refetching the versions
+ * is what swaps the editor for the read-only view.
  */
-function useVersionContentWrite<TVars, TData>(
-  versionId: string,
-  templateId: string,
-  mutationFn: (vars: TVars) => Promise<TData>,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: versionsKeys.detail(versionId) });
-      void queryClient.invalidateQueries({ queryKey: versionsKeys.list(templateId) });
-    },
-  });
-}
-
 export function useSetLogFields(versionId: string, templateId: string) {
-  return useVersionContentWrite(versionId, templateId, (items: LogFieldInput[]) =>
-    setLogFields(versionId, items),
+  return useInvalidatingMutation(
+    (items: LogFieldInput[]) => setLogFields(versionId, items),
+    [versionsKeys.detail(versionId), versionsKeys.list(templateId)],
   );
 }
 
 export function useSetScoreSet(versionId: string, templateId: string) {
-  return useVersionContentWrite(versionId, templateId, (items: ScoreSetGroupInput[]) =>
-    setScoreSet(versionId, items),
+  return useInvalidatingMutation(
+    (items: ScoreSetGroupInput[]) => setScoreSet(versionId, items),
+    [versionsKeys.detail(versionId), versionsKeys.list(templateId)],
   );
 }
 
@@ -321,61 +323,37 @@ export function useExerciseGroups(versionId: string | undefined) {
 }
 
 /** Exercise-group writes also change the version's own lesson-exercise `group_id` links. */
-function useExerciseGroupWrite<TVars, TData>(
-  versionId: string,
-  templateId: string,
-  mutationFn: (vars: TVars) => Promise<TData>,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSettled: () => {
-      invalidateVersionContent(queryClient, versionId, templateId);
-    },
-  });
-}
-
 export function useCreateExerciseGroup(versionId: string, templateId: string) {
-  return useExerciseGroupWrite(versionId, templateId, (input: ExerciseGroupInput) =>
-    createExerciseGroup(versionId, input),
+  return useInvalidatingMutation(
+    (input: ExerciseGroupInput) => createExerciseGroup(versionId, input),
+    versionContentKeys(versionId, templateId),
   );
 }
 
 export function useDeleteExerciseGroup(versionId: string, templateId: string) {
-  return useExerciseGroupWrite(versionId, templateId, (groupId: string) =>
-    deleteExerciseGroup(versionId, groupId),
+  return useInvalidatingMutation(
+    (groupId: string) => deleteExerciseGroup(versionId, groupId),
+    versionContentKeys(versionId, templateId),
   );
 }
 
 /**
- * Attachment writes change the lesson detail; `invalidateVersionContent`
- * already covers it via `lessonsKeys.details()`, plus the lessons list, the
+ * Attachment writes change the lesson detail; `versionContentKeys` already
+ * covers it via `lessonsKeys.details()`, plus the lessons list, the
  * version's aggregate tabs and the material/exercise banks' "Dùng trong"
  * column, which all roll up the same attached counts.
  */
-function useLessonAttachmentWrite<TVars, TData>(
-  versionId: string,
-  templateId: string,
-  mutationFn: (vars: TVars) => Promise<TData>,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSettled: () => {
-      invalidateVersionContent(queryClient, versionId, templateId);
-    },
-  });
-}
-
 export function useSetLessonMaterials(lessonId: string, versionId: string, templateId: string) {
-  return useLessonAttachmentWrite(versionId, templateId, (items: LessonMaterialInput[]) =>
-    setLessonMaterials(lessonId, items),
+  return useInvalidatingMutation(
+    (items: LessonMaterialInput[]) => setLessonMaterials(lessonId, items),
+    versionContentKeys(versionId, templateId),
   );
 }
 
 export function useSetLessonExercises(lessonId: string, versionId: string, templateId: string) {
-  return useLessonAttachmentWrite(versionId, templateId, (items: LessonExerciseInput[]) =>
-    setLessonExercises(lessonId, items),
+  return useInvalidatingMutation(
+    (items: LessonExerciseInput[]) => setLessonExercises(lessonId, items),
+    versionContentKeys(versionId, templateId),
   );
 }
 
@@ -403,59 +381,62 @@ export function useExercisesList(params: ListItemsParams = {}, enabled = true) {
  * goes stale too. Delete cannot be undone by a refetch, so 409 IN_USE is
  * left to the caller to surface.
  */
-function useCatalogWrite<TVars, TData>(
-  listsKey: readonly unknown[],
-  mutationFn: (vars: TVars) => Promise<TData>,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    // onSettled: a failed write (a 409 on delete, a lost response) still
-    // means the cache may be behind the server.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: listsKey });
-      void queryClient.invalidateQueries({ queryKey: lessonsKeys.details() });
-      void queryClient.invalidateQueries({ queryKey: versionsKeys.details() });
-    },
-  });
+function catalogWriteKeys(listsKey: readonly unknown[]) {
+  return [listsKey, lessonsKeys.details(), versionsKeys.details()];
 }
 
 export function useCreateMaterial() {
-  return useCatalogWrite(materialsKeys.lists(), (input: MaterialInput) => createMaterial(input));
+  return useInvalidatingMutation(
+    (input: MaterialInput) => createMaterial(input),
+    catalogWriteKeys(materialsKeys.lists()),
+  );
 }
 
 export function useUpdateMaterial(id: string) {
-  return useCatalogWrite(materialsKeys.lists(), (input: MaterialInput) =>
-    updateMaterial(id, input),
+  return useInvalidatingMutation(
+    (input: MaterialInput) => updateMaterial(id, input),
+    catalogWriteKeys(materialsKeys.lists()),
   );
 }
 
 export function useDeleteMaterial() {
-  return useCatalogWrite(materialsKeys.lists(), (id: string) => deleteMaterial(id));
+  return useInvalidatingMutation(
+    (id: string) => deleteMaterial(id),
+    catalogWriteKeys(materialsKeys.lists()),
+  );
 }
 
 export function useSetMaterialStatus() {
-  return useCatalogWrite(materialsKeys.lists(), (vars: { id: string; active: boolean }) =>
-    setMaterialStatus(vars.id, vars.active),
+  return useInvalidatingMutation(
+    (vars: { id: string; active: boolean }) => setMaterialStatus(vars.id, vars.active),
+    catalogWriteKeys(materialsKeys.lists()),
   );
 }
 
 export function useCreateExercise() {
-  return useCatalogWrite(exercisesKeys.lists(), (input: ExerciseInput) => createExercise(input));
+  return useInvalidatingMutation(
+    (input: ExerciseInput) => createExercise(input),
+    catalogWriteKeys(exercisesKeys.lists()),
+  );
 }
 
 export function useUpdateExercise(id: string) {
-  return useCatalogWrite(exercisesKeys.lists(), (input: ExerciseInput) =>
-    updateExercise(id, input),
+  return useInvalidatingMutation(
+    (input: ExerciseInput) => updateExercise(id, input),
+    catalogWriteKeys(exercisesKeys.lists()),
   );
 }
 
 export function useDeleteExercise() {
-  return useCatalogWrite(exercisesKeys.lists(), (id: string) => deleteExercise(id));
+  return useInvalidatingMutation(
+    (id: string) => deleteExercise(id),
+    catalogWriteKeys(exercisesKeys.lists()),
+  );
 }
 
 export function useSetExerciseStatus() {
-  return useCatalogWrite(exercisesKeys.lists(), (vars: { id: string; active: boolean }) =>
-    setExerciseStatus(vars.id, vars.active),
+  return useInvalidatingMutation(
+    (vars: { id: string; active: boolean }) => setExerciseStatus(vars.id, vars.active),
+    catalogWriteKeys(exercisesKeys.lists()),
   );
 }
