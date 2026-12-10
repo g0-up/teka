@@ -3,12 +3,12 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal } from "@/components/hv";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { FieldError, FieldGroup } from "@/components/ui/field";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 
 import { useCreateContact, useUpdateContact } from "../hooks/use-contacts";
 import { contactInputSchema, type Contact, type ContactInput } from "../schemas/roster-schemas";
+import { PersonFields } from "./person-fields";
 
 export interface ContactDialogProps {
   open: boolean;
@@ -76,29 +76,11 @@ export function ContactDialog({ open, onOpenChange, contact, onSuccess }: Contac
     >
       <form id="contact-dialog-form" onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
-          <Field data-invalid={Boolean(errors.full_name)}>
-            <FieldLabel htmlFor="contact-full-name">Họ và tên</FieldLabel>
-            <Input
-              id="contact-full-name"
-              autoComplete="name"
-              aria-invalid={Boolean(errors.full_name)}
-              {...form.register("full_name")}
-            />
-            <FieldError errors={[errors.full_name]} />
-          </Field>
-          <Field data-invalid={Boolean(errors.phone)}>
-            <FieldLabel htmlFor="contact-phone">Số điện thoại</FieldLabel>
-            <Input
-              id="contact-phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              placeholder="0912345678"
-              aria-invalid={Boolean(errors.phone)}
-              {...form.register("phone")}
-            />
-            <FieldError errors={[errors.phone]} />
-          </Field>
+          <PersonFields
+            idPrefix="contact"
+            fullName={{ registration: form.register("full_name"), error: errors.full_name }}
+            phone={{ registration: form.register("phone"), error: errors.phone }}
+          />
           <FieldError errors={[errors.root]} />
         </FieldGroup>
       </form>
