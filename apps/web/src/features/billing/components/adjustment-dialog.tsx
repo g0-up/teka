@@ -16,11 +16,6 @@ import {
   type ReviewRow,
 } from "../schemas/billing-schemas";
 
-/**
- * No shared `Textarea` primitive exists yet (`apps/web/src/components/ui`
- * only has single-line `Input`), so the reason field reuses `Input`'s token
- * classes on a raw `<textarea>`, following `CancelSessionDialog`'s pattern.
- */
 export interface AdjustmentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;

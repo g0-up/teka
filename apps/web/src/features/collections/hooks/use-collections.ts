@@ -15,9 +15,8 @@ import type {
 
 /**
  * Query key factory for the collections domain (both collection views and
- * the summary bar). Kept in one place so payment
- * mutations can invalidate every dependent query without importing across
- * hook files.
+ * the summary bar). Kept in one place so payment mutations can invalidate
+ * every dependent query without importing across hook files.
  */
 export const collectionsKeys = {
   all: ["collections"] as const,

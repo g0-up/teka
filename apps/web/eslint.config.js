@@ -52,8 +52,6 @@ export default tseslint.config(
   },
   {
     // Feature code must reuse the shared helpers instead of redeclaring them.
-    // Flat config replaces a rule's options per block, so every block that
-    // sets this rule repeats xssGuard.
     files: ["src/features/**/*.{ts,tsx}"],
     ignores: ["**/__tests__/**"],
     rules: {

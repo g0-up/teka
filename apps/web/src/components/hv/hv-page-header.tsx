@@ -53,7 +53,7 @@ function internalFromPath(state: unknown): string | null {
   if (typeof state !== "object" || state === null || !("from" in state)) return null;
   const { from } = state;
   if (typeof from !== "string" || !from.startsWith("/")) return null;
-  if (from[1] === "/" || from[1] === "\\") return null;
+  if (from[1] === "/") return null;
   for (const char of from) {
     const code = char.charCodeAt(0);
     if (char === "\\" || code < 0x20 || code === 0x7f) return null;

@@ -17,12 +17,6 @@ export interface CancelSessionDialogProps {
   onCancelled?: () => void;
 }
 
-/**
- * No shared `Textarea` primitive exists yet (`apps/web/src/components/ui`
- * only has single-line `Input`), so the reason field reuses `Input`'s token
- * classes on a raw `<textarea>` rather than introducing a new shared component
- * for a single caller.
- */
 /** `CancelSessionDialog` (prototype `modalWarn`-adjacent). Cancelling bills nobody for the session. */
 export function CancelSessionDialog({
   open,

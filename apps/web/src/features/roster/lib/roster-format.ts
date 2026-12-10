@@ -1,6 +1,6 @@
 /**
  * Roster-local display formatting: weekday and timetable labels only this
- * feature renders. Money parsing is shared in `@/lib/utils`.
+ * feature renders.
  */
 
 import { activeSchedules, deriveScheduleSlots, mondayFirst } from "./schedule-diff";
