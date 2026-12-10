@@ -33,7 +33,7 @@ Các nút ở góc phải phía trên:
 
 ![Học sinh theo lớp](images/students-by-class.png)
 
-1. Chọn một lớp trong hàng nút lớp (có ô **Tìm lớp...**).
+1. Chọn một lớp trong hàng nút lớp. Bộ lọc phía trên (**Tất cả các ngày**, **Tất cả ca** và ô tìm theo tên hoặc mã lớp) giúp thu hẹp hàng nút khi có nhiều lớp. Ô **Tìm theo tên học sinh** nằm ngay bên dưới.
 2. Bảng hiện học sinh của lớp đó với các cột:
    - người liên hệ;
    - ngày nhập học;

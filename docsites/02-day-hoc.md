@@ -15,7 +15,7 @@ Nhóm **Dạy học** gồm hai trang dùng hằng ngày:
 
 **Chọn lớp và buổi học**
 
-1. Ở dòng **Chọn lớp**, bấm tên lớp. Ô **Tìm lớp...** giúp lọc nhanh khi có nhiều lớp.
+1. Bấm tên lớp trong hàng nút lớp. Có nhiều lớp thì thu hẹp hàng nút bằng bộ lọc phía trên: **Tất cả các ngày**, **Tất cả ca** và ô tìm theo tên hoặc mã lớp. Bộ lọc chỉ ẩn bớt nút lớp, không đổi lớp đang chọn.
 2. Khung bên trái hiện ba buổi:
    - **Trước:** buổi liền trước.
    - **Hôm nay** (hoặc **Đang xem**): buổi hiện tại.
