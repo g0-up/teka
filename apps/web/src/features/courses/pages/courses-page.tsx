@@ -5,7 +5,6 @@ import { z } from "zod";
 import {
   HvBadge,
   HvButton,
-  HvChip,
   HvPageHeader,
   HvStateBlock,
   HvTableScroll,
@@ -16,6 +15,7 @@ import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatMoney } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
+import { StatusFilterBar, type StatusFilterOption } from "../components/status-filter-bar";
 import { useCoursesList } from "../hooks/use-courses";
 import { usePathsList } from "../hooks/use-paths";
 import {
@@ -39,7 +39,7 @@ type StatusFilter = "all" | "active" | "archived";
 
 const statusFilterSchema = z.enum(["all", "active", "archived"]).catch("all");
 
-const filters: { value: StatusFilter; label: string }[] = [
+const filters: readonly StatusFilterOption<StatusFilter>[] = [
   { value: "all", label: "Tất cả" },
   { value: "active", label: courseStatusLabel.active },
   { value: "archived", label: courseStatusLabel.archived },
@@ -62,7 +62,7 @@ function stageNamesByCourse(paths: LearningPath[]): Map<string, string[]> {
 
 /**
  * `/courses` — the prototype's "Khóa học" table. The catalog loads once so
- * the chips carry counts and the search filters as you type; the CHẶNG
+ * the status options carry counts and the search filters as you type; the CHẶNG
  * column is read off the learning paths, which embed their stage courses.
  */
 export function CoursesPage() {
@@ -112,26 +112,12 @@ export function CoursesPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
-          {filters.map((filter) => (
-            <HvChip
-              key={filter.value}
-              role="radio"
-              size="sm"
-              pressed={filter.value === status}
-              count={
-                list.data
-                  ? filter.value === "all"
-                    ? all.length
-                    : all.filter((course) => course.status === filter.value).length
-                  : undefined
-              }
-              onClick={() => selectStatus(filter.value)}
-            >
-              {filter.label}
-            </HvChip>
-          ))}
-        </div>
+        <StatusFilterBar
+          options={filters}
+          value={status}
+          onValueChange={selectStatus}
+          rows={list.data ? all : undefined}
+        />
         <input
           type="search"
           aria-label="Tìm khóa học"

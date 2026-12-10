@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 
-import { HvBadge, HvButton, HvModal, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
-import { cn } from "@/lib/utils";
+import {
+  HvBadge,
+  HvButton,
+  HvModal,
+  HvSegmented,
+  HvStateBlock,
+  HvTableScroll,
+  HvTabPanel,
+  hvToast,
+} from "@/components/hv";
 
 import { isStaleConflict } from "../api/permission-api";
 import { useCenterPermissions, useReplaceRolePermissions } from "../hooks/use-center-permissions";
@@ -13,9 +21,12 @@ import {
   type Role,
 } from "../schemas/permission-schemas";
 
+/** Shared prefix for the resource-group tabs and their panel ids. */
+const TAB_ID_BASE = "permission-groups";
+
 /**
- * Roles × catalog checkbox matrix, one underline tab per catalog resource
- * group (admin stubs share a "Quản trị" tab). Owns
+ * Roles × catalog checkbox matrix, one tab per catalog resource group
+ * (admin stubs share a "Quản trị" tab). Owns
  * its read model (the endpoint is owner-only, so the component must only
  * mount on the owner branch). Edits stay local per role until its "Lưu"
  * button sends the full checked set (the API only has replace semantics)
@@ -224,53 +235,46 @@ export function PermissionMatrix() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        className="flex flex-wrap gap-x-[22px] border-b-[1.5px] border-line-200"
-        role="tablist"
-        aria-label="Nhóm quyền"
-      >
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab?.id === tab.id}
-            onClick={() => setActiveTabId(tab.id)}
-            className={cn(
-              "border-b-[3px] px-0.5 py-2.5 text-[14.5px] font-extrabold focus-visible:ring-4 focus-visible:outline-none",
-              activeTab?.id === tab.id
-                ? "border-mint-400 text-ink-900"
-                : "border-transparent text-ink-500",
-            )}
-          >
-            {tab.label}
-            {tabHasDirty(tab) ? (
-              <>
-                <span
-                  aria-hidden
-                  title="Có thay đổi chưa lưu"
-                  className="ml-1.5 inline-block size-1.5 rounded-full bg-mint-400 align-middle"
-                />
-                <span className="sr-only"> — có thay đổi chưa lưu</span>
-              </>
-            ) : null}
-          </button>
-        ))}
-      </div>
-
       {activeTab ? (
-        activeTab.groups.length === 1 ? (
-          renderGroupTable(activeTab.groups[0]!)
-        ) : (
-          <div className="flex flex-col gap-4">
-            {activeTab.groups.map((group) => (
-              <section key={group.resource}>
-                <h3 className="text-[14px] font-bold text-ink-900">{group.label}</h3>
-                {renderGroupTable(group)}
-              </section>
-            ))}
-          </div>
-        )
+        <>
+          <HvSegmented
+            variant="tabs"
+            idBase={TAB_ID_BASE}
+            aria-label="Nhóm quyền"
+            options={tabs.map((tab) => ({
+              value: tab.id,
+              label: (
+                <>
+                  {tab.label}
+                  {tabHasDirty(tab) ? (
+                    <>
+                      {/* bg-current keeps the dot visible on the filled selected tab too. */}
+                      <span
+                        aria-hidden
+                        title="Có thay đổi chưa lưu"
+                        className="ml-1.5 inline-block size-1.5 rounded-full bg-current align-middle"
+                      />
+                      <span className="sr-only"> — có thay đổi chưa lưu</span>
+                    </>
+                  ) : null}
+                </>
+              ),
+            }))}
+            value={activeTab.id}
+            onValueChange={setActiveTabId}
+          />
+
+          <HvTabPanel idBase={TAB_ID_BASE} value={activeTab.id} className="flex flex-col gap-4">
+            {activeTab.groups.length === 1
+              ? renderGroupTable(activeTab.groups[0]!)
+              : activeTab.groups.map((group) => (
+                  <section key={group.resource}>
+                    <h3 className="text-[14px] font-bold text-ink-900">{group.label}</h3>
+                    {renderGroupTable(group)}
+                  </section>
+                ))}
+          </HvTabPanel>
+        </>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-end gap-4">

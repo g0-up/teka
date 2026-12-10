@@ -164,6 +164,24 @@ describe("PermissionMatrix on the owner permissions page", () => {
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
   });
 
+  it("moves between resource tabs with the arrow keys, each tab naming its panel", async () => {
+    mockCenterMe(makeCenterMeOwner({ members: [ownerSelf()] }));
+    mockCenterPermissions(makeCenterPermissions());
+    renderPermissionsPage();
+    const user = userEvent.setup();
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(screen.getByRole("tabpanel", { name: tabs[0]!.textContent ?? "" })).toBeInTheDocument();
+    tabs[0]!.focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[1]).toHaveFocus();
+    expect(document.getElementById(tabs[1]!.getAttribute("aria-controls") ?? "")).toBe(
+      screen.getByRole("tabpanel"),
+    );
+  });
+
   it("lists every task key under the Công việc tab and the directory key under Thành viên", async () => {
     mockCenterMe(makeCenterMeOwner({ members: [ownerSelf()] }));
     mockCenterPermissions(makeCenterPermissions());

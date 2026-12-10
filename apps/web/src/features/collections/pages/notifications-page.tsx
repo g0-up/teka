@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import {
@@ -7,7 +7,10 @@ import {
   HvCard,
   HvConfirmDialog,
   HvPageHeader,
+  HvSegmented,
+  type HvSegmentedOption,
   HvStateBlock,
+  HvTabPanel,
   hvToast,
   type HvBadgeVariant,
 } from "@/components/hv";
@@ -32,7 +35,7 @@ import type { BulkSendRow, NotificationRow } from "../schemas/collections-schema
 type Purpose = "statements" | "reminder";
 type SendChannel = "zalo_manual" | "zalo_personal";
 
-const purposeOptions: { value: Purpose; label: string }[] = [
+const purposeOptions: readonly HvSegmentedOption<Purpose>[] = [
   { value: "statements", label: "Thông báo học phí" },
   { value: "reminder", label: "Nhắc nợ" },
 ];
@@ -138,7 +141,6 @@ export function NotificationsPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [manualConfirmOpen, setManualConfirmOpen] = useState(false);
   const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
-  const purposeTabRefs = useRef(new Map<Purpose, HTMLButtonElement>());
 
   const bulkSend = useBulkSendNotifications(periodId ?? "", classId);
 
@@ -320,82 +322,18 @@ export function NotificationsPage() {
     setSearchParams(params, { replace: true });
   }
 
-  // Arrow keys, Home and End move the selection along the tablist (roving
-  // tabindex), and focus follows the newly selected tab.
-  function handlePurposeKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    const index = purposeOptions.findIndex((option) => option.value === purpose);
-    const last = purposeOptions.length - 1;
-    let target: number;
-    switch (event.key) {
-      case "ArrowRight":
-      case "ArrowDown":
-        target = index >= last ? 0 : index + 1;
-        break;
-      case "ArrowLeft":
-      case "ArrowUp":
-        target = index <= 0 ? last : index - 1;
-        break;
-      case "Home":
-        target = 0;
-        break;
-      case "End":
-        target = last;
-        break;
-      default:
-        return;
-    }
-    const next = purposeOptions[target]?.value;
-    if (!next) return;
-    event.preventDefault();
-    selectPurpose(next);
-    purposeTabRefs.current.get(next)?.focus();
-  }
-
-  const purposePanelProps = {
-    role: "tabpanel",
-    id: `${PURPOSE_ID_BASE}-panel-${purpose}`,
-    "aria-labelledby": `${PURPOSE_ID_BASE}-tab-${purpose}`,
-    className: "flex flex-col gap-4",
-  } as const;
-
   const header = (
     <HvPageHeader
       title={classId ? `Gửi thông báo — lớp ${klass?.name ?? "…"}` : "Gửi thông báo"}
       actions={
-        <div
-          role="tablist"
+        <HvSegmented
+          variant="tabs"
+          idBase={PURPOSE_ID_BASE}
           aria-label="Loại thông báo"
-          aria-orientation="horizontal"
-          className="inline-flex rounded-[var(--radius-pill)] border border-line-200 bg-white p-1"
-        >
-          {purposeOptions.map((option) => {
-            const selected = purpose === option.value;
-            return (
-              <button
-                key={option.value}
-                ref={(node) => {
-                  if (node) purposeTabRefs.current.set(option.value, node);
-                  else purposeTabRefs.current.delete(option.value);
-                }}
-                type="button"
-                role="tab"
-                id={`${PURPOSE_ID_BASE}-tab-${option.value}`}
-                aria-selected={selected}
-                // Only the selected tab's panel is rendered, so only it names one.
-                aria-controls={selected ? purposePanelProps.id : undefined}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => selectPurpose(option.value)}
-                onKeyDown={handlePurposeKeyDown}
-                className={cn(
-                  "min-h-9 rounded-[var(--radius-pill)] px-4 font-display text-[14px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4",
-                  selected ? "bg-mint-400 text-on-brand" : "text-ink-500 hover:bg-cream-100",
-                )}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+          options={purposeOptions}
+          value={purpose}
+          onValueChange={selectPurpose}
+        />
       }
     />
   );
@@ -409,7 +347,7 @@ export function NotificationsPage() {
     return (
       <div className="flex flex-col gap-4">
         {header}
-        <div {...purposePanelProps}>
+        <HvTabPanel idBase={PURPOSE_ID_BASE} value={purpose} className="flex flex-col gap-4">
           <p className="text-[13px] text-ink-500">
             Việc gửi báo cáo do người được giao quyền hoặc chủ trung tâm thực hiện. Dưới đây là các
             thông báo đã tạo cho kỳ này.
@@ -432,7 +370,7 @@ export function NotificationsPage() {
               ))}
             </HvCard>
           )}
-        </div>
+        </HvTabPanel>
       </div>
     );
   }
@@ -443,7 +381,7 @@ export function NotificationsPage() {
     <div className="flex flex-col gap-4">
       {header}
 
-      <div {...purposePanelProps}>
+      <HvTabPanel idBase={PURPOSE_ID_BASE} value={purpose} className="flex flex-col gap-4">
         {sentOverlap ? (
           <HvCard variant="flat" className="text-[13px] font-bold text-coral-600">
             {sentOverlap}
@@ -629,7 +567,7 @@ export function NotificationsPage() {
           pending={bulkSend.isPending}
           onConfirm={sendManual}
         />
-      </div>
+      </HvTabPanel>
     </div>
   );
 }

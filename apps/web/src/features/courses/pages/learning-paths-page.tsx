@@ -5,7 +5,6 @@ import { z } from "zod";
 import {
   HvBadge,
   HvButton,
-  HvChip,
   HvConfirmDialog,
   HvPageHeader,
   HvStateBlock,
@@ -19,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { PathDialog } from "../components/path-dialog";
 import { StageCoursesDialog } from "../components/stage-courses-dialog";
 import { StageDialog } from "../components/stage-dialog";
+import { StatusFilterBar, type StatusFilterOption } from "../components/status-filter-bar";
 import { useDeleteStage, usePathsList, useReorderStages } from "../hooks/use-paths";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
 import {
@@ -35,7 +35,7 @@ type StatusFilter = "all" | z.infer<typeof pathStatusSchema>;
 
 const statusFilterSchema = z.union([z.literal("all"), pathStatusSchema]).catch("all");
 
-const filters: { value: StatusFilter; label: string }[] = [
+const filters: readonly StatusFilterOption<StatusFilter>[] = [
   { value: "all", label: "Tất cả" },
   { value: "draft", label: pathStatusLabel.draft },
   { value: "active", label: pathStatusLabel.active },
@@ -52,7 +52,7 @@ function courseCount(path: LearningPath): number {
 
 /**
  * `/paths` — the prototype's "Lộ trình học" table. Paths load once and the
- * status chips filter client-side so every chip can show its count; each
+ * status filter works client-side so every option can show its count; each
  * row expands into its stages, which are managed in place.
  */
 export function LearningPathsPage() {
@@ -96,26 +96,12 @@ export function LearningPathsPage() {
         }
       />
 
-      <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
-        {filters.map((filter) => (
-          <HvChip
-            key={filter.value}
-            role="radio"
-            size="sm"
-            pressed={filter.value === status}
-            count={
-              list.data
-                ? filter.value === "all"
-                  ? all.length
-                  : all.filter((path) => path.status === filter.value).length
-                : undefined
-            }
-            onClick={() => selectStatus(filter.value)}
-          >
-            {filter.label}
-          </HvChip>
-        ))}
-      </div>
+      <StatusFilterBar
+        options={filters}
+        value={status}
+        onValueChange={selectStatus}
+        rows={list.data ? all : undefined}
+      />
 
       {!isResolved || list.isPending ? (
         <HvStateBlock state="loading" title="Đang tải lộ trình học" />

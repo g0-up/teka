@@ -723,24 +723,27 @@ export function ClassEditWizard({
                       aria-label="Lịch chọn nhanh"
                       className="flex flex-wrap gap-2 rounded-[16px] bg-sky-50 p-3"
                     >
+                      {/* One-shot actions that fill the rows below, not toggles: plain buttons. */}
                       {QUICK_PRESETS.map((preset) => (
-                        <button
+                        <HvButton
                           key={preset.label}
                           type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={() => applyRows(preset.rows)}
-                          className="rounded-full border-[1.5px] border-sky-200 bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-sky-600 hover:border-sky-400"
                         >
                           {preset.label}
-                        </button>
+                        </HvButton>
                       ))}
                       {course ? (
-                        <button
+                        <HvButton
                           type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={copyCourseSchedule}
-                          className="rounded-full border-[1.5px] border-mint-200 bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-mint-700 hover:border-mint-400"
                         >
                           Sao chép lịch khóa {course.name}
-                        </button>
+                        </HvButton>
                       ) : null}
                     </div>
                   ) : null}

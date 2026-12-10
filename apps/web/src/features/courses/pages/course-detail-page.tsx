@@ -6,8 +6,10 @@ import {
   HvBadge,
   HvButton,
   HvPageHeader,
+  HvSegmented,
   HvStateBlock,
   HvTableScroll,
+  HvTabPanel,
   hvToast,
 } from "@/components/hv";
 import { actorLabel, useAuditLogs, type AuditLog } from "@/features/audit";
@@ -63,6 +65,11 @@ const tabLabels: [Exclude<Tab, "setup">, string][] = [
   ["eval", "Đánh giá"],
   ["tasks", "Công việc"],
 ];
+
+const tabOptions = tabLabels.map(([value, label]) => ({ value, label }));
+
+/** Shared prefix for the course section tabs and their panel ids. */
+const TAB_ID_BASE = "course-detail";
 
 /** Operations tabs the prototype sketches without a screen of their own yet. */
 const opsHints: Partial<Record<Tab, string>> = {
@@ -151,6 +158,9 @@ function CourseWorkspace({ course }: { course: Course }) {
   const archive = useArchiveCourse(course.id);
   const update = useUpdateCourse(course.id);
   const [editing, setEditing] = useState(false);
+
+  // The setup view opens from the info tab, so that tab stays selected.
+  const activeTab: Exclude<Tab, "setup"> = tab === "setup" ? "info" : tab;
 
   function selectTab(next: Tab) {
     const params = new URLSearchParams(searchParams);
@@ -272,32 +282,17 @@ function CourseWorkspace({ course }: { course: Course }) {
         }
       />
 
-      <div
-        role="tablist"
+      <HvSegmented
+        variant="tabs"
+        idBase={TAB_ID_BASE}
         aria-label="Các mục của khóa học"
-        className="mt-3.5 flex flex-wrap gap-1 border-b-[1.5px] border-line-100 pb-1.5"
-      >
-        {tabLabels.map(([value, label]) => {
-          const on = tab === value || (value === "info" && tab === "setup");
-          return (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => selectTab(value)}
-              className={cn(
-                "-mb-[7.5px] border-b-[2.5px] bg-transparent px-3.5 py-2 text-[13.5px] font-extrabold",
-                on ? "border-mint-400 text-ink-900" : "border-transparent text-ink-500",
-              )}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+        options={tabOptions}
+        value={activeTab}
+        onValueChange={selectTab}
+        className="mt-3.5"
+      />
 
-      <div role="tabpanel" aria-label={tabLabels.find(([value]) => value === tab)?.[1]}>
+      <HvTabPanel idBase={TAB_ID_BASE} value={activeTab}>
         {tab === "info" ? (
           <InfoTab
             course={course}
@@ -323,7 +318,7 @@ function CourseWorkspace({ course }: { course: Course }) {
             </div>
           </div>
         )}
-      </div>
+      </HvTabPanel>
 
       {canEdit ? (
         <CourseDialog
@@ -1082,6 +1077,11 @@ const subTabs = [
 ] as const;
 type SubTab = (typeof subTabs)[number][0];
 
+const subTabOptions = subTabs.map(([value, label]) => ({ value, label }));
+
+/** Shared prefix for the template content tabs and their panel ids. */
+const SUB_TAB_ID_BASE = "course-template-content";
+
 /** Chương trình mẫu: a read-only look at the bound version's lessons, exercises and materials. */
 function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void }) {
   const navigate = useNavigate();
@@ -1114,27 +1114,14 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
   return (
     <>
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        <div
-          role="tablist"
+        <HvSegmented
+          variant="tabs"
+          idBase={SUB_TAB_ID_BASE}
           aria-label="Nội dung chương trình mẫu"
-          className="flex gap-0.5 rounded-[14px] bg-white p-[3px] shadow-soft-sm"
-        >
-          {subTabs.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={sub === value}
-              onClick={() => setSub(value)}
-              className={cn(
-                "rounded-[11px] px-3.5 py-[7px] text-[13px] font-extrabold",
-                sub === value ? "bg-mint-50 text-mint-600" : "text-ink-500",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          options={subTabOptions}
+          value={sub}
+          onValueChange={setSub}
+        />
         <div className="text-[13px] font-bold text-ink-500">
           {template.name} · v{template.version_no}
           {lessons.data ? ` · ${lessonRows.length} buổi` : ""}
@@ -1150,71 +1137,73 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
         ) : null}
       </div>
 
-      {!versionId ? (
-        <HvStateBlock state="empty" title="Cần quyền xem Kho học liệu để xem chương trình mẫu." />
-      ) : sub === "lessons" ? (
-        lessons.isPending ? (
-          <HvStateBlock state="loading" title="Đang tải buổi học" />
-        ) : lessons.isError ? (
+      <HvTabPanel idBase={SUB_TAB_ID_BASE} value={sub}>
+        {!versionId ? (
+          <HvStateBlock state="empty" title="Cần quyền xem Kho học liệu để xem chương trình mẫu." />
+        ) : sub === "lessons" ? (
+          lessons.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải buổi học" />
+          ) : lessons.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được buổi học"
+              onRetry={() => void lessons.refetch()}
+            />
+          ) : (
+            <HvTableScroll
+              aria-label="Bảng buổi học của khóa"
+              className={cn(tableCardClassName, "mt-3 max-h-[64vh]")}
+            >
+              <table className="w-full min-w-[640px] border-collapse text-left text-[13.5px]">
+                <thead className="sticky top-0">
+                  <tr>
+                    <th className={cn(headCellClassName, "w-[56px]")}>STT</th>
+                    <th className={headCellClassName}>Buổi học</th>
+                    <th className={headCellClassName}>Thời lượng (phút)</th>
+                    <th className={headCellClassName}>Số lượng bài tập</th>
+                    <th className={headCellClassName}>Số lượng nội dung</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lessonRows.map((lesson, index) => (
+                    <tr
+                      key={lesson.id}
+                      className="cursor-pointer hover:bg-cream-100"
+                      onClick={() =>
+                        void navigate(
+                          `/library/templates/${template.template_id}/lessons/${lesson.id}`,
+                        )
+                      }
+                    >
+                      <td className={cn(cellClassName, "font-extrabold text-ink-500")}>
+                        {index + 1}
+                      </td>
+                      <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
+                        Buổi {index + 1} {lesson.title}
+                      </td>
+                      <td className={cellClassName}>{lesson.duration_min ?? "—"}</td>
+                      <td className={cn(cellClassName, "font-bold")}>{lesson.exercise_count}</td>
+                      <td className={cn(cellClassName, "font-bold")}>{lesson.material_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </HvTableScroll>
+          )
+        ) : detail.isPending ? (
+          <HvStateBlock state="loading" title="Đang tải chương trình mẫu" />
+        ) : detail.isError ? (
           <HvStateBlock
             state="error"
-            title="Không tải được buổi học"
-            onRetry={() => void lessons.refetch()}
+            title="Không tải được chương trình mẫu"
+            onRetry={() => void detail.refetch()}
           />
+        ) : sub === "exercises" ? (
+          <TemplateExercises lessons={detail.data.lessons} />
         ) : (
-          <HvTableScroll
-            aria-label="Bảng buổi học của khóa"
-            className={cn(tableCardClassName, "mt-3 max-h-[64vh]")}
-          >
-            <table className="w-full min-w-[640px] border-collapse text-left text-[13.5px]">
-              <thead className="sticky top-0">
-                <tr>
-                  <th className={cn(headCellClassName, "w-[56px]")}>STT</th>
-                  <th className={headCellClassName}>Buổi học</th>
-                  <th className={headCellClassName}>Thời lượng (phút)</th>
-                  <th className={headCellClassName}>Số lượng bài tập</th>
-                  <th className={headCellClassName}>Số lượng nội dung</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lessonRows.map((lesson, index) => (
-                  <tr
-                    key={lesson.id}
-                    className="cursor-pointer hover:bg-cream-100"
-                    onClick={() =>
-                      void navigate(
-                        `/library/templates/${template.template_id}/lessons/${lesson.id}`,
-                      )
-                    }
-                  >
-                    <td className={cn(cellClassName, "font-extrabold text-ink-500")}>
-                      {index + 1}
-                    </td>
-                    <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                      Buổi {index + 1} {lesson.title}
-                    </td>
-                    <td className={cellClassName}>{lesson.duration_min ?? "—"}</td>
-                    <td className={cn(cellClassName, "font-bold")}>{lesson.exercise_count}</td>
-                    <td className={cn(cellClassName, "font-bold")}>{lesson.material_count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </HvTableScroll>
-        )
-      ) : detail.isPending ? (
-        <HvStateBlock state="loading" title="Đang tải chương trình mẫu" />
-      ) : detail.isError ? (
-        <HvStateBlock
-          state="error"
-          title="Không tải được chương trình mẫu"
-          onRetry={() => void detail.refetch()}
-        />
-      ) : sub === "exercises" ? (
-        <TemplateExercises lessons={detail.data.lessons} />
-      ) : (
-        <TemplateMaterials lessons={detail.data.lessons} />
-      )}
+          <TemplateMaterials lessons={detail.data.lessons} />
+        )}
+      </HvTabPanel>
     </>
   );
 }

@@ -138,6 +138,21 @@ describe("CourseDetailPage", () => {
     );
   });
 
+  it("moves to the next section with the arrow keys and keeps it in the URL", async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
+    expect(screen.getByRole("tabpanel", { name: "Thông tin chung" })).toBeInTheDocument();
+
+    screen.getByRole("tab", { name: "Thông tin chung" }).focus();
+    await user.keyboard("{ArrowRight}");
+
+    const template = screen.getByRole("tab", { name: "Chương trình mẫu" });
+    expect(template).toHaveAttribute("aria-selected", "true");
+    expect(template).toHaveFocus();
+    expect(router.state.location.search).toBe("?tab=template");
+  });
+
   it("lists the general facts, the change history and the setup rows on the info tab", async () => {
     renderPage();
     await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
@@ -501,8 +516,9 @@ describe("CourseDetailPage", () => {
   it("shows the bound version's lessons on the template tab", async () => {
     renderPage(`/courses/${courseToan6.id}?tab=template`);
     await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
-    expect(await screen.findByText("Buổi 1 Số tự nhiên")).toBeInTheDocument();
-    expect(screen.getByText("Buổi 2 Phân số")).toBeInTheDocument();
+    const lessons = await screen.findByRole("tabpanel", { name: "Buổi học" });
+    expect(await within(lessons).findByText("Buổi 1 Số tự nhiên")).toBeInTheDocument();
+    expect(within(lessons).getByText("Buổi 2 Phân số")).toBeInTheDocument();
     expect(screen.getByText("Toán 6 cơ bản · v1 · 2 buổi")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mở chương trình mẫu →" })).toBeInTheDocument();
   });
