@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ProgressBar } from "@/components/hv";
+import { HvStateBlock, ProgressBar } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { Curriculum } from "../lib/teaching-store";
@@ -44,10 +44,13 @@ export function CurriculumCard({
         <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
         </div>
-        <p className="mt-2 text-[13.5px] text-ink-500">
-          Chưa có chương trình cho lớp {classTitle} — tạo danh sách bài để theo dõi tiến độ khóa.
-        </p>
-        <div className="mt-2.5">{editLink}</div>
+        <HvStateBlock
+          state="empty"
+          compact
+          className="mt-2"
+          title={`Chưa có chương trình cho lớp ${classTitle} — tạo danh sách bài để theo dõi tiến độ khóa.`}
+          action={editLink}
+        />
       </section>
     );
   }

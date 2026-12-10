@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { HvCard, HvPageHeader } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useClassesList } from "@/features/roster";
 import { cn, formatMoney } from "@/lib/utils";
 
@@ -52,21 +52,20 @@ export function CollectionsPage() {
   const { data: classesPage } = useClassesList({ status: "active" });
   const classes = classesPage?.items ?? [];
 
-  const { data: contactRows, isPending: contactPending } = useContactCollectionsList(
-    view === "contact" ? periodId : undefined,
-    { status },
-  );
-  const { data: classRows, isPending: classPending } = useClassCollectionsList(
-    view === "class" ? periodId : undefined,
-    { class_id: classId, status },
-  );
+  const contactQuery = useContactCollectionsList(view === "contact" ? periodId : undefined, {
+    status,
+  });
+  const classQuery = useClassCollectionsList(view === "class" ? periodId : undefined, {
+    class_id: classId,
+    status,
+  });
 
   if (!periodId) {
     return null;
   }
 
-  const rows = contactRows?.items ?? [];
-  const rowsByClass = classRows?.items ?? [];
+  const rows = contactQuery.data?.items ?? [];
+  const rowsByClass = classQuery.data?.items ?? [];
   const percent =
     summary && summary.total_due > 0
       ? Math.round((summary.total_paid / summary.total_due) * 100)
@@ -161,37 +160,64 @@ export function CollectionsPage() {
 
       {view === "contact" ? (
         <div className="flex flex-col gap-3">
-          {contactPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-          {!contactPending && rows.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Không có phụ huynh nào.
-            </HvCard>
-          ) : null}
-          {rows.map((row) => (
-            <ContactCollectionRow
-              key={row.contact_id}
-              row={row}
-              periodId={periodId}
-              onRecordPayment={setPayingContact}
+          {contactQuery.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải công nợ phụ huynh…" />
+          ) : contactQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được công nợ phụ huynh"
+              description="Kiểm tra kết nối rồi thử lại."
+              action={
+                <HvButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void contactQuery.refetch()}
+                >
+                  Thử lại
+                </HvButton>
+              }
             />
-          ))}
+          ) : rows.length === 0 ? (
+            <HvStateBlock state="empty" title="Không có phụ huynh nào." />
+          ) : (
+            rows.map((row) => (
+              <ContactCollectionRow
+                key={row.contact_id}
+                row={row}
+                periodId={periodId}
+                onRecordPayment={setPayingContact}
+              />
+            ))
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           {!classId ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Chọn một lớp để xem.
-            </HvCard>
-          ) : null}
-          {classId && classPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-          {classId && !classPending && rowsByClass.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Lớp này chưa có buổi học nào trong kỳ.
-            </HvCard>
-          ) : null}
-          {classId && rowsByClass.length > 0 ? (
+            <HvStateBlock state="empty" title="Chọn một lớp để xem." />
+          ) : classQuery.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải công nợ của lớp…" />
+          ) : classQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được công nợ của lớp"
+              description="Kiểm tra kết nối rồi thử lại."
+              action={
+                <HvButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void classQuery.refetch()}
+                >
+                  Thử lại
+                </HvButton>
+              }
+            />
+          ) : rowsByClass.length === 0 ? (
+            <HvStateBlock state="empty" title="Lớp này chưa có buổi học nào trong kỳ." />
+          ) : (
             <ClassCollectionGroup className={rowsByClass[0]!.class_name} rows={rowsByClass} />
-          ) : null}
+          )}
         </div>
       )}
 

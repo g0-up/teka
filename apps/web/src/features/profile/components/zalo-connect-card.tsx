@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { HvButton, HvCard, HvModal, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { useUnlinkZalo, useZaloStatus, zaloKeys } from "@/features/zalo";
 
 import { ZaloLinkModal } from "./zalo-link-modal";
@@ -66,18 +66,28 @@ export function ZaloConnectCard() {
       </p>
 
       {isPending ? (
-        <p className="mt-3.5 text-[13px] text-ink-500">Đang tải trạng thái kết nối…</p>
+        <HvStateBlock
+          state="loading"
+          compact
+          title="Đang tải trạng thái kết nối…"
+          className="mt-3.5"
+        />
       ) : null}
 
       {/* An unreadable status must not be drawn as "not connected": a teacher
           who is already linked would be invited to link a second time. */}
       {isError ? (
-        <div className="mt-3.5 flex flex-col items-start gap-2.5">
-          <p className="text-[12.5px] text-coral-600">Không tải được trạng thái kết nối Zalo.</p>
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        </div>
+        <HvStateBlock
+          state="error"
+          compact
+          title="Không tải được trạng thái kết nối Zalo"
+          className="mt-3.5"
+          action={
+            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+              Thử lại
+            </HvButton>
+          }
+        />
       ) : null}
 
       {!isPending && !isError && linked ? (

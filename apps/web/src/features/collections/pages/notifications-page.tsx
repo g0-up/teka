@@ -5,11 +5,12 @@ import {
   HvBadge,
   HvButton,
   HvCard,
+  HvConfirmDialog,
   HvPageHeader,
+  HvStateBlock,
   hvToast,
   type HvBadgeVariant,
 } from "@/components/hv";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useZaloStatus } from "@/features/zalo";
 import { canSendClassReports, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
@@ -155,7 +156,8 @@ export function NotificationsPage() {
     bulkSend.reset();
   }
 
-  const { data: ledger, isPending: ledgerPending } = useNotificationsList(periodId, { purpose });
+  const ledgerQuery = useNotificationsList(periodId, { purpose });
+  const { data: ledger, isPending: ledgerPending } = ledgerQuery;
   const markSent = useMarkNotificationsSent(periodId ?? "");
   const run = useNotificationRun(periodId, classId);
   const resumeRun = useResumeNotificationRun(periodId ?? "", classId);
@@ -413,11 +415,25 @@ export function NotificationsPage() {
             thông báo đã tạo cho kỳ này.
           </p>
           {ledgerPending ? (
-            <p className="text-[14px] text-ink-500">Đang tải…</p>
+            <HvStateBlock state="loading" title="Đang tải thông báo…" />
+          ) : ledgerQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được thông báo của kỳ này"
+              description="Kiểm tra kết nối rồi thử lại."
+              action={
+                <HvButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void ledgerQuery.refetch()}
+                >
+                  Thử lại
+                </HvButton>
+              }
+            />
           ) : (ledger?.length ?? 0) === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Chưa có thông báo nào cho kỳ này.
-            </HvCard>
+            <HvStateBlock state="empty" title="Chưa có thông báo nào cho kỳ này." />
           ) : (
             <HvCard variant="flat" className="flex flex-col divide-y divide-line-200">
               {(ledger ?? []).map((row) => (
@@ -533,18 +549,19 @@ export function NotificationsPage() {
         ) : null}
 
         {showEmptyState ? (
-          <HvCard variant="flat" className="flex flex-col items-center gap-3 py-6 text-center">
-            <p className="text-[13px] text-ink-500">Chưa có thông báo nào cho kỳ này.</p>
-            <HvButton variant="primary" onClick={generate} disabled={bulkSend.isPending}>
-              {bulkSend.isPending ? "Đang tạo…" : generateLabel[purpose]}
-            </HvButton>
-          </HvCard>
+          <HvStateBlock
+            state="empty"
+            title="Chưa có thông báo nào cho kỳ này."
+            action={
+              <HvButton variant="primary" onClick={generate} disabled={bulkSend.isPending}>
+                {bulkSend.isPending ? "Đang tạo…" : generateLabel[purpose]}
+              </HvButton>
+            }
+          />
         ) : null}
 
         {rows !== null && rows.length === 0 && !(bulkSend.data?.personal_queued_count ?? 0) ? (
-          <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-            Không có phụ huynh nào phù hợp.
-          </HvCard>
+          <HvStateBlock state="empty" title="Không có phụ huynh nào phù hợp." />
         ) : null}
 
         {rows ? (
@@ -560,7 +577,7 @@ export function NotificationsPage() {
           </div>
         ) : null}
 
-        <ConfirmDialog
+        <HvConfirmDialog
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
           title="Gửi tự động qua Zalo?"
@@ -604,18 +621,20 @@ export function NotificationsPage() {
               </span>
             )
           }
-          confirmLabel="Gửi"
+          confirmLabel={bulkSend.isPending ? "Đang xử lý…" : "Gửi"}
+          cancelLabel="Huỷ"
           pending={bulkSend.isPending}
           confirmDisabled={preview.isPending || overRunCap}
           onConfirm={sendPersonal}
         />
 
-        <ConfirmDialog
+        <HvConfirmDialog
           open={manualConfirmOpen}
           onOpenChange={setManualConfirmOpen}
           title="Tạo lại thủ công?"
           description="Kỳ này đã có lượt gửi tự động — tạo lại sẽ tạo tin copy-paste cho cả phụ huynh đã nhận qua Zalo. Tiếp tục?"
-          confirmLabel="Tạo lại"
+          confirmLabel={bulkSend.isPending ? "Đang xử lý…" : "Tạo lại"}
+          cancelLabel="Huỷ"
           pending={bulkSend.isPending}
           onConfirm={sendManual}
         />

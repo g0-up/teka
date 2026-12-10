@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { HvBadge, HvCard } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
 
 import type { ClassStaff } from "../schemas/roster-schemas";
 
@@ -28,26 +28,39 @@ export function SectionCard({
   );
 }
 
-/** Name + role badge per stint, with the shared loading / error / empty copy. */
+/** Name + role badge per stint, with the shared loading / error / empty states. */
 export function StaffList({
   staff,
   isPending,
   isError,
+  onRetry,
   emptyText,
 }: {
   staff: ClassStaff[];
   isPending: boolean;
   isError: boolean;
+  onRetry: () => void;
   emptyText: string;
 }) {
   if (isPending) {
-    return <p className="text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" compact title="Đang tải nhân sự lớp…" />;
   }
   if (isError) {
-    return <p className="text-[13px] text-coral-600">Không tải được nhân sự lớp.</p>;
+    return (
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được nhân sự lớp"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={onRetry}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
   }
   if (staff.length === 0) {
-    return <p className="text-[13px] text-ink-500">{emptyText}</p>;
+    return <HvStateBlock state="empty" compact title={emptyText} />;
   }
   return (
     <ul className="flex flex-col gap-2">

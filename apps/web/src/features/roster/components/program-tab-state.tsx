@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { HvStateBlock } from "@/components/hv";
+import { HvButton, HvStateBlock } from "@/components/hv";
 
 import type { ClassLesson, ClassProgram } from "../schemas/class-program-schemas";
 
@@ -22,7 +22,23 @@ export function ProgramTabState({
     return <HvStateBlock state="loading" title="Đang tải chương trình" />;
   }
   if (program.isError || lessons.isError) {
-    return <HvStateBlock state="error" title="Không tải được chương trình của lớp" />;
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được chương trình của lớp"
+        description="Kiểm tra kết nối rồi thử lại."
+        action={
+          <HvButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => void (program.isError ? program.refetch() : lessons.refetch())}
+          >
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
   }
   if (!program.data) {
     return (

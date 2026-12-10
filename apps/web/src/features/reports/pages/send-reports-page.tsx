@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvCard, HvPageHeader } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 
 import { useReportPeriods } from "../hooks/use-reports";
 import type { ReportPeriod } from "../schemas/reports-schemas";
@@ -41,7 +41,7 @@ function groupByTeacher(periods: ReportPeriod[]): TeacherGroup[] {
  * close/payment/roster affordances for the secretary.
  */
 export function SendReportsPage() {
-  const { data, isPending, isError } = useReportPeriods();
+  const { data, isPending, isError, refetch } = useReportPeriods();
 
   return (
     <div>
@@ -52,13 +52,20 @@ export function SendReportsPage() {
 
       <div className="mt-[18px] flex flex-col gap-4">
         {isPending ? (
-          <p className="text-[14px] text-ink-500">Đang tải…</p>
+          <HvStateBlock state="loading" title="Đang tải danh sách kỳ học phí…" />
         ) : isError ? (
-          <p className="text-[14px] text-ink-500">Không tải được danh sách kỳ học phí.</p>
+          <HvStateBlock
+            state="error"
+            title="Không tải được danh sách kỳ học phí"
+            description="Kiểm tra kết nối rồi thử lại."
+            action={
+              <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+                Thử lại
+              </HvButton>
+            }
+          />
         ) : (data?.items.length ?? 0) === 0 ? (
-          <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-            Chưa có kỳ học phí nào trong trung tâm.
-          </HvCard>
+          <HvStateBlock state="empty" title="Chưa có kỳ học phí nào trong trung tâm." />
         ) : (
           groupByTeacher(data?.items ?? []).map((group) => (
             <HvCard key={group.teacherId}>

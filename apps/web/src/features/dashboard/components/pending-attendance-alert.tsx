@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { hvButtonVariants } from "@/components/hv";
+import { HvButton, hvButtonVariants, HvStateBlock } from "@/components/hv";
 import { cn, formatSessionDate } from "@/lib/utils";
 
 import { usePendingSessions } from "../hooks/use-dashboard";
@@ -24,7 +24,7 @@ const dangerLinkButtonClassName = cn(
  * to fix.
  */
 export function PendingAttendanceAlert({ className }: { className?: string }) {
-  const { data: response, isPending, isError } = usePendingSessions();
+  const { data: response, isPending, isError, refetch } = usePendingSessions();
 
   if (isPending) {
     return null;
@@ -35,9 +35,17 @@ export function PendingAttendanceAlert({ className }: { className?: string }) {
   // caught-up state and hide that the safety check never ran (PRD R2 AC 3).
   if (isError) {
     return (
-      <p className={cn("text-[14px] font-semibold text-coral-600", className)}>
-        Không tải được danh sách buổi cần điểm danh
-      </p>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được danh sách buổi cần điểm danh"
+        className={className}
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   }
 

@@ -6,6 +6,7 @@ import {
   HvModal,
   HvSelect,
   type HvSelectOption,
+  HvStateBlock,
   hvToast,
 } from "@/components/hv";
 
@@ -55,7 +56,7 @@ export function MemberPermissionsDialog({
   onOpenChange,
   teacherId,
 }: MemberPermissionsDialogProps) {
-  const { data } = useCenterPermissions();
+  const { data, isError, refetch } = useCenterPermissions();
   const assignRole = useAssignMemberRole();
   const replaceOverrides = useReplaceMemberOverrides();
 
@@ -68,9 +69,27 @@ export function MemberPermissionsDialog({
     // the "Phân quyền" click never becomes a silent no-op.
     return (
       <HvModal open={open} onOpenChange={onOpenChange} title="Phân quyền">
-        <p className="text-[13px] text-ink-500">
-          {data ? "Không tìm thấy thành viên trong dữ liệu phân quyền." : "Đang tải phân quyền…"}
-        </p>
+        {data ? (
+          <HvStateBlock
+            state="empty"
+            compact
+            title="Không tìm thấy thành viên trong dữ liệu phân quyền."
+          />
+        ) : isError ? (
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được phân quyền"
+            description="Kiểm tra kết nối rồi thử lại."
+            action={
+              <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+                Thử lại
+              </HvButton>
+            }
+          />
+        ) : (
+          <HvStateBlock state="loading" compact title="Đang tải phân quyền…" />
+        )}
       </HvModal>
     );
   }

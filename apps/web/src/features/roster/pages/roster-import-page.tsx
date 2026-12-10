@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { HvButton, HvCard, HvPageHeader } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenter } from "@/features/center";
 import { apiErrorMessage } from "@/lib/api/errors";
 
@@ -23,13 +23,24 @@ import type { ImportErrorsPayload, ImportReport } from "../schemas/import-schema
  * body's `members` key; the API's own owner check is the real authorization.
  */
 export function RosterImportPage() {
-  const { data: center, isPending, isError } = useCenter();
+  const { data: center, isPending, isError, refetch } = useCenter();
 
   if (isPending) {
-    return <p className="text-[14px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải thông tin trung tâm…" />;
   }
   if (isError || !center) {
-    return <p className="text-[14px] text-ink-500">Không tải được thông tin trung tâm.</p>;
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được thông tin trung tâm."
+        description="Kiểm tra kết nối rồi thử lại."
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
   }
   if (!("members" in center)) {
     return (

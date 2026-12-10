@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvConfirmDialog, HvNotice, HvSelect, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  HvConfirmDialog,
+  HvNotice,
+  HvSelect,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { useTemplatesList, useVersions, versionLabel } from "@/features/library";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 
@@ -94,9 +101,23 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
   return (
     <SectionCard title="Chương trình học">
       {program.isPending ? (
-        <p className="text-[13px] text-ink-500">Đang tải…</p>
+        <HvStateBlock state="loading" compact title="Đang tải chương trình của lớp…" />
       ) : program.isError ? (
-        <p className="text-[13px] text-coral-600">Không tải được chương trình của lớp.</p>
+        <HvStateBlock
+          state="error"
+          compact
+          title="Không tải được chương trình của lớp"
+          action={
+            <HvButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => void program.refetch()}
+            >
+              Thử lại
+            </HvButton>
+          }
+        />
       ) : (
         <div className="flex flex-col gap-3">
           {program.data ? (

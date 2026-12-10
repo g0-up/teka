@@ -124,8 +124,37 @@ describe("ClassDetailPage", () => {
         HttpResponse.json(fail("NOT_FOUND", "class not found"), { status: 404 }),
       ),
     );
+    const user = userEvent.setup();
     renderPage("/classes/00000000-0000-4000-8000-000000000404");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Không tìm thấy lớp");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tìm thấy lớp");
+    expect(within(alert).queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+
+    await user.click(within(alert).getByRole("link", { name: "Về danh sách lớp học" }));
+    expect(await screen.findByText("class-list-stub")).toBeInTheDocument();
+  });
+
+  it("offers a retry that refetches when the class fails to load", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/classes/:id`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được lớp");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 
   it("copies the class code to the clipboard and confirms with a toast", async () => {

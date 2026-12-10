@@ -179,7 +179,8 @@ export function ClassEditWizard({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { data: klass, isPending, isError, error } = useClass(open ? classId : undefined);
+  const { data: klass, isPending, isError, error, refetch } = useClass(open ? classId : undefined);
+  const notFound = error instanceof ApiError && error.status === 404;
   const { isOwner } = useCenterContext();
   const selfId = useAuthStore((state) => state.user)?.id;
   const courseOptions = useCourseOptions(open);
@@ -453,15 +454,19 @@ export function ClassEditWizard({
       ) : isError || !klass ? (
         <HvStateBlock
           state="error"
-          title={
-            error instanceof ApiError && error.status === 404
-              ? "Không tìm thấy lớp"
-              : "Không tải được lớp"
-          }
+          title={notFound ? "Không tìm thấy lớp" : "Không tải được lớp"}
+          description={notFound ? undefined : "Kiểm tra kết nối rồi thử lại."}
           action={
-            <HvButton variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              Đóng
-            </HvButton>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {notFound ? null : (
+                <HvButton type="button" variant="ghost" size="sm" onClick={() => void refetch()}>
+                  Thử lại
+                </HvButton>
+              )}
+              <HvButton type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+                Đóng
+              </HvButton>
+            </div>
           }
         />
       ) : (

@@ -1,7 +1,7 @@
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { useState } from "react";
 
-import { HvSegmented, HvSelect } from "@/components/hv";
+import { HvSegmented, HvSelect, HvStateBlock } from "@/components/hv";
 import type { ColumnId, TaskId, TaskPropsExtra } from "@/lib/kanban";
 
 import type { BoardDndHandle } from "../hooks/use-board-dnd";
@@ -59,7 +59,7 @@ export function BoardMobile({
   const active = sorted.find((column) => column.id === activeColumnId) ?? sorted[0];
 
   if (!active) {
-    return <p className="py-6 text-center text-[13px] text-ink-500">Chưa có cột nào.</p>;
+    return <HvStateBlock state="empty" title="Chưa có cột nào." />;
   }
 
   const { activeTask } = dnd;

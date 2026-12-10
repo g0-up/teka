@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 import { mockViewport } from "@/test/viewport";
@@ -205,6 +205,51 @@ describe("StudentsPage tabs", () => {
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("link", { name: "Trần Minh Khôi" })).toBeInTheDocument();
     expect(within(table).queryByRole("link", { name: "Nguyễn Văn An" })).not.toBeInTheDocument();
+  });
+});
+
+describe("StudentsPage load states", () => {
+  it("shows a loading state while the students load", async () => {
+    server.use(
+      http.get(`${API_URL}/students`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderStudentsPage();
+
+    expect(await screen.findByText("Đang tải danh sách học sinh…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state in place of the table when no student matches", async () => {
+    server.use(http.get(`${API_URL}/students`, () => HttpResponse.json(ok([], listMeta(0)))));
+    renderStudentsPage();
+
+    expect(await screen.findByText("Không có học sinh nào.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry instead of claiming the roster is empty", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/students`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderStudentsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được danh sách học sinh");
+    expect(screen.queryByText("Không có học sinh nào.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });
 

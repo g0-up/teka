@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 
-import { HvButton, HvModal, HvSelect, hvToast } from "@/components/hv";
+import { HvButton, HvModal, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { useAuthStore } from "@/features/auth";
 import { useMemberDirectory } from "@/features/tasks";
@@ -127,9 +127,23 @@ export function InviteTeacherDialog({
               className="w-full"
             />
             {directory.isError ? (
-              <p className="text-[13px] text-coral-600">Không tải được danh sách thành viên.</p>
+              <HvStateBlock
+                state="error"
+                compact
+                title="Không tải được danh sách thành viên."
+                action={
+                  <HvButton
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void directory.refetch()}
+                  >
+                    Thử lại
+                  </HvButton>
+                }
+              />
             ) : candidates.length === 0 && directory.isSuccess ? (
-              <p className="text-[13px] text-ink-500">Không còn thành viên nào để mời.</p>
+              <HvStateBlock state="empty" compact title="Không còn thành viên nào để mời." />
             ) : null}
             <FieldError errors={teacherError ? [{ message: teacherError }] : []} />
           </Field>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
 import { useBackState } from "@/lib/hooks/use-back-state";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
@@ -45,10 +45,11 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
   const month = MONTH_PATTERN.test(rawMonth) ? rawMonth : thisMonth();
   const [year, monthNumber] = month.split("-").map(Number) as [number, number];
 
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useContactsInfinite({
-    query,
-    per_page: 50,
-  });
+  const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useContactsInfinite({
+      query,
+      per_page: 50,
+    });
   const contacts = data?.pages.flatMap((page) => page.items) ?? [];
   const total = data?.pages[data.pages.length - 1]?.meta.total ?? 0;
 
@@ -96,11 +97,21 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
         </div>
       </div>
 
-      {isPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-      {!isPending && contacts.length === 0 ? (
-        <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-          Không tìm thấy người liên hệ.
-        </HvCard>
+      {isPending ? <HvStateBlock state="loading" title="Đang tải người liên hệ…" /> : null}
+      {!isPending && isError ? (
+        <HvStateBlock
+          state="error"
+          title="Không tải được danh sách người liên hệ"
+          description="Kiểm tra kết nối rồi thử lại."
+          action={
+            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+              Thử lại
+            </HvButton>
+          }
+        />
+      ) : null}
+      {!isPending && !isError && contacts.length === 0 ? (
+        <HvStateBlock state="empty" title="Không tìm thấy người liên hệ." />
       ) : null}
 
       <ul className="flex flex-col gap-2" aria-label="Danh sách người liên hệ">

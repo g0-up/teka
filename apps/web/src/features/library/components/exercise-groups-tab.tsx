@@ -54,7 +54,19 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
   }
 
   if (groups.isPending) return <HvStateBlock state="loading" title="Đang tải nhóm bài tập" />;
-  if (groups.isError) return <HvStateBlock state="error" title="Không tải được nhóm bài tập" />;
+  if (groups.isError) {
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được nhóm bài tập"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void groups.refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
+  }
 
   const rows = groups.data ?? [];
 
@@ -64,7 +76,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
         Mỗi bài tập trong buổi mẫu gán vào một nhóm. Nhóm gắn theo phiên bản.
       </p>
       {rows.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có nhóm nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có nhóm nào." />
       ) : (
         <ul className="flex flex-col rounded-[var(--radius-lg)] border border-line-200 bg-white">
           {rows.map((group) => (

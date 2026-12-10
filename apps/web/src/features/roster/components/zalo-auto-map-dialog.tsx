@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvModal } from "@/components/hv";
+import { HvBadge, HvButton, HvModal, HvStateBlock } from "@/components/hv";
 import {
   useMatchZaloFriends,
   useSendZaloFriendRequest,
@@ -269,12 +269,21 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
     footer = <HvButton onClick={() => handleOpenChange(false)}>Đóng</HvButton>;
   } else if (contactsQuery.isError) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-ink-500">Không tải được danh sách người liên hệ.</p>
-        <HvButton size="sm" variant="ghost" onClick={() => void contactsQuery.refetch()}>
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được danh sách người liên hệ."
+        action={
+          <HvButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => void contactsQuery.refetch()}
+          >
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   } else if (sessionGone) {
     body = (
@@ -287,22 +296,29 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
     );
   } else if (match.isError) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-ink-500">Không đối chiếu được với Zalo.</p>
-        <HvButton
-          size="sm"
-          variant="ghost"
-          disabled={match.isPending}
-          onClick={() => startMatch((contactsData?.contacts ?? []).map((contact) => contact.phone))}
-        >
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không đối chiếu được với Zalo."
+        action={
+          <HvButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={match.isPending}
+            onClick={() =>
+              startMatch((contactsData?.contacts ?? []).map((contact) => contact.phone))
+            }
+          >
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   } else if (contactsData?.contacts.length === 0) {
-    body = <p className="text-[13px] text-ink-500">Tất cả người liên hệ đã được ghép.</p>;
+    body = <HvStateBlock state="empty" compact title="Tất cả người liên hệ đã được ghép." />;
   } else if (!groups) {
-    body = <p className="text-[13px] text-ink-500">Đang đối chiếu với danh bạ Zalo…</p>;
+    body = <HvStateBlock state="loading" compact title="Đang đối chiếu với danh bạ Zalo…" />;
   } else {
     body = (
       <div className="max-h-[55vh] overflow-y-auto">

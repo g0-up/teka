@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { HvButton, HvCard, HvTableScroll, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
@@ -263,7 +263,7 @@ export function ScoreSetsEditor({
         phiên bản, không qua khóa.
       </p>
       {groups.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có bộ điểm nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có bộ điểm nào." />
       ) : null}
       {groups.map((group, gi) => {
         const groupErrors = byGroup[gi];
@@ -300,7 +300,7 @@ export function ScoreSetsEditor({
               Mã là tên máy dùng trong bảng điểm của lớp; trọng số 0 nghĩa là không tính vào tổng.
             </p>
             {group.rows.length === 0 ? (
-              <p className="text-[14px] text-ink-500">Chưa có thành phần nào.</p>
+              <HvStateBlock state="empty" compact title="Chưa có thành phần nào." />
             ) : (
               <HvTableScroll aria-label="Bảng bộ điểm">
                 <table className="w-full min-w-[640px] border-collapse">
@@ -415,13 +415,13 @@ export function ScoreSetsReadOnly({ groups }: { groups: ScoreSetGroup[] }) {
   return (
     <section aria-label="Cơ cấu điểm" className="flex flex-col gap-3">
       {groups.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có bộ điểm nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có bộ điểm nào." />
       ) : (
         groups.map((group) => (
           <HvCard key={group.key} variant="flat" className="flex flex-col gap-2">
             <h3 className="font-display text-[15px] font-extrabold text-ink-900">{group.title}</h3>
             {group.components.length === 0 ? (
-              <p className="text-[14px] text-ink-500">Chưa có thành phần nào.</p>
+              <HvStateBlock state="empty" compact title="Chưa có thành phần nào." />
             ) : (
               <table className="w-full border-collapse text-[14px]">
                 <thead>

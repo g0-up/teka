@@ -1,4 +1,4 @@
-import { HvButton, hvToast } from "@/components/hv";
+import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
 import { formatPhoneLocal } from "@/lib/utils";
 
 import { useInvites, useRevokeInvite } from "../hooks/use-invitation";
@@ -14,7 +14,7 @@ export function InviteList() {
   const revokeMutation = useRevokeInvite();
 
   if (isPending) {
-    return <p className="text-[13px] text-ink-500">Đang tải lời mời…</p>;
+    return <HvStateBlock state="loading" compact title="Đang tải lời mời…" />;
   }
   if (isError) {
     return <p className="text-[13px] text-ink-500">Không tải được danh sách lời mời.</p>;

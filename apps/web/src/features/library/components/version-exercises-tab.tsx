@@ -1,6 +1,6 @@
 import { SearchIcon } from "lucide-react";
 
-import { HvStateBlock, HvTableScroll } from "@/components/hv";
+import { HvButton, HvStateBlock, HvTableScroll } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +32,19 @@ export function VersionExercisesTab({ version }: VersionExercisesTabProps) {
   const { query, setQuery, q } = useSearch();
 
   if (detail.isPending) return <HvStateBlock state="loading" title="Đang tải bài tập" />;
-  if (detail.isError) return <HvStateBlock state="error" title="Không tải được bài tập" />;
+  if (detail.isError) {
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được bài tập"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void detail.refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
+  }
 
   const byId = new Map<string, AggregatedExercise>();
   for (const lesson of detail.data.lessons) {

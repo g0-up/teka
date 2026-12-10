@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvSelect, HvTableScroll, hvToast } from "@/components/hv";
+import { HvButton, HvSelect, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useSearch } from "../hooks/use-search";
@@ -131,7 +131,7 @@ export function LessonExercises({
       </div>
 
       {lesson.exercises.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có bài tập nào trong buổi.</p>
+        <HvStateBlock state="empty" compact title="Chưa có bài tập nào trong buổi." />
       ) : (
         <HvTableScroll aria-label="Bài tập của buổi">
           <table className="w-full border-collapse text-left text-[14px]">
@@ -242,6 +242,7 @@ export function LessonExercises({
           items={pickerItems}
           isPending={catalog.isPending}
           isError={catalog.isError}
+          onRetry={() => void catalog.refetch()}
           getLabel={(exercise) => exercise.title}
           renderMeta={(exercise) => <CopyCodeButton code={exercise.code} />}
           onConfirm={addFromBank}

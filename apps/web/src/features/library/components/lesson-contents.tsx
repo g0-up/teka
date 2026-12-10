@@ -255,6 +255,7 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
           items={pickerItems}
           isPending={catalog.isPending}
           isError={catalog.isError}
+          onRetry={() => void catalog.refetch()}
           getLabel={(material) => material.title}
           renderMeta={(material) => (
             <HvBadge variant="neutral" size="sm">

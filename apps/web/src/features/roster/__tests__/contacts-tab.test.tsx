@@ -1,10 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -132,5 +132,48 @@ describe("StudentsPage contacts tab", () => {
       expect(within(list).queryByText(contactSingleChild.full_name)).not.toBeInTheDocument(),
     );
     expect(within(list).getByText(contactTwoChildren.full_name)).toBeInTheDocument();
+  });
+});
+
+describe("StudentsPage contacts tab load states", () => {
+  it("shows a loading state while the contacts load", async () => {
+    server.use(
+      http.get(`${API_URL}/contacts`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderContactsTab();
+
+    expect(await screen.findByText("Đang tải người liên hệ…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state when no contact matches", async () => {
+    server.use(http.get(`${API_URL}/contacts`, () => HttpResponse.json(ok([], listMeta(0)))));
+    renderContactsTab();
+
+    expect(await screen.findByText("Không tìm thấy người liên hệ.")).toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry instead of claiming no contact matches", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/contacts`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderContactsTab();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được danh sách người liên hệ");
+    expect(screen.queryByText("Không tìm thấy người liên hệ.")).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });

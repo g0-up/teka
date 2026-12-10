@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { HvButton } from "@/components/hv";
+import { HvButton, HvStateBlock } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
@@ -98,9 +98,9 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
         aria-label="Người liên hệ"
         className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200"
       >
-        {isFetching ? <p className="p-3 text-[13px] text-ink-500">Đang tìm…</p> : null}
+        {isFetching ? <HvStateBlock state="loading" compact title="Đang tìm…" /> : null}
         {!isFetching && contacts.length === 0 ? (
-          <p className="p-3 text-[13px] text-ink-500">Không tìm thấy người liên hệ.</p>
+          <HvStateBlock state="empty" compact title="Không tìm thấy người liên hệ." />
         ) : null}
         {contacts.map((contact) => (
           <button

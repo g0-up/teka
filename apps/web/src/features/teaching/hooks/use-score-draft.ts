@@ -52,6 +52,8 @@ export interface ScoreDraft {
   isSaving: boolean;
   isLoading: boolean;
   isError: boolean;
+  /** Re-runs the stored-scores query after a load error. */
+  reload: () => void;
   setRaw: (key: string, raw: string) => void;
   commit: (key: string, parsed: ParsedScore) => void;
   /** Send everything dirty now. Resolves `true` once nothing is left unsaved. */
@@ -298,6 +300,7 @@ export function useScoreDraft(sessionId: string, options: UseScoreDraftOptions):
     isSaving: saveMutation.isPending,
     isLoading: scoresQuery.isPending,
     isError: scoresQuery.isError,
+    reload: () => void scoresQuery.refetch(),
     setRaw,
     commit,
     flush,

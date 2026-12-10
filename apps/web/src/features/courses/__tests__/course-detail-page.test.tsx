@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import {
   libraryHandlers,
   resetLibraryStore,
 } from "@/features/library/__tests__/library-handlers";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, fail, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -204,9 +204,38 @@ describe("CourseDetailPage", () => {
     expect(screen.getByText("Chỉ chủ trung tâm xem được lịch sử thay đổi.")).toBeInTheDocument();
   });
 
-  it("shows the not-found block for an unknown course", async () => {
+  it("shows the not-found block with a way back and no retry for an unknown course", async () => {
+    const user = userEvent.setup();
     renderPage("/courses/00000000-0000-4000-8000-000000000404");
-    expect(await screen.findByText("Không tìm thấy khóa học")).toBeInTheDocument();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tìm thấy khóa học");
+    expect(within(alert).queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+
+    await user.click(within(alert).getByRole("link", { name: "Về danh sách khóa học" }));
+    expect(await screen.findByText("courses-list-stub")).toBeInTheDocument();
+  });
+
+  it("offers a retry that refetches when the course fails to load", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/courses/:id`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được khóa học");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 
   it("edits the course through the dialog and keeps the default template", async () => {

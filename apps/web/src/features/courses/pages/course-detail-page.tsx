@@ -107,15 +107,29 @@ export function CourseDetailPage() {
         state="error"
         title={notFound ? "Không tìm thấy khóa học" : "Không tải được khóa học"}
         description={
-          notFound ? "Khóa học có thể đã bị xoá hoặc đường dẫn không đúng." : "Thử tải lại trang."
+          notFound
+            ? "Khóa học có thể đã bị xoá hoặc đường dẫn không đúng."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to="/courses"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về danh sách khóa học
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void course.refetch()}
+              >
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to="/courses"
+              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            >
+              Về danh sách khóa học
+            </Link>
+          </div>
         }
       />
     );
@@ -535,22 +549,25 @@ function CourseHistory({ courseId }: { courseId: string }) {
     );
   }
   if (logs.isPending) {
-    return <p className="border-t border-line-100 py-2.5 text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" compact title="Đang tải lịch sử thay đổi…" />;
   }
   if (logs.isError) {
     return (
-      <p className="border-t border-line-100 py-2.5 text-[13px] text-ink-500">
-        Không tải được lịch sử thay đổi.
-      </p>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được lịch sử thay đổi"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void logs.refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   }
   const rows = logs.data.pages.flatMap((page) => page.items).filter((log) => log.status_code < 400);
   if (rows.length === 0) {
-    return (
-      <p className="border-t border-line-100 py-2.5 text-[13px] text-ink-500">
-        Chưa có thay đổi nào.
-      </p>
-    );
+    return <HvStateBlock state="empty" compact title="Chưa có thay đổi nào." />;
   }
   return (
     <ul>
@@ -876,9 +893,7 @@ function SetupView({
           );
         })}
         {!classes.isPending && classRows.length === 0 ? (
-          <div className="py-3.5 text-[13px] font-bold text-ink-500">
-            Chưa có lớp nào mở từ khóa này.
-          </div>
+          <HvStateBlock state="empty" compact title="Chưa có lớp nào mở từ khóa này." />
         ) : null}
       </div>
 
@@ -1026,9 +1041,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
         );
       })}
       {packs.length === 0 ? (
-        <div className="border-t border-line-100 py-2.5 text-[13px] font-bold text-ink-500">
-          Chưa có gói học phí.
-        </div>
+        <HvStateBlock state="empty" compact title="Chưa có gói học phí." />
       ) : null}
       {canEdit ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1147,7 +1160,15 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
         lessons.isPending ? (
           <HvStateBlock state="loading" title="Đang tải buổi học" />
         ) : lessons.isError ? (
-          <HvStateBlock state="error" title="Không tải được buổi học" />
+          <HvStateBlock
+            state="error"
+            title="Không tải được buổi học"
+            action={
+              <HvButton size="sm" variant="ghost" onClick={() => void lessons.refetch()}>
+                Thử lại
+              </HvButton>
+            }
+          />
         ) : (
           <HvTableScroll
             aria-label="Bảng buổi học của khóa"
@@ -1192,7 +1213,15 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
       ) : detail.isPending ? (
         <HvStateBlock state="loading" title="Đang tải chương trình mẫu" />
       ) : detail.isError ? (
-        <HvStateBlock state="error" title="Không tải được chương trình mẫu" />
+        <HvStateBlock
+          state="error"
+          title="Không tải được chương trình mẫu"
+          action={
+            <HvButton size="sm" variant="ghost" onClick={() => void detail.refetch()}>
+              Thử lại
+            </HvButton>
+          }
+        />
       ) : sub === "exercises" ? (
         <TemplateExercises lessons={detail.data.lessons} />
       ) : (
@@ -1220,6 +1249,9 @@ function TemplateExercises({ lessons }: { lessons: VersionLessons }) {
       rows.set(exercise.id, row);
     }
   }
+  if (rows.size === 0) {
+    return <HvStateBlock state="empty" title="Chưa có bài tập mẫu." className="mt-3" />;
+  }
   return (
     <HvTableScroll aria-label="Bảng bài tập của khóa" className={cn(tableCardClassName, "mt-3")}>
       <table className="w-full min-w-[700px] border-collapse text-left text-[13.5px]">
@@ -1234,16 +1266,6 @@ function TemplateExercises({ lessons }: { lessons: VersionLessons }) {
           </tr>
         </thead>
         <tbody>
-          {rows.size === 0 ? (
-            <tr>
-              <td
-                colSpan={6}
-                className="border-t border-line-100 p-[30px] text-center font-bold text-ink-500"
-              >
-                Chưa có bài tập mẫu.
-              </td>
-            </tr>
-          ) : null}
           {[...rows.values()].map(({ exercise, used }, index) => (
             <tr key={exercise.id} className="hover:bg-cream-100">
               <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
@@ -1284,6 +1306,9 @@ function TemplateMaterials({ lessons }: { lessons: VersionLessons }) {
       rows.set(material.id, row);
     }
   }
+  if (rows.size === 0) {
+    return <HvStateBlock state="empty" title="Chưa có tài liệu mẫu." className="mt-3" />;
+  }
   return (
     <HvTableScroll aria-label="Bảng tài liệu của khóa" className={cn(tableCardClassName, "mt-3")}>
       <table className="w-full min-w-[660px] border-collapse text-left text-[13.5px]">
@@ -1297,16 +1322,6 @@ function TemplateMaterials({ lessons }: { lessons: VersionLessons }) {
           </tr>
         </thead>
         <tbody>
-          {rows.size === 0 ? (
-            <tr>
-              <td
-                colSpan={5}
-                className="border-t border-line-100 p-[30px] text-center font-bold text-ink-500"
-              >
-                Chưa có tài liệu mẫu.
-              </td>
-            </tr>
-          ) : null}
           {[...rows.values()].map(({ material, used }, index) => (
             <tr key={material.id} className="hover:bg-cream-100">
               <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
@@ -1356,6 +1371,9 @@ function ClassesTab({ course }: { course: Course }) {
     );
   }
   const classes = list.data.items;
+  if (classes.length === 0) {
+    return <HvStateBlock state="empty" title="Chưa có lớp nào mở từ khóa này." className="mt-3" />;
+  }
 
   return (
     <HvTableScroll aria-label="Bảng lớp dùng khóa" className={cn(tableCardClassName, "mt-3")}>
@@ -1369,16 +1387,6 @@ function ClassesTab({ course }: { course: Course }) {
           </tr>
         </thead>
         <tbody>
-          {classes.length === 0 ? (
-            <tr>
-              <td
-                colSpan={4}
-                className="border-t border-line-100 p-[30px] text-center font-bold text-ink-500"
-              >
-                Chưa có lớp nào mở từ khóa này.
-              </td>
-            </tr>
-          ) : null}
           {classes.map((klass) => {
             const version = byClass.get(klass.id);
             const inherited = !version || version.id === course.default_template_version_id;

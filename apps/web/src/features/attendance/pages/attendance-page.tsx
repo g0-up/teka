@@ -7,7 +7,7 @@ import {
   type BlockerFunction,
 } from "react-router";
 
-import { HvButton, HvModal, hvToast } from "@/components/hv";
+import { HvButton, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import { useSession } from "@/features/sessions";
@@ -101,11 +101,17 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   // Back on the list, the class choice and class filters from the query string survive.
   const location = useLocation();
 
-  const { data: session, isPending: sessionPending, isError: sessionError } = useSession(sessionId);
+  const {
+    data: session,
+    isPending: sessionPending,
+    isError: sessionError,
+    refetch: refetchSession,
+  } = useSession(sessionId);
   const {
     data: roster,
     isPending: rosterPending,
     isError: rosterError,
+    refetch: refetchRoster,
   } = useSessionRoster(sessionId);
   const { data: period } = usePeriodForDate(session?.session_date);
   const saveMutation = useSaveAttendance(sessionId ?? "");
@@ -242,12 +248,29 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   }
 
   if (sessionPending || rosterPending) {
-    return <p className="p-4 text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải buổi học…" />;
   }
 
   if (sessionError || rosterError || !session || !roster) {
     return (
-      <p className="p-4 text-[14px] font-semibold text-coral-600">Không tải được buổi học này.</p>
+      <HvStateBlock
+        state="error"
+        title="Không tải được buổi học này"
+        description="Kiểm tra kết nối rồi thử lại."
+        action={
+          <HvButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              if (sessionError) void refetchSession();
+              if (rosterError) void refetchRoster();
+            }}
+          >
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   }
 

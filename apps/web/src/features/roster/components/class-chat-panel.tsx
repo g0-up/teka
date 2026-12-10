@@ -65,11 +65,30 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
     return <HvStateBlock state="loading" title="Đang tải tin nhắn" />;
   }
   if (messages.isError) {
-    const reason =
-      messages.error instanceof ApiError
-        ? messages.error.message
-        : "Không tải được tin nhắn. Thử lại sau.";
-    return <HvStateBlock state="error" title="Không mở được chat lớp" description={reason} />;
+    // The API answers 403 once the caller no longer holds a stint on the class;
+    // retrying cannot change that, so only other failures offer "Thử lại".
+    const forbidden = messages.error instanceof ApiError && messages.error.status === 403;
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không mở được chat lớp"
+        description={
+          forbidden ? "Bạn không còn phụ trách lớp này." : "Kiểm tra kết nối rồi thử lại."
+        }
+        action={
+          forbidden ? undefined : (
+            <HvButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => void messages.refetch()}
+            >
+              Thử lại
+            </HvButton>
+          )
+        }
+      />
+    );
   }
 
   return (
@@ -88,7 +107,7 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
       ) : null}
 
       {thread.length === 0 ? (
-        <p className="text-[13px] text-ink-500">Chưa có tin nhắn nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có tin nhắn nào." />
       ) : (
         <ul className="flex flex-col gap-2">
           {thread.map((message) => {

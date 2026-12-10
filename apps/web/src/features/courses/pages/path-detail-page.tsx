@@ -48,15 +48,24 @@ export function PathDetailPage() {
         state="error"
         title={notFound ? "Không tìm thấy lộ trình" : "Không tải được lộ trình"}
         description={
-          notFound ? "Lộ trình có thể đã bị xoá hoặc đường dẫn không đúng." : "Thử tải lại trang."
+          notFound
+            ? "Lộ trình có thể đã bị xoá hoặc đường dẫn không đúng."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to="/paths"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về danh sách lộ trình
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton type="button" size="sm" variant="ghost" onClick={() => void path.refetch()}>
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to="/paths"
+              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            >
+              Về danh sách lộ trình
+            </Link>
+          </div>
         }
       />
     );

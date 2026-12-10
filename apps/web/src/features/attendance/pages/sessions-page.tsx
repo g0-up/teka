@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
-import { HvCard, HvPageHeader } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
 import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
@@ -58,7 +58,8 @@ export function SessionsPage() {
   const [windowCenter, setWindowCenter] = useState(localTodayIso);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  const { data: classesPage } = useClassesList({ status: "active", per_page: 100 });
+  const classesQuery = useClassesList({ status: "active", per_page: 100 });
+  const classesPage = classesQuery.data;
   const classes = classesPage?.items ?? [];
   // The filters narrow which pills render; selection, the deep link and the
   // empty state all read the unfiltered list, so filtering never changes the
@@ -78,10 +79,11 @@ export function SessionsPage() {
     urlClassId && classes.some((cls) => cls.id === urlClassId) ? urlClassId : null;
   const selectedClassId = explicitClassId ?? linkedClassId ?? classes[0]?.id ?? null;
 
-  const { data: sessions, isPending } = useSessionsList(selectedClassId ?? undefined, {
+  const sessionsQuery = useSessionsList(selectedClassId ?? undefined, {
     from: addDaysIso(windowCenter, -WINDOW_RADIUS_DAYS),
     to: addDaysIso(windowCenter, WINDOW_RADIUS_DAYS),
   });
+  const sessions = sessionsQuery.data;
   const allSessions = sessions ?? [];
   const todayStr = localTodayIso();
 
@@ -125,10 +127,29 @@ export function SessionsPage() {
           description="Mặc định cả lớp đúng giờ — chỉ chạm vào bạn muộn hoặc vắng, rồi xác nhận."
         />
 
-        {classes.length === 0 ? (
-          <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-            Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh.
-          </HvCard>
+        {classesQuery.isPending ? (
+          <HvStateBlock state="loading" title="Đang tải danh sách lớp…" />
+        ) : classesQuery.isError ? (
+          <HvStateBlock
+            state="error"
+            title="Không tải được danh sách lớp"
+            description="Kiểm tra kết nối rồi thử lại."
+            action={
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void classesQuery.refetch()}
+              >
+                Thử lại
+              </HvButton>
+            }
+          />
+        ) : classes.length === 0 ? (
+          <HvStateBlock
+            state="empty"
+            title="Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh."
+          />
         ) : (
           // Same filter card as /classes, with the class pills in place of
           // its status chips.
@@ -158,12 +179,26 @@ export function SessionsPage() {
               : "flex lg:w-[360px] lg:shrink-0",
           )}
         >
-          {isPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-
-          {!isPending && selectedClassId && allSessions.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Không có buổi học nào quanh thời điểm này.
-            </HvCard>
+          {!selectedClassId ? null : sessionsQuery.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải buổi học…" />
+          ) : sessionsQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được buổi học"
+              description="Kiểm tra kết nối rồi thử lại."
+              action={
+                <HvButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void sessionsQuery.refetch()}
+                >
+                  Thử lại
+                </HvButton>
+              }
+            />
+          ) : allSessions.length === 0 ? (
+            <HvStateBlock state="empty" title="Không có buổi học nào quanh thời điểm này." />
           ) : null}
 
           {allSessions.length > 0 ? (

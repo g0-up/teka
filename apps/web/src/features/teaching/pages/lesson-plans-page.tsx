@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 
-import { HvPageHeader, hvToast } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { currentMonth, useClassesList } from "@/features/roster";
 import { listClassSessions, sessionsKeys } from "@/features/sessions";
@@ -30,7 +30,8 @@ export function LessonPlansPage() {
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
 
   const month = currentMonth();
-  const { data: classesPage } = useClassesList({ status: "active", per_page: 100 });
+  const classesQuery = useClassesList({ status: "active", per_page: 100 });
+  const classesPage = classesQuery.data;
   const classes = classesPage?.items ?? [];
 
   // Held-session counts drive which lesson is "buổi tới" per class — the
@@ -157,10 +158,26 @@ export function LessonPlansPage() {
         }
       />
 
-      {queue.length === 0 ? (
-        <div className="rounded-[24px] bg-white p-6 text-center text-[13px] text-ink-500 shadow-soft-md">
-          Chưa có lớp nào đang hoạt động.
-        </div>
+      {classesQuery.isPending ? (
+        <HvStateBlock state="loading" title="Đang tải danh sách lớp…" />
+      ) : classesQuery.isError ? (
+        <HvStateBlock
+          state="error"
+          title="Không tải được danh sách lớp"
+          description="Kiểm tra kết nối rồi thử lại."
+          action={
+            <HvButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => void classesQuery.refetch()}
+            >
+              Thử lại
+            </HvButton>
+          }
+        />
+      ) : queue.length === 0 ? (
+        <HvStateBlock state="empty" title="Chưa có lớp nào đang hoạt động." />
       ) : (
         <div className="flex flex-wrap items-start gap-4">
           <ReviewQueueTable

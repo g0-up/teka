@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   HvBadge,
+  HvButton,
   HvNotice,
   HvPageHeader,
   HvSegmented,
@@ -59,15 +60,33 @@ export function TemplateLessonPage() {
         state="error"
         title={notFound ? "Không tìm thấy buổi học mẫu" : "Không tải được buổi học"}
         description={
-          notFound ? "Buổi học có thể đã bị xoá hoặc đường dẫn không đúng." : "Thử tải lại trang."
+          notFound
+            ? "Buổi học có thể đã bị xoá hoặc đường dẫn không đúng."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to={`/library/templates/${id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về chương trình mẫu
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (template.isError) void template.refetch();
+                  if (versions.isError) void versions.refetch();
+                  if (lesson.isError) void lesson.refetch();
+                }}
+              >
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to={`/library/templates/${id}`}
+              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            >
+              Về chương trình mẫu
+            </Link>
+          </div>
         }
       />
     );

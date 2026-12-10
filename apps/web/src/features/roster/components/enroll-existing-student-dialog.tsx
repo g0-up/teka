@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { HvButton, HvModal, hvToast } from "@/components/hv";
+import { HvButton, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatMoney, localTodayIso } from "@/lib/utils";
@@ -190,12 +190,12 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
                     </p>
                   ) : null}
                   {search.isFetching ? (
-                    <p className="p-3 text-[13px] text-ink-500">Đang tìm…</p>
+                    <HvStateBlock state="loading" compact title="Đang tìm…" />
                   ) : null}
                   {debouncedQuery.trim().length >= 2 &&
                   !search.isFetching &&
                   students.length === 0 ? (
-                    <p className="p-3 text-[13px] text-ink-500">Không tìm thấy học sinh.</p>
+                    <HvStateBlock state="empty" compact title="Không tìm thấy học sinh." />
                   ) : null}
                   {expanded ? (
                     <div id={LISTBOX_ID} role="listbox" aria-label="Học sinh">

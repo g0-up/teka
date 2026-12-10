@@ -1,5 +1,7 @@
 import { Navigate } from "react-router";
 
+import { HvButton, HvStateBlock } from "@/components/hv";
+
 import { useCurrentPeriod } from "../hooks/use-billing";
 
 /**
@@ -8,17 +10,24 @@ import { useCurrentPeriod } from "../hooks/use-billing";
  * create-or-get for today's calendar month, so this always lands somewhere.
  */
 export function BillingIndexRedirect() {
-  const { data: period, isPending, isError } = useCurrentPeriod();
+  const { data: period, isPending, isError, refetch } = useCurrentPeriod();
 
   if (isPending) {
-    return <p className="p-4 text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải kỳ thu học phí…" />;
   }
 
   if (isError || !period) {
     return (
-      <p className="p-4 text-[14px] font-semibold text-coral-600">
-        Không tải được kỳ thu học phí hiện tại.
-      </p>
+      <HvStateBlock
+        state="error"
+        title="Không tải được kỳ thu học phí hiện tại"
+        description="Kiểm tra kết nối rồi thử lại."
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   }
 

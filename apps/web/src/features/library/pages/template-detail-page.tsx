@@ -91,15 +91,30 @@ export function TemplateDetailPage() {
         description={
           notFound
             ? "Chương trình có thể đã bị xoá hoặc đường dẫn không đúng."
-            : "Thử tải lại trang."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to="/library"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về kho học liệu
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (template.isError) void template.refetch();
+                  if (versions.isError) void versions.refetch();
+                }}
+              >
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to="/library"
+              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            >
+              Về kho học liệu
+            </Link>
+          </div>
         }
       />
     );

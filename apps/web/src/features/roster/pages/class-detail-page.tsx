@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
+import { HvButton, HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { localTodayIso } from "@/lib/utils";
@@ -69,15 +69,29 @@ export function ClassDetailPage() {
         state="error"
         title={notFound ? "Không tìm thấy lớp" : "Không tải được lớp"}
         description={
-          notFound ? "Lớp có thể đã bị xoá hoặc đường dẫn không đúng." : "Thử tải lại trang."
+          notFound
+            ? "Lớp có thể đã bị xoá hoặc đường dẫn không đúng."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to="/classes"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về danh sách lớp học
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void klass.refetch()}
+              >
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to="/classes"
+              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            >
+              Về danh sách lớp học
+            </Link>
+          </div>
         }
       />
     );

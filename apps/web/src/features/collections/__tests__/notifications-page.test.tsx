@@ -121,6 +121,32 @@ describe("NotificationsPage member gating (D8)", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 
+  it("shows a static error with a retry when the read-only ledger cannot load", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh" })),
+      ),
+      http.get(`${API_URL}/billing-periods/:id/notifications`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được thông báo của kỳ này");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Chưa có thông báo nào cho kỳ này.")).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
+  });
+
   it("keeps the full send UI for a member holding reports.send", async () => {
     server.use(
       http.get(`${API_URL}/centers/me`, () =>

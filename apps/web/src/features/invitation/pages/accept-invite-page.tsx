@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
-import { HvButton, HvCard, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/errors";
@@ -61,7 +61,7 @@ export function AcceptInvitePage() {
     return <InviteError />;
   }
   if (isPending || !preview) {
-    return <p className="text-center text-[14px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải lời mời…" />;
   }
 
   return (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton } from "@/components/hv";
+import { HvBadge, HvButton, HvStateBlock } from "@/components/hv";
 
 import { useClassInvitations } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
@@ -43,6 +43,7 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
         staff={activeStaff}
         isPending={staff.isPending}
         isError={staff.isError}
+        onRetry={() => void staff.refetch()}
         emptyText="Lớp chưa có giáo viên."
       />
 
@@ -57,12 +58,32 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
               Xem lời mời
             </Link>
           </div>
-          {invitations.isError ? (
-            <p className="mt-1 text-[13px] text-coral-600">Không tải được lời mời.</p>
+          {invitations.isPending ? (
+            <HvStateBlock state="loading" compact title="Đang tải lời mời…" className="mt-1" />
+          ) : invitations.isError ? (
+            <HvStateBlock
+              state="error"
+              compact
+              title="Không tải được lời mời"
+              className="mt-1"
+              action={
+                <HvButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void invitations.refetch()}
+                >
+                  Thử lại
+                </HvButton>
+              }
+            />
           ) : open.length === 0 ? (
-            <p className="mt-1 text-[13px] text-ink-500">
-              {invitations.isPending ? "Đang tải…" : "Không có lời mời nào đang mở."}
-            </p>
+            <HvStateBlock
+              state="empty"
+              compact
+              title="Không có lời mời nào đang mở."
+              className="mt-1"
+            />
           ) : (
             <ul className="mt-1 flex flex-col gap-2">
               {open.map((item) => (

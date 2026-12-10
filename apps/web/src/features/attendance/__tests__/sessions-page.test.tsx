@@ -1,13 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
 import type { Class, Schedule } from "@/features/roster";
 import type { Session } from "@/features/sessions";
 import { formatSessionDate, localTodayIso } from "@/lib/utils";
-import { API_URL, listMeta, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -392,5 +392,71 @@ describe("SessionsPage", () => {
 
     expect(screen.getByRole("tab", { name: "Toán 7B" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Văn 6A" })).toHaveAttribute("aria-selected", "false");
+  });
+});
+
+describe("SessionsPage load states", () => {
+  it("shows a loading state while the classes load", async () => {
+    server.use(
+      http.get(`${API_URL}/classes`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderSessionsPage();
+
+    expect(await screen.findByText("Đang tải danh sách lớp…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state when the center has no active class", async () => {
+    server.use(http.get(`${API_URL}/classes`, () => HttpResponse.json(ok([], listMeta(0)))));
+    renderSessionsPage();
+
+    expect(
+      await screen.findByText("Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry that refetches the classes", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/classes`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderSessionsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được danh sách lớp");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
+  });
+
+  it("shows a static error with a retry when the sessions of the class cannot load", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/classes/:classId/sessions`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderSessionsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được buổi học");
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });

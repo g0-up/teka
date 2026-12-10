@@ -17,6 +17,8 @@ export interface BankPickerModalProps<T extends { id: string }> {
   items: T[] | undefined;
   isPending: boolean;
   isError: boolean;
+  /** Re-runs the catalog query after a load error. */
+  onRetry: () => void;
   getLabel: (item: T) => string;
   renderMeta?: (item: T) => ReactNode;
   onConfirm: (items: T[]) => void;
@@ -39,6 +41,7 @@ export function BankPickerModal<T extends { id: string }>({
   items,
   isPending,
   isError,
+  onRetry,
   getLabel,
   renderMeta,
   onConfirm,
@@ -109,7 +112,16 @@ export function BankPickerModal<T extends { id: string }>({
         {isPending ? (
           <HvStateBlock state="loading" title={`Đang tải ${noun}`} compact />
         ) : isError ? (
-          <HvStateBlock state="error" title={`Không tải được ${noun}`} compact />
+          <HvStateBlock
+            state="error"
+            title={`Không tải được ${noun}`}
+            compact
+            action={
+              <HvButton type="button" size="sm" variant="ghost" onClick={onRetry}>
+                Thử lại
+              </HvButton>
+            }
+          />
         ) : !items || items.length === 0 ? (
           <HvStateBlock
             state="empty"

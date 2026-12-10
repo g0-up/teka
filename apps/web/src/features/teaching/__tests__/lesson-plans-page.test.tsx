@@ -1,10 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import {
   classWithSchedule,
   resetRosterStore,
@@ -84,6 +84,49 @@ describe("LessonPlansPage queue", () => {
     expect(screen.getByText("Hiểu số thập phân")).toBeInTheDocument();
     expect(screen.getByText("Luyện tập 30'")).toBeInTheDocument();
     expect(screen.getByText("Phiếu 12")).toBeInTheDocument();
+  });
+});
+
+describe("LessonPlansPage load states", () => {
+  it("shows a loading state while the classes load", async () => {
+    server.use(
+      http.get(`${API_URL}/classes`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText("Đang tải danh sách lớp…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state when the center has no active class", async () => {
+    server.use(http.get(`${API_URL}/classes`, () => HttpResponse.json(ok([], listMeta(0)))));
+    renderPage();
+
+    expect(await screen.findByText("Chưa có lớp nào đang hoạt động.")).toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry instead of claiming no class is active", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/classes`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được danh sách lớp");
+    expect(screen.queryByText("Chưa có lớp nào đang hoạt động.")).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });
 

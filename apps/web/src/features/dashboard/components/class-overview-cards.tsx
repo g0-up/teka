@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, ProgressBar } from "@/components/hv";
-import { Spinner } from "@/components/shared/spinner";
+import { HvBadge, HvButton, HvStateBlock, ProgressBar } from "@/components/hv";
 import { useCurrentPeriod } from "@/features/billing";
 import { formatScheduleSummary, useClassesList, type Class } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
@@ -98,6 +97,7 @@ export function ClassOverviewCards({ className }: { className?: string }) {
     data: classesPage,
     isPending,
     isError,
+    refetch,
   } = useClassesList({ status: "active", per_page: 100 });
   const classes = classesPage?.items ?? [];
   const sessionQueries = useClassPeriodSessions(classes, period);
@@ -107,20 +107,30 @@ export function ClassOverviewCards({ className }: { className?: string }) {
     <section className={className}>
       <h2 className="font-display text-[19px] font-bold text-ink-900">Lớp của bạn</h2>
       {isPending ? (
-        <div className="mt-3 flex justify-center py-6">
-          <Spinner className="size-5" />
-        </div>
+        <HvStateBlock state="loading" title="Đang tải danh sách lớp…" className="mt-3" />
       ) : isError ? (
-        <p className="mt-3 text-[14px] font-semibold text-coral-600">
-          Không tải được danh sách lớp
-        </p>
+        <HvStateBlock
+          state="error"
+          title="Không tải được danh sách lớp"
+          description="Kiểm tra kết nối rồi thử lại."
+          className="mt-3"
+          action={
+            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+              Thử lại
+            </HvButton>
+          }
+        />
       ) : classes.length === 0 ? (
-        <p className="mt-3 text-[14px] text-ink-500">
-          {/* The hint sends the owner to the class catalog to create the first class. */}
-          {isOwner
-            ? 'Chưa có lớp nào — tạo lớp đầu tiên ở mục "Danh mục lớp".'
-            : "Chưa có lớp nào."}
-        </p>
+        // The hint sends the owner to the class catalog to create the first class.
+        <HvStateBlock
+          state="empty"
+          className="mt-3"
+          title={
+            isOwner
+              ? 'Chưa có lớp nào — tạo lớp đầu tiên ở mục "Danh mục lớp".'
+              : "Chưa có lớp nào."
+          }
+        />
       ) : (
         <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[14px]">
           {classes.map((cls, index) => (

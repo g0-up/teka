@@ -311,6 +311,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
               rosterRows={rosterQuery.data?.rows ?? []}
               rosterPending={rosterQuery.isPending}
               rosterError={rosterQuery.isError}
+              onRosterRetry={() => void rosterQuery.refetch()}
               sessionLabel={sessionLabel}
               canWrite={canWrite}
               onDirtyChange={handleEntryDirtyChange}
@@ -323,7 +324,21 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
               {rosterQuery.isPending ? (
                 <HvStateBlock state="loading" compact title="Đang tải danh sách học sinh…" />
               ) : rosterQuery.isError ? (
-                <HvStateBlock state="error" compact title="Không tải được danh sách học sinh." />
+                <HvStateBlock
+                  state="error"
+                  compact
+                  title="Không tải được danh sách học sinh."
+                  action={
+                    <HvButton
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void rosterQuery.refetch()}
+                    >
+                      Thử lại
+                    </HvButton>
+                  }
+                />
               ) : (
                 <div className="flex max-h-[280px] flex-col gap-1 overflow-y-auto">
                   {rosterQuery.data.rows.map((row) => {

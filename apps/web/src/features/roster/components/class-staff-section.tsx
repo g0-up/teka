@@ -1,6 +1,14 @@
 import { useState } from "react";
 
-import { HvBadge, HvButton, HvCard, HvModal, HvSelect, hvToast } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvModal,
+  HvSelect,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { useCenter, useCenterContext, type CenterMember } from "@/features/center";
 import { apiErrorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/utils/format";
@@ -26,7 +34,7 @@ function isActive(staff: ClassStaff): boolean {
 export function ClassStaffSection({ classId }: { classId: string }) {
   const { isOwner } = useCenterContext();
   const { data: center } = useCenter();
-  const { data: staff, isPending, isError } = useClassStaff(classId, isOwner);
+  const { data: staff, isPending, isError, refetch } = useClassStaff(classId, isOwner);
 
   if (!isOwner) {
     return null;
@@ -38,9 +46,19 @@ export function ClassStaffSection({ classId }: { classId: string }) {
     <HvCard className="max-w-[640px]">
       <p className="font-display text-[16px] font-bold text-ink-900">Nhân sự lớp</p>
       {isPending ? (
-        <p className="mt-2 text-[13px] text-ink-500">Đang tải…</p>
+        <HvStateBlock state="loading" compact title="Đang tải nhân sự lớp…" className="mt-2" />
       ) : isError || !staff ? (
-        <p className="mt-2 text-[13px] text-coral-600">Không tải được nhân sự lớp.</p>
+        <HvStateBlock
+          state="error"
+          compact
+          title="Không tải được nhân sự lớp"
+          className="mt-2"
+          action={
+            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+              Thử lại
+            </HvButton>
+          }
+        />
       ) : (
         <ClassStaffBody classId={classId} staff={staff} members={members} />
       )}

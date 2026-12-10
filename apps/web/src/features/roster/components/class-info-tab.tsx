@@ -93,6 +93,7 @@ export function ClassInfoTab({
           staff={hocVu}
           isPending={staff.isPending}
           isError={staff.isError}
+          onRetry={() => void staff.refetch()}
           emptyText="Chưa gán học vụ cho lớp."
         />
       </SectionCard>

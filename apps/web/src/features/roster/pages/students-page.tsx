@@ -4,9 +4,9 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import {
   HvButton,
   hvButtonVariants,
-  HvCard,
   HvNotice,
   HvPageHeader,
+  HvStateBlock,
   hvToast,
 } from "@/components/hv";
 import { Input } from "@/components/ui/input";
@@ -171,6 +171,8 @@ function StudentsPageContent() {
   const {
     data: studentsPages,
     isPending,
+    isError,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -391,32 +393,44 @@ function StudentsPageContent() {
       ) : (
         <>
           {isPending && (!isByClassTab || effectiveClassId) ? (
-            <p className="text-[13px] text-ink-500">Đang tải…</p>
+            <HvStateBlock state="loading" title="Đang tải danh sách học sinh…" />
           ) : null}
-          {!isPending && students.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Không có học sinh nào.
-            </HvCard>
+          {!isPending && isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được danh sách học sinh"
+              description="Kiểm tra kết nối rồi thử lại."
+              action={
+                <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+                  Thử lại
+                </HvButton>
+              }
+            />
+          ) : null}
+          {!isPending && !isError && students.length === 0 ? (
+            <HvStateBlock state="empty" title="Không có học sinh nào." />
           ) : null}
 
-          <RosterTable
-            variant={isUnenrolledTab ? "unenrolled" : isByClassTab ? "students" : "all"}
-            students={students}
-            monthNumber={monthNumber}
-            enrollmentStartLabel={enrollmentStartLabel}
-            monthSessionCount={monthSessionCount}
-            canManage={canManageStudents}
-            canOpenContact={canSeeContacts}
-            onEnroll={(student) => {
-              setEnrollFromWizard(false);
-              setEnrolling(student);
-            }}
-            onEdit={(student) => {
-              setEditingStudent(student);
-              setStudentDialogOpen(true);
-            }}
-            onAnonymize={setAnonymizing}
-          />
+          {students.length > 0 ? (
+            <RosterTable
+              variant={isUnenrolledTab ? "unenrolled" : isByClassTab ? "students" : "all"}
+              students={students}
+              monthNumber={monthNumber}
+              enrollmentStartLabel={enrollmentStartLabel}
+              monthSessionCount={monthSessionCount}
+              canManage={canManageStudents}
+              canOpenContact={canSeeContacts}
+              onEnroll={(student) => {
+                setEnrollFromWizard(false);
+                setEnrolling(student);
+              }}
+              onEdit={(student) => {
+                setEditingStudent(student);
+                setStudentDialogOpen(true);
+              }}
+              onAnonymize={setAnonymizing}
+            />
+          ) : null}
 
           <LoadMoreButton
             loaded={students.length}

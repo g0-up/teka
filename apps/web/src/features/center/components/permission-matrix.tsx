@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { HvBadge, HvButton, HvModal, HvTableScroll, hvToast } from "@/components/hv";
+import { HvBadge, HvButton, HvModal, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import { isStaleConflict } from "../api/permission-api";
@@ -31,7 +31,7 @@ import {
  * confirmation: it only removes access.
  */
 export function PermissionMatrix() {
-  const { data, isPending, isError } = useCenterPermissions();
+  const { data, isPending, isError, refetch } = useCenterPermissions();
   const mutation = useReplaceRolePermissions();
   // roleId → draft checked set; absent key = no local edits for that role.
   const [drafts, setDrafts] = useState<Record<string, string[]>>({});
@@ -143,10 +143,22 @@ export function PermissionMatrix() {
   }
 
   if (isPending) {
-    return <p className="mt-3 text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải phân quyền…" className="mt-3" />;
   }
   if (isError || !data) {
-    return <p className="mt-3 text-[13px] text-ink-500">Không tải được phân quyền.</p>;
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được phân quyền"
+        description="Kiểm tra kết nối rồi thử lại."
+        className="mt-3"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
   }
   const { roles, members } = data;
   const tabs = buildCatalogTabs(data.catalog);

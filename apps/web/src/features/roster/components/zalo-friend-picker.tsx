@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvModal } from "@/components/hv";
+import { HvButton, HvModal, HvStateBlock } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { useZaloFriends, type ZaloFriend } from "@/features/zalo";
 import { ApiError } from "@/lib/api/errors";
@@ -80,12 +80,16 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
     );
   } else if (isError) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-ink-500">Không tải được danh sách bạn bè.</p>
-        <HvButton size="sm" variant="ghost" onClick={() => void refetch()}>
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được danh sách bạn bè."
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   } else {
     body = (
@@ -106,15 +110,17 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
           className="mt-2 max-h-64 overflow-y-auto rounded-[var(--radius-md)] border border-line-200"
         >
           {isPending ? (
-            <p className="p-3 text-[13px] text-ink-500">Đang tải danh sách bạn bè…</p>
+            <HvStateBlock state="loading" compact title="Đang tải danh sách bạn bè…" />
           ) : null}
           {!isPending && foldedFriends.length === 0 ? (
-            <p className="p-3 text-[13px] text-ink-500">
-              Tài khoản Zalo của bạn chưa có bạn bè nào.
-            </p>
+            <HvStateBlock
+              state="empty"
+              compact
+              title="Tài khoản Zalo của bạn chưa có bạn bè nào."
+            />
           ) : null}
           {!isPending && foldedFriends.length > 0 && matches.length === 0 ? (
-            <p className="p-3 text-[13px] text-ink-500">Không tìm thấy bạn nào.</p>
+            <HvStateBlock state="empty" compact title="Không tìm thấy bạn nào." />
           ) : null}
           {visible.map(({ friend }) => (
             <button

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 
-import { HvButton, HvSelect, hvToast } from "@/components/hv";
+import { HvButton, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { actorLabel, useAuditLogs } from "@/features/audit";
 import { apiErrorMessage } from "@/lib/api/errors";
@@ -211,13 +211,34 @@ function ClassAuditList({ classId }: { classId: string }) {
   const items = (logs.data?.pages.flatMap((page) => page.items) ?? []).filter(isClassEditLog);
 
   if (logs.isPending) {
-    return <p className="mt-2 text-[13px] text-ink-500">Đang tải…</p>;
+    return (
+      <HvStateBlock state="loading" compact title="Đang tải lịch sử thay đổi…" className="mt-2" />
+    );
   }
   if (logs.isError) {
-    return <p className="mt-2 text-[13px] text-coral-600">Không tải được lịch sử thay đổi.</p>;
+    return (
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được lịch sử thay đổi"
+        className="mt-2"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void logs.refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
   }
   if (items.length === 0) {
-    return <p className="mt-2 text-[13px] text-ink-500">Chưa có thay đổi nào được ghi lại.</p>;
+    return (
+      <HvStateBlock
+        state="empty"
+        compact
+        title="Chưa có thay đổi nào được ghi lại."
+        className="mt-2"
+      />
+    );
   }
   return (
     <div className="mt-2 flex flex-col gap-2">

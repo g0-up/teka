@@ -1,10 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -82,5 +82,50 @@ describe("CollectionsPage", () => {
 
     // findAll: the button appears only once /centers/me resolves owner-shaped.
     expect((await screen.findAllByRole("button", { name: "Nhắc nợ" })).length).toBeGreaterThan(0);
+  });
+});
+
+describe("CollectionsPage load states", () => {
+  const collectionsUrl = `${API_URL}/billing-periods/:id/collections`;
+
+  it("shows a loading state while the contact rows load", async () => {
+    server.use(
+      http.get(collectionsUrl, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderCollectionsPage();
+
+    expect(await screen.findByText("Đang tải công nợ phụ huynh…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state when the period has no contact rows", async () => {
+    server.use(http.get(collectionsUrl, () => HttpResponse.json(ok([], listMeta(0)))));
+    renderCollectionsPage();
+
+    expect(await screen.findByText("Không có phụ huynh nào.")).toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry that refetches the contact rows", async () => {
+    let requests = 0;
+    server.use(
+      http.get(collectionsUrl, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderCollectionsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được công nợ phụ huynh");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });

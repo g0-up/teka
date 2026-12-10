@@ -1,4 +1,4 @@
-import { HvButton, HvModal, hvToast } from "@/components/hv";
+import { HvButton, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useConfirmClassInvitation } from "../hooks/use-class-invitations";
@@ -81,18 +81,23 @@ export function ConfirmInvitationDialog({
     >
       {isHandoff ? (
         staff.isPending ? (
-          <p className="text-ink-500">Đang tải giáo viên hiện tại…</p>
+          <HvStateBlock state="loading" compact title="Đang tải giáo viên hiện tại…" />
         ) : staff.isError ? (
-          <p className="text-coral-600">
-            Không tải được giáo viên hiện tại của lớp.{" "}
-            <button
-              type="button"
-              className="font-bold underline"
-              onClick={() => void staff.refetch()}
-            >
-              Thử lại
-            </button>
-          </p>
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được giáo viên hiện tại của lớp."
+            action={
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void staff.refetch()}
+              >
+                Thử lại
+              </HvButton>
+            }
+          />
         ) : current && current.teacher_id !== invitation.teacher_id ? (
           <p>
             <strong>{invitation.teacher_name}</strong> sẽ làm giáo viên chính thay{" "}

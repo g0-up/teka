@@ -40,6 +40,8 @@ export interface ScoreEntryByStudentProps {
   rosterRows: readonly AttendanceRow[];
   rosterPending: boolean;
   rosterError: boolean;
+  /** Re-runs the roster query after a load error. */
+  onRosterRetry: () => void;
   sessionLabel: string;
   /** Fires with the unsaved cell count whenever it changes. */
   onDirtyChange?: (dirtyCount: number, invalidCount: number) => void;
@@ -162,6 +164,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
       rosterRows,
       rosterPending,
       rosterError,
+      onRosterRetry,
       sessionLabel,
       onDirtyChange,
     },
@@ -264,7 +267,21 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
         {rosterPending || draft.isLoading ? (
           <HvStateBlock state="loading" compact title="Đang tải điểm thành phần…" />
         ) : rosterError || draft.isError ? (
-          <HvStateBlock state="error" compact title="Không tải được điểm thành phần." />
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được điểm thành phần."
+            action={
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={rosterError ? onRosterRetry : draft.reload}
+              >
+                Thử lại
+              </HvButton>
+            }
+          />
         ) : (
           <div className="flex max-h-[min(60dvh,520px)] flex-col overflow-y-auto">
             <ul aria-label="Học sinh" className="flex flex-col gap-1.5">

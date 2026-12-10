@@ -2,7 +2,7 @@ import { ChevronRightIcon, PencilIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvCard, HvPageHeader } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { InviteSection } from "@/features/invitation";
 
 import { MemberList } from "../components/member-list";
@@ -32,7 +32,7 @@ function CenterPageLayout({ children }: { children: ReactNode }) {
  * through an owner-issued invite, so there is no join or self-leave path.
  */
 export function CenterPage() {
-  const { data, isPending, isError } = useCenter();
+  const { data, isPending, isError, refetch } = useCenter();
   const [renameOpen, setRenameOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<CenterMember | null>(null);
   const [permissionsTarget, setPermissionsTarget] = useState<CenterMember | null>(null);
@@ -40,14 +40,23 @@ export function CenterPage() {
   if (isPending) {
     return (
       <CenterPageLayout>
-        <p className="text-[14px] text-ink-500">Đang tải…</p>
+        <HvStateBlock state="loading" title="Đang tải thông tin trung tâm…" />
       </CenterPageLayout>
     );
   }
   if (isError || !data) {
     return (
       <CenterPageLayout>
-        <p className="text-[14px] text-ink-500">Không tải được thông tin trung tâm.</p>
+        <HvStateBlock
+          state="error"
+          title="Không tải được thông tin trung tâm"
+          description="Kiểm tra kết nối rồi thử lại."
+          action={
+            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+              Thử lại
+            </HvButton>
+          }
+        />
       </CenterPageLayout>
     );
   }
