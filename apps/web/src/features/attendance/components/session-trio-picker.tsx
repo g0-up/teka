@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import type { Session } from "@/features/sessions";
 import { cn, formatSessionDate } from "@/lib/utils";
@@ -34,6 +34,8 @@ function TrioCard({
   today: string;
   onNavigate: (session: Session) => void;
 }) {
+  // Carry the page's query string (class choice, class filters) into the panel.
+  const location = useLocation();
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="px-1 text-[11px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
@@ -41,7 +43,7 @@ function TrioCard({
       </span>
       {session ? (
         <Link
-          to={`/sessions/${session.id}/attendance`}
+          to={{ pathname: `/sessions/${session.id}/attendance`, search: location.search }}
           onClick={() => onNavigate(session)}
           className={cn(
             "flex min-h-[64px] flex-col justify-center gap-[2px] rounded-[14px] border-2 px-3 py-2 transition-colors",

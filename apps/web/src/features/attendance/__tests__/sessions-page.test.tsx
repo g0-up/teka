@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import type { Class } from "@/features/roster";
+import type { Class, Schedule } from "@/features/roster";
 import type { Session } from "@/features/sessions";
 import { formatSessionDate } from "@/lib/utils";
 import { API_URL, listMeta, ok } from "@/test/msw/handlers";
@@ -21,7 +21,16 @@ import {
   sessionUpcoming,
 } from "./attendance-handlers";
 
-/** Six active classes — one past the threshold that reveals "Tìm lớp…". */
+const thursdayEvening: Schedule = {
+  id: "92000000-0000-4000-8000-000000000001",
+  weekday: 4,
+  start_time: "18:00",
+  duration_min: 90,
+  effective_from: "2026-01-01",
+  effective_to: null,
+};
+
+/** Six active classes; "Văn 6A" alone meets on Thursday (weekday 4). */
 function sixClasses(): Class[] {
   return [
     fixtureClass,
@@ -29,17 +38,42 @@ function sixClasses(): Class[] {
       ...fixtureClass,
       id: `90000000-0000-4000-8000-00000000001${index}`,
       name,
+      schedules: name === "Văn 6A" ? [thursdayEvening] : [],
     })),
   ];
 }
 
+/**
+ * Serves the six classes, honoring the `q` (name) and `weekday` filters like
+ * the API does, and records each request's query string.
+ */
 function useSixClasses() {
+  const seen: URLSearchParams[] = [];
   server.use(
-    http.get(`${API_URL}/classes`, () => {
-      const items = sixClasses();
+    http.get(`${API_URL}/classes`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      seen.push(params);
+      const q = params.get("q")?.toLowerCase() ?? "";
+      const weekday = params.get("weekday");
+      const items = sixClasses().filter(
+        (klass) =>
+          (!q || klass.name.toLowerCase().includes(q)) &&
+          (!weekday || klass.schedules.some((row) => String(row.weekday) === weekday)),
+      );
       return HttpResponse.json(ok(items, listMeta(items.length)));
     }),
   );
+  return seen;
+}
+
+function classPills() {
+  return screen.getByRole("tablist", { name: "Lớp" });
+}
+
+function pillNames() {
+  return within(classPills())
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent);
 }
 
 function renderSessionsPage() {
@@ -90,38 +124,114 @@ describe("SessionsPage", () => {
     expect(tab).toHaveAttribute("aria-selected", "true");
   });
 
-  it("hides the class search while five or fewer classes exist", async () => {
+  it("shows the class filters even with a single class", async () => {
     renderSessionsPage();
 
     await screen.findByRole("tab", { name: "Toán 6A" });
-    expect(screen.queryByRole("searchbox", { name: "Tìm lớp" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveAttribute(
+      "placeholder",
+      "Tìm kiếm theo tên, mã lớp học",
+    );
+    expect(screen.getByRole("combobox", { name: /Ngày học/ })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Ca học/ })).toBeInTheDocument();
   });
 
-  it("filters class tabs by name once more than five classes exist", async () => {
-    useSixClasses();
-    renderSessionsPage();
+  it("narrows the class pills server-side by the debounced search and keeps it in the URL", async () => {
+    const user = userEvent.setup();
+    const seen = useSixClasses();
+    const { router } = renderSessionsPage();
 
-    const search = await screen.findByRole("searchbox", { name: "Tìm lớp" });
-    expect(await screen.findAllByRole("tab")).toHaveLength(6);
+    await screen.findByRole("tab", { name: "Lý 8B" });
+    await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "văn");
 
-    await userEvent.type(search, "văn");
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Văn 6A", "Văn 8C"]);
-    // Filtering only narrows the pills — the selected class is untouched.
+    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A", "Văn 8C"]));
+    expect(seen.at(-1)!.get("q")).toBe("văn");
+    expect(seen.at(-1)!.get("status")).toBe("active");
+    expect(new URLSearchParams(router.state.location.search).get("class_q")).toBe("văn");
+    // Filtering only narrows the pills — the selected class keeps its sessions.
     expect(screen.getByRole("heading", { name: "Cần điểm danh" })).toBeInTheDocument();
-
-    await userEvent.clear(search);
-    expect(screen.getAllByRole("tab")).toHaveLength(6);
   });
 
-  it("notes when no class matches the search", async () => {
+  it("filters the class pills by weekday", async () => {
+    const user = userEvent.setup();
+    const seen = useSixClasses();
+    const { router } = renderSessionsPage();
+
+    await screen.findByRole("tab", { name: "Lý 8B" });
+    await user.click(screen.getByRole("combobox", { name: /Ngày học/ }));
+    await user.click(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: "Thứ 5" }),
+    );
+
+    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A"]));
+    expect(seen.at(-1)!.get("weekday")).toBe("4");
+    expect(new URLSearchParams(router.state.location.search).get("weekday")).toBe("4");
+  });
+
+  it("notes when no class matches and keeps the selected class", async () => {
     useSixClasses();
-    renderSessionsPage();
+    signInAs(testPrimaryTeacher);
+    renderWithProviders(<SessionsPage />, {
+      route: "/sessions?class_q=hoá 12",
+      path: "/sessions",
+    });
 
-    const search = await screen.findByRole("searchbox", { name: "Tìm lớp" });
-    await userEvent.type(search, "hoá 12");
+    expect(await screen.findByText("Không có lớp nào khớp bộ lọc.")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Lớp" })).not.toBeInTheDocument();
+    // The filter stays editable, and the first class's sessions still load.
+    expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveValue("hoá 12");
+    expect(await screen.findByRole("heading", { name: "Cần điểm danh" })).toBeInTheDocument();
+  });
 
-    expect(screen.queryAllByRole("tab")).toHaveLength(0);
-    expect(screen.getByText('Không có lớp nào khớp "hoá 12"')).toBeInTheDocument();
+  it("keeps a ?class_id= selection the filters hide", async () => {
+    useSixClasses();
+    const sessionClassIds: string[] = [];
+    // Falls through to the shared handler; only records which class loads.
+    server.use(
+      http.get(`${API_URL}/classes/:classId/sessions`, ({ params }) => {
+        sessionClassIds.push(params.classId as string);
+      }),
+    );
+    signInAs(testPrimaryTeacher);
+    renderWithProviders(<SessionsPage />, {
+      route: "/sessions?class_id=90000000-0000-4000-8000-000000000011&class_q=toán",
+      path: "/sessions",
+    });
+
+    await waitFor(() => expect(pillNames()).toEqual(["Toán 6A", "Toán 7B"]));
+    expect(screen.getByRole("tab", { name: "Toán 6A" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "Toán 7B" })).toHaveAttribute("aria-selected", "false");
+    expect(new Set(sessionClassIds)).toEqual(new Set(["90000000-0000-4000-8000-000000000011"]));
+  });
+
+  it("keeps the query string when opening a session", async () => {
+    useSixClasses();
+    signInAs(testPrimaryTeacher);
+    const { router } = renderWithProviders(<SessionsPage />, {
+      route: `/sessions?class_id=${fixtureClass.id}&class_q=toán`,
+      path: "/sessions",
+      extraRoutes: [{ path: "/sessions/:id/attendance", element: <div /> }],
+    });
+
+    await screen.findByText("ĐANG XEM");
+    const rowLinks = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href")?.startsWith("/sessions/"));
+    expect(rowLinks.length).toBeGreaterThan(0);
+    for (const link of rowLinks) {
+      const linkSearch = new URL(link.getAttribute("href")!, "http://localhost").searchParams;
+      expect(Object.fromEntries(linkSearch)).toEqual({
+        class_id: fixtureClass.id,
+        class_q: "toán",
+      });
+    }
+
+    await userEvent.click(screen.getByRole("button", { name: "Buổi trước" }));
+
+    expect(router.state.location.pathname).toBe(`/sessions/${sessionConfirmed.id}/attendance`);
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get("class_id")).toBe(fixtureClass.id);
+    expect(search.get("class_q")).toBe("toán");
   });
 
   it("selects the class named by ?class_id= (dashboard deep link)", async () => {

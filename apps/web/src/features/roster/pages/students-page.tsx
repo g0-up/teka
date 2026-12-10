@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
 import { HvButton, HvCard, HvNotice, hvButtonVariants, hvToast } from "@/components/hv";
+import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
 import { useSessionsList } from "@/features/sessions";
 import { cn, formatDayMonth } from "@/lib/utils";
 
 import { AnonymizeStudentDialog } from "../components/anonymize-student-dialog";
-import { ClassSearchEmptyNote, ClassSearchInput } from "../components/class-search";
+import { ClassFilterBar } from "../components/class-filter-bar";
+import { ClassPickerPills } from "../components/class-picker-pills";
 import { EnrollExistingStudentDialog } from "../components/enroll-existing-student-dialog";
 import { ContactsTab } from "../components/contacts-tab";
 import { EnrollStudentDialog } from "../components/enroll-student-dialog";
@@ -15,7 +17,7 @@ import { LoadMoreButton } from "../components/load-more-button";
 import { RosterTable } from "../components/roster-table";
 import { StudentDialog } from "../components/student-dialog";
 import { useClassesList } from "../hooks/use-classes";
-import { useClassSearch } from "../hooks/use-class-search";
+import { useClassPickerFilters } from "../hooks/use-class-picker-filters";
 import { useEnrollmentsList } from "../hooks/use-enrollments";
 import { useStudentsInfinite } from "../hooks/use-students";
 import { canWriteClass } from "../lib/class-permissions";
@@ -142,13 +144,18 @@ function StudentsPageContent() {
     return () => clearTimeout(timer);
   }, [query, urlQuery, setSearchParams]);
 
-  // per_page must cover every active class — the search filter asserts
-  // "no class matches" over this list, so a truncated page would turn a
-  // paging artifact into a false claim.
-  // Only the class pills need the list.
+  // Only the by-class tab needs the class list. The unfiltered list drives
+  // the default class, the selected class and the enroll dialog; the class
+  // filters narrow only the pills, through a second query that shares the
+  // first one's key (and request) while no filter is set. per_page must
+  // cover every active class so a paging artifact never reads as "no match".
   const { data: classesPage } = useClassesList({ status: "active", per_page: 100 }, isByClassTab);
   const classes = classesPage?.items ?? [];
-  const classSearch = useClassSearch(classes);
+  const classFilters = useClassPickerFilters();
+  const { data: filteredClassesPage } = useClassesList(
+    { status: "active", per_page: 100, ...classFilters.params },
+    isByClassTab,
+  );
   // On the by-class tab a URL without class_id falls back to the first class
   // (same default as the attendance screen) instead of an unscoped list. The
   // other tabs select no class, which also silences the per-class queries
@@ -239,8 +246,8 @@ function StudentsPageContent() {
     // Functional updater for the same reason as the search debounce above:
     // this also runs from dialog callbacks whose render (and captured
     // params) may be several URL writes old. `class_id` and `q` are left in
-    // place when switching tabs so returning to the by-class tab restores
-    // the previous selection and filter.
+    // place when switching tabs, like the class filters, so returning to the
+    // by-class tab restores the previous selection and filters.
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -340,53 +347,34 @@ function StudentsPageContent() {
         ))}
       </div>
 
-      {isByClassTab ? (
-        <div className="flex flex-col gap-2">
-          <h2 className="text-[12px] font-extrabold tracking-[var(--tracking-wide)] text-ink-500">
-            CHỌN LỚP
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {classSearch.showSearch ? (
-              <ClassSearchInput value={classSearch.query} onChange={classSearch.setQuery} />
-            ) : null}
-            {/* `contents` dissolves the tablist's box so each tab wraps
-                individually in the row shared with the search pill and empty
-                note — otherwise the whole tab strip drops to its own line. */}
-            <div role="tablist" aria-label="Lớp" className="contents">
-              {classSearch.filtered.map((klass) => (
-                <button
-                  key={klass.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={effectiveClassId === klass.id}
-                  onClick={() => setTab("by-class", { class_id: klass.id })}
-                  className={cn(
-                    // The shadow utilities override the base :focus-visible
-                    // box-shadow ring, so the ring must be re-added explicitly
-                    // (same trap HvButton guards against).
-                    "min-h-11 rounded-full px-[18px] font-display text-[14px] font-extrabold transition-[background-color,color,box-shadow] focus-visible:outline-none focus-visible:ring-4",
-                    effectiveClassId === klass.id
-                      ? "bg-mint-400 text-on-brand shadow-press-mint"
-                      : "bg-white text-ink-500 shadow-soft-sm hover:bg-cream-100",
-                  )}
-                >
-                  {klass.name}
-                </button>
-              ))}
-            </div>
-            {classSearch.emptyNote ? <ClassSearchEmptyNote note={classSearch.emptyNote} /> : null}
-          </div>
-        </div>
-      ) : null}
-
-      <input
-        type="search"
-        aria-label={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
-        placeholder={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        className="w-full max-w-[280px] rounded-full border-2 border-line-200 bg-white px-4 py-2 text-[13.5px] font-bold text-ink-700 outline-none placeholder:text-ink-400 focus:border-mint-400"
-      />
+      {/* Same filter card as /classes. On the by-class tab it also picks the
+          class: filters, then pills, then the student search last. */}
+      <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+        {isByClassTab && classes.length > 0 ? (
+          <>
+            <ClassFilterBar
+              q={classFilters.q}
+              weekday={classFilters.weekday}
+              shift={classFilters.shift}
+              onChange={classFilters.set}
+            />
+            <ClassPickerPills
+              classes={filteredClassesPage?.items ?? []}
+              selectedId={effectiveClassId}
+              onSelect={(classId) => setTab("by-class", { class_id: classId })}
+              emptyLabel={filteredClassesPage ? "Không có lớp nào khớp bộ lọc." : undefined}
+            />
+          </>
+        ) : null}
+        <Input
+          type="search"
+          aria-label={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
+          placeholder={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="min-h-11 min-w-0 px-3.5 text-[13.5px]"
+        />
+      </div>
 
       {isContactsTab ? (
         <ContactsTab

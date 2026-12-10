@@ -1,5 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useBlocker, useNavigate, useParams } from "react-router";
+import {
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+  type BlockerFunction,
+} from "react-router";
 
 import { HvButton, HvModal, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
@@ -92,6 +98,8 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   const params = useParams<{ id: string }>();
   const sessionId = sessionIdProp ?? params.id;
   const navigate = useNavigate();
+  // Back on the list, the class choice and class filters from the query string survive.
+  const location = useLocation();
 
   const { data: session, isPending: sessionPending, isError: sessionError } = useSession(sessionId);
   const {
@@ -139,8 +147,17 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   // dirty-guard blocker would intercept its own post-save navigation and
   // strand the teacher on the attendance screen. The ref flips synchronously
   // before navigate(), so the blocker function sees the save is done.
+  // Search-only changes (the session list's class filters beside the open
+  // sheet) keep this page mounted with its marks, so only a pathname change
+  // counts as leaving.
   const savedRef = useRef(false);
-  const blocker = useBlocker(useCallback(() => dirty && !savedRef.current, [dirty]));
+  const blocker = useBlocker(
+    useCallback<BlockerFunction>(
+      ({ currentLocation, nextLocation }) =>
+        dirty && !savedRef.current && currentLocation.pathname !== nextLocation.pathname,
+      [dirty],
+    ),
+  );
 
   const duplicateNames = useMemo(() => {
     const counts = new Map<string, number>();
@@ -214,7 +231,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
             hvToast(response.warning, { variant: "danger", duration: 6000 });
           }
           savedRef.current = true;
-          void navigate("/sessions");
+          void navigate({ pathname: "/sessions", search: location.search });
         },
       },
     );
@@ -329,7 +346,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
         open={cancelDialogOpen}
         onOpenChange={setCancelDialogOpen}
         sessionId={sessionId}
-        onCancelled={() => void navigate("/sessions")}
+        onCancelled={() => void navigate({ pathname: "/sessions", search: location.search })}
       />
 
       <HvModal

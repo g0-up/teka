@@ -4,13 +4,14 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, listMeta, ok } from "@/test/msw/handlers";
+import { API_URL, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 import { mockViewport } from "@/test/viewport";
 
 import { StudentsPage } from "../pages/students-page";
 import {
+  classSchedule,
   classWithSchedule,
   dayOfCurrentMonth,
   enrollmentActive,
@@ -21,25 +22,47 @@ import {
   studentSiblingTwo,
 } from "./roster-handlers";
 
-/** Six active classes — one past the threshold that reveals "Tìm lớp…". */
-function sixClasses() {
-  return [
-    classWithSchedule,
-    ...["Toán 7B", "Văn 6A", "Văn 8C", "Anh 9A", "Lý 8B"].map((name, index) => ({
+/**
+ * Two more active classes next to the seeded "Toán 6A" (Tuesday evening):
+ * "Văn 6A" meets Monday morning, "Văn 8C" has no timetable. The default
+ * handler filters them by `q`, `weekday` and `shift` like the API.
+ */
+function seedMoreClasses() {
+  getRosterStore().classes.push(
+    {
       ...classWithSchedule,
-      id: `70000000-0000-4000-8000-00000000001${index}`,
-      name,
-    })),
-  ];
+      id: "70000000-0000-4000-8000-000000000010",
+      name: "Văn 6A",
+      code: "VAN6A",
+      schedules: [
+        {
+          ...classSchedule,
+          id: "60000000-0000-4000-8000-000000000010",
+          weekday: 1,
+          start_time: "08:00",
+        },
+      ],
+    },
+    {
+      ...classWithSchedule,
+      id: "70000000-0000-4000-8000-000000000011",
+      name: "Văn 8C",
+      code: "VAN8C",
+      schedules: [],
+    },
+  );
 }
 
-function useSixClasses() {
-  server.use(
-    http.get(`${API_URL}/classes`, () => {
-      const items = sixClasses();
-      return HttpResponse.json(ok(items, listMeta(items.length)));
-    }),
-  );
+/** Query strings of every `GET /classes` list request made from now on. */
+function captureClassListRequests() {
+  const seen: URLSearchParams[] = [];
+  server.events.on("request:start", ({ request }) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/classes")) {
+      seen.push(url.searchParams);
+    }
+  });
+  return seen;
 }
 
 function renderStudentsPage(route = "/students") {
@@ -55,6 +78,16 @@ function classPills() {
   return screen.getByRole("tablist", { name: "Lớp" });
 }
 
+function pillNames() {
+  return within(classPills())
+    .getAllByRole("tab")
+    .map((tab) => tab.textContent);
+}
+
+function urlParams(router: { state: { location: { search: string } } }) {
+  return new URLSearchParams(router.state.location.search);
+}
+
 beforeEach(() => {
   resetRosterStore();
   server.use(...rosterHandlers);
@@ -64,6 +97,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useAuthStore.getState().clearSession();
+  server.events.removeAllListeners("request:start");
 });
 
 describe("StudentsPage tabs", () => {
@@ -371,43 +405,98 @@ describe("StudentsPage roster flows", () => {
   });
 });
 
-describe("StudentsPage class search", () => {
-  it("hides the class search while five or fewer classes exist", async () => {
+describe("StudentsPage class filters", () => {
+  it("shows the class filters and the student search in one card, even with a single class", async () => {
     renderStudentsPage("/students?tab=by-class");
 
     await screen.findByRole("tab", { name: "Toán 6A" });
-    expect(screen.queryByRole("searchbox", { name: "Tìm lớp" })).not.toBeInTheDocument();
+    const classSearch = screen.getByRole("searchbox", { name: "Tìm lớp học" });
+    const studentSearch = screen.getByRole("searchbox", { name: "Tìm theo tên học sinh" });
+    expect(classSearch).toHaveAttribute("placeholder", "Tìm kiếm theo tên, mã lớp học");
+    expect(screen.getByRole("combobox", { name: /Ngày học/ })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Ca học/ })).toBeInTheDocument();
+    // Order inside the card: class filters, class pills, student search.
+    expect(classSearch.compareDocumentPosition(classPills())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(classPills().compareDocumentPosition(studentSearch)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
-  it("filters the class pills without touching the page tabs", async () => {
-    useSixClasses();
-    renderStudentsPage("/students?tab=by-class");
+  it("keeps the class filters off the other tabs", async () => {
+    renderStudentsPage("/students?tab=unenrolled");
 
-    const search = await screen.findByRole("searchbox", { name: "Tìm lớp" });
-    expect(within(classPills()).getAllByRole("tab")).toHaveLength(6);
-
-    await userEvent.type(search, "văn");
     expect(
-      within(classPills())
-        .getAllByRole("tab")
-        .map((tab) => tab.textContent),
-    ).toEqual(["Văn 6A", "Văn 8C"]);
+      await screen.findByRole("searchbox", { name: "Tìm theo tên học sinh" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Tìm lớp học" })).not.toBeInTheDocument();
+  });
+
+  it("narrows the class pills server-side by the debounced search without touching tab or class", async () => {
+    const user = userEvent.setup();
+    seedMoreClasses();
+    const seen = captureClassListRequests();
+    const { router } = renderStudentsPage(
+      `/students?tab=by-class&class_id=${classWithSchedule.id}`,
+    );
+
+    await screen.findByRole("tab", { name: "Văn 8C" });
+    await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "văn");
+
+    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A", "Văn 8C"]));
+    expect(seen.at(-1)!.get("q")).toBe("văn");
+    expect(urlParams(router).get("class_q")).toBe("văn");
+    expect(urlParams(router).get("tab")).toBe("by-class");
+    expect(urlParams(router).get("class_id")).toBe(classWithSchedule.id);
     // The page-level tabs are a separate tablist and never filter away.
     expect(within(pageTabs()).getAllByRole("tab")).toHaveLength(4);
-
-    await userEvent.clear(search);
-    expect(within(classPills()).getAllByRole("tab")).toHaveLength(6);
   });
 
-  it("notes when no class matches", async () => {
-    useSixClasses();
-    renderStudentsPage("/students?tab=by-class");
+  it("filters the class pills by shift", async () => {
+    const user = userEvent.setup();
+    seedMoreClasses();
+    const seen = captureClassListRequests();
+    const { router } = renderStudentsPage("/students?tab=by-class");
 
-    const search = await screen.findByRole("searchbox", { name: "Tìm lớp" });
-    await userEvent.type(search, "hoá 12");
+    await screen.findByRole("tab", { name: "Văn 8C" });
+    await user.click(screen.getByRole("combobox", { name: /Ca học/ }));
+    await user.click(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: "Sáng" }),
+    );
 
-    expect(within(classPills()).queryAllByRole("tab")).toHaveLength(0);
-    expect(screen.getByText('Không có lớp nào khớp "hoá 12"')).toBeInTheDocument();
+    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A"]));
+    expect(seen.at(-1)!.get("shift")).toBe("morning");
+    expect(urlParams(router).get("shift")).toBe("morning");
+  });
+
+  it("keeps the selected class's roster and enroll action when the filters hide its pill", async () => {
+    renderStudentsPage("/students?tab=by-class&class_q=hoá 12");
+
+    expect(await screen.findByText("Không có lớp nào khớp bộ lọc.")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Lớp" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveValue("hoá 12");
+    expect(await screen.findByRole("button", { name: "+ Ghi danh học sinh" })).toBeInTheDocument();
+    const table = await screen.findByRole("table");
+    expect(await within(table).findByRole("link", { name: "Nguyễn Văn An" })).toBeInTheDocument();
+  });
+
+  it("lets the student search and the class search write the URL without clobbering each other", async () => {
+    const user = userEvent.setup();
+    const { router } = renderStudentsPage(
+      `/students?tab=by-class&class_id=${classWithSchedule.id}`,
+    );
+
+    await screen.findByRole("tab", { name: "Toán 6A" });
+    await user.type(screen.getByRole("searchbox", { name: "Tìm theo tên học sinh" }), "khôi");
+    await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "toán");
+
+    await waitFor(() => {
+      expect(urlParams(router).get("q")).toBe("khôi");
+      expect(urlParams(router).get("class_q")).toBe("toán");
+    });
+    expect(urlParams(router).get("tab")).toBe("by-class");
+    expect(urlParams(router).get("class_id")).toBe(classWithSchedule.id);
   });
 });
 

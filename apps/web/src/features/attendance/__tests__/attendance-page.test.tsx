@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -225,5 +225,83 @@ describe("AttendancePage", () => {
     expect(screen.getByText(/Không tính tiền cho học sinh nào/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /XÁC NHẬN/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
+  it("returns to the session list with the list's query string after saving", async () => {
+    const user = userEvent.setup();
+    signInAs(testPrimaryTeacher);
+    const { router } = renderWithProviders(<AttendancePage />, {
+      route: `/sessions/${sessionUnconfirmedPast.id}/attendance?class_id=c1&class_q=toán&weekday=4`,
+      path: "/sessions/:id/attendance",
+      extraRoutes: [{ path: "/sessions", element: <div /> }],
+    });
+
+    await user.click(await screen.findByRole("button", { name: /^XÁC NHẬN$/ }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/sessions"));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(Object.fromEntries(search)).toEqual({ class_id: "c1", class_q: "toán", weekday: "4" });
+  });
+
+  it("returns to the session list with the list's query string after cancelling the session", async () => {
+    const user = userEvent.setup();
+    signInAs(testPrimaryTeacher);
+    const { router } = renderWithProviders(<AttendancePage />, {
+      route: `/sessions/${sessionUnconfirmedPast.id}/attendance?class_id=c1&weekday=4`,
+      path: "/sessions/:id/attendance",
+      extraRoutes: [{ path: "/sessions", element: <div /> }],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Huỷ buổi học" }));
+    await user.type(screen.getByLabelText("Lý do huỷ"), "Nghỉ lễ");
+    await user.click(screen.getByRole("button", { name: "Xác nhận huỷ" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/sessions"));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(Object.fromEntries(search)).toEqual({ class_id: "c1", weekday: "4" });
+  });
+
+  it("guards leaving the sheet with unsaved marks", async () => {
+    const user = userEvent.setup();
+    signInAs(testPrimaryTeacher);
+    const { router } = renderWithProviders(<AttendancePage />, {
+      route: `/sessions/${sessionUnconfirmedPast.id}/attendance`,
+      path: "/sessions/:id/attendance",
+      extraRoutes: [{ path: "/sessions", element: <div /> }],
+    });
+    await screen.findAllByRole("radiogroup");
+    await user.click(within(studentRow(/Học sinh 1$/)).getByRole("radio", { name: "Vắng" }));
+
+    await act(() => router.navigate("/sessions"));
+
+    expect(await screen.findByText(/Điểm danh chưa được lưu/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(
+      `/sessions/${sessionUnconfirmedPast.id}/attendance`,
+    );
+  });
+
+  // The session list's class filters live in the same URL and stay usable
+  // beside the open sheet on wide screens; a search-only change keeps the
+  // sheet mounted, so it must not raise the unsaved-changes warning.
+  it("lets a search-only URL change through while marks are unsaved", async () => {
+    const user = userEvent.setup();
+    signInAs(testPrimaryTeacher);
+    const { router } = renderWithProviders(<AttendancePage />, {
+      route: `/sessions/${sessionUnconfirmedPast.id}/attendance`,
+      path: "/sessions/:id/attendance",
+    });
+    await screen.findAllByRole("radiogroup");
+    await user.click(within(studentRow(/Học sinh 1$/)).getByRole("radio", { name: "Vắng" }));
+
+    await act(() =>
+      router.navigate(
+        { pathname: `/sessions/${sessionUnconfirmedPast.id}/attendance`, search: "?weekday=4" },
+        { replace: true },
+      ),
+    );
+
+    expect(router.state.location.search).toBe("?weekday=4");
+    expect(screen.queryByText(/Điểm danh chưa được lưu/)).not.toBeInTheDocument();
+    expect(within(studentRow(/Học sinh 1$/)).getByRole("radio", { name: "Vắng" })).toBeChecked();
   });
 });
