@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -213,5 +213,34 @@ describe("NotificationsPage personal send conflicts", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Không kiểm tra được danh sách bạn bè Zalo/)).not.toBeInTheDocument();
+  });
+
+  it("exposes the purpose switch as a keyboard tablist whose selected tab controls a rendered panel", async () => {
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    await screen.findByText("Chưa có thông báo nào cho kỳ này.");
+    const tablist = screen.getByRole("tablist", { name: "Loại thông báo" });
+    const statements = within(tablist).getByRole("tab", { name: "Thông báo học phí" });
+    const reminder = within(tablist).getByRole("tab", { name: "Nhắc nợ" });
+    expect(statements).toHaveAttribute("aria-selected", "true");
+    expect(reminder).toHaveAttribute("aria-selected", "false");
+
+    const panel = screen.getByRole("tabpanel", { name: "Thông báo học phí" });
+    expect(statements).toHaveAttribute("aria-controls", panel.id);
+
+    statements.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(reminder).toHaveAttribute("aria-selected", "true");
+    expect(reminder).toHaveFocus();
+    expect(await screen.findByRole("button", { name: "Tạo nhắc nợ" })).toBeInTheDocument();
+    const reminderPanel = screen.getByRole("tabpanel", { name: "Nhắc nợ" });
+    expect(document.getElementById(reminder.getAttribute("aria-controls") ?? "")).toBe(
+      reminderPanel,
+    );
+
+    await user.keyboard("{ArrowLeft}");
+    expect(statements).toHaveAttribute("aria-selected", "true");
+    expect(statements).toHaveFocus();
   });
 });

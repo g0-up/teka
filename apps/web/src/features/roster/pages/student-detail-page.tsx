@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { ApiError } from "@/lib/api/errors";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
 import { AnonymizeStudentDialog } from "../components/anonymize-student-dialog";
@@ -17,7 +18,7 @@ import type { Enrollment } from "../schemas/roster-schemas";
 export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: student, isPending } = useStudent(id);
+  const { data: student, isPending, isError, error, refetch } = useStudent(id);
   const { data: enrollmentsPage } = useEnrollmentsList({ student_id: id, per_page: 50 });
   const enrollments = enrollmentsPage?.items ?? [];
   const [editOpen, setEditOpen] = useState(false);
@@ -31,11 +32,28 @@ export function StudentDetailPage() {
   const canOpenContact = has("contacts.view_all");
 
   if (isPending) {
-    return <p className="text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải học sinh" />;
   }
 
-  if (!student) {
-    return <p className="text-[13px] text-ink-500">Không tìm thấy học sinh.</p>;
+  // Only a 404 (or an empty success) means the student is gone; any other
+  // failure is a load error the user can retry, not a missing record.
+  const notFound = isError ? error instanceof ApiError && error.status === 404 : !student;
+  if (notFound) {
+    return <HvStateBlock state="empty" title="Không tìm thấy học sinh." />;
+  }
+
+  if (isError || !student) {
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được học sinh"
+        action={
+          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
+            Thử lại
+          </HvButton>
+        }
+      />
+    );
   }
 
   return (

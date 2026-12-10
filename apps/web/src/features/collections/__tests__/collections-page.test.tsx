@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,7 +49,14 @@ describe("CollectionsPage", () => {
     expect(screen.getByText(contactSingleChildOwing.full_name)).toBeInTheDocument();
     expect(screen.getByText(contactUnderpaid.full_name)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Chưa đóng" }));
+    const statusFilter = screen.getByRole("radiogroup", { name: "Lọc theo trạng thái" });
+    expect(within(statusFilter).getByRole("radio", { name: "Tất cả" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const unpaid = within(statusFilter).getByRole("radio", { name: "Chưa đóng" });
+    await user.click(unpaid);
+    expect(unpaid).toHaveAttribute("aria-checked", "true");
 
     expect(await screen.findByText(contactSingleChildOwing.full_name)).toBeInTheDocument();
     expect(screen.queryByText(contactTwoChildren.full_name)).not.toBeInTheDocument();

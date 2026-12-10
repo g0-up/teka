@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -62,5 +62,63 @@ describe("EnrollExistingStudentDialog", () => {
           enrollment.class_id === classWithSchedule.id,
       ),
     ).toBe(true);
+  });
+
+  it("tracks the open listbox and the keyboard-active option on the combobox", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <EnrollExistingStudentDialog open onOpenChange={() => undefined} klass={classWithSchedule} />,
+    );
+
+    const combobox = screen.getByRole("combobox", { name: "Học sinh" });
+    expect(combobox).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await user.type(combobox, "văn");
+    const listbox = await screen.findByRole("listbox", { name: "Học sinh" });
+    expect(combobox).toHaveAttribute("aria-expanded", "true");
+    expect(combobox).toHaveAttribute("aria-controls", listbox.id);
+    const options = within(listbox).getAllByRole("option");
+    expect(options).toHaveLength(2);
+    const [first, second] = options as [HTMLElement, HTMLElement];
+    expect(first).toHaveAttribute("aria-selected", "false");
+    expect(combobox).not.toHaveAttribute("aria-activedescendant");
+
+    await user.keyboard("{ArrowDown}");
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(combobox).toHaveAttribute("aria-activedescendant", first.id);
+    expect(combobox).toHaveFocus();
+
+    await user.keyboard("{ArrowDown}");
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(first).toHaveAttribute("aria-selected", "false");
+
+    await user.keyboard("{ArrowUp}");
+    expect(first).toHaveAttribute("aria-selected", "true");
+
+    await user.clear(combobox);
+    await user.type(combobox, "không có ai");
+    await screen.findByText("Không tìm thấy học sinh.");
+    await waitFor(() => expect(combobox).toHaveAttribute("aria-expanded", "false"));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("picks the active option with Enter instead of submitting the form", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <EnrollExistingStudentDialog open onOpenChange={() => undefined} klass={classWithSchedule} />,
+    );
+
+    await user.type(screen.getByRole("combobox", { name: "Học sinh" }), "khôi");
+    await screen.findByRole("option", { name: studentOnlyChild.full_name });
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(screen.getByText(studentOnlyChild.full_name)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Đổi" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chọn một học sinh")).not.toBeInTheDocument();
+    expect(getRosterStore().enrollments.some((e) => e.student_id === studentOnlyChild.id)).toBe(
+      false,
+    );
   });
 });

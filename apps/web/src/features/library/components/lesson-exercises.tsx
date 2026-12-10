@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvSelect, hvToast } from "@/components/hv";
+import { HvButton, HvSelect, HvTableScroll, hvToast } from "@/components/hv";
 import { ApiError } from "@/lib/api/errors";
 
 import { useSearch } from "../hooks/use-search";
@@ -135,86 +135,91 @@ export function LessonExercises({
       {lesson.exercises.length === 0 ? (
         <p className="text-[14px] text-ink-500">Chưa có bài tập nào trong buổi.</p>
       ) : (
-        <table className="w-full border-collapse text-left text-[14px]">
-          <thead>
-            <tr className="border-b border-line-200 text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
-              <th scope="col" className="py-2 pr-2 font-extrabold">
-                STT
-              </th>
-              <th scope="col" className="py-2 pr-2 font-extrabold">
-                Tiêu đề
-              </th>
-              <th scope="col" className="py-2 pr-2 font-extrabold">
-                Nhóm bài tập
-              </th>
-              <th scope="col" className="py-2 pr-2 font-extrabold">
-                Ngân hàng
-              </th>
-              {editable ? (
+        <HvTableScroll aria-label="Bài tập của buổi">
+          <table className="w-full border-collapse text-left text-[14px]">
+            <thead>
+              <tr className="border-b border-line-200 text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
                 <th scope="col" className="py-2 pr-2 font-extrabold">
-                  <span className="sr-only">Hành động</span>
+                  STT
                 </th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {lesson.exercises.map((exercise, index) => (
-              <tr key={exercise.id} className="border-b border-line-100 align-top last:border-b-0">
-                <td className="py-2 pr-2 text-ink-500">{index + 1}</td>
-                <td className="max-w-[280px] py-2 pr-2">
-                  <p className="truncate font-bold text-ink-900">{exercise.title}</p>
-                  <p className="flex flex-wrap items-center gap-1 text-[12.5px] text-ink-500">
-                    <span>
-                      {[exercise.skill, exercise.level].filter(Boolean).join(" · ") ||
-                        formatDifficulty(exercise.difficulty)}
-                    </span>
-                    <CopyCodeButton code={exercise.code} />
-                  </p>
-                </td>
-                <td className="py-2 pr-2">
-                  {editable ? (
-                    <HvSelect
-                      aria-label={`Nhóm bài tập cho ${exercise.title}`}
-                      options={groupOptions}
-                      value={exercise.group_id ?? NOT_SET}
-                      onValueChange={(value) =>
-                        setGroup(exercise.id, value === NOT_SET ? null : value)
-                      }
-                      sheetTitle="Chọn nhóm bài tập"
-                      searchThreshold={Infinity}
-                      className="w-full min-w-[160px]"
-                    />
-                  ) : (
-                    <span className="text-ink-700">
-                      {groups.data?.find((group) => group.id === exercise.group_id)?.name ??
-                        "Chưa phân nhóm"}
-                    </span>
-                  )}
-                </td>
-                <td className="py-2 pr-2">
-                  <Link
-                    to={`/library/exercises?q=${encodeURIComponent(exercise.code)}`}
-                    className="font-bold text-mint-600 hover:underline"
-                  >
-                    Xem trong ngân hàng
-                  </Link>
-                </td>
+                <th scope="col" className="py-2 pr-2 font-extrabold">
+                  Tiêu đề
+                </th>
+                <th scope="col" className="py-2 pr-2 font-extrabold">
+                  Nhóm bài tập
+                </th>
+                <th scope="col" className="py-2 pr-2 font-extrabold">
+                  Ngân hàng
+                </th>
                 {editable ? (
-                  <td className="py-2 pr-2">
-                    <HvButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => remove(exercise.id)}
-                    >
-                      Gỡ
-                    </HvButton>
-                  </td>
+                  <th scope="col" className="py-2 pr-2 font-extrabold">
+                    <span className="sr-only">Hành động</span>
+                  </th>
                 ) : null}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {lesson.exercises.map((exercise, index) => (
+                <tr
+                  key={exercise.id}
+                  className="border-b border-line-100 align-top last:border-b-0"
+                >
+                  <td className="py-2 pr-2 text-ink-500">{index + 1}</td>
+                  <td className="max-w-[280px] py-2 pr-2">
+                    <p className="truncate font-bold text-ink-900">{exercise.title}</p>
+                    <p className="flex flex-wrap items-center gap-1 text-[12.5px] text-ink-500">
+                      <span>
+                        {[exercise.skill, exercise.level].filter(Boolean).join(" · ") ||
+                          formatDifficulty(exercise.difficulty)}
+                      </span>
+                      <CopyCodeButton code={exercise.code} />
+                    </p>
+                  </td>
+                  <td className="py-2 pr-2">
+                    {editable ? (
+                      <HvSelect
+                        aria-label={`Nhóm bài tập cho ${exercise.title}`}
+                        options={groupOptions}
+                        value={exercise.group_id ?? NOT_SET}
+                        onValueChange={(value) =>
+                          setGroup(exercise.id, value === NOT_SET ? null : value)
+                        }
+                        sheetTitle="Chọn nhóm bài tập"
+                        searchThreshold={Infinity}
+                        className="w-full min-w-[160px]"
+                      />
+                    ) : (
+                      <span className="text-ink-700">
+                        {groups.data?.find((group) => group.id === exercise.group_id)?.name ??
+                          "Chưa phân nhóm"}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-2">
+                    <Link
+                      to={`/library/exercises?q=${encodeURIComponent(exercise.code)}`}
+                      className="font-bold text-mint-600 hover:underline"
+                    >
+                      Xem trong ngân hàng
+                    </Link>
+                  </td>
+                  {editable ? (
+                    <td className="py-2 pr-2">
+                      <HvButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => remove(exercise.id)}
+                      >
+                        Gỡ
+                      </HvButton>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </HvTableScroll>
       )}
 
       {editable ? (

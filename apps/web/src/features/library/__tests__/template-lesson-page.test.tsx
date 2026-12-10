@@ -441,6 +441,15 @@ describe("TemplateLessonPage", () => {
       expect(exerciseLinksOf(lessonDraftSoTuNhien.id)).toEqual([]);
     });
 
+    it("keeps the exercise table inside a named scroll region", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await openExercisesTab(user);
+
+      const region = await screen.findByRole("region", { name: "Bài tập của buổi" });
+      expect(within(region).getByRole("table")).toBeInTheDocument();
+    });
+
     it("links each exercise row to its own entry in the exercise bank", async () => {
       const user = userEvent.setup();
       renderPage();

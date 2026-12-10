@@ -112,22 +112,28 @@ export function CollectionsPage() {
           value={view}
           onChange={(next) => setParam("view", next === "contact" ? "" : next)}
         />
-        <div className="flex flex-wrap gap-2">
-          {statusChips.map((chip) => (
-            <button
-              key={chip.value}
-              type="button"
-              onClick={() => setParam("status", chip.value)}
-              className={cn(
-                "min-h-9 rounded-[var(--radius-pill)] border px-4 font-display text-[13px] font-bold transition-colors",
-                status === chip.value || (!status && chip.value === "")
-                  ? "border-ink-900 bg-ink-900 text-white"
-                  : "border-line-200 bg-white text-ink-500 hover:bg-cream-100",
-              )}
-            >
-              {chip.label}
-            </button>
-          ))}
+        {/* Exactly one status filter applies at a time, so the chips form a radio group. */}
+        <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
+          {statusChips.map((chip) => {
+            const checked = status === chip.value || (!status && chip.value === "");
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                onClick={() => setParam("status", chip.value)}
+                className={cn(
+                  "min-h-9 rounded-[var(--radius-pill)] border px-4 font-display text-[13px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4",
+                  checked
+                    ? "border-ink-900 bg-ink-900 text-white"
+                    : "border-line-200 bg-white text-ink-500 hover:bg-cream-100",
+                )}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

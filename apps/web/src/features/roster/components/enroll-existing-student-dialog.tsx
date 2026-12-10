@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { HvButton, HvModal, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -25,6 +25,12 @@ interface EnrollExistingStudentDialogProps {
  * may not see contact data can still enroll a student the center already
  * has — instead of creating a duplicate through the add-student wizard.
  */
+const LISTBOX_ID = "enroll-existing-student-listbox";
+
+function optionId(studentId: string): string {
+  return `enroll-existing-student-option-${studentId}`;
+}
+
 export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogProps) {
   const { open, onOpenChange, klass, onSuccess } = props;
   const [query, setQuery] = useState("");
@@ -32,6 +38,8 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
   const [picked, setPicked] = useState<EnrollableStudent | undefined>(undefined);
   const [startedOn, setStartedOn] = useState(localTodayIso());
   const [error, setError] = useState<string | null>(null);
+  /** Index of the option the keyboard (or focus) is on; -1 when none is. */
+  const [activeIndex, setActiveIndex] = useState(-1);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 300);
@@ -44,6 +52,7 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
       setQuery("");
       setDebouncedQuery("");
       setPicked(undefined);
+      setActiveIndex(-1);
       setStartedOn(localTodayIso());
       setError(null);
     }
@@ -53,6 +62,40 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
   const search = useEnrollableStudents(open ? klass.id : undefined, debouncedQuery);
   const students = search.data ?? [];
   const createMutation = useCreateEnrollment();
+  // The listbox is only drawn while there are results to pick from, so that is
+  // what "expanded" means. A stale index from an older result set never points
+  // past the current one.
+  const expanded = students.length > 0;
+  const active = expanded && activeIndex < students.length ? students[activeIndex] : undefined;
+
+  function pick(student: EnrollableStudent) {
+    setPicked(student);
+    setActiveIndex(-1);
+  }
+
+  function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!expanded) return;
+    const current = active ? activeIndex : -1;
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        setActiveIndex(current >= students.length - 1 ? 0 : current + 1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActiveIndex(current <= 0 ? students.length - 1 : current - 1);
+        break;
+      case "Enter":
+        // Without an active option, Enter keeps submitting the form.
+        if (active) {
+          event.preventDefault();
+          pick(active);
+        }
+        break;
+      default:
+        break;
+    }
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -128,18 +171,19 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
                 <Input
                   id="enroll-existing-student"
                   role="combobox"
-                  aria-expanded="true"
-                  aria-controls="enroll-existing-student-listbox"
+                  aria-autocomplete="list"
+                  aria-expanded={expanded}
+                  aria-controls={LISTBOX_ID}
+                  aria-activedescendant={active ? optionId(active.id) : undefined}
                   placeholder="Tìm theo tên học sinh"
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setActiveIndex(-1);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
                 />
-                <div
-                  id="enroll-existing-student-listbox"
-                  role="listbox"
-                  aria-label="Học sinh"
-                  className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200"
-                >
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200">
                   {debouncedQuery.trim().length < 2 ? (
                     <p className="p-3 text-[13px] text-ink-500">
                       Nhập ít nhất 2 ký tự để tìm theo tên.
@@ -153,18 +197,24 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
                   students.length === 0 ? (
                     <p className="p-3 text-[13px] text-ink-500">Không tìm thấy học sinh.</p>
                   ) : null}
-                  {students.map((student) => (
-                    <button
-                      key={student.id}
-                      type="button"
-                      role="option"
-                      aria-selected={false}
-                      onClick={() => setPicked(student)}
-                      className="w-full px-3 py-2 text-left text-[14px] font-bold text-ink-900 hover:bg-cream-100"
-                    >
-                      {student.full_name}
-                    </button>
-                  ))}
+                  {expanded ? (
+                    <div id={LISTBOX_ID} role="listbox" aria-label="Học sinh">
+                      {students.map((student, index) => (
+                        <button
+                          key={student.id}
+                          id={optionId(student.id)}
+                          type="button"
+                          role="option"
+                          aria-selected={student === active}
+                          onClick={() => pick(student)}
+                          onFocus={() => setActiveIndex(index)}
+                          className="w-full px-3 py-2 text-left text-[14px] font-bold text-ink-900 hover:bg-cream-100 aria-selected:bg-cream-100"
+                        >
+                          {student.full_name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               </>
             )}
@@ -179,11 +229,11 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="enroll-existing-unit-price">Đơn giá / buổi</FieldLabel>
-            <div
-              id="enroll-existing-unit-price"
-              className="rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[15px] font-bold text-ink-700"
-            >
+            {/* A read-only value, not a control: a static caption, not a <label>. */}
+            <p className="flex w-fit items-center gap-2 text-[13px] leading-snug font-extrabold text-ink-500">
+              Đơn giá / buổi
+            </p>
+            <div className="rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[15px] font-bold text-ink-700">
               {formatMoney(klass.default_unit_price)}/buổi
             </div>
           </Field>
