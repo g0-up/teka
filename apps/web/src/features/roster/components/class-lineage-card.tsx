@@ -6,8 +6,9 @@ import { Link } from "react-router";
 import { HvButton, HvSelect, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { actorLabel, useAuditLogs } from "@/features/audit";
-import { ApiError } from "@/lib/api/errors";
-import { cn, formatDateTime } from "@/lib/utils";
+import { apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
+import { formatDateTime } from "@/lib/utils";
 
 import { useClassesList, useUpdateClass } from "../hooks/use-classes";
 import {
@@ -17,12 +18,6 @@ import {
   type ClassLineageInput,
 } from "../schemas/roster-schemas";
 import { SectionCard } from "./section-card";
-
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
 
 const UPDATED_TOAST = "Đã cập nhật lớp";
 const NO_PARENT = "";
@@ -153,10 +148,9 @@ function LineageForm({
         onSaved();
       },
       onError: (error) => {
-        hvToast(
-          error instanceof ApiError ? error.message : "Không cập nhật được lớp. Thử lại sau.",
-          { variant: "danger" },
-        );
+        hvToast(apiErrorMessage(error, "Không cập nhật được lớp. Thử lại sau."), {
+          variant: "danger",
+        });
       },
     });
   }

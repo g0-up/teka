@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { HvButton } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useContactsList, useCreateContact } from "../hooks/use-contacts";
@@ -54,7 +54,7 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
         setNewPhone("");
       },
       onError: (error) => {
-        setCreateError(error instanceof ApiError ? error.message : "Không thể tạo người liên hệ");
+        setCreateError(apiErrorMessage(error, "Không thể tạo người liên hệ"));
       },
     });
   }

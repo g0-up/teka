@@ -4,8 +4,8 @@ import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { cn } from "@/lib/utils";
 
 import { useCancelSession } from "../hooks/use-attendance";
 import { cancelSessionInputSchema, type CancelSessionInput } from "../schemas/attendance-schemas";
@@ -23,12 +23,6 @@ export interface CancelSessionDialogProps {
  * classes on a raw `<textarea>` rather than introducing a new shared component
  * for a single caller.
  */
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
-
 /** `CancelSessionDialog` (prototype `modalWarn`-adjacent). Cancelling bills nobody for the session. */
 export function CancelSessionDialog({
   open,

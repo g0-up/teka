@@ -3,7 +3,7 @@ import { useState } from "react";
 import { HvButton, HvCard, HvTableScroll, hvToast } from "@/components/hv";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useSetScoreSet } from "../hooks/use-library";
@@ -90,7 +90,7 @@ function parseScoreSetErrors(error: unknown): {
   if (!(error instanceof ApiError) || !error.fields) {
     return {
       byGroup: {},
-      general: error instanceof ApiError ? error.message : "Không lưu được cơ cấu điểm.",
+      general: apiErrorMessage(error, "Không lưu được cơ cấu điểm."),
     };
   }
   const byGroup: Record<number, GroupErrors> = {};

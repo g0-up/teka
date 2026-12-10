@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 
 import { HvButton, HvCard } from "@/components/hv";
 import { useCenter } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { ImportErrorTable } from "../components/import-error-table";
 import { ImportReportSummary } from "../components/import-report-summary";
@@ -119,9 +119,7 @@ function ImportFlow() {
             setRowErrors(payload);
             return;
           }
-          setFailure(
-            error instanceof ApiError ? error.message : "Không nhập được file. Thử lại sau.",
-          );
+          setFailure(apiErrorMessage(error, "Không nhập được file. Thử lại sau."));
         },
       },
     );
@@ -157,9 +155,7 @@ function ImportFlow() {
         </HvButton>
         {templateMutation.isError ? (
           <p className="mt-2 text-[13px] text-coral-600">
-            {templateMutation.error instanceof ApiError
-              ? templateMutation.error.message
-              : "Không tải được file mẫu."}
+            {apiErrorMessage(templateMutation.error, "Không tải được file mẫu.")}
           </p>
         ) : null}
       </HvCard>

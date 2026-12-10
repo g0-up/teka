@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { HvButton, HvSelect, HvTableScroll, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useSearch } from "../hooks/use-search";
 import { useExerciseGroups, useExercisesList, useSetLessonExercises } from "../hooks/use-library";
@@ -28,10 +28,6 @@ interface LessonExercisesProps {
 
 /** The group select cannot carry `null` as a real option, so "no group" gets its own value. */
 const NOT_SET = "none";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 function toInput(exercises: LessonExercise[]): LessonExerciseInput[] {
   return exercises.map((exercise) => ({ exercise_id: exercise.id, group_id: exercise.group_id }));
@@ -65,7 +61,9 @@ export function LessonExercises({
     save.mutate(items, {
       onSuccess: () => hvToast(message),
       onError: (error) =>
-        hvToast(apiMessage(error, "Không lưu được bài tập của buổi học."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không lưu được bài tập của buổi học."), {
+          variant: "danger",
+        }),
     });
   }
 

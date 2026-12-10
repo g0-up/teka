@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { HvButton, HvConfirmDialog, HvNotice, HvSelect, hvToast } from "@/components/hv";
 import { useTemplatesList, useVersions, versionLabel } from "@/features/library";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 
 import {
   useApplyClassProgram,
@@ -30,10 +30,6 @@ interface DiffersPrompt {
   templateVersionId: string;
   currentCount: string;
   templateCount: string;
-}
-
-function programErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
 }
 
 /**
@@ -68,7 +64,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
             });
             return;
           }
-          hvToast(programErrorMessage(error, "Không áp dụng được chương trình. Thử lại sau."), {
+          hvToast(apiErrorMessage(error, "Không áp dụng được chương trình. Thử lại sau."), {
             variant: "danger",
           });
         },
@@ -84,7 +80,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
       },
       onError: (error) => {
         setConfirmRemove(false);
-        hvToast(programErrorMessage(error, "Không gỡ được chương trình. Thử lại sau."), {
+        hvToast(apiErrorMessage(error, "Không gỡ được chương trình. Thử lại sau."), {
           variant: "danger",
         });
       },

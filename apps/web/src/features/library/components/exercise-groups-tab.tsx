@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { HvButton, HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import {
   useCreateExerciseGroup,
@@ -10,10 +10,6 @@ import {
   useExerciseGroups,
 } from "../hooks/use-library";
 import type { ExerciseGroup, TemplateVersion } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 interface ExerciseGroupsTabProps {
   version: TemplateVersion;
@@ -40,7 +36,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
           hvToast("Đã thêm nhóm bài tập");
         },
         onError: (error) =>
-          hvToast(apiMessage(error, "Không thêm được nhóm bài tập."), { variant: "danger" }),
+          hvToast(apiErrorMessage(error, "Không thêm được nhóm bài tập."), { variant: "danger" }),
       },
     );
   }
@@ -53,7 +49,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
     remove.mutate(group.id, {
       onSuccess: () => hvToast("Đã xoá nhóm bài tập"),
       onError: (error) =>
-        hvToast(apiMessage(error, "Không xoá được nhóm bài tập."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không xoá được nhóm bài tập."), { variant: "danger" }),
     });
   }
 
@@ -133,7 +129,9 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
             },
             onError: (error) => {
               setDeleting(null);
-              hvToast(apiMessage(error, "Không xoá được nhóm bài tập."), { variant: "danger" });
+              hvToast(apiErrorMessage(error, "Không xoá được nhóm bài tập."), {
+                variant: "danger",
+              });
             },
           });
         }}

@@ -6,11 +6,12 @@ import { z } from "zod";
 import { HvButton, HvConfirmDialog, HvModal, HvSelect, hvToast } from "@/components/hv";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
+import { blankToNull, optionalText } from "@/lib/forms/zod-helpers";
 
 import { useCreateExercise, useDeleteExercise, useUpdateExercise } from "../hooks/use-library";
-import { optionalText, type Exercise, type ExerciseInput } from "../schemas/library-schemas";
+import type { Exercise, ExerciseInput } from "../schemas/library-schemas";
 
 /** The fixed skill list of the exercise bank; a new exercise starts as "Tổng hợp". */
 const EXERCISE_SKILLS = [
@@ -50,10 +51,6 @@ const exerciseDialogSchema = z.object({
 });
 type ExerciseDialogFormInput = z.input<typeof exerciseDialogSchema>;
 type ExerciseDialogFormValues = z.output<typeof exerciseDialogSchema>;
-
-function blankToNull(text: string): string | null {
-  return text === "" ? null : text;
-}
 
 function toDialogForm(exercise: Exercise): ExerciseDialogFormInput {
   return {
@@ -322,7 +319,7 @@ function ExerciseDeleteConfirm({
           },
           onError: (error) => {
             onOpenChange(false);
-            hvToast(error instanceof ApiError ? error.message : "Không xoá được bài tập.", {
+            hvToast(apiErrorMessage(error, "Không xoá được bài tập."), {
               variant: "danger",
             });
           },

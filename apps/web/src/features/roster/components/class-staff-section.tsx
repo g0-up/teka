@@ -2,30 +2,18 @@ import { useState } from "react";
 
 import { HvBadge, HvButton, HvCard, HvModal, HvSelect, hvToast } from "@/components/hv";
 import { useCenter, useCenterContext, type CenterMember } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/utils/format";
 
 import { useAssignClassStaff, useClassStaff, useRemoveClassStaff } from "../hooks/use-class-staff";
+import { ROLE_LABELS, STAFF_ROLE_GIAO_VIEN } from "../lib/staff-labels";
 import type { AssignableStaffRoleKey, ClassStaff } from "../schemas/roster-schemas";
 
-const STAFF_ROLE_GIAO_VIEN = "giao_vien";
 const ROLE_ORDER = [STAFF_ROLE_GIAO_VIEN, "hoc_vu", "tro_giang"] as const;
-const ROLE_LABELS: Record<(typeof ROLE_ORDER)[number], string> = {
-  giao_vien: "Giáo viên",
-  hoc_vu: "Học vụ",
-  tro_giang: "Trợ giảng",
-};
 const ASSIGNABLE_ROLES: readonly AssignableStaffRoleKey[] = ["hoc_vu", "tro_giang"];
 
 function isActive(staff: ClassStaff): boolean {
   return staff.ended_at === null;
-}
-
-function apiErrorMessage(error: unknown, fallback: string): string | null {
-  if (!error) {
-    return null;
-  }
-  return error instanceof ApiError ? error.message : fallback;
 }
 
 /**
@@ -199,7 +187,9 @@ function StaffRoleGroup({
   const [pickedId, setPickedId] = useState("");
   const [removing, setRemoving] = useState<ClassStaff | null>(null);
   const assign = useAssignClassStaff(classId);
-  const errorMessage = apiErrorMessage(assign.error, "Không gán được nhân sự. Thử lại sau.");
+  const errorMessage = assign.error
+    ? apiErrorMessage(assign.error, "Không gán được nhân sự. Thử lại sau.")
+    : null;
 
   function handleAssign() {
     if (!pickedId) {
@@ -320,7 +310,9 @@ function RemoveStaffDialog({
 }) {
   const [voidArmed, setVoidArmed] = useState(voidOnly);
   const remove = useRemoveClassStaff(classId);
-  const errorMessage = apiErrorMessage(remove.error, "Không gỡ được nhân sự. Thử lại sau.");
+  const errorMessage = remove.error
+    ? apiErrorMessage(remove.error, "Không gỡ được nhân sự. Thử lại sau.")
+    : null;
 
   function handleSoftClose() {
     remove.mutate(

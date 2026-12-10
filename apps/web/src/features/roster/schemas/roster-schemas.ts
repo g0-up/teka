@@ -1,14 +1,11 @@
 import { z } from "zod";
 
-/**
- * Vietnamese phone, accepting both local (`0xxxxxxxxx`) and E.164
- * (`+84xxxxxxxxx`) input forms — mirrors `vnPhonePattern`
- * (`apps/api/internal/shared/validation/validation.go`). The server
- * normalizes to E.164 on write; the client only needs to reject garbage
- * before it round-trips.
- */
-const vnPhonePattern = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
+import { vnPhonePattern } from "@/lib/forms/zod-helpers";
 
+/**
+ * The server normalizes a phone to E.164 on write; the client only needs to
+ * reject garbage before it round-trips.
+ */
 const phoneField = z
   .string()
   .trim()

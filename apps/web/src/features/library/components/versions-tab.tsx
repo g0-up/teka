@@ -2,15 +2,11 @@ import { useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
 import { HvBadge, HvButton, HvConfirmDialog, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useArchiveVersion, usePublishVersion } from "../hooks/use-library";
 import { versionStatusLabel, versionStatusVariant } from "../lib/library-labels";
 import type { TemplateVersion } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 interface VersionsTabProps {
   versions: TemplateVersion[];
@@ -93,7 +89,7 @@ export function VersionsTab({
                       publish.mutate(version.id, {
                         onSuccess: () => hvToast(`Đã kích hoạt v${version.version_no}`),
                         onError: (error) =>
-                          hvToast(apiMessage(error, "Không kích hoạt được phiên bản."), {
+                          hvToast(apiErrorMessage(error, "Không kích hoạt được phiên bản."), {
                             variant: "danger",
                           }),
                       });
@@ -143,7 +139,7 @@ export function VersionsTab({
               setArchiving(null);
             },
             onError: (error) => {
-              hvToast(apiMessage(error, "Không ngừng được phiên bản."), { variant: "danger" });
+              hvToast(apiErrorMessage(error, "Không ngừng được phiên bản."), { variant: "danger" });
               setArchiving(null);
             },
           });

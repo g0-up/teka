@@ -13,7 +13,7 @@ import {
 } from "@/components/hv";
 import type { HvSegmentedOption } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useDeleteExercise, useExercisesList, useSetExerciseStatus } from "../hooks/use-library";
@@ -25,10 +25,6 @@ import { ExerciseDialog } from "./exercise-dialog";
 const headCellClassName =
   "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
 const cellClassName = "border-t border-line-100 px-[18px] py-[11px] align-middle";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 /** "12 buổi · 3 CT mẫu" or "—" when nothing references the item yet. */
 function usageLabel(row: { lesson_count: number; template_count: number }): string {
@@ -76,7 +72,9 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
       {
         onSuccess: () => hvToast(exercise.active ? "Đã ngừng bài tập" : "Đã kích hoạt bài tập"),
         onError: (error) =>
-          hvToast(apiMessage(error, "Không đổi được trạng thái bài tập."), { variant: "danger" }),
+          hvToast(apiErrorMessage(error, "Không đổi được trạng thái bài tập."), {
+            variant: "danger",
+          }),
       },
     );
   }
@@ -260,7 +258,7 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
                 },
                 onError: (error) => {
                   setDeleting(null);
-                  hvToast(apiMessage(error, "Không xoá được bài tập."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được bài tập."), { variant: "danger" });
                 },
               });
             }}

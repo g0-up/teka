@@ -4,7 +4,7 @@ import { useCenter } from "@/features/center";
 
 import { useClassStaff } from "../hooks/use-class-staff";
 import { formatScheduleLabel, formatWeekday } from "../lib/roster-format";
-import { activeSchedules } from "../lib/schedule-diff";
+import { activeSchedules, mondayFirst } from "../lib/schedule-diff";
 import type { Class } from "../schemas/roster-schemas";
 import { ClassLineageCard } from "./class-lineage-card";
 import { ClassOpsCard } from "./class-ops-card";
@@ -135,9 +135,4 @@ function ShortcutLink({ to, children }: { to: string; children: React.ReactNode 
       {children}
     </Link>
   );
-}
-
-/** Monday-first ordering for weekday 0 = Sunday. */
-function mondayFirst(weekday: number): number {
-  return weekday === 0 ? 7 : weekday;
 }

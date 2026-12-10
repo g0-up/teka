@@ -11,7 +11,7 @@ import {
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -51,10 +51,6 @@ const dangerActionClassName = cn(
   "text-coral-600 hover:border-coral-300 hover:bg-coral-100",
 );
 
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
-
 /**
  * `/class-invitations` — one list for both roles. The API already narrows a
  * member to their own invitations and hands the owner every row, so the page
@@ -85,7 +81,7 @@ export function ClassInvitationsPage() {
   ) {
     mutation.mutate(invitation.id, {
       onSuccess: () => hvToast(success),
-      onError: (error) => hvToast(apiMessage(error, failure), { variant: "danger" }),
+      onError: (error) => hvToast(apiErrorMessage(error, failure), { variant: "danger" }),
     });
   }
 
@@ -305,7 +301,7 @@ export function ClassInvitationsPage() {
               setCancelling(null);
             },
             onError: (error) =>
-              hvToast(apiMessage(error, "Không hủy được lời mời."), { variant: "danger" }),
+              hvToast(apiErrorMessage(error, "Không hủy được lời mời."), { variant: "danger" }),
           });
         }}
       />

@@ -1,11 +1,10 @@
 import { HvButton, HvModal, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useConfirmClassInvitation } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
+import { STAFF_ROLE_GIAO_VIEN } from "../lib/staff-labels";
 import type { ClassInvitation } from "../schemas/roster-schemas";
-
-const STAFF_ROLE_GIAO_VIEN = "giao_vien";
 
 /**
  * Owner's confirm step. A giao_vien invite is a handoff: the copy names
@@ -30,9 +29,7 @@ export function ConfirmInvitationDialog({
   // waits for the staff list and stays off when it cannot be loaded.
   const handoffUnknown = isHandoff && (staff.isPending || staff.isError);
   const errorMessage = confirm.error
-    ? confirm.error instanceof ApiError
-      ? confirm.error.message
-      : "Không phân công được. Thử lại sau."
+    ? apiErrorMessage(confirm.error, "Không phân công được. Thử lại sau.")
     : null;
 
   function handleConfirm() {

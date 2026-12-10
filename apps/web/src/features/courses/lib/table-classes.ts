@@ -19,7 +19,3 @@ export const mintActionClassName = `${rowActionBase} hover:border-mint-400 hover
 /** Dashed pill/box used for inline "+ add" affordances. */
 export const dashedAddClassName =
   "border-dashed border-line-300 bg-transparent font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50 disabled:cursor-not-allowed disabled:opacity-50";
-
-export function formatVnd(amount: number): string {
-  return `${new Intl.NumberFormat("vi-VN").format(amount)}đ`;
-}

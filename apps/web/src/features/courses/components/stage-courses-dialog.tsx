@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 
 import { HvButton, HvModal, HvSelect, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useCoursesList } from "../hooks/use-courses";
 import { useSetStageCourses } from "../hooks/use-paths";
@@ -38,10 +38,9 @@ export function StageCoursesDialog({ pathId, stage, open, onOpenChange }: StageC
       { stageId: stage.id, courseIds },
       {
         onError: (error) =>
-          hvToast(
-            error instanceof ApiError ? error.message : "Không lưu được khóa học của chặng.",
-            { variant: "danger" },
-          ),
+          hvToast(apiErrorMessage(error, "Không lưu được khóa học của chặng."), {
+            variant: "danger",
+          }),
       },
     );
   }

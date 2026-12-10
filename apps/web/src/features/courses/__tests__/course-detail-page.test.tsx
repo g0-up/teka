@@ -141,7 +141,7 @@ describe("CourseDetailPage", () => {
     await screen.findByRole("heading", { name: "Toán 6 nền tảng" });
     const info = screen.getByRole("tabpanel");
     expect(within(info).getByText("90 phút")).toBeInTheDocument();
-    expect(within(info).getByText("180.000đ")).toBeInTheDocument();
+    expect(within(info).getByText(/^180\.000\s₫$/)).toBeInTheDocument();
     expect(await within(info).findByText("Nền tảng")).toBeInTheDocument();
     expect(within(info).getByText("Lộ trình Toán THCS")).toBeInTheDocument();
 

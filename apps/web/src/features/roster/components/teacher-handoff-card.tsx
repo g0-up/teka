@@ -3,7 +3,7 @@ import { useState } from "react";
 import { HvButton, HvCard, HvSelect, hvToast } from "@/components/hv";
 import { Field, FieldLabel } from "@/components/ui/field";
 import type { CenterMember } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useReassignTeacher } from "../hooks/use-classes";
 import type { Class } from "../schemas/roster-schemas";
@@ -16,12 +16,9 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
 
   const currentTeacher = members.find((member) => member.id === klass.teacher_id);
   const targets = members.filter((member) => member.id !== klass.teacher_id);
-  const errorMessage =
-    reassign.error instanceof ApiError
-      ? reassign.error.message
-      : reassign.error
-        ? "Không bàn giao được lớp. Thử lại sau."
-        : null;
+  const errorMessage = reassign.error
+    ? apiErrorMessage(reassign.error, "Không bàn giao được lớp. Thử lại sau.")
+    : null;
 
   function handleTargetChange(next: string) {
     if (next === targetId) return;

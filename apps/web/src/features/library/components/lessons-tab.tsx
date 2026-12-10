@@ -19,7 +19,7 @@ import {
   type HvSegmentedOption,
 } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { createLesson } from "../api/library-api";
 import {
@@ -39,10 +39,6 @@ import {
   type TemplateLesson,
   type TemplateVersion,
 } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 type ViewMode = "table" | "tree";
 
@@ -86,7 +82,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     reorder.mutate(ids, {
       onError: (error) =>
-        hvToast(apiMessage(error, "Không đổi được thứ tự buổi học."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không đổi được thứ tự buổi học."), { variant: "danger" }),
     });
   }
 
@@ -121,7 +117,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
       setAddingMany(false);
       setBulkCount("5");
     } catch (error) {
-      hvToast(apiMessage(error, "Không thêm được buổi học."), { variant: "danger" });
+      hvToast(apiErrorMessage(error, "Không thêm được buổi học."), { variant: "danger" });
     } finally {
       setBulkPending(false);
       invalidateVersionContent(queryClient, version.id, templateId);
@@ -221,7 +217,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
                     duplicate.mutate(lesson.id, {
                       onSuccess: () => hvToast("Đã nhân bản buổi học"),
                       onError: (error) =>
-                        hvToast(apiMessage(error, "Không nhân bản được buổi học."), {
+                        hvToast(apiErrorMessage(error, "Không nhân bản được buổi học."), {
                           variant: "danger",
                         }),
                     }),
@@ -283,7 +279,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
             },
             onError: (error) => {
               setClearing(false);
-              hvToast(apiMessage(error, "Không xoá được buổi học."), { variant: "danger" });
+              hvToast(apiErrorMessage(error, "Không xoá được buổi học."), { variant: "danger" });
             },
           })
         }
@@ -308,7 +304,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
             },
             onError: (error) => {
               setLessonToDelete(null);
-              hvToast(apiMessage(error, "Không xoá được buổi học."), { variant: "danger" });
+              hvToast(apiErrorMessage(error, "Không xoá được buổi học."), { variant: "danger" });
             },
           });
         }}

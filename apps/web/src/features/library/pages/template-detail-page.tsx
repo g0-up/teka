@@ -15,7 +15,7 @@ import {
 } from "@/components/hv";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 
 import { ExerciseGroupsTab } from "../components/exercise-groups-tab";
@@ -39,10 +39,6 @@ import {
 } from "../hooks/use-library";
 import { defaultVersion, versionStatusVariant } from "../lib/library-labels";
 import type { ProgramTemplate, TemplateVersion } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 const TAB_VALUES = [
   "lessons",
@@ -307,7 +303,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                   void navigate("/library");
                 },
                 onError: (error) =>
-                  hvToast(apiMessage(error, "Không xoá được chương trình."), {
+                  hvToast(apiErrorMessage(error, "Không xoá được chương trình."), {
                     variant: "danger",
                   }),
               })
@@ -335,7 +331,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                         selectVersion(version.version_no);
                       },
                       onError: (error) =>
-                        hvToast(apiMessage(error, "Không tạo được bản nháp."), {
+                        hvToast(apiErrorMessage(error, "Không tạo được bản nháp."), {
                           variant: "danger",
                         }),
                     })
@@ -379,7 +375,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                 },
                 onError: (error) => {
                   setPublishing(false);
-                  hvToast(apiMessage(error, "Không kích hoạt được phiên bản."), {
+                  hvToast(apiErrorMessage(error, "Không kích hoạt được phiên bản."), {
                     variant: "danger",
                   });
                 },
@@ -406,7 +402,9 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                 },
                 onError: (error) => {
                   setArchiving(false);
-                  hvToast(apiMessage(error, "Không ngừng được phiên bản."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không ngừng được phiên bản."), {
+                    variant: "danger",
+                  });
                 },
               })
             }

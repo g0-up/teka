@@ -72,7 +72,7 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   await expect(main.getByText(RUN_CODE, { exact: true })).toBeVisible();
   await expect(main.getByText("Đang hoạt động", { exact: true })).toBeVisible();
   const info = page.getByRole("tabpanel");
-  await expect(info.getByText("150.000đ")).toBeVisible();
+  await expect(info.getByText(/^150\.000\s₫$/)).toBeVisible();
 
   // Edit keeps everything else as stored.
   await page.getByRole("button", { name: "Sửa khóa" }).click();
@@ -81,7 +81,7 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   await editDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByText("Đã lưu khóa học")).toBeVisible();
   await expect(page.getByRole("heading", { name: COURSE_NAME_EDITED })).toBeVisible();
-  await expect(info.getByText("150.000đ")).toBeVisible();
+  await expect(info.getByText(/^150\.000\s₫$/)).toBeVisible();
 
   // The duration and price edit in place on Thông tin chung.
   await info.getByRole("button", { name: "Chỉnh sửa" }).click();

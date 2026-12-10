@@ -3,16 +3,17 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 
 import { HvButton, HvModal, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/features/auth";
 import { useCenterContext } from "@/features/center";
 import { useMemberDirectory } from "@/features/tasks";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { cn, localTodayIso } from "@/lib/utils";
+import { cn, formatMoney, localTodayIso } from "@/lib/utils";
 
-import { MoneyInput } from "./money-input";
 import { ScheduleRowsEditor, type ScheduleRowError } from "./schedule-rows-editor";
 import { getClassAvailability } from "../api/classes-api";
 import { useClassInvitations } from "../hooks/use-class-invitations";
@@ -84,16 +85,6 @@ const ERROR_ORDER = [
   "room",
   "note",
 ] as const;
-
-const textareaClassName = cn(
-  "min-h-24 w-full rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[14.5px] text-ink-700 outline-none transition-colors",
-  "placeholder:text-ink-400 focus-visible:border-mint-400 aria-invalid:border-coral-400",
-);
-
-/** "75.000đ" — the prototype's compact đồng form. */
-function formatDong(amount: number): string {
-  return `${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}đ`;
-}
 
 function toWizardDefaults(klass: Class): ClassWizardInput {
   return {
@@ -380,12 +371,9 @@ export function ClassEditWizard({
         }
       }
     } catch (findError) {
-      hvToast(
-        findError instanceof ApiError ? findError.message : "Không kiểm tra được lịch trống",
-        {
-          variant: "danger",
-        },
-      );
+      hvToast(apiErrorMessage(findError, "Không kiểm tra được lịch trống"), {
+        variant: "danger",
+      });
     } finally {
       setFinding(null);
     }
@@ -556,13 +544,14 @@ export function ClassEditWizard({
                 <FieldLabel htmlFor="wiz-rate">Học phí / buổi (đ)</FieldLabel>
                 <MoneyInput
                   id="wiz-rate"
+                  step={5000}
                   aria-invalid={Boolean(errors.default_unit_price)}
                   value={values.default_unit_price}
                   onChange={(value) => setField("default_unit_price", value)}
                 />
                 <Hint>
                   {course
-                    ? `Giá khóa ${course.name}: ${formatDong(course.default_unit_price)}/buổi — lớp có thể đặt khác`
+                    ? `Giá khóa ${course.name}: ${formatMoney(course.default_unit_price)}/buổi — lớp có thể đặt khác`
                     : "Mặc định lấy theo giá khóa học"}
                 </Hint>
                 <FieldError errors={[errors.default_unit_price]} />
@@ -856,7 +845,7 @@ export function ClassEditWizard({
                 <FieldLabel htmlFor="wiz-note-text">Ghi chú</FieldLabel>
                 <textarea
                   id="wiz-note-text"
-                  className={textareaClassName}
+                  className={cn(textareaClassName, "min-h-24")}
                   placeholder="Ghi chú vận hành cho lớp"
                   aria-invalid={Boolean(errors.note)}
                   {...form.register("note")}

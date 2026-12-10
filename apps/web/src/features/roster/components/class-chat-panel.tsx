@@ -3,8 +3,9 @@ import { useState } from "react";
 
 import { HvButton, HvConfirmDialog, HvNotice, HvStateBlock, hvToast } from "@/components/hv";
 import { useAuthStore } from "@/features/auth";
-import { ApiError } from "@/lib/api/errors";
-import { cn, formatDateTime } from "@/lib/utils";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
+import { formatDateTime } from "@/lib/utils";
 
 import {
   useClassMessages,
@@ -13,12 +14,6 @@ import {
 } from "../hooks/use-class-chat";
 import { CLASS_MESSAGE_MAX } from "../schemas/class-program-schemas";
 import type { Class } from "../schemas/roster-schemas";
-
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
 
 const TOO_LONG = `Tối đa ${CLASS_MESSAGE_MAX} ký tự`;
 
@@ -50,7 +45,7 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
     post.mutate(draft.trim(), {
       onSuccess: () => setDraft(""),
       onError: (error) =>
-        hvToast(error instanceof ApiError ? error.message : "Không gửi được tin nhắn.", {
+        hvToast(apiErrorMessage(error, "Không gửi được tin nhắn."), {
           variant: "danger",
         }),
     });
@@ -60,7 +55,7 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
     remove.mutate(messageId, {
       onSettled: () => setPendingDelete(null),
       onError: (error) =>
-        hvToast(error instanceof ApiError ? error.message : "Không xoá được tin nhắn.", {
+        hvToast(apiErrorMessage(error, "Không xoá được tin nhắn."), {
           variant: "danger",
         }),
     });

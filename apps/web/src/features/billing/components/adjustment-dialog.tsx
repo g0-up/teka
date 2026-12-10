@@ -5,8 +5,9 @@ import { useForm, useWatch } from "react-hook-form";
 import { HvButton, HvModal } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { cn, formatMoney } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
 
 import { useCreateAdjustment } from "../hooks/use-billing";
 import {
@@ -20,12 +21,6 @@ import {
  * only has single-line `Input`), so the reason field reuses `Input`'s token
  * classes on a raw `<textarea>`, following `CancelSessionDialog`'s pattern.
  */
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
-
 export interface AdjustmentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;

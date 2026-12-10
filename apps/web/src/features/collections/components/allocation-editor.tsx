@@ -1,7 +1,7 @@
 import { HvButton } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { formatMoney } from "@/lib/utils";
 
-import { MoneyField } from "./money-field";
 import type { AllocationResponse } from "../schemas/collections-schemas";
 
 export interface AllocationLine {
@@ -72,7 +72,7 @@ export function AllocationEditor({
           <div key={line.invoice_id} className="flex items-center justify-between gap-3">
             <span className="text-[14px] text-ink-700">{line.student_name}</span>
             <div className="w-36">
-              <MoneyField
+              <MoneyInput
                 id={`allocation-${line.invoice_id}`}
                 value={line.amount}
                 onChange={(next) => setLineAmount(line.invoice_id, next)}

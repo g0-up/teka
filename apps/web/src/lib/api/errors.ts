@@ -84,3 +84,13 @@ export function toApiError(err: unknown): ApiError {
     null,
   );
 }
+
+/**
+ * The server's own message for a failed mutation, or `fallback` for anything
+ * that is not an `ApiError`. Use it only where the screen already shows the
+ * server's wording (mutation toasts, form errors) — query load-error states
+ * keep fixed Vietnamese copy instead.
+ */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}

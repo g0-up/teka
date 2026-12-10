@@ -145,7 +145,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     await readyToSave(user);
 
     expect(
-      screen.getByText("Giá khóa Toán 6 nền tảng: 180.000đ/buổi — lớp có thể đặt khác"),
+      screen.getByText(/^Giá khóa Toán 6 nền tảng: 180\.000\s₫\/buổi — lớp có thể đặt khác$/),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Học phí / buổi (đ)")).toHaveValue("180.000");
     // The price moved away from the class's own, so the wizard says what it affects.

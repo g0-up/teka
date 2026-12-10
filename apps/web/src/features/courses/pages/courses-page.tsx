@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { HvBadge, HvButton, HvChip, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { cn } from "@/lib/utils";
+import { cn, formatMoney } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
 import { useCoursesList } from "../hooks/use-courses";
@@ -17,7 +17,6 @@ import {
 } from "../lib/course-labels";
 import {
   cellClassName,
-  formatVnd,
   headCellClassName,
   mintActionClassName,
   skyActionClassName,
@@ -199,7 +198,7 @@ export function CoursesPage() {
                     {course.duration_min === null ? "—" : `${course.duration_min} phút`}
                   </td>
                   <td className={cn(cellClassName, "font-bold")}>
-                    {formatVnd(course.default_unit_price)}
+                    {formatMoney(course.default_unit_price)}
                   </td>
                   <td
                     className={cn(

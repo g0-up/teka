@@ -12,7 +12,7 @@ import {
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { PathDialog } from "../components/path-dialog";
@@ -43,10 +43,6 @@ const filters: { value: StatusFilter; label: string }[] = [
 
 const stepButtonClassName =
   "flex size-[30px] items-center justify-center rounded-[10px] border-[1.5px] border-line-200 bg-white font-extrabold text-ink-500 hover:border-mint-400 disabled:cursor-not-allowed disabled:opacity-40";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 /** Distinct courses across the path's stages — a course may sit in two stages. */
 function courseCount(path: LearningPath): number {
@@ -272,7 +268,7 @@ function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     reorder.mutate(ids, {
       onError: (error) =>
-        hvToast(apiMessage(error, "Không sắp xếp được chặng."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không sắp xếp được chặng."), { variant: "danger" }),
     });
   }
 
@@ -468,7 +464,7 @@ function StageRow({
                 onSuccess: () => setDeleting(false),
                 onError: (error) => {
                   setDeleting(false);
-                  hvToast(apiMessage(error, "Không xoá được chặng."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được chặng."), { variant: "danger" });
                 },
               })
             }

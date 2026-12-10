@@ -6,7 +6,8 @@ import { useForm } from "react-hook-form";
 import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { cn } from "@/lib/utils";
 
 import { useUpdateClass } from "../hooks/use-classes";
@@ -17,16 +18,10 @@ import {
   type ClassOpsInput,
 } from "../schemas/roster-schemas";
 
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
-
 const UPDATED_TOAST = "Đã cập nhật lớp";
 
 function updateErrorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Không cập nhật được lớp. Thử lại sau.";
+  return apiErrorMessage(error, "Không cập nhật được lớp. Thử lại sau.");
 }
 
 interface ClassOpsCardProps {

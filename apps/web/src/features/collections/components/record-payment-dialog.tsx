@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { HvButton, HvModal, HvSelect, type HvSelectOption, hvToast } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { AllocationEditor, type AllocationLine } from "./allocation-editor";
-import { MoneyField } from "./money-field";
 import { useReallocatePayment, useRecordPayment } from "../hooks/use-collections";
 import {
   recordPaymentInputSchema,
@@ -209,7 +209,7 @@ export function RecordPaymentDialog({
           <p className="text-[13px] text-ink-500">Từ {contactName}</p>
           <Field data-invalid={Boolean(errors.amount)}>
             <FieldLabel htmlFor="payment-amount">Số tiền</FieldLabel>
-            <MoneyField
+            <MoneyInput
               id="payment-amount"
               value={amount}
               onChange={(next) => form.setValue("amount", next, { shouldValidate: true })}

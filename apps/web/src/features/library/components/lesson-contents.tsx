@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useSearch } from "../hooks/use-search";
@@ -44,10 +44,6 @@ interface LessonContentsProps {
 const CREATABLE_KINDS = materialKindSchema.options.filter(
   (kind): kind is Exclude<MaterialKind, "other"> => kind !== "other",
 );
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 function toInput(materials: LessonMaterial[]): LessonMaterialInput[] {
   return materials.map((m) => ({
@@ -91,7 +87,7 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
     save.mutate(items, {
       onSuccess: () => hvToast(message),
       onError: (error) =>
-        hvToast(apiMessage(error, "Không lưu được nội dung buổi học."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không lưu được nội dung buổi học."), { variant: "danger" }),
     });
   }
 

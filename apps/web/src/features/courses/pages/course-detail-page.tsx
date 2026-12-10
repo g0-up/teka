@@ -16,8 +16,8 @@ import {
 } from "@/features/library";
 import { formatScheduleSummary, useClassesList } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
-import { cn, formatDateTime, localTodayIso } from "@/lib/utils";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { cn, formatDateTime, formatMoney, localTodayIso } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
 import {
@@ -28,17 +28,8 @@ import {
 } from "../hooks/use-courses";
 import { useCoursePaths } from "../hooks/use-paths";
 import { copyCourseCode, courseStatusLabel, courseStatusVariant } from "../lib/course-labels";
-import {
-  cellClassName,
-  formatVnd,
-  headCellClassName,
-  tableCardClassName,
-} from "../lib/table-classes";
+import { cellClassName, headCellClassName, tableCardClassName } from "../lib/table-classes";
 import { courseToInput, type Course, type CourseInput } from "../schemas/courses-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 /** "setup" is the Thiết lập sub-view of the info tab, reached from its rows. */
 const tabs = [
@@ -166,7 +157,7 @@ function CourseWorkspace({ course }: { course: Course }) {
         {
           onSuccess: () => hvToast("Đã kích hoạt lại"),
           onError: (error) =>
-            hvToast(apiMessage(error, "Không kích hoạt lại được khóa học."), {
+            hvToast(apiErrorMessage(error, "Không kích hoạt lại được khóa học."), {
               variant: "danger",
             }),
         },
@@ -182,7 +173,9 @@ function CourseWorkspace({ course }: { course: Course }) {
     archive.mutate(undefined, {
       onSuccess: () => hvToast("Đã dừng hoạt động — không mở lớp mới từ khóa này"),
       onError: (error) =>
-        hvToast(apiMessage(error, "Không dừng hoạt động được khóa học."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không dừng hoạt động được khóa học."), {
+          variant: "danger",
+        }),
     });
   }
 
@@ -439,7 +432,9 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
         hvToast("Đã lưu — áp dụng cho lớp mở mới");
       },
       onError: (error) =>
-        hvToast(apiMessage(error, "Không lưu được thông tin khóa học."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không lưu được thông tin khóa học."), {
+          variant: "danger",
+        }),
     });
   }
 
@@ -510,7 +505,7 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
           <Fact label="Thời lượng buổi học">
             {course.duration_min === null ? "—" : `${course.duration_min} phút`}
           </Fact>
-          <Fact label="Giá tiền / buổi học">{formatVnd(course.default_unit_price)}</Fact>
+          <Fact label="Giá tiền / buổi học">{formatMoney(course.default_unit_price)}</Fact>
           <Fact label="Chặng">{stageLabel}</Fact>
           <Fact label="Lộ trình">{pathLabel}</Fact>
         </dl>
@@ -739,7 +734,9 @@ function SetupView({
       {
         onSuccess: () => hvToast(toast),
         onError: (error) =>
-          hvToast(apiMessage(error, "Không lưu được chương trình mẫu."), { variant: "danger" }),
+          hvToast(apiErrorMessage(error, "Không lưu được chương trình mẫu."), {
+            variant: "danger",
+          }),
       },
     );
   }
@@ -968,7 +965,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
     save.mutate(next, {
       onSuccess: () => hvToast(toast),
       onError: (error) =>
-        hvToast(apiMessage(error, "Không lưu được gói học phí."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không lưu được gói học phí."), { variant: "danger" }),
     });
   }
 
@@ -1000,7 +997,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
       <div className={cardTitleClassName}>Gói học phí</div>
       <div className={cn(cardNoteClassName, "mb-1.5")}>
         Thuộc khóa học, không thuộc template. Giá/buổi hiện tại:{" "}
-        <b>{formatVnd(course.default_unit_price)}</b>.
+        <b>{formatMoney(course.default_unit_price)}</b>.
       </div>
       {packs.map((pack) => {
         const full = pack.sessions * course.default_unit_price;
@@ -1011,7 +1008,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
           >
             <div className="flex-1 font-extrabold text-ink-900">{pack.name}</div>
             <div className="text-ink-500">{pack.sessions} buổi</div>
-            <div className="w-[110px] text-right font-extrabold">{formatVnd(pack.price)}</div>
+            <div className="w-[110px] text-right font-extrabold">{formatMoney(pack.price)}</div>
             <div className="w-[90px] text-right text-[12px] font-extrabold text-mint-600">
               {full > pack.price ? `−${Math.round((1 - pack.price / full) * 100)}%` : ""}
             </div>

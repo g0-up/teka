@@ -11,7 +11,7 @@ import {
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { PathDeleteConfirm } from "../components/path-delete-confirm";
@@ -26,10 +26,6 @@ import type { LearningPath, Stage } from "../schemas/paths-schemas";
 
 /** The API caps a stage's recommendations; the picker closes at the cap. */
 const MAX_STAGE_COURSES = 20;
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 /**
  * `/paths/:id` — one learning path as a vertical timeline of stages, each
@@ -97,7 +93,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     reorder.mutate(ids, {
       onError: (error) =>
-        hvToast(apiMessage(error, "Không sắp xếp được giai đoạn."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không sắp xếp được giai đoạn."), { variant: "danger" }),
     });
   }
 
@@ -266,7 +262,7 @@ function StageCard({
       { stageId: stage.id, courseIds },
       {
         onError: (error) =>
-          hvToast(apiMessage(error, "Không lưu được khóa học của giai đoạn."), {
+          hvToast(apiErrorMessage(error, "Không lưu được khóa học của giai đoạn."), {
             variant: "danger",
           }),
       },
@@ -416,7 +412,9 @@ function StageCard({
                 onSuccess: () => setDeleting(false),
                 onError: (error) => {
                   setDeleting(false);
-                  hvToast(apiMessage(error, "Không xoá được giai đoạn."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được giai đoạn."), {
+                    variant: "danger",
+                  });
                 },
               })
             }

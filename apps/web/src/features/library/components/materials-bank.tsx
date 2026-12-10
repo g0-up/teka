@@ -12,7 +12,7 @@ import {
 } from "@/components/hv";
 import type { HvSegmentedOption } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useDeleteMaterial, useMaterialsList, useSetMaterialStatus } from "../hooks/use-library";
@@ -24,10 +24,6 @@ import { MaterialDialog } from "./material-dialog";
 const headCellClassName =
   "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
 const cellClassName = "border-t border-line-100 px-[18px] py-[11px] align-middle";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 /** "12 buổi · 3 CT mẫu" or "—" when nothing references the item yet. */
 function usageLabel(row: { lesson_count: number; template_count: number }): string {
@@ -75,7 +71,9 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
       {
         onSuccess: () => hvToast(material.active ? "Đã ngừng học liệu" : "Đã kích hoạt học liệu"),
         onError: (error) =>
-          hvToast(apiMessage(error, "Không đổi được trạng thái học liệu."), { variant: "danger" }),
+          hvToast(apiErrorMessage(error, "Không đổi được trạng thái học liệu."), {
+            variant: "danger",
+          }),
       },
     );
   }
@@ -274,7 +272,9 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
                 },
                 onError: (error) => {
                   setDeleting(null);
-                  hvToast(apiMessage(error, "Không xoá được học liệu."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được học liệu."), {
+                    variant: "danger",
+                  });
                 },
               });
             }}

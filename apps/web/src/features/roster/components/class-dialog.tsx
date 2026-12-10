@@ -3,12 +3,12 @@ import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal, HvSelect } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { localTodayIso } from "@/lib/utils";
 
-import { MoneyInput } from "./money-input";
 import { ClassEditWizard } from "./class-edit-wizard";
 import { ScheduleSlotsEditor } from "./schedule-slots-editor";
 import { useCreateClass, useCourseOptions } from "../hooks/use-classes";
@@ -189,6 +189,7 @@ function CreateClassForm({
               <FieldLabel htmlFor="class-unit-price">Đơn giá / buổi (đ)</FieldLabel>
               <MoneyInput
                 id="class-unit-price"
+                step={5000}
                 aria-invalid={Boolean(errors.default_unit_price)}
                 value={createForm.watch("default_unit_price")}
                 onChange={(value) =>
