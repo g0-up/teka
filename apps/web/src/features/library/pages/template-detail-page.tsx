@@ -10,6 +10,7 @@ import {
   HvPageHeader,
   HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   hvToast,
   type HvSegmentedOption,
 } from "@/components/hv";
@@ -252,12 +253,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             onValueChange={selectTab}
           />
 
-          <div
-            role="tabpanel"
-            id={`${TAB_ID_BASE}-panel-${tab}`}
-            aria-labelledby={`${TAB_ID_BASE}-tab-${tab}`}
-            className="flex flex-col gap-4"
-          >
+          <HvTabPanel idBase={TAB_ID_BASE} value={tab} className="flex flex-col gap-4">
             {tab === "lessons" ? (
               <LessonsTab version={selected} templateId={template.id} authoring={authoring} />
             ) : null}
@@ -285,7 +281,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                 onSelect={selectVersion}
               />
             ) : null}
-          </div>
+          </HvTabPanel>
         </>
       ) : null}
 

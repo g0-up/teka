@@ -1,6 +1,12 @@
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
-import { HvPageHeader, HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
+import {
+  HvPageHeader,
+  HvSegmented,
+  HvStateBlock,
+  HvTabPanel,
+  type HvSegmentedOption,
+} from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 
 import { ExercisesBank } from "../components/exercises-bank";
@@ -67,11 +73,7 @@ export function LibraryPage({ tab }: { tab: LibraryTab }) {
         onValueChange={(next) => void navigate(TAB_PATH[next])}
       />
 
-      <div
-        role="tabpanel"
-        id={`${TAB_ID_BASE}-panel-${tab}`}
-        aria-labelledby={`${TAB_ID_BASE}-tab-${tab}`}
-      >
+      <HvTabPanel idBase={TAB_ID_BASE} value={tab}>
         {!isResolved ? (
           <HvStateBlock state="loading" title="Đang tải kho học liệu" />
         ) : tab === "templates" ? (
@@ -81,7 +83,7 @@ export function LibraryPage({ tab }: { tab: LibraryTab }) {
         ) : (
           <ExercisesBank canEdit={canEdit} />
         )}
-      </div>
+      </HvTabPanel>
     </div>
   );
 }

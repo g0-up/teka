@@ -7,6 +7,7 @@ import {
   HvPageHeader,
   HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   hvToast,
   type HvSegmentedOption,
 } from "@/components/hv";
@@ -396,11 +397,7 @@ export function ClassbookPage() {
 
       {selectedClass ? <ClassKpiStrip items={kpis} /> : null}
 
-      <div
-        role="tabpanel"
-        id={`classbook-view-panel-${view}`}
-        aria-labelledby={`classbook-view-tab-${view}`}
-      >
+      <HvTabPanel idBase="classbook-view" value={view}>
         {view === "sessions" ? (
           <>
             {sessionsPending && selectedClassId ? (
@@ -456,7 +453,7 @@ export function ClassbookPage() {
             canWrite={canWrite}
           />
         ) : null}
-      </div>
+      </HvTabPanel>
 
       <UnsavedScoresGuard
         open={pendingNavigation !== null}

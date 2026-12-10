@@ -8,6 +8,7 @@ import {
   HvPageHeader,
   HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   type HvSegmentedOption,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
@@ -150,12 +151,7 @@ function LessonView({ template, version, lesson }: LessonViewProps) {
         onValueChange={selectTab}
       />
 
-      <div
-        role="tabpanel"
-        id={`${TAB_ID_BASE}-panel-${tab}`}
-        aria-labelledby={`${TAB_ID_BASE}-tab-${tab}`}
-        className="flex flex-col gap-4"
-      >
+      <HvTabPanel idBase={TAB_ID_BASE} value={tab} className="flex flex-col gap-4">
         {tab === "info" ? (
           <>
             <LessonInfoCard lesson={lesson} templateId={template.id} editable={editable} />
@@ -169,7 +165,7 @@ function LessonView({ template, version, lesson }: LessonViewProps) {
             editable={editable}
           />
         )}
-      </div>
+      </HvTabPanel>
     </div>
   );
 }

@@ -1,7 +1,13 @@
 import { Link, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { HvButton, HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
+import {
+  HvButton,
+  HvSegmented,
+  HvStateBlock,
+  HvTabPanel,
+  type HvSegmentedOption,
+} from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
 import { localTodayIso } from "@/lib/utils";
@@ -112,11 +118,7 @@ export function ClassDetailPage() {
         onValueChange={selectTab}
       />
 
-      <div
-        role="tabpanel"
-        id={`${TAB_ID_BASE}-panel-${tab}`}
-        aria-labelledby={`${TAB_ID_BASE}-tab-${tab}`}
-      >
+      <HvTabPanel idBase={TAB_ID_BASE} value={tab}>
         {tab === "info" ? (
           <ClassInfoTab
             klass={klass.data}
@@ -142,7 +144,7 @@ export function ClassDetailPage() {
         ) : (
           <ClassDocumentsTab klass={klass.data} />
         )}
-      </div>
+      </HvTabPanel>
       {canWrite ? (
         <ClassDialog
           mode="edit"
