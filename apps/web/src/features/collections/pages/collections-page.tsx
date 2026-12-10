@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
-import { useClassesList } from "@/features/roster";
-import { cn, formatMoney } from "@/lib/utils";
+import {
+  HvCard,
+  HvPageHeader,
+  HvSegmented,
+  type HvSegmentedOption,
+  HvStateBlock,
+} from "@/components/hv";
+import { ClassPickerSelect, useClassesList } from "@/features/roster";
+import { formatMoney } from "@/lib/utils";
 
 import { ClassCollectionGroup } from "../components/class-collection-group";
 import { CollectionsViewToggle } from "../components/collections-view-toggle";
@@ -17,8 +23,11 @@ import {
 import type { ContactBalanceRow, PaymentStatus } from "../schemas/collections-schemas";
 import type { CollectionsView } from "../types/collections-types";
 
-const statusChips: { value: PaymentStatus | ""; label: string }[] = [
-  { value: "", label: "Tất cả" },
+/** "all" stands for no `?status=` filter; a radio value cannot be empty. */
+type StatusFilter = PaymentStatus | "all";
+
+const statusOptions: readonly HvSegmentedOption<StatusFilter>[] = [
+  { value: "all", label: "Tất cả" },
   { value: "unpaid", label: "Chưa đóng" },
   { value: "partial", label: "Đóng thiếu" },
   { value: "paid", label: "Đã đóng" },
@@ -50,7 +59,6 @@ export function CollectionsPage() {
 
   const { data: summary } = useCollectionsSummary(periodId);
   const { data: classesPage } = useClassesList({ status: "active" });
-  const classes = classesPage?.items ?? [];
 
   const contactQuery = useContactCollectionsList(view === "contact" ? periodId : undefined, {
     status,
@@ -111,51 +119,21 @@ export function CollectionsPage() {
           value={view}
           onChange={(next) => setParam("view", next === "contact" ? "" : next)}
         />
-        {/* Exactly one status filter applies at a time, so the chips form a radio group. */}
-        <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
-          {statusChips.map((chip) => {
-            const checked = status === chip.value || (!status && chip.value === "");
-            return (
-              <button
-                key={chip.value}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                onClick={() => setParam("status", chip.value)}
-                className={cn(
-                  "min-h-9 rounded-[var(--radius-pill)] border px-4 font-display text-[13px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-4",
-                  checked
-                    ? "border-ink-900 bg-ink-900 text-white"
-                    : "border-line-200 bg-white text-ink-500 hover:bg-cream-100",
-                )}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Exactly one status filter applies at a time, so it is a radio group. */}
+        <HvSegmented
+          aria-label="Lọc theo trạng thái"
+          options={statusOptions}
+          value={status ?? "all"}
+          onValueChange={(next) => setParam("status", next === "all" ? "" : next)}
+        />
       </div>
 
       {view === "class" ? (
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Lớp">
-          {classes.map((klass) => (
-            <button
-              key={klass.id}
-              type="button"
-              role="tab"
-              aria-selected={classId === klass.id}
-              onClick={() => setParam("class_id", klass.id)}
-              className={cn(
-                "min-h-9 rounded-[var(--radius-pill)] border px-4 font-display text-[13px] font-bold transition-colors",
-                classId === klass.id
-                  ? "border-mint-400 bg-mint-400 text-on-brand"
-                  : "border-line-200 bg-white text-ink-500 hover:bg-cream-100",
-              )}
-            >
-              {klass.name}
-            </button>
-          ))}
-        </div>
+        <ClassPickerSelect
+          classes={classesPage?.items ?? []}
+          selectedId={classId}
+          onSelect={(id) => setParam("class_id", id)}
+        />
       ) : null}
 
       {view === "contact" ? (

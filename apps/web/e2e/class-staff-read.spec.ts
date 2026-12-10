@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickClass } from "./helpers/class-picker.js";
 
 // Dev-only credentials created by the API seeder (`apps/api` seed command).
 // The seeder staffs "Toán 8 - Tối Thứ Ba" (owned and taught by Cô Lan) with
@@ -35,13 +36,10 @@ async function assertStaffReadJourney(page: Page) {
   await expect(page.getByRole("button", { name: "+ Thêm học sinh" })).toHaveCount(0);
 
   // The member reads the class's students on the students page's by-class
-  // tab: the assigned class is offered as a class tab and its students are
-  // listed (the roster renders a card list and a table; only one is visible).
+  // tab: the assigned class is offered in the class picker and its students
+  // are listed (the roster renders a card list and a table; only one is visible).
   await page.goto("/students?tab=by-class");
-  await page
-    .getByRole("tablist", { name: "Lớp" })
-    .getByRole("tab", { name: new RegExp(STAFF_CLASS) })
-    .click();
+  await pickClass(page, STAFF_CLASS);
   await expect(page).toHaveURL(/class_id=/);
   await expect(page.getByText("Bé An", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByText("Bé Bình", { exact: true }).filter({ visible: true })).toBeVisible();
@@ -72,7 +70,7 @@ async function assertStaffReadJourney(page: Page) {
  */
 async function openStaffAttendanceSheet(page: Page) {
   await page.goto("/sessions");
-  await page.getByRole("tab", { name: STAFF_CLASS }).click();
+  await pickClass(page, STAFF_CLASS);
   // The trio picker (and the "Cần điểm danh" shortcut) reach past sessions
   // without any date filtering — a past card's status mentions "điểm danh"
   // (confirmed or not), while upcoming reads "Sắp tới" and cancelled "Đã huỷ".

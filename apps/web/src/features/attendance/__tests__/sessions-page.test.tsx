@@ -9,6 +9,7 @@ import type { Session } from "@/features/sessions";
 import { formatSessionDate, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { SessionsPage } from "../pages/sessions-page";
@@ -66,14 +67,19 @@ function useSixClasses() {
   return seen;
 }
 
-function classPills() {
-  return screen.getByRole("tablist", { name: "Lớp" });
-}
+/** The class picker is named "Lớp" plus its trigger text (class name or placeholder). */
+const CLASS_PICKER_NAME = /^Lớp /;
 
-function pillNames() {
-  return within(classPills())
-    .getAllByRole("tab")
-    .map((tab) => tab.textContent);
+/** Opens the class picker, reads its option names in order, then closes it again. */
+async function classOptionNames(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("combobox", { name: CLASS_PICKER_NAME }));
+  const listbox = await screen.findByRole("listbox", { name: "Chọn lớp" });
+  const names = within(listbox)
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+  return names;
 }
 
 function renderSessionsPage() {
@@ -117,17 +123,17 @@ describe("SessionsPage", () => {
     expect(flaggedRow.closest("a")).toHaveTextContent("Chưa điểm danh");
   });
 
-  it("shows the class as a selectable pill tab", async () => {
+  it("shows the selected class in the class picker", async () => {
     renderSessionsPage();
 
-    const tab = await screen.findByRole("tab", { name: "Toán 6A" });
-    expect(tab).toHaveAttribute("aria-selected", "true");
+    const picker = await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
+    expect(picker).toHaveAttribute("data-value", fixtureClass.id);
   });
 
   it("shows the class filters even with a single class", async () => {
     renderSessionsPage();
 
-    await screen.findByRole("tab", { name: "Toán 6A" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
     expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveAttribute(
       "placeholder",
       "Tìm kiếm theo tên, mã lớp học",
@@ -136,34 +142,39 @@ describe("SessionsPage", () => {
     expect(screen.getByRole("combobox", { name: /Ca học/ })).toBeInTheDocument();
   });
 
-  it("narrows the class pills server-side by the debounced search and keeps it in the URL", async () => {
+  it("narrows the class picker server-side by the debounced search and keeps it in the URL", async () => {
     const user = userEvent.setup();
     const seen = useSixClasses();
     const { router } = renderSessionsPage();
 
-    await screen.findByRole("tab", { name: "Lý 8B" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
+    expect(await classOptionNames(user)).toHaveLength(6);
     await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "văn");
 
-    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A", "Văn 8C"]));
+    // The selected class drops out of the narrowed list, so the picker falls
+    // back to its placeholder once the filtered list arrives.
+    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    expect(await classOptionNames(user)).toEqual(["Văn 6A", "Văn 8C"]);
     expect(seen.at(-1)!.get("q")).toBe("văn");
     expect(seen.at(-1)!.get("status")).toBe("active");
     expect(new URLSearchParams(router.state.location.search).get("class_q")).toBe("văn");
-    // Filtering only narrows the pills — the selected class keeps its sessions.
+    // Filtering only narrows the picker — the selected class keeps its sessions.
     expect(screen.getByRole("heading", { name: "Cần điểm danh" })).toBeInTheDocument();
   });
 
-  it("filters the class pills by weekday", async () => {
+  it("filters the class picker by weekday", async () => {
     const user = userEvent.setup();
     const seen = useSixClasses();
     const { router } = renderSessionsPage();
 
-    await screen.findByRole("tab", { name: "Lý 8B" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
     await user.click(screen.getByRole("combobox", { name: /Ngày học/ }));
     await user.click(
       within(await screen.findByRole("listbox")).getByRole("option", { name: "Thứ 5" }),
     );
 
-    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A"]));
+    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    expect(await classOptionNames(user)).toEqual(["Văn 6A"]);
     expect(seen.at(-1)!.get("weekday")).toBe("4");
     expect(new URLSearchParams(router.state.location.search).get("weekday")).toBe("4");
   });
@@ -177,13 +188,14 @@ describe("SessionsPage", () => {
     });
 
     expect(await screen.findByText("Không có lớp nào khớp bộ lọc.")).toBeInTheDocument();
-    expect(screen.queryByRole("tablist", { name: "Lớp" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: CLASS_PICKER_NAME })).not.toBeInTheDocument();
     // The filter stays editable, and the first class's sessions still load.
     expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveValue("hoá 12");
     expect(await screen.findByRole("heading", { name: "Cần điểm danh" })).toBeInTheDocument();
   });
 
   it("keeps a ?class_id= selection the filters hide", async () => {
+    const user = userEvent.setup();
     useSixClasses();
     const sessionClassIds: string[] = [];
     // Falls through to the shared handler; only records which class loads.
@@ -198,9 +210,9 @@ describe("SessionsPage", () => {
       path: "/sessions",
     });
 
-    await waitFor(() => expect(pillNames()).toEqual(["Toán 6A", "Toán 7B"]));
-    expect(screen.getByRole("tab", { name: "Toán 6A" })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tab", { name: "Toán 7B" })).toHaveAttribute("aria-selected", "false");
+    // Neither listed class is the selection, so the picker shows its placeholder.
+    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    expect(await classOptionNames(user)).toEqual(["Toán 6A", "Toán 7B"]);
     expect(new Set(sessionClassIds)).toEqual(new Set(["90000000-0000-4000-8000-000000000011"]));
   });
 
@@ -242,9 +254,9 @@ describe("SessionsPage", () => {
       path: "/sessions",
     });
 
-    expect(await screen.findByRole("tab", { name: "Văn 6A" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    expect(await screen.findByRole("combobox", { name: "Lớp Văn 6A" })).toHaveAttribute(
+      "data-value",
+      "90000000-0000-4000-8000-000000000011",
     );
   });
 
@@ -256,10 +268,9 @@ describe("SessionsPage", () => {
       path: "/sessions",
     });
 
-    expect(await screen.findByRole("tab", { name: fixtureClass.name })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(
+      await screen.findByRole("combobox", { name: `Lớp ${fixtureClass.name}` }),
+    ).toHaveAttribute("data-value", fixtureClass.id);
   });
 
   it("anchors the trio to the nearest upcoming session when today has none", async () => {
@@ -379,19 +390,20 @@ describe("SessionsPage", () => {
     });
   });
 
-  it("lets an explicit tab click override the ?class_id= link", async () => {
+  it("lets an explicit class pick override the ?class_id= link", async () => {
+    const user = userEvent.setup();
     useSixClasses();
     signInAs(testPrimaryTeacher);
     renderWithProviders(<SessionsPage />, {
       route: "/sessions?class_id=90000000-0000-4000-8000-000000000011",
       path: "/sessions",
     });
-    await screen.findByRole("tab", { name: "Văn 6A" });
+    await screen.findByRole("combobox", { name: "Lớp Văn 6A" });
 
-    await userEvent.click(screen.getByRole("tab", { name: "Toán 7B" }));
+    await pickOption(user, screen, "Lớp Văn 6A", "Toán 7B");
 
-    expect(screen.getByRole("tab", { name: "Toán 7B" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Văn 6A" })).toHaveAttribute("aria-selected", "false");
+    expect(await screen.findByRole("combobox", { name: "Lớp Toán 7B" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Lớp Văn 6A" })).not.toBeInTheDocument();
   });
 });
 

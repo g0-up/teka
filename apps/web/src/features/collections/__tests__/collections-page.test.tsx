@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useAuthStore } from "@/features/auth";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { CollectionsPage } from "../pages/collections-page";
 import {
+  classMath,
   collectionsHandlers,
   contactSingleChildOwing,
   contactTwoChildren,
@@ -37,8 +39,32 @@ describe("CollectionsPage", () => {
     renderCollectionsPage();
 
     expect(await screen.findByText(contactTwoChildren.full_name)).toBeInTheDocument();
-    const contactTab = screen.getByRole("tab", { name: "Theo phụ huynh" });
-    expect(contactTab).toHaveAttribute("aria-selected", "true");
+    const viewSwitch = screen.getByRole("radiogroup", { name: "Chế độ xem" });
+    expect(within(viewSwitch).getByRole("radio", { name: "Theo phụ huynh" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("picks a class from the class picker in the by-class view", async () => {
+    const user = userEvent.setup();
+    const { router } = renderCollectionsPage(`/collections/${fixturePeriod.id}?view=class`);
+
+    expect(await screen.findByText("Chọn một lớp để xem.")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Chế độ xem" })).getByRole("radio", {
+        name: "Theo lớp",
+      }),
+    ).toHaveAttribute("aria-checked", "true");
+    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+
+    await pickOption(user, screen, "Lớp Chọn lớp", classMath.name);
+
+    expect(await screen.findByRole("combobox", { name: `Lớp ${classMath.name}` })).toHaveAttribute(
+      "data-value",
+      classMath.id,
+    );
+    expect(new URLSearchParams(router.state.location.search).get("class_id")).toBe(classMath.id);
   });
 
   it("reaches the unpaid filter in one interaction and reduces the row set", async () => {

@@ -4,7 +4,7 @@
 // pages without pulling them into every consumer's chunk.
 export { useClass, useClassesList, useClassStats, classesKeys } from "./hooks/use-classes";
 export { ClassFilterBar } from "./components/class-filter-bar";
-export { ClassPickerPills } from "./components/class-picker-pills";
+export { ClassPickerSelect } from "./components/class-picker-select";
 export { useClassPickerFilters } from "./hooks/use-class-picker-filters";
 export { useContact, useContactsList, contactsKeys } from "./hooks/use-contacts";
 export { contactBalancesKeys } from "./hooks/roster-keys";

@@ -199,6 +199,6 @@ test("plain teacher keeps a read-only ledger and no send entry points (D8)", asy
   // Collections for the same period: payment collection stays his work,
   // reminder sends do not exist for him.
   await page.goto(`/collections/${periodId}`);
-  await expect(page.getByRole("tab", { name: "Theo phụ huynh" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Theo phụ huynh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nhắc nợ" })).toHaveCount(0);
 });

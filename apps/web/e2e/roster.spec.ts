@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pickClass } from "./helpers/class-picker.js";
 
 // Dev-only credentials created by the API seeder (`apps/api` seed command).
 const TEACHER_PHONE = "0901000001";
@@ -120,10 +121,10 @@ test("roster flow: contact, two students, a class, enroll both, end one", async 
   await expect(page.getByText(/— \d{4}-\d{2}-\d{2}/)).toBeVisible();
 
   // The other student's enrollment is untouched by ending the first one.
-  // A bare /students opens "Tất cả"; the class pills live on "Theo lớp".
+  // A bare /students opens "Tất cả"; the class picker lives on "Theo lớp".
   await page.goto("/students");
   await page.getByRole("tab", { name: "Theo lớp" }).click();
-  await page.getByRole("tab", { name: className }).click();
+  await pickClass(page, className);
   await page.getByPlaceholder("Tìm theo tên học sinh").fill(studentTwoName);
   await page.getByRole("link", { name: studentTwoName }).click();
   await expect(page).toHaveURL(/\/students\/.+/);

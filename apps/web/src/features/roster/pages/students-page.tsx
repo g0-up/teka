@@ -6,17 +6,19 @@ import {
   hvButtonVariants,
   HvNotice,
   HvPageHeader,
+  HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   hvToast,
 } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
 import { useSessionsList } from "@/features/sessions";
-import { cn, formatDayMonth } from "@/lib/utils";
+import { formatDayMonth } from "@/lib/utils";
 
 import { AnonymizeStudentDialog } from "../components/anonymize-student-dialog";
 import { ClassFilterBar } from "../components/class-filter-bar";
-import { ClassPickerPills } from "../components/class-picker-pills";
+import { ClassPickerSelect } from "../components/class-picker-select";
 import { EnrollExistingStudentDialog } from "../components/enroll-existing-student-dialog";
 import { ContactsTab } from "../components/contacts-tab";
 import { EnrollStudentDialog } from "../components/enroll-student-dialog";
@@ -39,6 +41,9 @@ const PAGE_TABS = [
 ] as const;
 
 type PageTabId = (typeof PAGE_TABS)[number]["id"];
+
+/** Shared prefix for the area tabs and their panel ids. */
+const TAB_ID_BASE = "students-area";
 
 /**
  * A valid `?tab=` wins; old tab ids and pre-tab `?class_id=` deep links
@@ -88,7 +93,7 @@ export function StudentsPage() {
 }
 
 /**
- * "Học sinh": every student of the center, the per-class roster (class pills),
+ * "Học sinh": every student of the center, the per-class roster (class picker),
  * the unenrolled list, and — for contacts.view_all — the contacts with the
  * month's outstanding balance. The API scopes what each viewer reads; this
  * page only hides the actions the API would refuse.
@@ -153,7 +158,7 @@ function StudentsPageContent() {
 
   // Only the by-class tab needs the class list. The unfiltered list drives
   // the default class, the selected class and the enroll dialog; the class
-  // filters narrow only the pills, through a second query that shares the
+  // filters narrow only the picker, through a second query that shares the
   // first one's key (and request) while no filter is set. per_page must
   // cover every active class so a paging artifact never reads as "no match".
   const { data: classesPage } = useClassesList({ status: "active", per_page: 100 }, isByClassTab);
@@ -270,7 +275,11 @@ function StudentsPageContent() {
     );
   }
 
-  const visibleTabs = PAGE_TABS.filter((tab) => tab.id !== "contacts" || canSeeContacts);
+  // Built from the permission-filtered list: a viewer without
+  // contacts.view_all never gets the "Người liên hệ" tab.
+  const tabOptions = PAGE_TABS.filter((tab) => tab.id !== "contacts" || canSeeContacts).map(
+    (tab) => ({ value: tab.id, label: tabLabel(tab) }),
+  );
 
   function tabLabel(tab: (typeof PAGE_TABS)[number]): string {
     // Only the open tab carries a count — the total of the query it already
@@ -327,116 +336,103 @@ function StudentsPageContent() {
         <HvNotice tone="info">Liên hệ chủ trung tâm để thêm hoặc sửa học sinh.</HvNotice>
       ) : null}
 
-      {/* Same underline strip as the permission matrix. The pill tablist
-          further down picks a class within the by-class tab, so the two
-          layers carry distinct aria-labels ("Khu vực" vs "Lớp"). */}
-      <div
-        className="flex flex-wrap gap-x-[22px] border-b-[1.5px] border-line-200"
-        role="tablist"
+      <HvSegmented<PageTabId>
+        variant="tabs"
+        idBase={TAB_ID_BASE}
         aria-label="Khu vực"
-      >
-        {visibleTabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setTab(tab.id)}
-            className={cn(
-              "border-b-[3px] px-0.5 py-2.5 text-[14.5px] font-extrabold focus-visible:ring-4 focus-visible:outline-none",
-              activeTab === tab.id
-                ? "border-mint-400 text-ink-900"
-                : "border-transparent text-ink-500",
-            )}
-          >
-            {tabLabel(tab)}
-          </button>
-        ))}
-      </div>
+        options={tabOptions}
+        value={activeTab}
+        onValueChange={(tab) => setTab(tab)}
+      />
 
-      {/* Same filter card as /classes. On the by-class tab it also picks the
-          class: filters, then pills, then the student search last. */}
-      <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
-        {isByClassTab && classes.length > 0 ? (
+      {/* Every tab shares this one content area, so it is the selected tab's panel. */}
+      <HvTabPanel idBase={TAB_ID_BASE} value={activeTab} className="flex flex-col gap-4">
+        {/* Same filter card as /classes. On the by-class tab it also picks the
+          class: filters, then the class picker, then the student search last. */}
+        <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+          {isByClassTab && classes.length > 0 ? (
+            <>
+              <ClassFilterBar
+                q={classFilters.q}
+                weekday={classFilters.weekday}
+                shift={classFilters.shift}
+                onChange={classFilters.set}
+              />
+              <ClassPickerSelect
+                classes={filteredClassesPage?.items ?? []}
+                selectedId={effectiveClassId}
+                onSelect={(classId) => setTab("by-class", { class_id: classId })}
+                emptyLabel={filteredClassesPage ? "Không có lớp nào khớp bộ lọc." : undefined}
+              />
+            </>
+          ) : null}
+          <Input
+            type="search"
+            aria-label={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
+            placeholder={
+              isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"
+            }
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="min-h-11 min-w-0 px-3.5 text-[13.5px]"
+          />
+        </div>
+
+        {isContactsTab ? (
+          <ContactsTab
+            query={urlQuery}
+            canCreate={isOwner}
+            canSeeDebt={canSeeDebt}
+            canMapZalo={canMapZalo}
+          />
+        ) : (
           <>
-            <ClassFilterBar
-              q={classFilters.q}
-              weekday={classFilters.weekday}
-              shift={classFilters.shift}
-              onChange={classFilters.set}
-            />
-            <ClassPickerPills
-              classes={filteredClassesPage?.items ?? []}
-              selectedId={effectiveClassId}
-              onSelect={(classId) => setTab("by-class", { class_id: classId })}
-              emptyLabel={filteredClassesPage ? "Không có lớp nào khớp bộ lọc." : undefined}
+            {isPending && (!isByClassTab || effectiveClassId) ? (
+              <HvStateBlock state="loading" title="Đang tải danh sách học sinh…" />
+            ) : null}
+            {!isPending && isError ? (
+              <HvStateBlock
+                state="error"
+                title="Không tải được danh sách học sinh"
+                description="Kiểm tra kết nối rồi thử lại."
+                onRetry={() => void refetch()}
+              />
+            ) : null}
+            {!isPending && !isError && students.length === 0 ? (
+              <HvStateBlock state="empty" title="Không có học sinh nào." />
+            ) : null}
+
+            {students.length > 0 ? (
+              <RosterTable
+                variant={isUnenrolledTab ? "unenrolled" : isByClassTab ? "students" : "all"}
+                students={students}
+                monthNumber={monthNumber}
+                enrollmentStartLabel={enrollmentStartLabel}
+                monthSessionCount={monthSessionCount}
+                canManage={canManageStudents}
+                canOpenContact={canSeeContacts}
+                onEnroll={(student) => {
+                  setEnrollFromWizard(false);
+                  setEnrolling(student);
+                }}
+                onEdit={(student) => {
+                  setEditingStudent(student);
+                  setStudentDialogOpen(true);
+                }}
+                onAnonymize={setAnonymizing}
+              />
+            ) : null}
+
+            <LoadMoreButton
+              loaded={students.length}
+              total={studentsTotal ?? 0}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              onLoadMore={() => void fetchNextPage()}
             />
           </>
-        ) : null}
-        <Input
-          type="search"
-          aria-label={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
-          placeholder={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="min-h-11 min-w-0 px-3.5 text-[13.5px]"
-        />
-      </div>
-
-      {isContactsTab ? (
-        <ContactsTab
-          query={urlQuery}
-          canCreate={isOwner}
-          canSeeDebt={canSeeDebt}
-          canMapZalo={canMapZalo}
-        />
-      ) : (
-        <>
-          {isPending && (!isByClassTab || effectiveClassId) ? (
-            <HvStateBlock state="loading" title="Đang tải danh sách học sinh…" />
-          ) : null}
-          {!isPending && isError ? (
-            <HvStateBlock
-              state="error"
-              title="Không tải được danh sách học sinh"
-              description="Kiểm tra kết nối rồi thử lại."
-              onRetry={() => void refetch()}
-            />
-          ) : null}
-          {!isPending && !isError && students.length === 0 ? (
-            <HvStateBlock state="empty" title="Không có học sinh nào." />
-          ) : null}
-
-          {students.length > 0 ? (
-            <RosterTable
-              variant={isUnenrolledTab ? "unenrolled" : isByClassTab ? "students" : "all"}
-              students={students}
-              monthNumber={monthNumber}
-              enrollmentStartLabel={enrollmentStartLabel}
-              monthSessionCount={monthSessionCount}
-              canManage={canManageStudents}
-              canOpenContact={canSeeContacts}
-              onEnroll={(student) => {
-                setEnrollFromWizard(false);
-                setEnrolling(student);
-              }}
-              onEdit={(student) => {
-                setEditingStudent(student);
-                setStudentDialogOpen(true);
-              }}
-              onAnonymize={setAnonymizing}
-            />
-          ) : null}
-
-          <LoadMoreButton
-            loaded={students.length}
-            total={studentsTotal ?? 0}
-            hasNextPage={hasNextPage}
-            isFetchingNextPage={isFetchingNextPage}
-            onLoadMore={() => void fetchNextPage()}
-          />
-        </>
-      )}
+        )}
+      </HvTabPanel>
 
       {canManageStudents && selectedClass ? (
         <EnrollExistingStudentDialog

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
-import { HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
 import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
   ClassFilterBar,
-  ClassPickerPills,
+  ClassPickerSelect,
   useClassesList,
   useClassPickerFilters,
 } from "@/features/roster";
@@ -61,9 +61,10 @@ export function SessionsPage() {
   const classesQuery = useClassesList({ status: "active", per_page: 100 });
   const classesPage = classesQuery.data;
   const classes = classesPage?.items ?? [];
-  // The filters narrow which pills render; selection, the deep link and the
-  // empty state all read the unfiltered list, so filtering never changes the
-  // selected class. Unfiltered, both queries share one key and one request.
+  // The filters narrow which classes the picker offers; selection, the deep
+  // link and the empty state all read the unfiltered list, so filtering never
+  // changes the selected class. Unfiltered, both queries share one key and one
+  // request.
   const filters = useClassPickerFilters();
   const { data: filteredPage } = useClassesList({
     status: "active",
@@ -117,7 +118,7 @@ export function SessionsPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* Prototype places the header and the class picker above the
-          list/panel row at full page width, so the pills get the whole
+          list/panel row at full page width, so the filters get the whole
           line instead of wrapping inside the 360px list column. Under lg
           the open panel takes over the screen, so this block hides with
           the list. */}
@@ -142,8 +143,9 @@ export function SessionsPage() {
             title="Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh."
           />
         ) : (
-          // Same filter card as /classes, with the class pills in place of
-          // its status chips.
+          // Same filter card as /classes, with the class picker in place of
+          // its status chips. A class the filters hide stays selected (its
+          // sessions keep showing); the picker then shows its placeholder.
           <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
             <ClassFilterBar
               q={filters.q}
@@ -151,7 +153,7 @@ export function SessionsPage() {
               shift={filters.shift}
               onChange={filters.set}
             />
-            <ClassPickerPills
+            <ClassPickerSelect
               classes={filteredPage?.items ?? []}
               selectedId={selectedClassId}
               onSelect={setExplicitClassId}
@@ -192,13 +194,14 @@ export function SessionsPage() {
                 today={todayStr}
                 onNavigate={goToSession}
               />
-              <button
-                type="button"
+              <HvButton
+                variant="ghost"
+                size="sm"
                 onClick={() => setCalendarOpen(true)}
-                className="min-h-11 self-start rounded-full bg-white px-[18px] font-display text-[13px] font-extrabold text-ink-500 shadow-soft-sm transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4"
+                className="self-start"
               >
                 Mở lịch tháng
-              </button>
+              </HvButton>
             </div>
           ) : null}
 

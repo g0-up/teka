@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pickClass } from "./helpers/class-picker.js";
 
 // Dev-only credentials created by the API seeder (`apps/api` seed command).
 // Cô Lan's roster seeds "Chị Hoa" with two children ("Bé An", "Bé Bình"),
@@ -76,8 +77,8 @@ test("marks a two-child family paid in full, persists across reload, and reads p
 
   // Switch to the by-class view — this contact's two children share one
   // class, so both must read paid there too (R7 AC 3).
-  await page.getByRole("tab", { name: "Theo lớp" }).click();
-  await page.getByRole("tab", { name: CLASS_NAME }).click();
+  await page.getByRole("radio", { name: "Theo lớp" }).click();
+  await pickClass(page, CLASS_NAME);
 
   for (const childName of CHILD_NAMES) {
     const childRow = page.getByText(childName, { exact: true }).locator("xpath=../..");
