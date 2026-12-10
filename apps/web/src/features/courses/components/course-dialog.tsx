@@ -2,7 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 
-import { HvButton, HvModal, HvSelect } from "@/components/hv";
+import { HvModal, HvSelect } from "@/components/hv";
+import { FormDialogFooter } from "@/components/shared/form-dialog-footer";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useTemplatesList, useVersions, versionStatusLabel } from "@/features/library";
@@ -126,25 +127,13 @@ export function CourseDialog(props: CourseDialogProps) {
       title={editing ? "Sửa khóa học" : "Tạo khóa học"}
       description="Mã không đổi sau khi tạo. Lịch dạy, giáo viên, học phí thuộc lớp — không thuộc khóa."
       footer={
-        <>
-          {editing ? (
-            <HvButton
-              type="button"
-              variant="ghost"
-              className="mr-auto text-coral-600"
-              disabled={pending}
-              onClick={() => setDeleting(true)}
-            >
-              Xoá
-            </HvButton>
-          ) : null}
-          <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
-          </HvButton>
-          <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo mới"}
-          </HvButton>
-        </>
+        <FormDialogFooter
+          formId={FORM_ID}
+          pending={pending}
+          editing={editing}
+          onCancel={() => onOpenChange(false)}
+          onDelete={editing ? () => setDeleting(true) : undefined}
+        />
       }
     >
       <form id={FORM_ID} onSubmit={(event) => void onSubmit(event)} noValidate>

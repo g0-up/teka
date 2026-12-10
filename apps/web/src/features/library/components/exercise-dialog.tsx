@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { HvButton, HvConfirmDialog, HvModal, HvSelect, hvToast } from "@/components/hv";
+import { HvConfirmDialog, HvModal, HvSelect, hvToast } from "@/components/hv";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { apiErrorMessage } from "@/lib/api/errors";
@@ -12,6 +12,7 @@ import { blankToNull, optionalText } from "@/lib/forms/zod-helpers";
 
 import { useCreateExercise, useDeleteExercise, useUpdateExercise } from "../hooks/use-library";
 import type { Exercise, ExerciseInput } from "../schemas/library-schemas";
+import { FormDialogFooter } from "@/components/shared/form-dialog-footer";
 
 /** The fixed skill list of the exercise bank; a new exercise starts as "Tổng hợp". */
 const EXERCISE_SKILLS = [
@@ -191,25 +192,13 @@ export function ExerciseDialog(props: ExerciseDialogProps) {
       title={title}
       description="Mã dùng để tra cứu và sao chép nhanh."
       footer={
-        <>
-          {editing && onDeleted ? (
-            <HvButton
-              type="button"
-              variant="ghost"
-              className="mr-auto text-coral-600"
-              disabled={pending}
-              onClick={() => requestDelete(editing)}
-            >
-              Xoá
-            </HvButton>
-          ) : null}
-          <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
-          </HvButton>
-          <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo mới"}
-          </HvButton>
-        </>
+        <FormDialogFooter
+          formId={FORM_ID}
+          pending={pending}
+          editing={Boolean(editing)}
+          onCancel={() => onOpenChange(false)}
+          onDelete={editing && onDeleted ? () => requestDelete(editing) : undefined}
+        />
       }
     >
       <form id={FORM_ID} onSubmit={(event) => void onSubmit(event)} noValidate>

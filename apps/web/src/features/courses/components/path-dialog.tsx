@@ -2,7 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
-import { HvButton, HvModal, HvSelect } from "@/components/hv";
+import { HvModal, HvSelect } from "@/components/hv";
+import { FormDialogFooter } from "@/components/shared/form-dialog-footer";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { textareaClassName } from "@/lib/forms/textarea-class";
@@ -99,25 +100,13 @@ export function PathDialog(props: PathDialogProps) {
       title={editing ? "Sửa lộ trình học" : "Tạo lộ trình học"}
       description="Tên và trạng thái. Chặng quản lý ngay trong bảng lộ trình."
       footer={
-        <>
-          {editing ? (
-            <HvButton
-              type="button"
-              variant="ghost"
-              className="mr-auto text-coral-600"
-              disabled={pending}
-              onClick={() => setDeleting(true)}
-            >
-              Xoá
-            </HvButton>
-          ) : null}
-          <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
-          </HvButton>
-          <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo mới"}
-          </HvButton>
-        </>
+        <FormDialogFooter
+          formId={FORM_ID}
+          pending={pending}
+          editing={editing}
+          onCancel={() => onOpenChange(false)}
+          onDelete={editing ? () => setDeleting(true) : undefined}
+        />
       }
     >
       <form id={FORM_ID} onSubmit={(event) => void onSubmit(event)} noValidate>
