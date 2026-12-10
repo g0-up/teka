@@ -78,4 +78,34 @@ describe("HvConfirmDialog", () => {
     await user.keyboard("{Escape}");
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+
+  it("blocks only the confirm action when confirmDisabled", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <HvConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title="Gửi Zalo?"
+        confirmLabel="Gửi"
+        confirmDisabled
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const confirm = screen.getByRole("button", { name: "Gửi" });
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    const cancel = screen.getByRole("button", { name: "Hủy" });
+    expect(cancel).toBeEnabled();
+    await user.click(cancel);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+
+    onOpenChange.mockClear();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

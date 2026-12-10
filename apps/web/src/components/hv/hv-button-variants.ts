@@ -2,8 +2,8 @@ import { cva } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-export type HvButtonVariant = "primary" | "secondary" | "reward" | "danger" | "ghost";
-export type HvButtonSize = "sm" | "md" | "lg";
+export type HvButtonVariant = "primary" | "secondary" | "reward" | "danger" | "ghost" | "outline";
+export type HvButtonSize = "xs" | "sm" | "md" | "lg";
 
 /**
  * Class builder for the button look. Exported so a router `<Link>` can look
@@ -36,8 +36,17 @@ export const hvButtonVariants = cva(
           "shadow-[0_var(--press-depth)_0_var(--line-300),inset_0_0_0_2px_var(--line-200)]",
           "active:shadow-[inset_0_0_0_2px_var(--line-200)]",
         ),
+        // Quiet bordered action for table rows and dense lists: no fill and
+        // no press shadow. ink-700 keeps AA on every surface it sits on.
+        outline: cn(
+          "border-[1.5px] border-line-200 bg-transparent text-ink-700",
+          "hover:border-mint-400 hover:text-mint-600",
+        ),
       },
       size: {
+        // 32px: only for table rows and dense lists where a 44px target
+        // breaks the layout; still above axe's 24px target-size minimum.
+        xs: "min-h-8 rounded-[var(--radius-xs)] px-2.5 text-[length:var(--text-2xs)] font-extrabold",
         sm: "min-h-[44px] rounded-[var(--radius-md)] px-[18px] text-[length:var(--text-sm)]",
         md: "min-h-[56px] px-6 text-[length:var(--text-md)]",
         lg: "min-h-[64px] px-8 text-[length:var(--text-lg)]",

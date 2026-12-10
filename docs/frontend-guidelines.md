@@ -63,15 +63,29 @@ lint exceptions for that folder live in `eslint.config.js`.
 `components/hv/` is the app's design system, exported from its `index.ts`.
 Feature UI reaches for these before raw shadcn or one-off markup:
 
-- Layout and feedback: `HvCard`, `HvModal` (`size` md/lg/xl; every size is a
+- Page header: `HvPageHeader` renders the page's single `h1` (`level` "page"
+  26px for top-level routes, "detail" 22px for a record page) with optional
+  `description`, inline `meta` badges, an `actions` slot that wraps under the
+  title, and a `back` link. The back link returns to `location.state.from`
+  when the opening link passed an in-app path there (so list filters
+  survive), otherwise to `back.to`; omit `back.to` when the user cannot open
+  the parent page.
+- Layout and feedback: `HvCard` (`padding="none"` for an edge-to-edge table;
+  it clips with `overflow-clip`, never `overflow-hidden`, so a `sticky` bar
+  inside keeps sticking), `HvModal` (`size` md/lg/xl; every size is a
   bottom sheet below `sm`; `stickyFooter` opts md/lg into the same fixed
   header/footer + scrolling body layout "xl" always uses, for a form whose
   footer must stay reachable while the body grows, e.g. the task detail
-  modal), `HvConfirmDialog` for single-action confirmations,
+  modal), `HvConfirmDialog` for single-action confirmations (`pending`
+  locks both actions and dismissal; `confirmDisabled` blocks only confirm),
   `HvNotice` (`tone` info/warning/danger; danger defaults to `role="alert"`),
   `HvStateBlock` for the loading/empty/error trio instead of hand-written
   "Đang tải…" text, `hvToast` for transient results.
-- Controls: `HvButton` (all sizes keep a 44px hit area), `HvSegmented`
+- Controls: `HvButton` (`sm` and up keep a 44px hit area; `xs` is 32px and
+  only for actions inside table rows or dense lists, usually with
+  `variant="outline"`, the unfilled bordered action; the rendered variant is
+  exposed as `data-hv-variant`, which a `Link` styled with `hvButtonVariants`
+  does not carry), `HvSegmented`
   (segmented radio group, or `variant="tabs"` with real tab semantics),
   `HvScoreInput` + `parseScoreInput` for score cells (`type="text"
 inputmode="decimal"`, accepts "7,5", exposes `data-state`
@@ -83,7 +97,7 @@ inputmode="decimal"`, accepts "7,5", exposes `data-state`
 - `hvButtonVariants` (from `components/hv/hv-button-variants.ts`, re-exported
   by the index): the button classes as a function. A `<Link>` that must look
   like a button uses `className={hvButtonVariants({ variant, size })}` instead
-  of copying class strings, so it keeps the same colors, 44px hit area, and
+  of copying class strings, so it keeps the same colors, hit area, and
   contrast guarantees as `HvButton`.
 - `HvTableScroll`: every table (or any row that can outgrow a phone) sits
   inside one. It is the horizontal scroll box (`role="region"`, required
@@ -92,6 +106,10 @@ inputmode="decimal"`, accepts "7,5", exposes `data-state`
   positioned nodes escape to the page and widen it at 320–375px. Empty states
   render `HvStateBlock` in place of the table, not inside a wide one.
   `HvSegmented` scrolls its own options instead of wrapping for the same reason.
+- `hvTableClasses.headCell({ density, sticky })` / `.cell({ density })`: the
+  shared cell classes for those raw tables. `density` "comfortable" (18px cell
+  padding, the default) or "compact" (tight columns, outer edges padded);
+  `sticky` pins the header row in a height-capped scroll box.
 
 New shared primitives belong here, with a test under `components/hv/__tests__`;
 feature-specific composition stays in the feature folder.
@@ -106,7 +124,8 @@ Tokens live in `src/styles/tokens/colors.css`. Text must reach WCAG AA
 | `ink-900` / `--text-on-brand` | `mint-400` · `sky-300` · `coral-400` · `sun-400` | 6.1 · 6.67 · 4.84 · 7.99 | Text on brand pastel fills (buttons, chips, avatars) |
 | `ink-900` | `cream-100` | 11.52 | Headings |
 | `ink-500` | `white` · `cream-100` · `cream-200` · `cream-300` | 5.69 · 5.3 · 4.95 · 4.57 | Secondary text, table headers, neutral chips |
-| `mint-600` (#24775c) | `cream-100` · `white` | 5.06 · 5.43 | Links and accented text |
+| `ink-700` | `white` · `cream-100` · `cream-200` | 10.76 · 10.02 · 9.36 | Body text, `outline` button labels |
+| `mint-600` (#24775c) | `cream-100` · `white` · `cream-200` | 5.06 · 5.43 · 4.72 | Links and accented text, `outline` button hover |
 | `coral-600` | `coral-100` | 5.04 | Danger text on danger-soft panels |
 | `sun-600` (#8f6000) | `sun-100` · `white` | 4.99 · 5.47 | Warning text and chips |
 | `sky-500` (#29739a) | `sky-50` · `white` | 4.72 · 5.23 | Info text and chips |
@@ -123,8 +142,9 @@ Rules:
 - A link styled as a button takes `hvButtonVariants(...)` (see hv kit) rather
   than hand-copied classes.
 - `src/styles/tokens/__tests__/contrast.test.ts` locks these pairs and every
-  `HvButton` variant against the real `colors.css`. Adding a token or a new
-  text/surface pairing means adding the pair there first.
+  `HvButton` variant (resting and hover text, on every surface an unfilled
+  variant sits on) against the real `colors.css`. Adding a token, a button
+  variant, or a new text/surface pairing means adding the pair there first.
 
 ## Server/client state split
 

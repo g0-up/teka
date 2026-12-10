@@ -17,6 +17,11 @@ export interface HvConfirmDialogProps {
   tone?: HvConfirmDialogTone;
   /** Disables both actions while the confirmed request is in flight. */
   pending?: boolean;
+  /**
+   * Disables only the confirm action (e.g. a send blocked until a preview
+   * loads). Cancel, Esc and the close button still dismiss the dialog.
+   */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
 }
 
@@ -33,6 +38,7 @@ export function HvConfirmDialog({
   cancelLabel = "Hủy",
   tone = "default",
   pending = false,
+  confirmDisabled = false,
   onConfirm,
 }: HvConfirmDialogProps) {
   return (
@@ -60,7 +66,7 @@ export function HvConfirmDialog({
             type="button"
             variant={tone === "danger" ? "danger" : "primary"}
             size="sm"
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

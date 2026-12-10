@@ -4,7 +4,7 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 export type HvCardVariant = "raised" | "flat" | "sunken";
-export type HvCardPadding = "sm" | "md" | "lg";
+export type HvCardPadding = "none" | "sm" | "md" | "lg";
 
 const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
   variants: {
@@ -14,6 +14,10 @@ const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
       sunken: "border-0 bg-cream-200",
     },
     padding: {
+      // Edge-to-edge content such as a table. `overflow-clip` trims it to the
+      // rounded corners without making the card a scroll container, so a
+      // `sticky` descendant still sticks to the viewport.
+      none: "overflow-clip p-0",
       sm: "p-[var(--space-3)]",
       md: "p-[var(--pad-card)]",
       lg: "p-[var(--space-6)]",
@@ -36,7 +40,7 @@ const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
 export interface HvCardProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Surface treatment. Defaults to "raised". */
   variant?: HvCardVariant;
-  /** Inner padding scale. Defaults to "md" (20px). */
+  /** Inner padding scale. Defaults to "md" (20px); "none" for edge-to-edge tables. */
   padding?: HvCardPadding;
   /** Adds hover/active affordances for clickable cards. */
   interactive?: boolean;
