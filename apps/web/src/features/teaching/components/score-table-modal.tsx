@@ -1,13 +1,6 @@
 import * as React from "react";
 
-import {
-  HvButton,
-  HvModal,
-  HvScoreInput,
-  type HvScoreInputDirection,
-  hvTableClasses,
-  type ParsedScore,
-} from "@/components/hv";
+import { HvButton, HvModal, type HvScoreInputDirection, hvTableClasses } from "@/components/hv";
 import type { AttendanceRow } from "@/features/attendance";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +13,7 @@ import {
 } from "../hooks/use-row-cells";
 import type { ScoreDraft } from "../hooks/use-score-draft";
 import { cellKey } from "../lib/score-entry-summary";
+import { ScoreInputCell, type ScoreInputCellHandlers } from "./score-input-cell";
 import { ScoreEntryFooter } from "./score-entry-footer";
 
 export interface ScoreTableModalProps {
@@ -42,17 +36,13 @@ const HEADER_CELL = hvTableClasses.headCell({ density: "compact", sticky: true }
  */
 const BODY_CELL = cn(hvTableClasses.cell({ density: "compact" }), "py-1.5");
 
-interface TableRowProps {
+interface TableRowProps extends ScoreInputCellHandlers {
   studentId: string;
   name: string;
   displayNote: string | null;
   late: boolean;
   cells: RowCell[];
   average: number | null;
-  onRawChange: (key: string, raw: string) => void;
-  onCommit: (key: string, parsed: ParsedScore) => void;
-  onNavigate: (key: string, direction: HvScoreInputDirection) => void;
-  registerInput: (key: string, element: HTMLInputElement | null) => void;
 }
 
 /** One gradable student. Memoised like the panel row: typing re-renders one `<tr>`. */
@@ -82,15 +72,13 @@ const TableRow = React.memo(function TableRow({
       </th>
       {cells.map((cell) => (
         <td key={cell.key} className={cn(BODY_CELL, SCORE_COLUMN)}>
-          <HvScoreInput
-            ref={(element) => registerInput(cell.key, element)}
-            size="sm"
-            aria-label={`Điểm ${cell.componentName} ${name}`}
-            value={cell.raw}
-            state={cell.state}
-            onChange={(raw) => onRawChange(cell.key, raw)}
-            onCommit={(parsed) => onCommit(cell.key, parsed)}
-            onNavigate={(direction) => onNavigate(cell.key, direction)}
+          <ScoreInputCell
+            cell={cell}
+            studentName={name}
+            onRawChange={onRawChange}
+            onCommit={onCommit}
+            onNavigate={onNavigate}
+            registerInput={registerInput}
           />
         </td>
       ))}

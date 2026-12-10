@@ -3,11 +3,9 @@ import * as React from "react";
 import {
   HvButton,
   HvIcon,
-  HvScoreInput,
   HvStateBlock,
   StatPill,
   type HvScoreInputDirection,
-  type ParsedScore,
 } from "@/components/hv";
 import type { AttendanceRow } from "@/features/attendance";
 import { cn } from "@/lib/utils";
@@ -22,6 +20,7 @@ import {
 } from "../hooks/use-row-cells";
 import { isGradable, useScoreDraft } from "../hooks/use-score-draft";
 import { cellKey } from "../lib/score-entry-summary";
+import { ScoreInputCell, type ScoreInputCellHandlers } from "./score-input-cell";
 import { ScoreEntryFooter } from "./score-entry-footer";
 import { ScoreTableModal } from "./score-table-modal";
 
@@ -47,7 +46,7 @@ export interface ScoreEntryByStudentProps {
   onDirtyChange?: (dirtyCount: number, invalidCount: number) => void;
 }
 
-interface StudentRowProps {
+interface StudentRowProps extends ScoreInputCellHandlers {
   studentId: string;
   name: string;
   displayNote: string | null;
@@ -58,10 +57,6 @@ interface StudentRowProps {
   scored: number;
   average: number | null;
   onToggle: (studentId: string) => void;
-  onRawChange: (key: string, raw: string) => void;
-  onCommit: (key: string, parsed: ParsedScore) => void;
-  onNavigate: (key: string, direction: HvScoreInputDirection) => void;
-  registerInput: (key: string, element: HTMLInputElement | null) => void;
 }
 
 /**
@@ -125,15 +120,13 @@ const StudentRow = React.memo(function StudentRow({
                 {cell.componentName}
               </span>
               {editable ? (
-                <HvScoreInput
-                  ref={(element) => registerInput(cell.key, element)}
-                  size="sm"
-                  aria-label={`Điểm ${cell.componentName} ${name}`}
-                  value={cell.raw}
-                  state={cell.state}
-                  onChange={(raw) => onRawChange(cell.key, raw)}
-                  onCommit={(parsed) => onCommit(cell.key, parsed)}
-                  onNavigate={(direction) => onNavigate(cell.key, direction)}
+                <ScoreInputCell
+                  cell={cell}
+                  studentName={name}
+                  onRawChange={onRawChange}
+                  onCommit={onCommit}
+                  onNavigate={onNavigate}
+                  registerInput={registerInput}
                 />
               ) : (
                 <span className="flex min-h-11 items-center justify-center rounded-[var(--radius-md)] bg-cream-200 text-[length:var(--text-md)] font-semibold text-ink-700 tabular-nums">
