@@ -42,6 +42,9 @@ export type { HvStateBlockProps, HvStateBlockState } from "./hv-state-block";
 export { HvSegmented } from "./hv-segmented";
 export type { HvSegmentedOption, HvSegmentedProps, HvSegmentedVariant } from "./hv-segmented";
 
+export { HvTabPanel } from "./hv-tab-panel";
+export type { HvTabPanelProps } from "./hv-tab-panel";
+
 export { HvScoreInput, SCORE_INPUT_ERROR_TEXT } from "./hv-score-input";
 export type {
   HvScoreInputDirection,
