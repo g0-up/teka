@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvIcon } from "@/components/hv";
+import { HvCard, HvIcon } from "@/components/hv";
 
 import type { TemplateLesson } from "../schemas/library-schemas";
 
@@ -33,7 +33,7 @@ export function LessonsTree({ lessons, templateId }: LessonsTreeProps) {
   }
 
   return (
-    <div className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-200 bg-white p-2">
+    <HvCard variant="flat" padding="sm" className="flex flex-col gap-1">
       {[...groups.entries()].map(([unit, rows]) => {
         const isOpen = open.has(unit);
         const minutes = rows.reduce((sum, row) => sum + (row.duration_min ?? 0), 0);
@@ -74,6 +74,6 @@ export function LessonsTree({ lessons, templateId }: LessonsTreeProps) {
           </div>
         );
       })}
-    </div>
+    </HvCard>
   );
 }

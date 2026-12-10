@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { HvBadge, HvButton, hvToast } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { cn } from "@/lib/utils";
 
@@ -26,9 +26,11 @@ export function LessonInfoCard({ lesson, templateId, editable }: LessonInfoCardP
   const [editing, setEditing] = useState(false);
 
   return (
-    <section
+    <HvCard
+      as="section"
+      variant="flat"
       aria-label="Thông tin chung"
-      className="flex flex-col gap-4 rounded-[var(--radius-lg)] border border-line-200 bg-white p-4"
+      className="flex flex-col gap-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -53,7 +55,7 @@ export function LessonInfoCard({ lesson, templateId, editable }: LessonInfoCardP
       ) : (
         <LessonInfoView lesson={lesson} />
       )}
-    </section>
+    </HvCard>
   );
 }
 

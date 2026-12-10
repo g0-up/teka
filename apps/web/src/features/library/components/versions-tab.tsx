@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvConfirmDialog, hvToast } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvConfirmDialog, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useArchiveVersion, usePublishVersion } from "../hooks/use-library";
@@ -43,7 +43,8 @@ export function VersionsTab({
 
   return (
     <div className="flex flex-col gap-3">
-      <ul className="flex flex-col rounded-[var(--radius-lg)] border border-line-200 bg-white">
+      {/* Rows are full-width focus targets, so the card must not clip their focus ring. */}
+      <HvCard as="ul" variant="flat" padding="none" className="flex flex-col overflow-visible">
         {ordered.map((version) => (
           <li key={version.id} className="border-t border-line-100 first:border-t-0">
             <div
@@ -116,7 +117,7 @@ export function VersionsTab({
             </div>
           </li>
         ))}
-      </ul>
+      </HvCard>
       <HvConfirmDialog
         open={archiving != null}
         onOpenChange={(open) => {

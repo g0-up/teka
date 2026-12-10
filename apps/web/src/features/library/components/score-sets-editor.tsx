@@ -1,6 +1,13 @@
 import { useState } from "react";
 
-import { HvButton, HvCard, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  HvCard,
+  HvStateBlock,
+  hvTableClasses,
+  HvTableScroll,
+  hvToast,
+} from "@/components/hv";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
@@ -9,11 +16,11 @@ import { cn } from "@/lib/utils";
 import { useSetScoreSet } from "../hooks/use-library";
 import type { ScoreComponent, ScoreSetGroup, ScoreSetGroupInput } from "../schemas/library-schemas";
 
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
+
 const KEY_PATTERN = /^[a-z0-9_]{1,30}$/;
 const MAX_KEY_LENGTH = 30;
-
-const headCellClassName =
-  "px-2 py-2 text-[11px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
 
 interface Row {
   /** Local identity for React keys; server ids do not survive a wholesale replace. */
@@ -306,12 +313,12 @@ export function ScoreSetsEditor({
                 <table className="w-full min-w-[640px] border-collapse">
                   <thead>
                     <tr>
-                      <th className={cn(headCellClassName, "w-8")}>#</th>
-                      <th className={headCellClassName}>Mã</th>
-                      <th className={headCellClassName}>Tên</th>
-                      <th className={cn(headCellClassName, "w-[120px]")}>Điểm tối đa</th>
-                      <th className={cn(headCellClassName, "w-[120px]")}>Trọng số %</th>
-                      <th className={headCellClassName}>
+                      <th className={cn(headCell, "w-8")}>#</th>
+                      <th className={headCell}>Mã</th>
+                      <th className={headCell}>Tên</th>
+                      <th className={cn(headCell, "w-[120px]")}>Điểm tối đa</th>
+                      <th className={cn(headCell, "w-[120px]")}>Trọng số %</th>
+                      <th className={headCell}>
                         <span className="sr-only">Thao tác</span>
                       </th>
                     </tr>
@@ -321,9 +328,13 @@ export function ScoreSetsEditor({
                       const n = ri + 1;
                       const own = groupErrors?.rows[ri] ?? {};
                       return (
-                        <tr key={row.key} className="border-t border-line-100 align-top">
-                          <td className="px-2 py-2 font-mono text-[13px] text-ink-500">{n}</td>
-                          <td className="px-2 py-2">
+                        <tr key={row.key}>
+                          <td
+                            className={cn(bodyCell, "align-top font-mono text-[13px] text-ink-500")}
+                          >
+                            {n}
+                          </td>
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               aria-label={`Mã thành phần ${gi + 1}.${n}`}
                               value={row.code}
@@ -332,7 +343,7 @@ export function ScoreSetsEditor({
                             />
                             <FieldError errors={[own.key ? { message: own.key } : undefined]} />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               aria-label={`Tên thành phần ${gi + 1}.${n}`}
                               value={row.label}
@@ -341,7 +352,7 @@ export function ScoreSetsEditor({
                             />
                             <FieldError errors={[own.label ? { message: own.label } : undefined]} />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               type="number"
                               min={0}
@@ -353,7 +364,7 @@ export function ScoreSetsEditor({
                             />
                             <FieldError errors={[own.max ? { message: own.max } : undefined]} />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               type="number"
                               min={0}
@@ -369,7 +380,7 @@ export function ScoreSetsEditor({
                               errors={[own.weight ? { message: own.weight } : undefined]}
                             />
                           </td>
-                          <td className="whitespace-nowrap px-2 py-2 text-right">
+                          <td className={cn(bodyCell, "align-top whitespace-nowrap text-right")}>
                             <HvButton
                               type="button"
                               size="sm"
@@ -426,21 +437,23 @@ export function ScoreSetsReadOnly({ groups }: { groups: ScoreSetGroup[] }) {
               <table className="w-full border-collapse text-[14px]">
                 <thead>
                   <tr>
-                    <th className={headCellClassName}>Mã</th>
-                    <th className={headCellClassName}>Tên</th>
-                    <th className={cn(headCellClassName, "text-right")}>Điểm tối đa</th>
-                    <th className={cn(headCellClassName, "text-right")}>Trọng số</th>
+                    <th className={headCell}>Mã</th>
+                    <th className={headCell}>Tên</th>
+                    <th className={cn(headCell, "text-right")}>Điểm tối đa</th>
+                    <th className={cn(headCell, "text-right")}>Trọng số</th>
                   </tr>
                 </thead>
                 <tbody>
                   {group.components.map((component) => (
-                    <tr key={component.key} className="border-t border-line-100">
-                      <td className="px-2 py-2 font-mono text-[13px] text-ink-700">
+                    <tr key={component.key}>
+                      <td className={cn(bodyCell, "font-mono text-[13px] text-ink-700")}>
                         {component.key}
                       </td>
-                      <td className="px-2 py-2 font-bold text-ink-900">{component.label}</td>
-                      <td className="px-2 py-2 text-right text-ink-700">{component.max}</td>
-                      <td className="px-2 py-2 text-right text-ink-700">{component.weight}</td>
+                      <td className={cn(bodyCell, "font-bold text-ink-900")}>{component.label}</td>
+                      <td className={cn(bodyCell, "text-right text-ink-700")}>{component.max}</td>
+                      <td className={cn(bodyCell, "text-right text-ink-700")}>
+                        {component.weight}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

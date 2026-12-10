@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { HvBadge, HvButton, hvToast } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -150,9 +150,11 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
   const rows = sorting ? order : lesson.materials;
 
   return (
-    <section
+    <HvCard
+      as="section"
+      variant="flat"
       aria-label="Nội dung buổi học"
-      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-4"
+      className="flex flex-col gap-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -266,7 +268,7 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
           confirmPending={save.isPending}
         />
       ) : null}
-    </section>
+    </HvCard>
   );
 }
 

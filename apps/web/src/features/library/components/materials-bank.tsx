@@ -4,9 +4,11 @@ import { useState } from "react";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvConfirmDialog,
   HvSegmented,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
@@ -21,9 +23,8 @@ import { materialFormatLabel, materialKindIcon, materialKindLabel } from "../lib
 import type { Material } from "../schemas/library-schemas";
 import { MaterialDialog } from "./material-dialog";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px] align-middle";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 /** "12 buổi · 3 CT mẫu" or "—" when nothing references the item yet. */
 function usageLabel(row: { lesson_count: number; template_count: number }): string {
@@ -130,99 +131,98 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
         />
       ) : (
         <>
-          <HvTableScroll
-            aria-label="Bảng ngân hàng tài liệu"
-            className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-          >
-            <table className="w-full min-w-[860px] border-collapse text-left text-[14px]">
-              <thead>
-                <tr>
-                  <th className={headCellClassName}>Loại</th>
-                  <th className={headCellClassName}>Tiêu đề</th>
-                  <th className={headCellClassName}>Định dạng</th>
-                  <th className={headCellClassName}>Dùng trong</th>
-                  <th className={headCellClassName}>Trạng thái</th>
-                  {canEdit ? (
-                    <th className={headCellClassName}>
-                      <span className="sr-only">Thao tác</span>
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((material) => {
-                  const Icon = materialKindIcon[material.kind];
-                  return (
-                    <tr key={material.id} className="transition-colors hover:bg-cream-100">
-                      <td className={cellClassName}>
-                        <span className="inline-flex items-center gap-1.5 text-ink-700">
-                          <Icon className="size-4 text-ink-400" aria-hidden="true" />
-                          {materialKindLabel[material.kind]}
-                        </span>
-                      </td>
-                      <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                        {material.title}
-                        {material.description ? (
-                          <p className="mt-0.5 line-clamp-2 text-[13px] font-medium text-ink-500">
-                            {material.description}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className={cn(cellClassName, "text-ink-700")}>
-                        {materialFormatLabel(material.url)}
-                      </td>
-                      <td className={cn(cellClassName, "text-ink-500")}>{usageLabel(material)}</td>
-                      <td className={cellClassName}>
-                        <HvBadge variant={material.active ? "success" : "neutral"} size="sm" dot>
-                          {material.active ? "Hoạt động" : "Ngừng"}
-                        </HvBadge>
-                      </td>
-                      {canEdit ? (
-                        <td className={cn(cellClassName, "whitespace-nowrap text-right")}>
-                          <div className="inline-flex items-center gap-1">
-                            <HvButton
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`Sửa ${material.title}`}
-                              onClick={() => setEditing(material)}
-                            >
-                              Sửa
-                            </HvButton>
-                            <HvButton
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`${material.active ? "Ngừng" : "Kích hoạt"} ${material.title}`}
-                              disabled={setStatus.isPending}
-                              onClick={() => toggleStatus(material)}
-                            >
-                              {material.active ? "Ngừng" : "Kích hoạt"}
-                            </HvButton>
-                            <HvButton
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`Xoá ${material.title}`}
-                              disabled={material.lesson_count > 0}
-                              title={
-                                material.lesson_count > 0
-                                  ? "Học liệu đang gắn vào buổi học mẫu, ngừng hoạt động thay vì xoá."
-                                  : undefined
-                              }
-                              onClick={() => setDeleting(material)}
-                            >
-                              Xoá
-                            </HvButton>
-                          </div>
+          <HvCard variant="flat" padding="none">
+            <HvTableScroll aria-label="Bảng ngân hàng tài liệu">
+              <table className="w-full min-w-[860px] border-collapse text-left text-[14px]">
+                <thead>
+                  <tr>
+                    <th className={headCell}>Loại</th>
+                    <th className={headCell}>Tiêu đề</th>
+                    <th className={headCell}>Định dạng</th>
+                    <th className={headCell}>Dùng trong</th>
+                    <th className={headCell}>Trạng thái</th>
+                    {canEdit ? (
+                      <th className={headCell}>
+                        <span className="sr-only">Thao tác</span>
+                      </th>
+                    ) : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((material) => {
+                    const Icon = materialKindIcon[material.kind];
+                    return (
+                      <tr key={material.id} className="transition-colors hover:bg-cream-100">
+                        <td className={bodyCell}>
+                          <span className="inline-flex items-center gap-1.5 text-ink-700">
+                            <Icon className="size-4 text-ink-400" aria-hidden="true" />
+                            {materialKindLabel[material.kind]}
+                          </span>
                         </td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </HvTableScroll>
+                        <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                          {material.title}
+                          {material.description ? (
+                            <p className="mt-0.5 line-clamp-2 text-[13px] font-medium text-ink-500">
+                              {material.description}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className={cn(bodyCell, "text-ink-700")}>
+                          {materialFormatLabel(material.url)}
+                        </td>
+                        <td className={cn(bodyCell, "text-ink-500")}>{usageLabel(material)}</td>
+                        <td className={bodyCell}>
+                          <HvBadge variant={material.active ? "success" : "neutral"} size="sm" dot>
+                            {material.active ? "Hoạt động" : "Ngừng"}
+                          </HvBadge>
+                        </td>
+                        {canEdit ? (
+                          <td className={cn(bodyCell, "whitespace-nowrap text-right")}>
+                            <div className="inline-flex items-center gap-1">
+                              <HvButton
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Sửa ${material.title}`}
+                                onClick={() => setEditing(material)}
+                              >
+                                Sửa
+                              </HvButton>
+                              <HvButton
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`${material.active ? "Ngừng" : "Kích hoạt"} ${material.title}`}
+                                disabled={setStatus.isPending}
+                                onClick={() => toggleStatus(material)}
+                              >
+                                {material.active ? "Ngừng" : "Kích hoạt"}
+                              </HvButton>
+                              <HvButton
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Xoá ${material.title}`}
+                                disabled={material.lesson_count > 0}
+                                title={
+                                  material.lesson_count > 0
+                                    ? "Học liệu đang gắn vào buổi học mẫu, ngừng hoạt động thay vì xoá."
+                                    : undefined
+                                }
+                                onClick={() => setDeleting(material)}
+                              >
+                                Xoá
+                              </HvButton>
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </HvTableScroll>
+          </HvCard>
           <p className="text-[13px] text-ink-500">
             Không xóa cứng nội dung còn được phiên bản đang hoạt động tham chiếu — chỉ ngừng hoạt
             động. Cờ &quot;chia sẻ cho học viên&quot; nằm ở từng buổi, không nằm ở file.

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvSelect, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvSelect, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useSearch } from "../hooks/use-search";
@@ -107,10 +107,7 @@ export function LessonExercises({
   ];
 
   return (
-    <section
-      aria-label="Bài tập"
-      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-4"
-    >
+    <HvCard as="section" variant="flat" aria-label="Bài tập" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-display text-[17px] font-extrabold text-ink-900">Bài tập</h2>
@@ -249,6 +246,6 @@ export function LessonExercises({
           confirmPending={save.isPending}
         />
       ) : null}
-    </section>
+    </HvCard>
   );
 }

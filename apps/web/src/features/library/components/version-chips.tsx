@@ -1,4 +1,4 @@
-import { HvButton, HvChip } from "@/components/hv";
+import { HvButton, HvCard, HvChip } from "@/components/hv";
 
 import { versionLabel, versionStatusVariant } from "../lib/library-labels";
 import type { TemplateVersion } from "../schemas/library-schemas";
@@ -23,7 +23,7 @@ export function VersionChips({
 }: VersionChipsProps) {
   const ordered = [...versions].sort((a, b) => b.version_no - a.version_no);
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-3">
+    <HvCard variant="flat" padding="sm" className="flex flex-wrap items-center gap-3">
       <span className="text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
         Phiên bản
       </span>
@@ -45,6 +45,6 @@ export function VersionChips({
           + Bản nháp mới
         </HvButton>
       ) : null}
-    </div>
+    </HvCard>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { HvButton, HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { apiErrorMessage } from "@/lib/api/errors";
 
@@ -74,7 +74,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
       {rows.length === 0 ? (
         <HvStateBlock state="empty" compact title="Chưa có nhóm nào." />
       ) : (
-        <ul className="flex flex-col rounded-[var(--radius-lg)] border border-line-200 bg-white">
+        <HvCard as="ul" variant="flat" padding="none" className="flex flex-col">
           {rows.map((group) => (
             <li
               key={group.id}
@@ -97,7 +97,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
               ) : null}
             </li>
           ))}
-        </ul>
+        </HvCard>
       )}
       {authoring ? (
         <div className="flex gap-2">

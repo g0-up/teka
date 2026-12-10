@@ -1,6 +1,6 @@
 import { SearchIcon } from "lucide-react";
 
-import { HvStateBlock, HvTableScroll } from "@/components/hv";
+import { HvCard, HvStateBlock, hvTableClasses, HvTableScroll } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -9,9 +9,8 @@ import { useSearch } from "../hooks/use-search";
 import { CopyCodeButton } from "./copy-code-button";
 import type { TemplateVersion } from "../schemas/library-schemas";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px] align-middle";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 interface AggregatedExercise {
   id: string;
@@ -88,44 +87,43 @@ export function VersionExercisesTab({ version }: VersionExercisesTabProps) {
       {filtered.length === 0 ? (
         <HvStateBlock state="empty" title="Không có bài tập nào khớp." />
       ) : (
-        <HvTableScroll
-          aria-label="Bảng bài tập của phiên bản"
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-        >
-          <table className="w-full min-w-[720px] border-collapse text-left text-[14px]">
-            <thead>
-              <tr>
-                <th className={cn(headCellClassName, "w-[64px]")}>STT</th>
-                <th className={headCellClassName}>Mã</th>
-                <th className={headCellClassName}>Tiêu đề bài tập</th>
-                <th className={headCellClassName}>Kỹ năng</th>
-                <th className={headCellClassName}>Cấp độ</th>
-                <th className={headCellClassName}>Dùng trong</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row, index) => (
-                <tr key={row.id} className="border-t border-line-100">
-                  <td className={cn(cellClassName, "font-mono text-[13px] text-ink-500")}>
-                    {index + 1}
-                  </td>
-                  <td className={cellClassName}>
-                    <CopyCodeButton code={row.code} />
-                  </td>
-                  <td className={cn(cellClassName, "font-bold text-ink-900")}>{row.title}</td>
-                  <td className={cn(cellClassName, "text-ink-700")}>{row.skill ?? "—"}</td>
-                  <td className={cn(cellClassName, "text-ink-700")}>{row.level ?? "—"}</td>
-                  <td
-                    className={cn(cellClassName, "text-ink-700")}
-                    title={row.lessonTitles.join(", ")}
-                  >
-                    {row.lessonTitles.length} buổi
-                  </td>
+        <HvCard variant="flat" padding="none">
+          <HvTableScroll aria-label="Bảng bài tập của phiên bản">
+            <table className="w-full min-w-[720px] border-collapse text-left text-[14px]">
+              <thead>
+                <tr>
+                  <th className={cn(headCell, "w-[64px]")}>STT</th>
+                  <th className={headCell}>Mã</th>
+                  <th className={headCell}>Tiêu đề bài tập</th>
+                  <th className={headCell}>Kỹ năng</th>
+                  <th className={headCell}>Cấp độ</th>
+                  <th className={headCell}>Dùng trong</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </HvTableScroll>
+              </thead>
+              <tbody>
+                {filtered.map((row, index) => (
+                  <tr key={row.id} className="border-t border-line-100">
+                    <td className={cn(bodyCell, "font-mono text-[13px] text-ink-500")}>
+                      {index + 1}
+                    </td>
+                    <td className={bodyCell}>
+                      <CopyCodeButton code={row.code} />
+                    </td>
+                    <td className={cn(bodyCell, "font-bold text-ink-900")}>{row.title}</td>
+                    <td className={cn(bodyCell, "text-ink-700")}>{row.skill ?? "—"}</td>
+                    <td className={cn(bodyCell, "text-ink-700")}>{row.level ?? "—"}</td>
+                    <td
+                      className={cn(bodyCell, "text-ink-700")}
+                      title={row.lessonTitles.join(", ")}
+                    >
+                      {row.lessonTitles.length} buổi
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
     </div>
   );

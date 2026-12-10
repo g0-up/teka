@@ -5,9 +5,11 @@ import { useSearchParams } from "react-router";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvConfirmDialog,
   HvSegmented,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
@@ -22,9 +24,8 @@ import type { Exercise } from "../schemas/library-schemas";
 import { CopyCodeButton } from "./copy-code-button";
 import { ExerciseDialog } from "./exercise-dialog";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px] align-middle";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 /** "12 buổi · 3 CT mẫu" or "—" when nothing references the item yet. */
 function usageLabel(row: { lesson_count: number; template_count: number }): string {
@@ -130,89 +131,88 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
           }
         />
       ) : (
-        <HvTableScroll
-          aria-label="Bảng ngân hàng bài tập"
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-        >
-          <table className="w-full min-w-[860px] border-collapse text-left text-[14px]">
-            <thead>
-              <tr>
-                <th className={headCellClassName}>Mã</th>
-                <th className={headCellClassName}>Bài tập</th>
-                <th className={headCellClassName}>Kỹ năng</th>
-                <th className={headCellClassName}>Cấp độ</th>
-                <th className={headCellClassName}>Dùng trong</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                {canEdit ? (
-                  <th className={headCellClassName}>
-                    <span className="sr-only">Thao tác</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((exercise) => (
-                <tr key={exercise.id} className="transition-colors hover:bg-cream-100">
-                  <td className={cellClassName}>
-                    <CopyCodeButton code={exercise.code} />
-                  </td>
-                  <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                    {exercise.title}
-                    <TagsRow tags={exercise.tags} />
-                  </td>
-                  <td className={cn(cellClassName, "text-ink-700")}>{exercise.skill ?? "—"}</td>
-                  <td className={cn(cellClassName, "text-ink-700")}>{exercise.level ?? "—"}</td>
-                  <td className={cn(cellClassName, "text-ink-500")}>{usageLabel(exercise)}</td>
-                  <td className={cellClassName}>
-                    <HvBadge variant={exercise.active ? "success" : "neutral"} size="sm" dot>
-                      {exercise.active ? "Hoạt động" : "Ngừng"}
-                    </HvBadge>
-                  </td>
+        <HvCard variant="flat" padding="none">
+          <HvTableScroll aria-label="Bảng ngân hàng bài tập">
+            <table className="w-full min-w-[860px] border-collapse text-left text-[14px]">
+              <thead>
+                <tr>
+                  <th className={headCell}>Mã</th>
+                  <th className={headCell}>Bài tập</th>
+                  <th className={headCell}>Kỹ năng</th>
+                  <th className={headCell}>Cấp độ</th>
+                  <th className={headCell}>Dùng trong</th>
+                  <th className={headCell}>Trạng thái</th>
                   {canEdit ? (
-                    <td className={cn(cellClassName, "whitespace-nowrap text-right")}>
-                      <div className="inline-flex items-center gap-1">
-                        <HvButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Sửa ${exercise.title}`}
-                          onClick={() => setEditing(exercise)}
-                        >
-                          Sửa
-                        </HvButton>
-                        <HvButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`${exercise.active ? "Ngừng" : "Kích hoạt"} ${exercise.title}`}
-                          disabled={setStatus.isPending}
-                          onClick={() => toggleStatus(exercise)}
-                        >
-                          {exercise.active ? "Ngừng" : "Kích hoạt"}
-                        </HvButton>
-                        <HvButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Xoá ${exercise.title}`}
-                          disabled={exercise.lesson_count > 0}
-                          title={
-                            exercise.lesson_count > 0
-                              ? "Bài tập đang gắn vào buổi học mẫu, ngừng hoạt động thay vì xoá."
-                              : undefined
-                          }
-                          onClick={() => setDeleting(exercise)}
-                        >
-                          Xoá
-                        </HvButton>
-                      </div>
-                    </td>
+                    <th className={headCell}>
+                      <span className="sr-only">Thao tác</span>
+                    </th>
                   ) : null}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </HvTableScroll>
+              </thead>
+              <tbody>
+                {rows.map((exercise) => (
+                  <tr key={exercise.id} className="transition-colors hover:bg-cream-100">
+                    <td className={bodyCell}>
+                      <CopyCodeButton code={exercise.code} />
+                    </td>
+                    <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                      {exercise.title}
+                      <TagsRow tags={exercise.tags} />
+                    </td>
+                    <td className={cn(bodyCell, "text-ink-700")}>{exercise.skill ?? "—"}</td>
+                    <td className={cn(bodyCell, "text-ink-700")}>{exercise.level ?? "—"}</td>
+                    <td className={cn(bodyCell, "text-ink-500")}>{usageLabel(exercise)}</td>
+                    <td className={bodyCell}>
+                      <HvBadge variant={exercise.active ? "success" : "neutral"} size="sm" dot>
+                        {exercise.active ? "Hoạt động" : "Ngừng"}
+                      </HvBadge>
+                    </td>
+                    {canEdit ? (
+                      <td className={cn(bodyCell, "whitespace-nowrap text-right")}>
+                        <div className="inline-flex items-center gap-1">
+                          <HvButton
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Sửa ${exercise.title}`}
+                            onClick={() => setEditing(exercise)}
+                          >
+                            Sửa
+                          </HvButton>
+                          <HvButton
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`${exercise.active ? "Ngừng" : "Kích hoạt"} ${exercise.title}`}
+                            disabled={setStatus.isPending}
+                            onClick={() => toggleStatus(exercise)}
+                          >
+                            {exercise.active ? "Ngừng" : "Kích hoạt"}
+                          </HvButton>
+                          <HvButton
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Xoá ${exercise.title}`}
+                            disabled={exercise.lesson_count > 0}
+                            title={
+                              exercise.lesson_count > 0
+                                ? "Bài tập đang gắn vào buổi học mẫu, ngừng hoạt động thay vì xoá."
+                                : undefined
+                            }
+                            onClick={() => setDeleting(exercise)}
+                          >
+                            Xoá
+                          </HvButton>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
 
       {canEdit ? (

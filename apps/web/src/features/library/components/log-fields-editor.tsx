@@ -1,6 +1,14 @@
 import { useState } from "react";
 
-import { HvBadge, HvButton, HvIcon, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvIcon,
+  HvSelect,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -81,8 +89,6 @@ function toInput(row: Row): LogFieldInput {
 
 const NO_ERRORS: RowErrors = { rows: {}, general: null };
 
-const sectionClassName =
-  "flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-4";
 const rowClassName = "flex flex-col gap-2 border-t border-line-100 py-3 sm:flex-row sm:items-start";
 
 interface LogFieldsEditorProps {
@@ -142,7 +148,7 @@ export function LogFieldsEditor({ versionId, templateId, fields }: LogFieldsEdit
   }
 
   return (
-    <section aria-label="Trường nhật ký" className={sectionClassName}>
+    <HvCard as="section" variant="flat" aria-label="Trường nhật ký" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-[16px] font-extrabold text-ink-900">Trường nhật ký</h2>
         <HvButton type="button" size="sm" variant="secondary" onClick={add}>
@@ -248,14 +254,14 @@ export function LogFieldsEditor({ versionId, templateId, fields }: LogFieldsEdit
           {save.isPending ? "Đang lưu…" : "Lưu trường nhật ký"}
         </HvButton>
       </div>
-    </section>
+    </HvCard>
   );
 }
 
 /** The same list on a published or archived version, or for a reader without `library.edit`. */
 export function LogFieldsReadOnly({ fields }: { fields: LogField[] }) {
   return (
-    <section aria-label="Trường nhật ký" className={sectionClassName}>
+    <HvCard as="section" variant="flat" aria-label="Trường nhật ký" className="flex flex-col gap-3">
       <h2 className="font-display text-[16px] font-extrabold text-ink-900">Trường nhật ký</h2>
       {fields.length === 0 ? (
         <HvStateBlock state="empty" compact title="Chưa có trường nào." />
@@ -287,6 +293,6 @@ export function LogFieldsReadOnly({ fields }: { fields: LogField[] }) {
           ))}
         </ul>
       )}
-    </section>
+    </HvCard>
   );
 }

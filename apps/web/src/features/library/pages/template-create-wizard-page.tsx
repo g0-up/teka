@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 
-import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
@@ -164,7 +164,7 @@ export function TemplateCreateWizardPage() {
         ))}
       </ol>
 
-      <div className="rounded-[var(--radius-lg)] border border-line-200 bg-white p-4">
+      <HvCard variant="flat">
         {step === 0 ? (
           <form
             onSubmit={(event) => void submitTemplate(event)}
@@ -232,7 +232,7 @@ export function TemplateCreateWizardPage() {
             </div>
           </div>
         )}
-      </div>
+      </HvCard>
     </div>
   );
 }
