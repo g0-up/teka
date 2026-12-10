@@ -110,6 +110,11 @@ const FORMAT_BY_EXTENSION: Record<string, string> = {
   webp: "WEBP",
 };
 
+/** "12 buổi · 3 CT mẫu" or "—" when nothing references the item yet. */
+export function usageLabel(row: { lesson_count: number; template_count: number }): string {
+  return row.lesson_count === 0 ? "—" : `${row.lesson_count} buổi · ${row.template_count} CT mẫu`;
+}
+
 /**
  * ĐỊNH DẠNG column of the content bank: derived from the URL alone (known
  * hosts first, then the file extension) because the API stores no format.
