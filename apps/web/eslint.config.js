@@ -20,10 +20,10 @@ const xssGuard = {
 const dedupGuard = {
   selector:
     "FunctionDeclaration[id.name=/^(apiMessage|vnPhonePattern|blankToNull|optionalText|parseMoney|todayIso|localIso|today)$/]," +
-    "VariableDeclarator[id.name=/^(apiMessage|textareaClassName|vnPhonePattern|blankToNull|optionalText|parseMoney)$/]," +
+    "VariableDeclarator[id.name=/^(apiMessage|textareaClassName|vnPhonePattern|blankToNull|optionalText|parseMoney|headCellClassName|cellClassName|tableHeadCellClassName|tableCellClassName|tableCardClassName)$/]," +
     "VariableDeclarator[id.name=/^(today|todayIso)$/][init.type='ArrowFunctionExpression']",
   message:
-    "Dùng helper chung trong src/lib (xem docs/frontend-guidelines.md) thay vì khai báo lại.",
+    "Dùng helper chung trong src/lib hoặc hvTableClasses/HvCard (xem docs/frontend-guidelines.md) thay vì khai báo lại.",
 };
 
 export default tseslint.config(
