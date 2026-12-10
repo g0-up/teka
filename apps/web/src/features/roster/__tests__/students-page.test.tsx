@@ -324,8 +324,8 @@ describe("StudentsPage v2 layout", () => {
     renderStudentsPage("/students?tab=by-class");
 
     // Owner-gated: waits for `/centers/me` to resolve, not just `/classes`.
-    const enrollExisting = await screen.findByRole("button", { name: "+ Ghi danh học sinh" });
-    const addStudent = await screen.findByRole("button", { name: "+ Thêm học sinh" });
+    const enrollExisting = await screen.findByRole("button", { name: "Ghi danh học sinh" });
+    const addStudent = await screen.findByRole("button", { name: "Thêm học sinh" });
     // Enroll sits right before add-student: picking an existing student is
     // offered before creating a new record, to steer away from duplicates.
     expect(enrollExisting.compareDocumentPosition(addStudent)).toBe(
@@ -335,7 +335,7 @@ describe("StudentsPage v2 layout", () => {
     // create-class button up here anymore. The member-only report-send button
     // died with member access — the reports/notifications screens own sending.
     expect(screen.queryByRole("link", { name: "⚙ Cài đặt lớp" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ Tạo lớp mới" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tạo lớp mới" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Gửi báo cáo" })).not.toBeInTheDocument();
   });
 
@@ -456,7 +456,7 @@ describe("StudentsPage roster flows", () => {
   it("postponing step 2 of the add-student wizard opens the unenrolled tab", async () => {
     renderStudentsPage("/students?tab=by-class");
 
-    await userEvent.click(await screen.findByRole("button", { name: "+ Thêm học sinh" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm học sinh" }));
     const wizard = await screen.findByRole("dialog", { name: /Thêm học sinh/ });
     expect(within(wizard).getByText("Bước 1/2")).toBeInTheDocument();
     await userEvent.type(within(wizard).getByRole("textbox", { name: "Họ và tên" }), "Lê Thu Hà");
@@ -553,7 +553,7 @@ describe("StudentsPage class filters", () => {
     expect(await screen.findByText("Không có lớp nào khớp bộ lọc.")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: CLASS_PICKER_NAME })).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveValue("hoá 12");
-    expect(await screen.findByRole("button", { name: "+ Ghi danh học sinh" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ghi danh học sinh" })).toBeInTheDocument();
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("link", { name: "Nguyễn Văn An" })).toBeInTheDocument();
   });
@@ -599,7 +599,7 @@ describe("StudentsPage permissions", () => {
       "href",
       `/contacts/${studentOnlyChild.contact_id}`,
     );
-    expect(screen.getByRole("button", { name: "+ Thêm học sinh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thêm học sinh" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nhập từ Excel" })).toHaveAttribute(
       "href",
       "/students/import",
@@ -624,7 +624,7 @@ describe("StudentsPage permissions", () => {
     // to a page that would redirect away.
     expect(within(row).getByText("Nguyễn Thị Lan")).toBeInTheDocument();
     expect(within(row).queryByRole("link", { name: "Nguyễn Thị Lan" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ Thêm học sinh" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm học sinh" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Nhập từ Excel" })).not.toBeInTheDocument();
     expect(
       within(pageTabs())
@@ -663,7 +663,7 @@ describe("StudentsPage permissions", () => {
       "href",
       "/students/import",
     );
-    expect(screen.queryByRole("button", { name: "+ Thêm học sinh" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm học sinh" })).not.toBeInTheDocument();
   });
 
   it("redirects a member without students.list to the dashboard without any roster request", async () => {

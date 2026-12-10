@@ -93,7 +93,7 @@ export function TemplateDialog(props: TemplateDialogProps) {
             Huỷ
           </HvButton>
           <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu" : "Tạo"}
+            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo"}
           </HvButton>
         </>
       }

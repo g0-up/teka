@@ -28,7 +28,7 @@ const TAB_ID_BASE = "permission-groups";
  * Roles × catalog checkbox matrix, one tab per catalog resource group
  * (admin stubs share a "Quản trị" tab). Owns
  * its read model (the endpoint is owner-only, so the component must only
- * mount on the owner branch). Edits stay local per role until its "Lưu"
+ * mount on the owner branch). Edits stay local per role until its "Lưu thay đổi"
  * button sends the full checked set (the API only has replace semantics)
  * together with the CAS pair — catalog_version and the role's
  * assignment_version from the model the edit was composed on. A lost race
@@ -288,7 +288,7 @@ export function PermissionMatrix() {
               disabled={!isDirty(role) || mutation.isPending}
               onClick={() => requestSave(role)}
             >
-              {savingRoleId === role.id ? "Đang lưu…" : "Lưu"}
+              {savingRoleId === role.id ? "Đang lưu…" : "Lưu thay đổi"}
             </HvButton>
           </div>
         ))}

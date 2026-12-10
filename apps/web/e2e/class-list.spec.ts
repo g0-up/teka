@@ -7,7 +7,7 @@ import { apiLoginAsOwner, loginAsOwner } from "./helpers/auth.js";
 // morning start time and opens far in the future (phase "upcoming"), so the
 // weekday/shift/phase filters each have an unambiguous in/out case without
 // depending on what the seed happens to schedule. The second class is created
-// straight through the "+ Lớp học" dialog to cover that path too.
+// straight through the "Lớp học" dialog to cover that path too.
 const RUN_SUFFIX = Date.now().toString(36).toUpperCase();
 const CLASS_NAME = `Lớp lọc e2e ${RUN_SUFFIX}`;
 const NEW_CLASS_NAME = `Lớp mới e2e ${RUN_SUFFIX}`;
@@ -114,14 +114,14 @@ test("owner filters the class list, opens a class and creates one from Danh mụ
   await expect(page).toHaveURL(new RegExp(`/classes/${created.classId}$`));
   await expect(page.getByRole("heading", { name: CLASS_NAME })).toBeVisible();
 
-  // Creating a class from the list itself, through the "+ Lớp học" dialog.
+  // Creating a class from the list itself, through the "Lớp học" dialog.
   await page.goto("/classes");
-  await page.getByRole("button", { name: "+ Lớp học" }).click();
+  await page.getByRole("button", { name: "Lớp học", exact: true }).click();
   const classDialog = page.getByRole("dialog", { name: "Tạo lớp mới" });
   await classDialog.getByLabel("Tên lớp").fill(NEW_CLASS_NAME);
   await classDialog.getByRole("button", { name: "T2" }).click();
   await classDialog.getByLabel("Giờ học khung 1").fill("19:00");
-  await classDialog.getByLabel("Đơn giá / buổi (đ)").fill("120000");
+  await classDialog.getByLabel("Học phí / buổi").fill("120000");
   const [createResponse] = await Promise.all([
     page.waitForResponse(
       (response) =>

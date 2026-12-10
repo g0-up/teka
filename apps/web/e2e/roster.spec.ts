@@ -53,13 +53,13 @@ test("roster flow: contact, two students, a class, enroll both, end one", async 
   // 3. Create a class with one weekly slot (`ClassDialog` create mode) from
   // Danh mục lớp; the new class shows up as a row in the class list.
   await page.goto("/classes");
-  await page.getByRole("button", { name: "+ Lớp học" }).click();
+  await page.getByRole("button", { name: "Lớp học", exact: true }).click();
   await page.getByLabel("Tên lớp").fill(className);
   // The starter khung giờ has no weekday preselected — pick T2 first.
   await page.getByRole("dialog").getByRole("button", { name: "T2" }).click();
   await page.getByLabel("Giờ học khung 1").fill("18:00");
   await page.getByLabel("Thời lượng (phút)").fill("90");
-  await page.getByLabel("Đơn giá / buổi (đ)").fill("150000");
+  await page.getByLabel("Học phí / buổi").fill("150000");
   await page.getByRole("dialog").getByRole("button", { name: "Tạo lớp" }).click();
   await expect(page.getByRole("row").filter({ hasText: className })).toBeVisible();
 
@@ -67,7 +67,7 @@ test("roster flow: contact, two students, a class, enroll both, end one", async 
   // 1/2), postpone enrollment with "Để sau", find the student on the "Chưa
   // vào lớp" tab, then enroll from there (Bước 2 reused standalone).
   await page.goto("/students");
-  await page.getByRole("button", { name: "+ Thêm học sinh" }).click();
+  await page.getByRole("button", { name: "Thêm học sinh", exact: true }).click();
   await page.getByLabel("Họ và tên").fill(studentThreeName);
   await page.getByRole("combobox", { name: "Người liên hệ" }).fill(contactName);
   await page.getByRole("option", { name: new RegExp(contactName) }).click();

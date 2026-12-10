@@ -131,6 +131,7 @@ export function CourseDialog(props: CourseDialogProps) {
           formId={FORM_ID}
           pending={pending}
           editing={editing}
+          createLabel="Tạo khóa học"
           onCancel={() => onOpenChange(false)}
           onDelete={editing ? () => setDeleting(true) : undefined}
         />

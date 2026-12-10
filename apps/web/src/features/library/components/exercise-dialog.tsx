@@ -196,6 +196,7 @@ export function ExerciseDialog(props: ExerciseDialogProps) {
           formId={FORM_ID}
           pending={pending}
           editing={Boolean(editing)}
+          createLabel="Tạo bài tập"
           onCancel={() => onOpenChange(false)}
           onDelete={editing && onDeleted ? () => requestDelete(editing) : undefined}
         />

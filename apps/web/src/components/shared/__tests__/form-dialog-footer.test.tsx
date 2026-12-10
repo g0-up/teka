@@ -6,10 +6,18 @@ import { FormDialogFooter } from "../form-dialog-footer";
 
 describe("FormDialogFooter", () => {
   it("offers create without a delete action and submits the named form", () => {
-    render(<FormDialogFooter formId="f" pending={false} editing={false} onCancel={vi.fn()} />);
+    render(
+      <FormDialogFooter
+        formId="f"
+        pending={false}
+        editing={false}
+        createLabel="Tạo khóa học"
+        onCancel={vi.fn()}
+      />,
+    );
 
     expect(screen.queryByRole("button", { name: "Xoá" })).not.toBeInTheDocument();
-    const submit = screen.getByRole("button", { name: "Tạo mới" });
+    const submit = screen.getByRole("button", { name: "Tạo khóa học" });
     expect(submit).toHaveAttribute("type", "submit");
     expect(submit).toHaveAttribute("form", "f");
   });
@@ -17,7 +25,16 @@ describe("FormDialogFooter", () => {
   it("locks submit and delete while saving but keeps cancel usable", async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();
-    render(<FormDialogFooter formId="f" pending editing onCancel={onCancel} onDelete={vi.fn()} />);
+    render(
+      <FormDialogFooter
+        formId="f"
+        pending
+        editing
+        createLabel="Tạo khóa học"
+        onCancel={onCancel}
+        onDelete={vi.fn()}
+      />,
+    );
 
     expect(screen.getByRole("button", { name: "Đang lưu…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Xoá" })).toBeDisabled();
@@ -33,6 +50,7 @@ describe("FormDialogFooter", () => {
         formId="f"
         pending={false}
         editing
+        createLabel="Tạo khóa học"
         onCancel={vi.fn()}
         onDelete={onDelete}
       />,

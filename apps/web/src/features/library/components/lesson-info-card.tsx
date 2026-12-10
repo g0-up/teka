@@ -111,7 +111,7 @@ function LessonInfoEditor({
     mutation.mutate(toLessonInput(values), {
       onSuccess: (saved) => {
         form.reset(toLessonForm(saved));
-        hvToast("Đã lưu buổi học");
+        hvToast("Đã lưu thay đổi");
         onSaved();
       },
       onError: handleApiError,
@@ -123,7 +123,7 @@ function LessonInfoEditor({
       <LessonFields form={form} idPrefix="lesson-info" />
       <div className="flex justify-end">
         <HvButton type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Đang lưu…" : "Lưu"}
+          {mutation.isPending ? "Đang lưu…" : "Lưu thay đổi"}
         </HvButton>
       </div>
     </form>

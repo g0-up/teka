@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -39,7 +40,7 @@ const filters: readonly StatusFilterOption<StatusFilter>[] = [
   { value: "archived", label: pathStatusLabel.archived },
 ];
 
-/** Dashed pill/box for the inline "+ add" affordances of the stage list. */
+/** Dashed pill/box for the inline add affordances of the stage list. */
 const dashedAddClassName =
   "border-dashed border-line-300 bg-transparent font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -92,7 +93,10 @@ export function LearningPathsPage() {
         description="Starters → Movers → KET → PET. Một lộ trình gồm nhiều chặng, mỗi chặng chứa các khóa học."
         actions={
           canEdit ? (
-            <HvButton onClick={() => setCreating(true)}>+ Tạo lộ trình</HvButton>
+            <HvButton onClick={() => setCreating(true)}>
+              <PlusIcon aria-hidden="true" className="size-4" />
+              Tạo lộ trình
+            </HvButton>
           ) : undefined
         }
       />
@@ -225,7 +229,7 @@ export function LearningPathsPage() {
               onOpenChange={(next) => {
                 if (!next) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu lộ trình")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
               onDeleted={(path) => hvToast(`Đã xoá lộ trình ${path.name}`)}
             />
           ) : null}
@@ -241,7 +245,7 @@ interface PathStagesProps {
   canOpenCourse: boolean;
 }
 
-/** The expanded row: one line per stage plus the "+ Thêm chặng" affordance. */
+/** The expanded row: one line per stage plus the "Thêm chặng" affordance. */
 function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
   const reorder = useReorderStages(path.id);
   const [addingStage, setAddingStage] = useState(false);
@@ -283,11 +287,12 @@ function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
             type="button"
             className={cn(
               dashedAddClassName,
-              "rounded-[14px] border-2 px-3.5 py-[9px] text-[12.5px]",
+              "inline-flex items-center gap-1.5 rounded-[14px] border-2 px-3.5 py-[9px] text-[12.5px]",
             )}
             onClick={() => setAddingStage(true)}
           >
-            + Thêm chặng
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Thêm chặng
           </button>
           <StageDialog
             mode="create"
@@ -378,11 +383,12 @@ function StageRow({
             aria-label={`Thêm khóa vào ${stage.name}`}
             className={cn(
               dashedAddClassName,
-              "rounded-full border-[1.5px] px-2.5 py-1 text-[12px]",
+              "inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-1 text-[12px]",
             )}
             onClick={() => setPicking(true)}
           >
-            + Khóa
+            <PlusIcon aria-hidden="true" className="size-3.5" />
+            Khóa
           </button>
         ) : null}
       </div>

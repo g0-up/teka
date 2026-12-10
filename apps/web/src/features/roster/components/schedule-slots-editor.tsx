@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,7 @@ export interface ScheduleSlotsEditorProps {
 /**
  * The khung-giờ list shared by class create and edit dialogs
  * (prototype `modalClass.slots`): each card pairs one
- * start time with the weekdays it repeats on; "+ Thêm khung giờ khác"
+ * start time with the weekdays it repeats on; "Thêm khung giờ khác"
  * appends the starter slot and "Xoá" only renders while another slot
  * remains, so a class can never edit its way to zero khung giờ.
  */
@@ -105,9 +106,10 @@ export function ScheduleSlotsEditor({
       <button
         type="button"
         onClick={() => onChange([...value, emptySlot()])}
-        className="w-full rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-[12.5px] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
+        className="flex w-full items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-[12.5px] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
       >
-        + Thêm khung giờ khác
+        <PlusIcon aria-hidden="true" className="size-4" />
+        Thêm khung giờ khác
       </button>
     </div>
   );

@@ -18,7 +18,7 @@ import {
   type ClassOpsInput,
 } from "../schemas/roster-schemas";
 
-const UPDATED_TOAST = "Đã cập nhật lớp";
+const UPDATED_TOAST = "Đã lưu thay đổi";
 
 function updateErrorMessage(error: unknown): string {
   return apiErrorMessage(error, "Không cập nhật được lớp. Thử lại sau.");
@@ -239,7 +239,7 @@ function ClassOpsForm({
           Huỷ
         </HvButton>
         <HvButton type="submit" size="sm" disabled={update.isPending}>
-          {update.isPending ? "Đang lưu…" : "Lưu"}
+          {update.isPending ? "Đang lưu…" : "Lưu thay đổi"}
         </HvButton>
       </div>
     </form>

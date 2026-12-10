@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -34,7 +35,8 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
       action={
         isOwner ? (
           <HvButton size="sm" variant="secondary" onClick={() => setInviting(true)}>
-            + Mời GV
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Mời GV
           </HvButton>
         ) : undefined
       }

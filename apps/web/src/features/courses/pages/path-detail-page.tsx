@@ -202,7 +202,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
             path={path}
             open={editing}
             onOpenChange={setEditing}
-            onSaved={() => hvToast("Đã lưu lộ trình")}
+            onSaved={() => hvToast("Đã lưu thay đổi")}
             onDeleted={onDeleted}
           />
           <StageDialog

@@ -101,7 +101,7 @@ test("owner invites a member, the member accepts, and the owner confirms the han
   // Send the invitation from the class detail's teaching-team card.
   await owner.goto(`/classes/${classId}`);
   const team = owner.getByRole("region", { name: "Đội ngũ giảng dạy" });
-  await team.getByRole("button", { name: "+ Mời GV" }).click();
+  await team.getByRole("button", { name: "Mời GV", exact: true }).click();
   const inviteDialog = owner.getByRole("dialog", { name: "Mời thành viên vào lớp" });
   await inviteDialog.getByRole("combobox", { name: "Thành viên" }).click();
   // The option list portals to `body`, outside the dialog's DOM subtree.

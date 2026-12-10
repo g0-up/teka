@@ -283,9 +283,9 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
         within(card).getByRole("textbox", { name: "Ghi chú lịch sử" }),
         "Tách từ lớp 5B sau kỳ hè",
       );
-      await user.click(within(card).getByRole("button", { name: "Lưu" }));
+      await user.click(within(card).getByRole("button", { name: "Lưu thay đổi" }));
 
-      expect(await screen.findByText("Đã cập nhật lớp")).toBeInTheDocument();
+      expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
       const saved = getRosterStore().classes[0]!;
       expect(saved.parent_class_id).toBe(classParentToan5.id);
       expect(saved.lineage_note).toBe("Tách từ lớp 5B sau kỳ hè");

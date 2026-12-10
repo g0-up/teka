@@ -124,9 +124,9 @@ describe("TemplateLessonPage", () => {
       await user.click(screen.getByRole("radio", { name: "Không lịch" }));
       await user.clear(screen.getByLabelText("Thời lượng (phút)"));
       await user.type(screen.getByLabelText("Thời lượng (phút)"), "105");
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
-      expect(await screen.findByText("Đã lưu buổi học")).toBeInTheDocument();
+      expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
       expect(screen.queryByLabelText("Tên buổi")).not.toBeInTheDocument();
       await waitFor(() => {
         expect(
@@ -147,7 +147,7 @@ describe("TemplateLessonPage", () => {
 
       await user.clear(screen.getByLabelText("Thời lượng (phút)"));
       await user.type(screen.getByLabelText("Thời lượng (phút)"), "100");
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
       expect(
         await screen.findByText("Thời lượng là bội số của 15 phút, từ 15 đến 1440 phút"),
@@ -173,7 +173,7 @@ describe("TemplateLessonPage", () => {
           });
         }),
       );
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
       expect(await screen.findByText(/Phiên bản v2 đã phát hành/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
@@ -348,14 +348,14 @@ describe("TemplateLessonPage", () => {
       renderPage();
       await openExercisesTab(user);
 
-      await user.click(screen.getByRole("button", { name: "+ Bài tập tự soạn" }));
+      await user.click(screen.getByRole("button", { name: "Bài tập tự soạn" }));
       const dialog = await screen.findByRole("dialog", {
         name: "Tạo bài tập — thêm vào buổi này",
       });
       // "Cấp độ" starts from the template's level.
       expect(within(dialog).getByLabelText("Cấp độ")).toHaveValue(templateToan6.level);
       await user.type(within(dialog).getByLabelText("Tên bài tập"), "Bài 3: Phép cộng");
-      await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+      await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
       expect(await screen.findByText("Đã tạo BT-0003 và gán vào buổi")).toBeInTheDocument();
       const created = getLibraryStore().exercises.find((e) => e.title === "Bài 3: Phép cộng");
@@ -389,12 +389,12 @@ describe("TemplateLessonPage", () => {
       renderPage();
       await openExercisesTab(user);
 
-      await user.click(screen.getByRole("button", { name: "+ Bài tập tự soạn" }));
+      await user.click(screen.getByRole("button", { name: "Bài tập tự soạn" }));
       const dialog = await screen.findByRole("dialog", {
         name: "Tạo bài tập — thêm vào buổi này",
       });
       await user.type(within(dialog).getByLabelText("Tên bài tập"), "Bài 3: Phép cộng");
-      await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+      await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
       expect(await screen.findByText("Đã tạo BT-0003 và gán vào buổi")).toBeInTheDocument();
       const created = getLibraryStore().exercises.find((e) => e.title === "Bài 3: Phép cộng");
@@ -468,8 +468,8 @@ describe("TemplateLessonPage", () => {
       await openExercisesTab(user);
 
       expect(screen.getByText("Chưa có bài tập nào trong buổi.")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "+ Bài tập tự soạn" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "+ Bài tập có sẵn" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Bài tập tự soạn" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Bài tập có sẵn" })).not.toBeInTheDocument();
     });
 
     it("clears a lesson's stale group selection once its exercise group is deleted elsewhere", async () => {

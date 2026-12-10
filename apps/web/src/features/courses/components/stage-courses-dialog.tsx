@@ -16,7 +16,7 @@ interface StageCoursesDialogProps {
 }
 
 /**
- * "+ Khóa" on a stage row: add an active catalog course to the stage or drop
+ * "Khóa" on a stage row: add an active catalog course to the stage or drop
  * one it holds. Each change saves at once — the stage's course set is
  * replaced wholesale by the API, so there is no draft to lose.
  */

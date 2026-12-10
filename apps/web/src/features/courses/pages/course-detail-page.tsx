@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -319,7 +320,7 @@ function CourseWorkspace({ course }: { course: Course }) {
           course={course}
           open={editing}
           onOpenChange={setEditing}
-          onSaved={() => hvToast("Đã lưu khóa học")}
+          onSaved={() => hvToast("Đã lưu thay đổi")}
           onDeleted={(deleted) => {
             hvToast(`Đã xoá khóa ${deleted.code}`);
             void navigate("/courses");
@@ -423,7 +424,7 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
     update.mutate(input, {
       onSuccess: () => {
         setOpen(false);
-        hvToast("Đã lưu — áp dụng cho lớp mở mới");
+        hvToast("Đã lưu thay đổi — áp dụng cho lớp mở mới");
       },
       onError: (error) =>
         hvToast(apiErrorMessage(error, "Không lưu được thông tin khóa học."), {
@@ -1046,7 +1047,8 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
             className="w-[140px] rounded-[14px] border-2 border-line-200 px-3 py-[9px] text-[13.5px] outline-none focus:border-mint-400"
           />
           <HvButton variant="secondary" onClick={add} disabled={save.isPending}>
-            + Thêm gói
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Thêm gói
           </HvButton>
         </div>
       ) : null}

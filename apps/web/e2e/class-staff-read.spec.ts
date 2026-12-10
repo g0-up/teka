@@ -33,7 +33,7 @@ async function assertStaffReadJourney(page: Page) {
   await page.goto("/students");
   await expect(page.getByRole("tab", { name: /^Tất cả/ })).toBeVisible();
   await expect(page).toHaveURL(/\/students$/);
-  await expect(page.getByRole("button", { name: "+ Thêm học sinh" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Thêm học sinh", exact: true })).toHaveCount(0);
 
   // The member reads the class's students on the students page's by-class
   // tab: the assigned class is offered in the class picker and its students

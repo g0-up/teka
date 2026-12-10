@@ -102,7 +102,7 @@ describe("EnrollStudentDialog", () => {
     // The only textbox-like control is the start date; nothing accepts a price.
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Đơn giá/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Học phí/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Ghi danh vào lớp" }));
     await screen.findByText(/Đã ghi danh/);

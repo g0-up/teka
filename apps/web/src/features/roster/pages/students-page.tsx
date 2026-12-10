@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
@@ -315,7 +316,8 @@ function StudentsPageContent() {
               // selectedClass is undefined then and there is no class to
               // enroll into.
               <HvButton variant="secondary" size="sm" onClick={() => setEnrollExistingOpen(true)}>
-                + Ghi danh học sinh
+                <PlusIcon aria-hidden="true" className="size-4" />
+                Ghi danh học sinh
               </HvButton>
             ) : null}
             {canManageStudents ? (
@@ -326,7 +328,8 @@ function StudentsPageContent() {
                   setStudentDialogOpen(true);
                 }}
               >
-                + Thêm học sinh
+                <PlusIcon aria-hidden="true" className="size-4" />
+                Thêm học sinh
               </HvButton>
             ) : null}
           </>

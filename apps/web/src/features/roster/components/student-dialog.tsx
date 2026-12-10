@@ -118,7 +118,7 @@ export function StudentDialog({
             {mutation.isPending
               ? "Đang lưu…"
               : isEdit
-                ? "Lưu"
+                ? "Lưu thay đổi"
                 : isWizard
                   ? "Tiếp tục: Ghi danh →"
                   : "Thêm học sinh"}

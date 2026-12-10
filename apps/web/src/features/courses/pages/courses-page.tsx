@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -104,7 +105,10 @@ export function CoursesPage() {
         description="Khóa học gắn một phiên bản chương trình mẫu làm mặc định. Lịch dạy, giáo viên, học phí thuộc khóa/lớp — không thuộc template."
         actions={
           canEdit ? (
-            <HvButton onClick={() => setCreating(true)}>+ Tạo khóa học</HvButton>
+            <HvButton onClick={() => setCreating(true)}>
+              <PlusIcon aria-hidden="true" className="size-4" />
+              Tạo khóa học
+            </HvButton>
           ) : undefined
         }
       />
@@ -262,7 +266,7 @@ export function CoursesPage() {
               onOpenChange={(next) => {
                 if (!next) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu khóa học")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
               onDeleted={(course) => {
                 setEditing(null);
                 hvToast(`Đã xoá khóa ${course.code}`);

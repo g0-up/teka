@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -400,7 +401,8 @@ export function ScoreSetsEditor({
             )}
             <div>
               <HvButton type="button" size="sm" variant="secondary" onClick={() => addRow(gi)}>
-                + Thêm điểm thành phần
+                <PlusIcon aria-hidden="true" className="size-4" />
+                Thêm điểm thành phần
               </HvButton>
             </div>
           </HvCard>
@@ -408,7 +410,8 @@ export function ScoreSetsEditor({
       })}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HvButton type="button" size="sm" variant="secondary" onClick={addGroup}>
-          + Thêm bộ điểm
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Thêm bộ điểm
         </HvButton>
         <div className="flex items-center gap-2">
           <FieldError errors={[general ? { message: general } : undefined]} />

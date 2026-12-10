@@ -104,6 +104,7 @@ export function PathDialog(props: PathDialogProps) {
           formId={FORM_ID}
           pending={pending}
           editing={editing}
+          createLabel="Tạo lộ trình"
           onCancel={() => onOpenChange(false)}
           onDelete={editing ? () => setDeleting(true) : undefined}
         />

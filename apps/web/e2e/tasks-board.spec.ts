@@ -168,7 +168,7 @@ test("task detail modal: dirty guard on close, delete undo, and an assignee's co
     await expect(memberDetail.getByLabel("Người phụ trách")).toBeDisabled();
     await expect(memberDetail.getByLabel("Hạn")).toBeDisabled();
     await expect(memberDetail.getByLabel("Cột")).toBeEnabled();
-    const saveButton = memberDetail.getByRole("button", { name: "Lưu" });
+    const saveButton = memberDetail.getByRole("button", { name: "Lưu thay đổi" });
     await expect(saveButton).toBeDisabled();
 
     await memberDetail.getByLabel("Cột").click();

@@ -204,7 +204,7 @@ describe("TemplateDetailPage header and version picker", () => {
     expect(within(dialog).getByLabelText("Mã chương trình")).toHaveValue("TOAN6");
     await user.clear(within(dialog).getByLabelText("Tên chương trình"));
     await user.type(within(dialog).getByLabelText("Tên chương trình"), "Toán 6 nâng cao");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Toán 6 nâng cao" }),
@@ -444,7 +444,7 @@ describe("TemplateDetailPage exercise groups tab", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Tên nhóm mới…" }), "Nhóm A{Enter}");
 
-    expect(await screen.findByText("Đã thêm nhóm bài tập")).toBeInTheDocument();
+    expect(await screen.findByText("Đã tạo nhóm bài tập")).toBeInTheDocument();
     const row = await screen.findByText("Nhóm A");
     expect(screen.getByText("Dùng trong 0 bài")).toBeInTheDocument();
 
@@ -530,9 +530,9 @@ describe("TemplateDetailPage score sets tab", () => {
     await selectTab(user, "Bộ điểm");
 
     const scores = await screen.findByRole("region", { name: "Cơ cấu điểm" });
-    await user.click(within(scores).getByRole("button", { name: "+ Thêm bộ điểm" }));
+    await user.click(within(scores).getByRole("button", { name: "Thêm bộ điểm" }));
     const addRowButtons = within(scores).getAllByRole("button", {
-      name: "+ Thêm điểm thành phần",
+      name: "Thêm điểm thành phần",
     });
     await user.click(addRowButtons[addRowButtons.length - 1]!);
     const secondGroupCode = within(scores).getByRole("textbox", { name: "Mã thành phần 2.1" });

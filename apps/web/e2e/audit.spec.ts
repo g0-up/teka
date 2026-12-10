@@ -46,7 +46,7 @@ test("owner sees their mutation in the audit trail", async ({ page }) => {
   const contactId = new URL(page.url()).pathname.split("/").pop() ?? "";
   await page.getByRole("button", { name: "Sửa" }).click();
   await page.getByLabel("Họ và tên").fill(`${contactName} sửa`);
-  await page.getByRole("button", { name: "Lưu" }).click();
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByText(`${contactName} sửa`)).toBeVisible();
 
   // The audit entry is reachable from the nav for the owner.

@@ -188,7 +188,7 @@ describe("LibraryPage templates tab", () => {
     renderPage();
     await screen.findByRole("article", { name: "Toán 6 cơ bản" });
 
-    await user.click(screen.getByRole("button", { name: "+ Chương trình mẫu" }));
+    await user.click(screen.getByRole("button", { name: "Chương trình mẫu" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo chương trình mẫu" });
     await user.type(within(dialog).getByLabelText("Mã chương trình"), "ly7");
     await user.type(within(dialog).getByLabelText("Tên chương trình"), "Lý 7 nâng cao");
@@ -205,7 +205,7 @@ describe("LibraryPage templates tab", () => {
     renderPage();
     await screen.findByRole("article", { name: "Toán 6 cơ bản" });
 
-    await user.click(screen.getByRole("button", { name: "+ Chương trình mẫu" }));
+    await user.click(screen.getByRole("button", { name: "Chương trình mẫu" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo chương trình mẫu" });
     await user.type(within(dialog).getByLabelText("Mã chương trình"), "toan6");
     await user.type(within(dialog).getByLabelText("Tên chương trình"), "Trùng mã");
@@ -221,7 +221,7 @@ describe("LibraryPage templates tab", () => {
     renderPage();
 
     await screen.findByRole("article", { name: "Toán 6 cơ bản" });
-    expect(screen.queryByRole("button", { name: "+ Chương trình mẫu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chương trình mẫu" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
   });
 
@@ -231,7 +231,7 @@ describe("LibraryPage templates tab", () => {
     renderPage();
 
     await screen.findByRole("article", { name: "Toán 6 cơ bản" });
-    expect(screen.getByRole("button", { name: "+ Chương trình mẫu" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chương trình mẫu" })).toBeInTheDocument();
   });
 });
 
@@ -310,7 +310,7 @@ describe("MaterialsBank", () => {
     await user.type(within(dialog).getByLabelText("Thẻ"), "ôn tập, , cuối kỳ ");
     await user.click(within(dialog).getByRole("button", { name: "Thêm" }));
 
-    expect(await screen.findByText("Đã thêm học liệu")).toBeInTheDocument();
+    expect(await screen.findByText("Đã tạo học liệu")).toBeInTheDocument();
     expect(await screen.findByRole("row", { name: /Đề cương ôn tập/ })).toBeInTheDocument();
     expect(getLibraryStore().materials.find((m) => m.title === "Đề cương ôn tập")).toMatchObject({
       kind: "link",
@@ -364,9 +364,9 @@ describe("MaterialsBank", () => {
     expect(within(dialog).getByLabelText("Đường dẫn")).toHaveValue(materialVideo.url);
     await user.clear(within(dialog).getByLabelText("Tên học liệu"));
     await user.type(within(dialog).getByLabelText("Tên học liệu"), "Video so sánh phân số");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu học liệu")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     expect(await screen.findByRole("row", { name: /Video so sánh phân số/ })).toBeInTheDocument();
   });
 
@@ -516,7 +516,7 @@ describe("ExercisesBank", () => {
     renderPage("/library/exercises");
     await screen.findByRole("row", { name: /Bài 1: Tập hợp/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Soạn bài tập" }));
+    await user.click(screen.getByRole("button", { name: "Soạn bài tập" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo bài tập" });
     expect(within(dialog).getByText("Mã dùng để tra cứu và sao chép nhanh.")).toBeInTheDocument();
     expect(within(dialog).getByRole("combobox", { name: "Kỹ năng" })).toHaveTextContent("Tổng hợp");
@@ -525,9 +525,9 @@ describe("ExercisesBank", () => {
     await user.type(within(dialog).getByLabelText("Tên bài tập"), "PP1, U3L1");
     await user.click(within(dialog).getByRole("combobox", { name: "Kỹ năng" }));
     await user.click(await screen.findByRole("option", { name: "Grammar" }));
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
-    expect(await screen.findByText("Đã thêm PP1_U3L1 vào ngân hàng")).toBeInTheDocument();
+    expect(await screen.findByText("Đã tạo bài tập PP1_U3L1")).toBeInTheDocument();
     const row = await screen.findByRole("row", { name: /PP1, U3L1/ });
     expect(within(row).getByText("Grammar")).toBeInTheDocument();
     expect(within(row).getByText("Prepare 1")).toBeInTheDocument();
@@ -546,13 +546,13 @@ describe("ExercisesBank", () => {
     renderPage("/library/exercises");
     await screen.findByRole("row", { name: /Bài 1: Tập hợp/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Soạn bài tập" }));
+    await user.click(screen.getByRole("button", { name: "Soạn bài tập" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo bài tập" });
     expect(within(dialog).getByText("Để trống để tự sinh mã BT-…")).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Tên bài tập"), "Bài 3: Hỗn số");
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
-    expect(await screen.findByText("Đã thêm BT-0003 vào ngân hàng")).toBeInTheDocument();
+    expect(await screen.findByText("Đã tạo bài tập BT-0003")).toBeInTheDocument();
     expect(getLibraryStore().exercises.find((e) => e.title === "Bài 3: Hỗn số")).toMatchObject({
       code: "BT-0003",
       skill: "Tổng hợp",
@@ -565,10 +565,10 @@ describe("ExercisesBank", () => {
     renderPage("/library/exercises");
     await screen.findByRole("row", { name: /Bài 1: Tập hợp/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Soạn bài tập" }));
+    await user.click(screen.getByRole("button", { name: "Soạn bài tập" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo bài tập" });
     await user.type(within(dialog).getByLabelText("Mã bài tập"), "bt lỗi");
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
     expect(await within(dialog).findByText("Nhập tên bài tập")).toBeInTheDocument();
     expect(
@@ -590,7 +590,7 @@ describe("ExercisesBank", () => {
     await user.type(within(dialog).getByLabelText("Cấp độ"), "Lớp 6");
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu bài tập")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     expect(getLibraryStore().exercises.find((e) => e.id === exerciseBai1.id)).toMatchObject({
       code: "BT-0001",
       level: "Lớp 6",
@@ -670,7 +670,7 @@ describe("ExercisesBank", () => {
     renderPage("/library/exercises");
 
     await screen.findByRole("row", { name: /Bài 1: Tập hợp/ });
-    expect(screen.queryByRole("button", { name: "+ Soạn bài tập" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Soạn bài tập" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Sửa / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Xoá / })).not.toBeInTheDocument();
   });

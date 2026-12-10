@@ -222,7 +222,7 @@ describe("ClassDetailPage", () => {
       const team = await screen.findByRole("region", { name: "Đội ngũ giảng dạy" });
       expect(await within(team).findByText("Cô Lan")).toBeInTheDocument();
       expect(within(team).getByText("Cô Hoa")).toBeInTheDocument();
-      expect(within(team).getByRole("button", { name: "+ Mời GV" })).toBeEnabled();
+      expect(within(team).getByRole("button", { name: "Mời GV" })).toBeEnabled();
 
       const contact = screen.getByRole("region", { name: "Nhân viên phụ trách" });
       expect(within(contact).getByText("Cô Hoa")).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe("ClassDetailPage", () => {
           recruiting: true,
         });
       });
-      expect(await screen.findByText("Đã cập nhật lớp")).toBeInTheDocument();
+      expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     });
 
     it("saves an edited note and tags through the same partial update", async () => {
@@ -272,7 +272,7 @@ describe("ClassDetailPage", () => {
       await user.click(screen.getByRole("button", { name: "Sửa thông tin vận hành" }));
       await user.type(screen.getByLabelText("Ghi chú"), "Phòng 201");
       await user.type(screen.getByLabelText("Thêm thẻ"), "Nâng cao{enter}");
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
       await waitFor(() => {
         expect(body).toMatchObject({ note: "Phòng 201", tags: ["Toán", "Khối 6", "Nâng cao"] });

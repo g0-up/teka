@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { HvButton, HvModal, hvToast } from "@/components/hv";
@@ -81,9 +82,10 @@ export function CurriculumEditorModal({
         <button
           type="button"
           onClick={() => setRows((current) => [...current, "Bài mới — nhập tên bài"])}
-          className="rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-[12.5px] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
+          className="inline-flex items-center gap-1.5 rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-[12.5px] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
         >
-          + Thêm bài
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Thêm bài
         </button>
       </div>
     </HvModal>

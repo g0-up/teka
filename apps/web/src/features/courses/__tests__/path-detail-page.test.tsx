@@ -121,7 +121,7 @@ describe("PathDetailPage", () => {
     const name = within(dialog).getByLabelText("Tên chặng");
     await user.clear(name);
     await user.type(name, "Khởi đầu");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
     expect(await screen.findByRole("region", { name: "Giai đoạn 1: Khởi đầu" }));
 
     await user.click(

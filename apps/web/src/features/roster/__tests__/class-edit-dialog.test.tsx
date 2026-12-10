@@ -147,7 +147,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     expect(
       screen.getByText(/^Giá khóa Toán 6 nền tảng: 180\.000\s₫\/buổi — lớp có thể đặt khác$/),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Học phí / buổi (đ)")).toHaveValue("180.000");
+    expect(screen.getByLabelText("Học phí / buổi")).toHaveValue("180.000");
     // The price moved away from the class's own, so the wizard says what it affects.
     expect(
       screen.getByText(/Học phí mới chỉ áp cho lượt ghi danh từ nay về sau/),
@@ -159,7 +159,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     renderWizard();
 
     await readyToSave(user);
-    const rate = screen.getByLabelText("Học phí / buổi (đ)");
+    const rate = screen.getByLabelText("Học phí / buổi");
     await user.clear(rate);
     await user.type(rate, "150000");
     await pickOption(user, "Khóa học", /Toán 6 nền tảng/);
@@ -233,7 +233,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
 
     await readyToSave(user);
     // The new row defaults to Thứ Ba, the day row 1 already meets on.
-    await user.click(screen.getByRole("button", { name: "+ Thêm lịch học" }));
+    await user.click(screen.getByRole("button", { name: "Thêm lịch học" }));
     await user.type(screen.getByLabelText("Giờ bắt đầu lịch 2"), "20:00");
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
@@ -328,7 +328,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     await screen.findByLabelText("Giờ bắt đầu lịch 1");
     await user.click(screen.getByRole("button", { name: "Xoá lịch 1" }));
     expect(
-      screen.getByText("Chưa có lịch. Dùng “Chọn nhanh” hoặc “+ Thêm lịch học”."),
+      screen.getByText("Chưa có lịch. Dùng “Chọn nhanh” hoặc “Thêm lịch học”."),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tìm giáo viên rảnh" }));
 
@@ -424,7 +424,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     renderWizard(onOpenChange);
 
     await readyToSave(user);
-    await user.click(screen.getByRole("button", { name: "+ Thêm lịch học" }));
+    await user.click(screen.getByRole("button", { name: "Thêm lịch học" }));
     await pickOption(user, "Ngày học lịch 2", /Thứ Bảy/);
     await user.type(screen.getByLabelText("Giờ bắt đầu lịch 2"), "20:00");
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));

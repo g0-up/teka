@@ -69,7 +69,7 @@ export function ContactDialog({ open, onOpenChange, contact, onSuccess }: Contac
             Huỷ
           </HvButton>
           <HvButton type="submit" form="contact-dialog-form" disabled={mutation.isPending}>
-            {mutation.isPending ? "Đang lưu…" : "Lưu"}
+            {mutation.isPending ? "Đang lưu…" : isEdit ? "Lưu thay đổi" : "Lưu"}
           </HvButton>
         </>
       }

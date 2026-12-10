@@ -19,7 +19,7 @@ import {
 } from "../schemas/roster-schemas";
 import { SectionCard } from "./section-card";
 
-const UPDATED_TOAST = "Đã cập nhật lớp";
+const UPDATED_TOAST = "Đã lưu thay đổi";
 const NO_PARENT = "";
 
 interface ClassLineageCardProps {
@@ -189,7 +189,7 @@ function LineageForm({
           Huỷ
         </HvButton>
         <HvButton size="sm" type="submit" disabled={update.isPending}>
-          Lưu
+          Lưu thay đổi
         </HvButton>
       </div>
     </form>

@@ -1,4 +1,4 @@
-import { RefreshCwIcon } from "lucide-react";
+import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -104,7 +104,8 @@ export function ClassListPage() {
             </HvButton>
             {canCreate ? (
               <HvButton size="sm" onClick={() => setCreating(true)}>
-                + Lớp học
+                <PlusIcon aria-hidden="true" className="size-4" />
+                Lớp học
               </HvButton>
             ) : null}
           </>
@@ -145,7 +146,7 @@ export function ClassListPage() {
           emptyLabel={
             filtered
               ? "Không có lớp nào khớp bộ lọc. Đổi bộ lọc hoặc xoá từ khoá."
-              : "Chưa có lớp học nào. Tạo lớp đầu tiên bằng nút + Lớp học."
+              : "Chưa có lớp học nào. Tạo lớp đầu tiên bằng nút Lớp học."
           }
         />
       )}

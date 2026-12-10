@@ -20,8 +20,8 @@ const columns = ["Mã", "Bài tập", "Kỹ năng", "Cấp độ", "Dùng trong"
 const copy = {
   noun: "bài tập",
   searchPlaceholder: "Tìm tên hoặc mã bài tập…",
-  addLabel: "+ Soạn bài tập",
-  emptyCreateHint: "Soạn bài tập đầu tiên bằng nút + Soạn bài tập.",
+  addLabel: "Soạn bài tập",
+  emptyCreateHint: "Soạn bài tập đầu tiên bằng nút Soạn bài tập.",
   tableLabel: "Bảng ngân hàng bài tập",
 };
 
@@ -102,7 +102,7 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
             mode="create"
             open={creating}
             onOpenChange={setCreating}
-            onCreated={(exercise) => hvToast(`Đã thêm ${exercise.code} vào ngân hàng`)}
+            onCreated={(exercise) => hvToast(`Đã tạo bài tập ${exercise.code}`)}
           />
           {editing ? (
             <ExerciseDialog
@@ -112,7 +112,7 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
               onOpenChange={(open) => {
                 if (!open) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu bài tập")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
               onDeleted={(exercise) => hvToast(`Đã xoá ${exercise.code}`)}
             />
           ) : null}

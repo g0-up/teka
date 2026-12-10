@@ -82,7 +82,7 @@ describe("ClassTeamSection", () => {
 
     const team = await screen.findByRole("region", { name: "Đội ngũ giảng dạy" });
     expect(await within(team).findByText("Cô Lan")).toBeInTheDocument();
-    expect(within(team).queryByRole("button", { name: "+ Mời GV" })).not.toBeInTheDocument();
+    expect(within(team).queryByRole("button", { name: "Mời GV" })).not.toBeInTheDocument();
     expect(within(team).queryByText("Chờ nhận")).not.toBeInTheDocument();
   });
 
@@ -148,7 +148,7 @@ describe("ClassTeamSection", () => {
     const team = await screen.findByRole("region", { name: "Đội ngũ giảng dạy" });
     await within(team).findByText("Cô Lan");
 
-    await user.click(within(team).getByRole("button", { name: "+ Mời GV" }));
+    await user.click(within(team).getByRole("button", { name: "Mời GV" }));
     const dialog = await screen.findByRole("dialog", { name: "Mời thành viên vào lớp" });
     // The signed-in owner and the class's active staff are not offered.
     await pickOption(user, within(dialog), /Thành viên/, /Thầy Nam/);
@@ -184,7 +184,7 @@ describe("ClassTeamSection", () => {
     const team = await screen.findByRole("region", { name: "Đội ngũ giảng dạy" });
     await within(team).findByText("Cô Lan");
 
-    await user.click(within(team).getByRole("button", { name: "+ Mời GV" }));
+    await user.click(within(team).getByRole("button", { name: "Mời GV" }));
     const dialog = await screen.findByRole("dialog", { name: "Mời thành viên vào lớp" });
     await pickOption(user, within(dialog), /Thành viên/, /Cô Hương/);
     await user.click(within(dialog).getByRole("button", { name: "Gửi lời mời" }));

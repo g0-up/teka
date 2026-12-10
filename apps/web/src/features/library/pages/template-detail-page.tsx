@@ -292,7 +292,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             template={template}
             open={editing}
             onOpenChange={setEditing}
-            onSaved={() => hvToast("Đã lưu chương trình mẫu")}
+            onSaved={() => hvToast("Đã lưu thay đổi")}
           />
           <HvConfirmDialog
             open={deleting}

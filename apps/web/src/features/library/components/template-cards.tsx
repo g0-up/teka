@@ -1,4 +1,4 @@
-import { SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -93,7 +93,7 @@ function TemplateCard({ template, canEdit }: { template: ProgramTemplate; canEdi
           template={template}
           open={editing}
           onOpenChange={setEditing}
-          onSaved={() => hvToast(`Đã lưu ${template.code}`)}
+          onSaved={() => hvToast("Đã lưu thay đổi")}
         />
       ) : null}
     </HvCard>
@@ -131,7 +131,8 @@ export function TemplateCards({ canEdit }: { canEdit: boolean }) {
         </div>
         {canEdit ? (
           <HvButton size="sm" onClick={() => setCreating(true)}>
-            + Chương trình mẫu
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Chương trình mẫu
           </HvButton>
         ) : null}
       </div>
@@ -154,7 +155,7 @@ export function TemplateCards({ canEdit }: { canEdit: boolean }) {
             search.q
               ? "Đổi từ khoá hoặc xoá ô tìm."
               : canEdit
-                ? "Tạo chương trình đầu tiên bằng nút + Chương trình mẫu."
+                ? "Tạo chương trình đầu tiên bằng nút Chương trình mẫu."
                 : "Người có quyền soạn sẽ thêm chương trình tại đây."
           }
         />

@@ -54,7 +54,7 @@ async function setSendReportsGrant(page: Page, granted: boolean) {
     await reportsSend.click();
     // The option list portals to `body`, outside the dialog's DOM subtree.
     await page.getByRole("option", { name: OVERRIDE_MODE_LABELS[target], exact: true }).click();
-    await dialog.getByRole("button", { name: "Lưu" }).click();
+    await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
     await expect(page.getByText("Đã lưu phân quyền")).toBeVisible();
   }
   await expect(dialog).toBeHidden();

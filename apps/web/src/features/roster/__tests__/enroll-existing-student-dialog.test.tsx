@@ -145,7 +145,7 @@ describe("EnrollExistingStudentDialog", () => {
     // With the picker closed the only input left is the start date; nothing accepts a price.
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Đơn giá/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Học phí/)).not.toBeInTheDocument();
     expect(screen.getByText("150.000 ₫/buổi")).toBeInTheDocument();
 
     const startedOn = screen.getByLabelText("Ngày bắt đầu");

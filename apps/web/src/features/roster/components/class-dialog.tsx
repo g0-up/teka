@@ -186,7 +186,7 @@ function CreateClassForm({
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field data-invalid={Boolean(errors.default_unit_price)}>
-              <FieldLabel htmlFor="class-unit-price">Đơn giá / buổi (đ)</FieldLabel>
+              <FieldLabel htmlFor="class-unit-price">Học phí / buổi</FieldLabel>
               <MoneyInput
                 id="class-unit-price"
                 step={5000}
@@ -236,7 +236,7 @@ function CreateClassForm({
             </Field>
           </div>
           <p className="text-[12px] text-ink-500">
-            Đơn giá lưu ở từng lượt ghi danh (mặc định kế thừa đơn giá lớp).
+            Học phí lưu ở từng lượt ghi danh (mặc định kế thừa học phí lớp).
           </p>
           <FieldError errors={[errors.root]} />
         </FieldGroup>

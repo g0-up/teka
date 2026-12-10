@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -118,10 +119,12 @@ export function LessonExercises({
         {editable ? (
           <div className="flex flex-wrap items-center gap-2">
             <HvButton type="button" variant="secondary" size="sm" onClick={() => setCreating(true)}>
-              + Bài tập tự soạn
+              <PlusIcon aria-hidden="true" className="size-4" />
+              Bài tập tự soạn
             </HvButton>
             <HvButton type="button" size="sm" onClick={() => setPickerOpen(true)}>
-              + Bài tập có sẵn
+              <PlusIcon aria-hidden="true" className="size-4" />
+              Bài tập có sẵn
             </HvButton>
           </div>
         ) : null}

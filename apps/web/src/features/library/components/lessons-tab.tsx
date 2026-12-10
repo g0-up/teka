@@ -1,4 +1,4 @@
-import { SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -179,7 +179,8 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <HvButton size="sm">
-                  + Buổi học <HvIcon name="chevron-down" size={16} aria-hidden="true" />
+                  <PlusIcon aria-hidden="true" className="size-4" />
+                  Buổi học <HvIcon name="chevron-down" size={16} aria-hidden="true" />
                 </HvButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { HvButton, HvCard, HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
@@ -33,7 +34,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
       {
         onSuccess: () => {
           setName("");
-          hvToast("Đã thêm nhóm bài tập");
+          hvToast("Đã tạo nhóm bài tập");
         },
         onError: (error) =>
           hvToast(apiErrorMessage(error, "Không thêm được nhóm bài tập."), { variant: "danger" }),
@@ -114,7 +115,8 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
             }}
           />
           <HvButton type="button" size="sm" disabled={create.isPending} onClick={submit}>
-            + Thêm nhóm
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Thêm nhóm
           </HvButton>
         </div>
       ) : null}

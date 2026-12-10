@@ -64,7 +64,7 @@ export function ProfilePage() {
         full_name: formValues.full_name.trim(),
         timezone: user.timezone,
       });
-      hvToast("Đã lưu hồ sơ");
+      hvToast("Đã lưu thay đổi");
     } catch (error) {
       handleApiError(error);
     }
@@ -154,7 +154,7 @@ export function ProfilePage() {
 
           <div className="flex justify-end">
             <HvButton type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? "Đang lưu…" : "Lưu hồ sơ"}
+              {updateMutation.isPending ? "Đang lưu…" : "Lưu thay đổi"}
             </HvButton>
           </div>
         </form>

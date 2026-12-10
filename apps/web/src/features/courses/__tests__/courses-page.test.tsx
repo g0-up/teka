@@ -102,7 +102,7 @@ describe("CoursesPage", () => {
     renderPage();
     await screen.findByRole("row", { name: /Toán 6 nền tảng/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo khóa học" }));
+    await user.click(screen.getByRole("button", { name: "Tạo khóa học" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo khóa học" });
     expect(
       within(dialog).getByText(
@@ -120,7 +120,7 @@ describe("CoursesPage", () => {
     await user.type(price, "150000");
     await user.type(within(dialog).getByLabelText("Môn học"), "Vật lý");
     await user.type(within(dialog).getByLabelText("Tổng số buổi"), "24");
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo khóa học" }));
 
     expect(await screen.findByText("course-detail-stub")).toBeInTheDocument();
     const created = getCoursesStore().courses.find((course) => course.code === "LY-8");
@@ -141,7 +141,7 @@ describe("CoursesPage", () => {
     renderPage();
     await screen.findByRole("row", { name: /Toán 6 nền tảng/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo khóa học" }));
+    await user.click(screen.getByRole("button", { name: "Tạo khóa học" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo khóa học" });
     await user.type(within(dialog).getByLabelText("Mã khóa học"), "TOAN-6B");
     await user.type(within(dialog).getByLabelText("Tên khóa học"), "Toán 6 buổi tối");
@@ -156,7 +156,7 @@ describe("CoursesPage", () => {
     expect(screen.queryByRole("option", { name: /v2/ })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo khóa học" }));
     expect(await screen.findByText("course-detail-stub")).toBeInTheDocument();
     expect(
       getCoursesStore().courses.find((course) => course.code === "TOAN-6B")
@@ -169,7 +169,7 @@ describe("CoursesPage", () => {
     renderPage();
     await screen.findByRole("row", { name: /Toán 6 nền tảng/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo khóa học" }));
+    await user.click(screen.getByRole("button", { name: "Tạo khóa học" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo khóa học" });
     await user.type(within(dialog).getByLabelText("Mã khóa học"), "VAN-9B");
     await user.type(within(dialog).getByLabelText("Tên khóa học"), "Văn 9 buổi tối");
@@ -180,7 +180,7 @@ describe("CoursesPage", () => {
         within(dialog).getByRole("combobox", { name: "Phiên bản mặc định" }),
       ).toHaveTextContent("Chưa có phiên bản đã phát hành"),
     );
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo khóa học" }));
 
     expect(
       await within(dialog).findByText("Chọn phiên bản mặc định cho chương trình mẫu"),
@@ -193,11 +193,11 @@ describe("CoursesPage", () => {
     renderPage();
     await screen.findByRole("row", { name: /Toán 6 nền tảng/ });
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo khóa học" }));
+    await user.click(screen.getByRole("button", { name: "Tạo khóa học" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo khóa học" });
     await user.type(within(dialog).getByLabelText("Mã khóa học"), "TOAN-6");
     await user.type(within(dialog).getByLabelText("Tên khóa học"), "Trùng mã");
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo khóa học" }));
 
     expect(
       await within(dialog).findByText("Mã khóa học đã được dùng trong trung tâm"),
@@ -227,7 +227,7 @@ describe("CoursesPage", () => {
     await user.type(duration, "120");
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu khóa học")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     const saved = getCoursesStore().courses.find((course) => course.id === courseToan6.id);
     expect(saved).toMatchObject({
       code: "TOAN-6",
@@ -290,7 +290,7 @@ describe("CoursesPage", () => {
     server.use(memberWith("courses.read"));
     renderPage();
     await screen.findByRole("row", { name: /Toán 6 nền tảng/ });
-    expect(screen.queryByRole("button", { name: "+ Tạo khóa học" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tạo khóa học" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Sửa / })).not.toBeInTheDocument();
   });
 

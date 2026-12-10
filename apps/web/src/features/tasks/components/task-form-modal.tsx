@@ -301,7 +301,7 @@ export function TaskFormModal({
             dueOn: values.due_on === "" ? null : values.due_on,
           });
           onAnnounce(`Đã tạo công việc ${values.title}.`);
-          hvToast("Đã lưu công việc", { variant: "success" });
+          hvToast("Đã tạo công việc", { variant: "success" });
           onOpenChange(false);
           return;
         }
@@ -339,7 +339,7 @@ export function TaskFormModal({
           dueOn: values.due_on === "" ? null : values.due_on,
         });
         onAnnounce(`Đã cập nhật công việc ${values.title}.`);
-        hvToast("Đã lưu công việc", { variant: "success" });
+        hvToast("Đã lưu thay đổi", { variant: "success" });
 
         if (columnChanged) {
           try {
@@ -451,7 +451,7 @@ export function TaskFormModal({
         <div
           // The inline confirm panel covers this footer without a portal, so
           // it stays tabbable unless the covered controls are taken out of the
-          // tab order — otherwise Tab from the panel lands on "Lưu".
+          // tab order — otherwise Tab from the panel lands on the save button.
           inert={confirm !== null || undefined}
           className="-mx-6 -mb-6 flex flex-1 items-center gap-2.5 border-t-[1.5px] border-line-100 pb-4 pl-3 pr-4 pt-3"
         >
@@ -492,7 +492,7 @@ export function TaskFormModal({
                 onClick={() => void onSubmit()}
                 disabled={saveDisabled}
               >
-                {isSaving ? "Đang lưu…" : "Lưu"}
+                {isSaving ? "Đang lưu…" : mode === "edit" ? "Lưu thay đổi" : "Lưu"}
               </HvButton>
             </>
           )}

@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -278,7 +279,8 @@ function StaffRoleGroup({
           onClick={() => setAdding(true)}
           disabled={assignableMembers.length === 0}
         >
-          + Thêm {roleLabel.toLowerCase()}
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Thêm {roleLabel.toLowerCase()}
         </HvButton>
       )}
 

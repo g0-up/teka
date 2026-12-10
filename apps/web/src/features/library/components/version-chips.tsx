@@ -1,3 +1,5 @@
+import { PlusIcon } from "lucide-react";
+
 import { HvButton, HvCard, HvChip } from "@/components/hv";
 
 import { versionLabel, versionStatusVariant } from "../lib/library-labels";
@@ -42,7 +44,8 @@ export function VersionChips({
       </div>
       {canEdit && !hasDraft ? (
         <HvButton size="sm" variant="secondary" className="ml-auto" onClick={onNewDraft}>
-          + Bản nháp mới
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Bản nháp mới
         </HvButton>
       ) : null}
     </HvCard>

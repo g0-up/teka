@@ -206,7 +206,7 @@ describe("CourseDetailPage", () => {
     await user.type(price, "200000");
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu — áp dụng cho lớp mở mới")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi — áp dụng cho lớp mở mới")).toBeInTheDocument();
     expect(stored()).toMatchObject({
       duration_min: 120,
       default_unit_price: 200000,
@@ -351,7 +351,7 @@ describe("CourseDetailPage", () => {
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu khóa học")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     expect(stored().default_template_version_id).toBe(courseToan6.default_template_version_id);
   });
 
@@ -530,7 +530,7 @@ describe("CourseDetailPage", () => {
     await user.type(screen.getByRole("textbox", { name: "Tên gói" }), "Gói 36 buổi");
     await user.type(screen.getByRole("spinbutton", { name: "Số buổi" }), "36");
     await user.type(screen.getByRole("spinbutton", { name: "Giá gói" }), "5400000");
-    await user.click(screen.getByRole("button", { name: "+ Thêm gói" }));
+    await user.click(screen.getByRole("button", { name: "Thêm gói" }));
     expect(await screen.findByText("Đã thêm gói")).toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Xoá Gói 12 buổi" }));
@@ -546,7 +546,7 @@ describe("CourseDetailPage", () => {
     renderPage(`/courses/${courseVan9.id}?tab=setup`);
     await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
-    await user.click(screen.getByRole("button", { name: "+ Thêm gói" }));
+    await user.click(screen.getByRole("button", { name: "Thêm gói" }));
     expect(await screen.findByText("Điền tên gói, số buổi và giá")).toBeInTheDocument();
     expect(stored(courseVan9.id).tuition_packs).toEqual([]);
   });
@@ -594,7 +594,7 @@ describe("CourseDetailPage", () => {
 
     expect(screen.queryByRole("button", { name: "Sửa khóa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dừng hoạt động" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ Thêm gói" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm gói" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Xoá / })).not.toBeInTheDocument();
     expect(screen.getByText("Gói 12 buổi")).toBeInTheDocument();
   });

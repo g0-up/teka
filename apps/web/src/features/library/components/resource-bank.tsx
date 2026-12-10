@@ -1,4 +1,4 @@
-import { SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -117,6 +117,7 @@ export function ResourceBank<T>({
         />
         {canEdit ? (
           <HvButton size="sm" onClick={onAdd}>
+            <PlusIcon aria-hidden="true" className="size-4" />
             {copy.addLabel}
           </HvButton>
         ) : null}

@@ -122,7 +122,7 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
             mode="create"
             open={creating}
             onOpenChange={setCreating}
-            onCreated={() => hvToast("Đã thêm học liệu")}
+            onCreated={() => hvToast("Đã tạo học liệu")}
           />
           {editing ? (
             <MaterialDialog
@@ -132,7 +132,7 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
               onOpenChange={(open) => {
                 if (!open) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu học liệu")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
             />
           ) : null}
           <HvConfirmDialog

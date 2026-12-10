@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 
@@ -545,7 +546,7 @@ export function ClassEditWizard({
                 </Field>
               </div>
               <Field className="sm:max-w-[320px]" data-invalid={Boolean(errors.default_unit_price)}>
-                <FieldLabel htmlFor="wiz-rate">Học phí / buổi (đ)</FieldLabel>
+                <FieldLabel htmlFor="wiz-rate">Học phí / buổi</FieldLabel>
                 <MoneyInput
                   id="wiz-rate"
                   step={5000}
@@ -713,7 +714,8 @@ export function ClassEditWizard({
                         ])
                       }
                     >
-                      + Thêm lịch học
+                      <PlusIcon aria-hidden="true" className="size-4" />
+                      Thêm lịch học
                     </HvButton>
                   </div>
                   {quickOpen ? (
@@ -755,7 +757,7 @@ export function ClassEditWizard({
                     />
                   ) : (
                     <p className="rounded-[16px] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[13px] font-bold text-ink-500">
-                      Chưa có lịch. Dùng “Chọn nhanh” hoặc “+ Thêm lịch học”.
+                      Chưa có lịch. Dùng “Chọn nhanh” hoặc “Thêm lịch học”.
                     </p>
                   )}
                   <FieldError

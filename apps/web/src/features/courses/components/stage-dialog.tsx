@@ -80,7 +80,7 @@ export function StageDialog(props: StageDialogProps) {
             Huỷ
           </HvButton>
           <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu" : "Thêm"}
+            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Thêm"}
           </HvButton>
         </>
       }

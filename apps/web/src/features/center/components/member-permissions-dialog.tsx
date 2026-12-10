@@ -171,7 +171,7 @@ export function MemberPermissionsDialog({
             disabled={!dirty || replaceOverrides.isPending}
             onClick={handleSave}
           >
-            {replaceOverrides.isPending ? "Đang lưu…" : "Lưu"}
+            {replaceOverrides.isPending ? "Đang lưu…" : "Lưu thay đổi"}
           </HvButton>
         </>
       }
