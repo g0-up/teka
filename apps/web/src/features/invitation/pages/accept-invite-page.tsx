@@ -2,9 +2,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
-import { HvButton, HvCard, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { AuthCard, PasswordFields } from "@/features/auth";
 import { ApiError } from "@/lib/api/errors";
 import { useNoIndex } from "@/lib/hooks/use-no-index";
 
@@ -65,7 +66,7 @@ export function AcceptInvitePage() {
   }
 
   return (
-    <HvCard variant="raised" padding="lg" className="mx-auto w-full max-w-[var(--w-phone)]">
+    <AuthCard>
       <div className="mb-6 text-center">
         <h1 className="font-display text-[22px] font-extrabold text-ink-900">
           {preview.center_name}
@@ -84,28 +85,14 @@ export function AcceptInvitePage() {
             />
             <FieldError errors={[errors.full_name]} />
           </Field>
-          <Field data-invalid={Boolean(errors.password)}>
-            <FieldLabel htmlFor="password">Mật khẩu</FieldLabel>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              aria-invalid={Boolean(errors.password)}
-              {...form.register("password")}
-            />
-            <FieldError errors={[errors.password]} />
-          </Field>
-          <Field data-invalid={Boolean(errors.confirm_password)}>
-            <FieldLabel htmlFor="confirm_password">Xác nhận mật khẩu</FieldLabel>
-            <Input
-              id="confirm_password"
-              type="password"
-              autoComplete="new-password"
-              aria-invalid={Boolean(errors.confirm_password)}
-              {...form.register("confirm_password")}
-            />
-            <FieldError errors={[errors.confirm_password]} />
-          </Field>
+          <PasswordFields
+            passwordLabel="Mật khẩu"
+            password={{ registration: form.register("password"), error: errors.password }}
+            confirmPassword={{
+              registration: form.register("confirm_password"),
+              error: errors.confirm_password,
+            }}
+          />
           <FieldError errors={[errors.root]} />
         </FieldGroup>
         <div className="mt-6">
@@ -120,6 +107,6 @@ export function AcceptInvitePage() {
           </HvButton>
         </div>
       </form>
-    </HvCard>
+    </AuthCard>
   );
 }

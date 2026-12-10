@@ -2,11 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { HvButton, HvCard } from "@/components/hv";
+import { HvButton } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 
+import { AuthCard } from "../components/auth-card";
 import { useLogin } from "../hooks/use-auth";
 import { loginSchema, type LoginInput } from "../schemas/auth-schemas";
 
@@ -36,7 +37,7 @@ export function LoginPage() {
   const { errors } = form.formState;
 
   return (
-    <HvCard variant="raised" padding="lg" className="mx-auto w-full max-w-[var(--w-phone)]">
+    <AuthCard>
       <div className="mb-6 flex flex-col items-center text-center">
         <img src="/app-icon-1024.svg" alt="" width={56} height={56} className="size-14" />
         <h1 className="mt-3 font-display text-[22px] font-extrabold text-ink-900">Teka</h1>
@@ -102,6 +103,6 @@ export function LoginPage() {
           </p>
         </div>
       </form>
-    </HvCard>
+    </AuthCard>
   );
 }

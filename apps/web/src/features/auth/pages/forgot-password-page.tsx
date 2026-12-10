@@ -3,10 +3,11 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 
-import { HvButton, HvCard } from "@/components/hv";
+import { HvButton } from "@/components/hv";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+import { AuthCard } from "../components/auth-card";
 import { useForgotPassword } from "../hooks/use-auth";
 import { forgotPasswordInputSchema, type ForgotPasswordInput } from "../schemas/auth-schemas";
 
@@ -31,7 +32,7 @@ export function ForgotPasswordPage() {
 
   if (submitted) {
     return (
-      <HvCard variant="raised" padding="lg" className="mx-auto w-full max-w-[var(--w-phone)]">
+      <AuthCard>
         <div className="flex flex-col items-center gap-3 text-center">
           <h1 className="font-display text-[17px] font-bold text-ink-900">Đã gửi yêu cầu</h1>
           <p className="text-[14px] text-ink-500">
@@ -41,12 +42,12 @@ export function ForgotPasswordPage() {
             Quay lại đăng nhập
           </Link>
         </div>
-      </HvCard>
+      </AuthCard>
     );
   }
 
   return (
-    <HvCard variant="raised" padding="lg" className="mx-auto w-full max-w-[var(--w-phone)]">
+    <AuthCard>
       <div className="mb-6 text-center">
         <h1 className="font-display text-[17px] font-bold text-ink-900">Quên mật khẩu?</h1>
         <p className="mt-1 text-[13px] text-ink-500">
@@ -76,6 +77,6 @@ export function ForgotPasswordPage() {
           </HvButton>
         </div>
       </form>
-    </HvCard>
+    </AuthCard>
   );
 }
