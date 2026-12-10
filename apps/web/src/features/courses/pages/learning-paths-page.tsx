@@ -5,9 +5,11 @@ import { z } from "zod";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvConfirmDialog,
   HvPageHeader,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
@@ -21,8 +23,10 @@ import { StageDialog } from "../components/stage-dialog";
 import { StatusFilterBar, type StatusFilterOption } from "../components/status-filter-bar";
 import { useDeleteStage, usePathsList, useReorderStages } from "../hooks/use-paths";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
-import { cellClassName, headCellClassName, tableCardClassName } from "../lib/table-classes";
 import { pathStatusSchema, type LearningPath, type Stage } from "../schemas/paths-schemas";
+
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
 
 type StatusFilter = "all" | z.infer<typeof pathStatusSchema>;
 
@@ -111,93 +115,95 @@ export function LearningPathsPage() {
       ) : rows.length === 0 ? (
         <HvStateBlock state="empty" title="Không có lộ trình nào ở trạng thái này." />
       ) : (
-        <HvTableScroll aria-label="Bảng lộ trình học" className={tableCardClassName}>
-          <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[13.5px]">
-            <colgroup>
-              <col className="w-[56px]" />
-              <col className="w-[34%]" />
-              <col className="w-[20%]" />
-              <col className="w-[13%]" />
-              <col className="w-[13%]" />
-              <col className="w-[200px]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th className={headCellClassName}>STT</th>
-                <th className={headCellClassName}>Tên lộ trình</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>Số chặng</th>
-                <th className={headCellClassName}>Khóa học</th>
-                <th className={headCellClassName}>
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((path, index) => {
-                const expanded = Boolean(open[path.id]);
-                return (
-                  <Fragment key={path.id}>
-                    <tr
-                      className="cursor-pointer transition-colors hover:bg-cream-100"
-                      onClick={() => toggle(path.id)}
-                    >
-                      <td className={cn(cellClassName, "font-extrabold text-ink-500")}>
-                        {index + 1}
-                      </td>
-                      <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                        {path.name}
-                      </td>
-                      <td className={cellClassName}>
-                        <HvBadge variant={pathStatusVariant[path.status]} size="sm">
-                          {pathStatusLabel[path.status]}
-                        </HvBadge>
-                      </td>
-                      <td className={cn(cellClassName, "font-bold")}>{path.stage_count}</td>
-                      <td className={cn(cellClassName, "font-bold")}>{courseCount(path)}</td>
-                      <td className={cellClassName}>
-                        <div className="flex justify-end gap-1">
-                          {canEdit ? (
+        <HvCard padding="none">
+          <HvTableScroll aria-label="Bảng lộ trình học">
+            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[13.5px]">
+              <colgroup>
+                <col className="w-[56px]" />
+                <col className="w-[34%]" />
+                <col className="w-[20%]" />
+                <col className="w-[13%]" />
+                <col className="w-[13%]" />
+                <col className="w-[200px]" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className={headCell}>STT</th>
+                  <th className={headCell}>Tên lộ trình</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>Số chặng</th>
+                  <th className={headCell}>Khóa học</th>
+                  <th className={headCell}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((path, index) => {
+                  const expanded = Boolean(open[path.id]);
+                  return (
+                    <Fragment key={path.id}>
+                      <tr
+                        className="cursor-pointer transition-colors hover:bg-cream-100"
+                        onClick={() => toggle(path.id)}
+                      >
+                        <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                        <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{path.name}</td>
+                        <td className={bodyCell}>
+                          <HvBadge variant={pathStatusVariant[path.status]} size="sm">
+                            {pathStatusLabel[path.status]}
+                          </HvBadge>
+                        </td>
+                        <td className={cn(bodyCell, "font-bold")}>{path.stage_count}</td>
+                        <td className={cn(bodyCell, "font-bold")}>{courseCount(path)}</td>
+                        <td className={bodyCell}>
+                          <div className="flex justify-end gap-1">
+                            {canEdit ? (
+                              <HvButton
+                                variant="outline"
+                                size="xs"
+                                aria-label={`Sửa ${path.name}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setEditing(path);
+                                }}
+                              >
+                                Sửa
+                              </HvButton>
+                            ) : null}
                             <HvButton
                               variant="outline"
                               size="xs"
-                              aria-label={`Sửa ${path.name}`}
+                              aria-expanded={expanded}
+                              aria-label={`${expanded ? "Thu gọn" : "Quản lý chặng"} ${path.name}`}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                setEditing(path);
+                                toggle(path.id);
                               }}
                             >
-                              Sửa
+                              {expanded ? "Thu gọn ▴" : "Quản lý chặng ▾"}
                             </HvButton>
-                          ) : null}
-                          <HvButton
-                            variant="outline"
-                            size="xs"
-                            aria-expanded={expanded}
-                            aria-label={`${expanded ? "Thu gọn" : "Quản lý chặng"} ${path.name}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggle(path.id);
-                            }}
-                          >
-                            {expanded ? "Thu gọn ▴" : "Quản lý chặng ▾"}
-                          </HvButton>
-                        </div>
-                      </td>
-                    </tr>
-                    {expanded ? (
-                      <tr>
-                        <td colSpan={6} className="bg-cream-50 px-[18px] pt-1.5 pb-4">
-                          <PathStages path={path} canEdit={canEdit} canOpenCourse={canOpenCourse} />
+                          </div>
                         </td>
                       </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </HvTableScroll>
+                      {expanded ? (
+                        <tr>
+                          <td colSpan={6} className="bg-cream-50 px-[18px] pt-1.5 pb-4">
+                            <PathStages
+                              path={path}
+                              canEdit={canEdit}
+                              canOpenCourse={canOpenCourse}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
 
       {canEdit ? (

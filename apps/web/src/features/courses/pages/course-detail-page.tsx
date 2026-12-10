@@ -5,10 +5,12 @@ import { z } from "zod";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvPageHeader,
   HvSegmented,
   HvSelect,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   HvTabPanel,
   hvToast,
@@ -38,8 +40,10 @@ import {
 } from "../hooks/use-courses";
 import { useCoursePaths } from "../hooks/use-paths";
 import { copyCourseCode, courseStatusLabel, courseStatusVariant } from "../lib/course-labels";
-import { cellClassName, headCellClassName, tableCardClassName } from "../lib/table-classes";
 import { courseToInput, type Course, type CourseInput } from "../schemas/courses-schemas";
+
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
 
 /** "setup" is the Thiết lập sub-view of the info tab, reached from its rows. */
 const tabs = [
@@ -81,7 +85,6 @@ const opsHints: Partial<Record<Tab, string>> = {
   tasks: "Việc chuẩn bị tài liệu cho khóa.",
 };
 
-const cardClassName = "rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md";
 const cardTitleClassName = "font-display text-[19px] font-bold text-ink-900";
 const cardNoteClassName = "text-[12.5px] text-ink-500";
 const linkButtonClassName =
@@ -299,14 +302,14 @@ function CourseWorkspace({ course }: { course: Course }) {
         ) : tab === "classes" ? (
           <ClassesTab course={course} />
         ) : (
-          <div className={cn(cardClassName, "mt-3 px-5 py-[34px] text-center")}>
+          <HvCard className="mt-3 py-[34px] text-center">
             <div className={cardTitleClassName}>
               {tabLabels.find(([value]) => value === tab)?.[1]} — chưa có màn hình chi tiết
             </div>
             <div className="mx-auto mt-1 max-w-[480px] text-[13.5px] text-ink-500">
               {opsHints[tab]}
             </div>
-          </div>
+          </HvCard>
         )}
       </HvTabPanel>
 
@@ -355,13 +358,13 @@ function InfoTab({ course, canEdit, historyRef, onSetup, stageLabel, pathLabel }
           stageLabel={stageLabel}
           pathLabel={pathLabel}
         />
-        <div ref={historyRef} className={cardClassName}>
+        <HvCard ref={historyRef}>
           <div className={cardTitleClassName}>Lịch sử thay đổi</div>
           <div className={cn(cardNoteClassName, "mb-1.5")}>
             Ai đổi gì, khi nào — kể cả đổi phiên bản template.
           </div>
           <CourseHistory courseId={course.id} />
-        </div>
+        </HvCard>
       </div>
       <SettingsCard course={course} onSetup={onSetup} />
     </div>
@@ -430,7 +433,7 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
   }
 
   return (
-    <div className={cardClassName}>
+    <HvCard>
       <div className="flex items-center gap-2.5">
         <div className={cn(cardTitleClassName, "flex-1")}>Thông tin chung</div>
         {canEdit ? (
@@ -493,7 +496,7 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
           <Fact label="Lộ trình">{pathLabel}</Fact>
         </dl>
       )}
-    </div>
+    </HvCard>
   );
 }
 
@@ -642,7 +645,7 @@ function SettingsCard({ course, onSetup }: { course: Course; onSetup: () => void
   ];
 
   return (
-    <div className={cardClassName}>
+    <HvCard>
       <div className={cardTitleClassName}>Thiết lập khóa học</div>
       <div className={cardNoteClassName}>
         Chương trình, cấu trúc điểm, nhóm bài tập lấy từ phiên bản chương trình mẫu đang gắn. Gói
@@ -666,7 +669,7 @@ function SettingsCard({ course, onSetup }: { course: Course; onSetup: () => void
           </button>
         ))}
       </div>
-    </div>
+    </HvCard>
   );
 }
 
@@ -750,7 +753,7 @@ function SetupView({
       >
         ← Thông tin chung
       </button>
-      <div className={cn(cardClassName, "mt-2.5")}>
+      <HvCard className="mt-2.5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-[220px] flex-1">
             <div className={cardTitleClassName}>Phiên bản chương trình mẫu</div>
@@ -870,7 +873,7 @@ function SetupView({
         {!classes.isPending && classRows.length === 0 ? (
           <HvStateBlock state="empty" compact title="Chưa có lớp nào mở từ khóa này." />
         ) : null}
-      </div>
+      </HvCard>
 
       <TuitionPacksCard
         key={course.tuition_packs.map((pack) => `${pack.id}:${pack.price}`).join(",")}
@@ -972,7 +975,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
   }
 
   return (
-    <div className={cn(cardClassName, "mt-3.5")}>
+    <HvCard className="mt-3.5">
       <div className={cardTitleClassName}>Gói học phí</div>
       <div className={cn(cardNoteClassName, "mb-1.5")}>
         Thuộc khóa học, không thuộc template. Giá/buổi hiện tại:{" "}
@@ -1047,7 +1050,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
           </HvButton>
         </div>
       ) : null}
-    </div>
+    </HvCard>
   );
 }
 
@@ -1075,7 +1078,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
 
   if (!template) {
     return (
-      <div className={cn(cardClassName, "mt-3.5 px-5 py-[34px] text-center")}>
+      <HvCard className="mt-3.5 py-[34px] text-center">
         <div className={cardTitleClassName}>Khóa chưa gắn chương trình mẫu</div>
         <div className="mt-1 text-[13.5px] text-ink-500">
           Gắn một phiên bản chương trình mẫu ở mục Thiết lập → Chương trình học.
@@ -1085,7 +1088,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
             Mở thiết lập
           </HvButton>
         </div>
-      </div>
+      </HvCard>
     );
   }
 
@@ -1132,45 +1135,42 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
               onRetry={() => void lessons.refetch()}
             />
           ) : (
-            <HvTableScroll
-              aria-label="Bảng buổi học của khóa"
-              className={cn(tableCardClassName, "mt-3 max-h-[64vh]")}
-            >
-              <table className="w-full min-w-[640px] border-collapse text-left text-[13.5px]">
-                <thead className="sticky top-0">
-                  <tr>
-                    <th className={cn(headCellClassName, "w-[56px]")}>STT</th>
-                    <th className={headCellClassName}>Buổi học</th>
-                    <th className={headCellClassName}>Thời lượng (phút)</th>
-                    <th className={headCellClassName}>Số lượng bài tập</th>
-                    <th className={headCellClassName}>Số lượng nội dung</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lessonRows.map((lesson, index) => (
-                    <tr
-                      key={lesson.id}
-                      className="cursor-pointer hover:bg-cream-100"
-                      onClick={() =>
-                        void navigate(
-                          `/library/templates/${template.template_id}/lessons/${lesson.id}`,
-                        )
-                      }
-                    >
-                      <td className={cn(cellClassName, "font-extrabold text-ink-500")}>
-                        {index + 1}
-                      </td>
-                      <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                        Buổi {index + 1} {lesson.title}
-                      </td>
-                      <td className={cellClassName}>{lesson.duration_min ?? "—"}</td>
-                      <td className={cn(cellClassName, "font-bold")}>{lesson.exercise_count}</td>
-                      <td className={cn(cellClassName, "font-bold")}>{lesson.material_count}</td>
+            <HvCard padding="none" className="mt-3">
+              <HvTableScroll aria-label="Bảng buổi học của khóa" className="max-h-[64vh]">
+                <table className="w-full min-w-[640px] border-collapse text-left text-[13.5px]">
+                  <thead className="sticky top-0">
+                    <tr>
+                      <th className={cn(headCell, "w-[56px]")}>STT</th>
+                      <th className={headCell}>Buổi học</th>
+                      <th className={headCell}>Thời lượng (phút)</th>
+                      <th className={headCell}>Số lượng bài tập</th>
+                      <th className={headCell}>Số lượng nội dung</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </HvTableScroll>
+                  </thead>
+                  <tbody>
+                    {lessonRows.map((lesson, index) => (
+                      <tr
+                        key={lesson.id}
+                        className="cursor-pointer hover:bg-cream-100"
+                        onClick={() =>
+                          void navigate(
+                            `/library/templates/${template.template_id}/lessons/${lesson.id}`,
+                          )
+                        }
+                      >
+                        <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                        <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                          Buổi {index + 1} {lesson.title}
+                        </td>
+                        <td className={bodyCell}>{lesson.duration_min ?? "—"}</td>
+                        <td className={cn(bodyCell, "font-bold")}>{lesson.exercise_count}</td>
+                        <td className={cn(bodyCell, "font-bold")}>{lesson.material_count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </HvTableScroll>
+            </HvCard>
           )
         ) : detail.isPending ? (
           <HvStateBlock state="loading" title="Đang tải chương trình mẫu" />
@@ -1212,44 +1212,46 @@ function TemplateExercises({ lessons }: { lessons: VersionLessons }) {
     return <HvStateBlock state="empty" title="Chưa có bài tập mẫu." className="mt-3" />;
   }
   return (
-    <HvTableScroll aria-label="Bảng bài tập của khóa" className={cn(tableCardClassName, "mt-3")}>
-      <table className="w-full min-w-[700px] border-collapse text-left text-[13.5px]">
-        <thead>
-          <tr>
-            <th className={cn(headCellClassName, "w-[56px]")}>STT</th>
-            <th className={cn(headCellClassName, "w-[90px]")}>Mã</th>
-            <th className={headCellClassName}>Bài tập</th>
-            <th className={headCellClassName}>Kỹ năng</th>
-            <th className={headCellClassName}>Cấp độ</th>
-            <th className={headCellClassName}>Dùng trong</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...rows.values()].map(({ exercise, used }, index) => (
-            <tr key={exercise.id} className="hover:bg-cream-100">
-              <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
-              <td className={cellClassName}>
-                <span className="rounded-[8px] bg-cream-200 px-2 py-1 text-[12px] font-extrabold text-ink-500">
-                  {exercise.code}
-                </span>
-              </td>
-              <td className={cn(cellClassName, "font-extrabold text-ink-900")}>{exercise.title}</td>
-              <td className={cellClassName}>
-                {exercise.skill ? (
-                  <span className={cn(pillClassName, "bg-sky-100 text-[11.5px] text-sky-600")}>
-                    {exercise.skill}
-                  </span>
-                ) : (
-                  "—"
-                )}
-              </td>
-              <td className={cn(cellClassName, "text-ink-500")}>{exercise.level ?? "—"}</td>
-              <td className={cn(cellClassName, "font-bold")}>{usedLabel(used)}</td>
+    <HvCard padding="none" className="mt-3">
+      <HvTableScroll aria-label="Bảng bài tập của khóa">
+        <table className="w-full min-w-[700px] border-collapse text-left text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={cn(headCell, "w-[56px]")}>STT</th>
+              <th className={cn(headCell, "w-[90px]")}>Mã</th>
+              <th className={headCell}>Bài tập</th>
+              <th className={headCell}>Kỹ năng</th>
+              <th className={headCell}>Cấp độ</th>
+              <th className={headCell}>Dùng trong</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </HvTableScroll>
+          </thead>
+          <tbody>
+            {[...rows.values()].map(({ exercise, used }, index) => (
+              <tr key={exercise.id} className="hover:bg-cream-100">
+                <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                <td className={bodyCell}>
+                  <span className="rounded-[8px] bg-cream-200 px-2 py-1 text-[12px] font-extrabold text-ink-500">
+                    {exercise.code}
+                  </span>
+                </td>
+                <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{exercise.title}</td>
+                <td className={bodyCell}>
+                  {exercise.skill ? (
+                    <span className={cn(pillClassName, "bg-sky-100 text-[11.5px] text-sky-600")}>
+                      {exercise.skill}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className={cn(bodyCell, "text-ink-500")}>{exercise.level ?? "—"}</td>
+                <td className={cn(bodyCell, "font-bold")}>{usedLabel(used)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </HvTableScroll>
+    </HvCard>
   );
 }
 
@@ -1269,36 +1271,38 @@ function TemplateMaterials({ lessons }: { lessons: VersionLessons }) {
     return <HvStateBlock state="empty" title="Chưa có tài liệu mẫu." className="mt-3" />;
   }
   return (
-    <HvTableScroll aria-label="Bảng tài liệu của khóa" className={cn(tableCardClassName, "mt-3")}>
-      <table className="w-full min-w-[660px] border-collapse text-left text-[13.5px]">
-        <thead>
-          <tr>
-            <th className={cn(headCellClassName, "w-[56px]")}>STT</th>
-            <th className={cn(headCellClassName, "w-[120px]")}>Loại</th>
-            <th className={headCellClassName}>Tài liệu</th>
-            <th className={headCellClassName}>Định dạng</th>
-            <th className={headCellClassName}>Dùng trong</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...rows.values()].map(({ material, used }, index) => (
-            <tr key={material.id} className="hover:bg-cream-100">
-              <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
-              <td className={cellClassName}>
-                <span className={cn(pillClassName, "bg-cream-200 text-[11.5px] text-ink-700")}>
-                  {materialKindLabel[material.kind]}
-                </span>
-              </td>
-              <td className={cn(cellClassName, "font-extrabold text-ink-900")}>{material.title}</td>
-              <td className={cn(cellClassName, "text-[12.5px] text-ink-500")}>
-                {materialFormatLabel(material.url)}
-              </td>
-              <td className={cn(cellClassName, "font-bold")}>{usedLabel(used)}</td>
+    <HvCard padding="none" className="mt-3">
+      <HvTableScroll aria-label="Bảng tài liệu của khóa">
+        <table className="w-full min-w-[660px] border-collapse text-left text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={cn(headCell, "w-[56px]")}>STT</th>
+              <th className={cn(headCell, "w-[120px]")}>Loại</th>
+              <th className={headCell}>Tài liệu</th>
+              <th className={headCell}>Định dạng</th>
+              <th className={headCell}>Dùng trong</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </HvTableScroll>
+          </thead>
+          <tbody>
+            {[...rows.values()].map(({ material, used }, index) => (
+              <tr key={material.id} className="hover:bg-cream-100">
+                <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                <td className={bodyCell}>
+                  <span className={cn(pillClassName, "bg-cream-200 text-[11.5px] text-ink-700")}>
+                    {materialKindLabel[material.kind]}
+                  </span>
+                </td>
+                <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{material.title}</td>
+                <td className={cn(bodyCell, "text-[12.5px] text-ink-500")}>
+                  {materialFormatLabel(material.url)}
+                </td>
+                <td className={cn(bodyCell, "font-bold")}>{usedLabel(used)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </HvTableScroll>
+    </HvCard>
   );
 }
 
@@ -1331,46 +1335,48 @@ function ClassesTab({ course }: { course: Course }) {
   }
 
   return (
-    <HvTableScroll aria-label="Bảng lớp dùng khóa" className={cn(tableCardClassName, "mt-3")}>
-      <table className="w-full min-w-[560px] border-collapse text-left text-[13.5px]">
-        <thead>
-          <tr>
-            <th className={headCellClassName}>Lớp</th>
-            <th className={headCellClassName}>Phiên bản</th>
-            <th className={headCellClassName}>Lịch</th>
-            <th className={headCellClassName}>Học viên</th>
-          </tr>
-        </thead>
-        <tbody>
-          {classes.map((klass) => {
-            const version = byClass.get(klass.id);
-            const inherited = !version || version.id === course.default_template_version_id;
-            return (
-              <tr
-                key={klass.id}
-                className="cursor-pointer hover:bg-cream-100"
-                onClick={() => void navigate(`/classes/${klass.id}`)}
-              >
-                <td className={cn(cellClassName, "font-extrabold text-ink-900")}>{klass.name}</td>
-                <td className={cellClassName}>
-                  {version ? (
-                    <span className={cn(pillClassName, versionPill(inherited))}>
-                      v{version.version_no}
-                      {inherited ? "" : " (override)"}
-                    </span>
-                  ) : (
-                    <span className="text-ink-500">—</span>
-                  )}
-                </td>
-                <td className={cn(cellClassName, "text-ink-500")}>
-                  {formatScheduleSummary(klass.schedules, today) || "—"}
-                </td>
-                <td className={cn(cellClassName, "font-bold")}>{klass.student_count} HV</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </HvTableScroll>
+    <HvCard padding="none" className="mt-3">
+      <HvTableScroll aria-label="Bảng lớp dùng khóa">
+        <table className="w-full min-w-[560px] border-collapse text-left text-[13.5px]">
+          <thead>
+            <tr>
+              <th className={headCell}>Lớp</th>
+              <th className={headCell}>Phiên bản</th>
+              <th className={headCell}>Lịch</th>
+              <th className={headCell}>Học viên</th>
+            </tr>
+          </thead>
+          <tbody>
+            {classes.map((klass) => {
+              const version = byClass.get(klass.id);
+              const inherited = !version || version.id === course.default_template_version_id;
+              return (
+                <tr
+                  key={klass.id}
+                  className="cursor-pointer hover:bg-cream-100"
+                  onClick={() => void navigate(`/classes/${klass.id}`)}
+                >
+                  <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{klass.name}</td>
+                  <td className={bodyCell}>
+                    {version ? (
+                      <span className={cn(pillClassName, versionPill(inherited))}>
+                        v{version.version_no}
+                        {inherited ? "" : " (override)"}
+                      </span>
+                    ) : (
+                      <span className="text-ink-500">—</span>
+                    )}
+                  </td>
+                  <td className={cn(bodyCell, "text-ink-500")}>
+                    {formatScheduleSummary(klass.schedules, today) || "—"}
+                  </td>
+                  <td className={cn(bodyCell, "font-bold")}>{klass.student_count} HV</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </HvTableScroll>
+    </HvCard>
   );
 }

@@ -5,8 +5,10 @@ import { z } from "zod";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvPageHeader,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
@@ -24,9 +26,11 @@ import {
   courseStatusVariant,
   templateLabel,
 } from "../lib/course-labels";
-import { cellClassName, headCellClassName, tableCardClassName } from "../lib/table-classes";
 import type { Course } from "../schemas/courses-schemas";
 import type { LearningPath } from "../schemas/paths-schemas";
+
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
 
 /** The prototype's strip: drafts only show under "Tất cả". */
 type StatusFilter = "all" | "active" | "archived";
@@ -133,110 +137,110 @@ export function CoursesPage() {
       ) : rows.length === 0 ? (
         <HvStateBlock state="empty" title="Không có khóa nào khớp." />
       ) : (
-        <HvTableScroll aria-label="Bảng khóa học" className={tableCardClassName}>
-          <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-[13.5px]">
-            <colgroup>
-              <col className="w-[44px]" />
-              <col className="w-[120px]" />
-              <col className="w-[17%]" />
-              <col className="w-[9%]" />
-              <col className="w-[8%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[13%]" />
-              <col className="w-[9%]" />
-              <col className="w-[130px]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th className={headCellClassName}>STT</th>
-                <th className={headCellClassName}>Mã</th>
-                <th className={headCellClassName}>Khóa học</th>
-                <th className={headCellClassName}>Chặng</th>
-                <th className={headCellClassName}>Thời lượng</th>
-                <th className={headCellClassName}>Giá/buổi học</th>
-                <th className={headCellClassName}>Lớp đang diễn ra</th>
-                <th className={headCellClassName}>Chương trình mẫu</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((course, index) => (
-                <tr
-                  key={course.id}
-                  className="cursor-pointer transition-colors hover:bg-cream-100"
-                  onClick={() => void navigate(`/courses/${course.id}`, { state: backState })}
-                >
-                  <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
-                  <td className={cn(cellClassName, "text-[12.5px] font-extrabold text-ink-500")}>
-                    {course.code}
-                  </td>
-                  <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                    {course.name}
-                  </td>
-                  <td className={cn(cellClassName, "text-ink-500")}>
-                    {stages.get(course.id)?.join(", ") ?? "—"}
-                  </td>
-                  <td className={cn(cellClassName, "text-ink-700")}>
-                    {course.duration_min === null ? "—" : `${course.duration_min} phút`}
-                  </td>
-                  <td className={cn(cellClassName, "font-bold")}>
-                    {formatMoney(course.default_unit_price)}
-                  </td>
-                  <td
-                    className={cn(
-                      cellClassName,
-                      "font-extrabold",
-                      course.classes_running > 0 ? "text-mint-600" : "text-ink-500",
-                    )}
+        <HvCard padding="none">
+          <HvTableScroll aria-label="Bảng khóa học">
+            <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-[13.5px]">
+              <colgroup>
+                <col className="w-[44px]" />
+                <col className="w-[120px]" />
+                <col className="w-[17%]" />
+                <col className="w-[9%]" />
+                <col className="w-[8%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[13%]" />
+                <col className="w-[9%]" />
+                <col className="w-[130px]" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className={headCell}>STT</th>
+                  <th className={headCell}>Mã</th>
+                  <th className={headCell}>Khóa học</th>
+                  <th className={headCell}>Chặng</th>
+                  <th className={headCell}>Thời lượng</th>
+                  <th className={headCell}>Giá/buổi học</th>
+                  <th className={headCell}>Lớp đang diễn ra</th>
+                  <th className={headCell}>Chương trình mẫu</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((course, index) => (
+                  <tr
+                    key={course.id}
+                    className="cursor-pointer transition-colors hover:bg-cream-100"
+                    onClick={() => void navigate(`/courses/${course.id}`, { state: backState })}
                   >
-                    {course.classes_running > 0 ? `${course.classes_running} lớp` : "—"}
-                  </td>
-                  <td className={cn(cellClassName, "text-[12.5px] text-ink-500")}>
-                    {templateLabel(course)}
-                  </td>
-                  <td className={cellClassName}>
-                    <HvBadge variant={courseStatusVariant[course.status]} size="sm">
-                      {courseStatusLabel[course.status]}
-                    </HvBadge>
-                  </td>
-                  <td className={cellClassName}>
-                    <div className="flex justify-end gap-1.5">
-                      <HvButton
-                        variant="outline"
-                        size="xs"
-                        title="Sao chép mã"
-                        aria-label={`Sao chép mã ${course.code}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void copyCourseCode(course.code);
-                        }}
-                      >
-                        Mã
-                      </HvButton>
-                      {canEdit ? (
+                    <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                    <td className={cn(bodyCell, "text-[12.5px] font-extrabold text-ink-500")}>
+                      {course.code}
+                    </td>
+                    <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{course.name}</td>
+                    <td className={cn(bodyCell, "text-ink-500")}>
+                      {stages.get(course.id)?.join(", ") ?? "—"}
+                    </td>
+                    <td className={cn(bodyCell, "text-ink-700")}>
+                      {course.duration_min === null ? "—" : `${course.duration_min} phút`}
+                    </td>
+                    <td className={cn(bodyCell, "font-bold")}>
+                      {formatMoney(course.default_unit_price)}
+                    </td>
+                    <td
+                      className={cn(
+                        bodyCell,
+                        "font-extrabold",
+                        course.classes_running > 0 ? "text-mint-600" : "text-ink-500",
+                      )}
+                    >
+                      {course.classes_running > 0 ? `${course.classes_running} lớp` : "—"}
+                    </td>
+                    <td className={cn(bodyCell, "text-[12.5px] text-ink-500")}>
+                      {templateLabel(course)}
+                    </td>
+                    <td className={bodyCell}>
+                      <HvBadge variant={courseStatusVariant[course.status]} size="sm">
+                        {courseStatusLabel[course.status]}
+                      </HvBadge>
+                    </td>
+                    <td className={bodyCell}>
+                      <div className="flex justify-end gap-1.5">
                         <HvButton
                           variant="outline"
                           size="xs"
-                          aria-label={`Sửa ${course.name}`}
+                          title="Sao chép mã"
+                          aria-label={`Sao chép mã ${course.code}`}
                           onClick={(event) => {
                             event.stopPropagation();
-                            setEditing(course);
+                            void copyCourseCode(course.code);
                           }}
                         >
-                          Sửa
+                          Mã
                         </HvButton>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </HvTableScroll>
+                        {canEdit ? (
+                          <HvButton
+                            variant="outline"
+                            size="xs"
+                            aria-label={`Sửa ${course.name}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setEditing(course);
+                            }}
+                          >
+                            Sửa
+                          </HvButton>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
 
       {canEdit ? (

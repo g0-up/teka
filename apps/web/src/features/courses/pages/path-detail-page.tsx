@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvConfirmDialog,
   HvPageHeader,
   HvSelect,
@@ -278,10 +279,7 @@ function StageCard({
 
   const label = `Giai đoạn ${stage.position}: ${stage.name}`;
   return (
-    <section
-      aria-label={label}
-      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-4"
-    >
+    <HvCard as="section" variant="flat" aria-label={label} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[12px] font-extrabold tracking-[0.4px] text-ink-500 uppercase">
@@ -428,6 +426,6 @@ function StageCard({
           />
         </>
       ) : null}
-    </section>
+    </HvCard>
   );
 }
