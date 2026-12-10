@@ -53,7 +53,7 @@ export function ConfirmAttendanceBar({
         ? "ĐÃ XÁC NHẬN ✓"
         : `${closedPeriod ? "LƯU VÀ TẠO ĐIỀU CHỈNH" : "XÁC NHẬN"}${exceptionSuffix}`;
   return (
-    <div className="sticky bottom-14 z-10 rounded-b-[28px] border-t border-line-100 bg-white px-4 py-[14px] pb-[max(14px,env(safe-area-inset-bottom))] md:bottom-0">
+    <div className="sticky bottom-14 z-10 rounded-b-[var(--radius-xl)] border-t border-line-100 bg-white px-4 py-[14px] pb-[max(14px,env(safe-area-inset-bottom))] md:bottom-0">
       <HvButton
         type="button"
         variant={closedPeriod && !settled ? "reward" : "primary"}

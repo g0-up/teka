@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
-import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
 import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
@@ -146,7 +146,7 @@ export function SessionsPage() {
           // Same filter card as /classes, with the class picker in place of
           // its status chips. A class the filters hide stays selected (its
           // sessions keep showing); the picker then shows its placeholder.
-          <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+          <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
             <ClassFilterBar
               q={filters.q}
               weekday={filters.weekday}
@@ -159,7 +159,7 @@ export function SessionsPage() {
               onSelect={setExplicitClassId}
               emptyLabel={filteredPage ? "Không có lớp nào khớp bộ lọc." : undefined}
             />
-          </div>
+          </HvCard>
         )}
       </div>
 
@@ -186,7 +186,7 @@ export function SessionsPage() {
           ) : null}
 
           {allSessions.length > 0 ? (
-            <div className="flex flex-col gap-3 rounded-[20px] bg-white p-[14px] shadow-soft-md">
+            <HvCard padding="sm" className="flex flex-col gap-3">
               <SessionTrioPicker
                 prev={prev}
                 anchor={anchor}
@@ -202,13 +202,13 @@ export function SessionsPage() {
               >
                 Mở lịch tháng
               </HvButton>
-            </div>
+            </HvCard>
           ) : null}
 
           {/* Quick entry into overdue sessions, kept from the previous list
             layout — the trio only ever shows three cards at a time. */}
           {unconfirmedPast.length > 0 ? (
-            <div className="flex flex-col gap-1 rounded-[20px] bg-white p-[14px] shadow-soft-md">
+            <HvCard padding="sm" className="flex flex-col gap-1">
               <h2 className="px-2 py-1 text-[12.5px] font-extrabold uppercase tracking-[0.4px] text-coral-600">
                 Cần điểm danh
               </h2>
@@ -222,7 +222,7 @@ export function SessionsPage() {
                   />
                 ))}
               </div>
-            </div>
+            </HvCard>
           ) : null}
         </div>
 

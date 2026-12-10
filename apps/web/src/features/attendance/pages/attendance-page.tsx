@@ -7,7 +7,7 @@ import {
   type BlockerFunction,
 } from "react-router";
 
-import { HvButton, HvModal, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import { useSession } from "@/features/sessions";
@@ -77,7 +77,7 @@ function PanelHeader({
   subtitle?: string;
 }) {
   return (
-    <div className="rounded-t-[28px] bg-mint-400 px-5 py-4 text-on-brand">
+    <div className="rounded-t-[var(--radius-xl)] bg-mint-400 px-5 py-4 text-on-brand">
       <p className="font-display text-[19px] font-bold">
         {session.class_name} — {formatSessionDate(session.session_date)}
         {session.start_time ? ` · ${session.start_time}` : ""}
@@ -267,7 +267,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
 
   if (session.status === "cancelled") {
     return (
-      <div className="flex flex-col rounded-[28px] bg-white shadow-soft-lg">
+      <HvCard padding="none" className="flex flex-col">
         <PanelHeader session={session} />
         <div className="flex flex-col items-center gap-1 px-5 py-[26px] text-center text-[14.5px] text-ink-500">
           <span aria-hidden className="text-[30px]">
@@ -277,7 +277,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
           {session.cancel_reason ? <p>{session.cancel_reason}</p> : null}
           <p className="mt-1 font-bold text-mint-600">Không tính tiền cho học sinh nào.</p>
         </div>
-      </div>
+      </HvCard>
     );
   }
 
@@ -286,7 +286,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   const confirmed = Boolean(session.attendance_confirmed_at);
 
   return (
-    <div className="flex flex-col rounded-[28px] bg-white shadow-soft-lg">
+    <HvCard padding="none" className="flex flex-col">
       <PanelHeader
         session={session}
         subtitle={
@@ -394,7 +394,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
           Điểm danh chưa được lưu. Nếu rời khỏi trang bây giờ, các thay đổi sẽ mất.
         </p>
       </HvModal>
-    </div>
+    </HvCard>
   );
 }
 
