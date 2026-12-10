@@ -8,7 +8,6 @@ import {
   HvCard,
   HvConfirmDialog,
   HvPageHeader,
-  HvSelect,
   HvStateBlock,
   hvToast,
 } from "@/components/hv";
@@ -16,6 +15,7 @@ import { useCenterContext } from "@/features/center";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
+import { CoursePickerList } from "../components/course-picker-list";
 import { PathDeleteConfirm } from "../components/path-delete-confirm";
 import { PathDialog } from "../components/path-dialog";
 import { StageDialog } from "../components/stage-dialog";
@@ -25,9 +25,6 @@ import { courseStatusLabel } from "../lib/course-labels";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
 import type { Course } from "../schemas/courses-schemas";
 import type { LearningPath, Stage } from "../schemas/paths-schemas";
-
-/** The API caps a stage's recommendations; the picker closes at the cap. */
-const MAX_STAGE_COURSES = 20;
 
 /**
  * `/paths/:id` — one learning path as a vertical timeline of stages, each
@@ -259,12 +256,6 @@ function StageCard({
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const held = new Set(stage.courses.map((course) => course.id));
-  const options = activeCourses
-    .filter((course) => !held.has(course.id))
-    .map((course) => ({ value: course.id, label: course.name, meta: course.code }));
-  const full = stage.courses.length >= MAX_STAGE_COURSES;
-
   function save(courseIds: string[]) {
     setCourses.mutate(
       { stageId: stage.id, courseIds },
@@ -375,23 +366,14 @@ function StageCard({
 
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-3">
-          <HvSelect
-            options={options}
-            value=""
-            onValueChange={(courseId) => save([...stage.courses.map((c) => c.id), courseId])}
-            sheetTitle="Chọn khóa học"
-            placeholder="Thêm khóa học…"
-            searchNoun="khóa học"
-            searchThreshold={5}
-            aria-label={`Thêm khóa học vào ${stage.name}`}
-            disabled={full || catalogFailed || setCourses.isPending}
+          <CoursePickerList
+            stage={stage}
+            courses={activeCourses}
+            onChange={save}
+            disabled={catalogFailed || setCourses.isPending}
+            stageNoun="giai đoạn"
             className="min-w-[240px] max-sm:w-full"
           />
-          {full ? (
-            <span className="text-[13px] text-ink-500">
-              Mỗi giai đoạn tối đa {MAX_STAGE_COURSES} khóa học.
-            </span>
-          ) : null}
         </div>
       ) : null}
 
