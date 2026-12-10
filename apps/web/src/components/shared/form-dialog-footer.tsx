@@ -34,7 +34,7 @@ export function FormDialogFooter({
         </HvButton>
       ) : null}
       <HvButton type="button" variant="ghost" onClick={onCancel}>
-        Hủy
+        Huỷ
       </HvButton>
       <HvButton type="submit" form={formId} disabled={pending}>
         {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo mới"}

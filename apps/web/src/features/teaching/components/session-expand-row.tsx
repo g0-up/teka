@@ -269,7 +269,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
         {derived.lessonIndex === null ? (
           <>
             <div className={blockLabelClassName}>GIÁO ÁN</div>
-            <p className="mt-1.5 text-[13px] text-ink-500">Buổi hủy — không có giáo án.</p>
+            <p className="mt-1.5 text-[13px] text-ink-500">Buổi huỷ — không có giáo án.</p>
           </>
         ) : (
           <>

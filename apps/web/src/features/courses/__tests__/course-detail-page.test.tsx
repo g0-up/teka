@@ -533,8 +533,8 @@ describe("CourseDetailPage", () => {
     await user.click(screen.getByRole("button", { name: "+ Thêm gói" }));
     expect(await screen.findByText("Đã thêm gói")).toBeInTheDocument();
 
-    await user.click(await screen.findByRole("button", { name: "Xóa Gói 12 buổi" }));
-    expect(await screen.findByText("Đã xóa Gói 12 buổi")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Xoá Gói 12 buổi" }));
+    expect(await screen.findByText("Đã xoá Gói 12 buổi")).toBeInTheDocument();
     expect(stored().tuition_packs.map((pack) => [pack.name, pack.sessions, pack.price])).toEqual([
       ["Gói 24 buổi", 24, 3800000],
       ["Gói 36 buổi", 36, 5400000],
@@ -595,7 +595,7 @@ describe("CourseDetailPage", () => {
     expect(screen.queryByRole("button", { name: "Sửa khóa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dừng hoạt động" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+ Thêm gói" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Xóa / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Xoá / })).not.toBeInTheDocument();
     expect(screen.getByText("Gói 12 buổi")).toBeInTheDocument();
   });
 });

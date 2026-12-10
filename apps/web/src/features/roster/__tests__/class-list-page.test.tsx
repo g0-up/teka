@@ -316,7 +316,7 @@ describe("ClassListPage", () => {
     const user = userEvent.setup();
     const { router } = renderPage("/classes?q=toan&create=1");
     expect(await screen.findByRole("dialog", { name: "Tạo lớp mới" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await user.click(screen.getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(router.state.location.search).not.toContain("create"));
     expect(router.state.location.search).toContain("q=toan");
     expect(screen.queryByRole("dialog", { name: "Tạo lớp mới" })).not.toBeInTheDocument();

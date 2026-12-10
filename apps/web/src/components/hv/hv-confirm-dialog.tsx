@@ -11,7 +11,7 @@ export interface HvConfirmDialogProps {
   title: React.ReactNode;
   description?: React.ReactNode;
   confirmLabel: string;
-  /** Defaults to "Hủy". */
+  /** Defaults to "Huỷ". */
   cancelLabel?: string;
   /** "danger" renders the confirm action with the destructive button style. */
   tone?: HvConfirmDialogTone;
@@ -35,7 +35,7 @@ export function HvConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = "Hủy",
+  cancelLabel = "Huỷ",
   tone = "default",
   pending = false,
   confirmDisabled = false,

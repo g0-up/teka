@@ -206,7 +206,7 @@ describe("LearningPathsPage", () => {
     expect(confirm).toHaveAccessibleDescription(
       "Xoá lộ trình cùng 2 chặng bên trong. Khóa học vẫn giữ nguyên trong danh mục.",
     );
-    await user.click(within(confirm).getByRole("button", { name: "Hủy" }));
+    await user.click(within(confirm).getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(confirm).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: "Sửa lộ trình học" })).toBeInTheDocument();
 

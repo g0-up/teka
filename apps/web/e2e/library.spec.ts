@@ -210,7 +210,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await expect(
     materialPicker.getByRole("checkbox", { name: MATERIAL_TITLE, exact: true }),
   ).toBeVisible();
-  await materialPicker.getByRole("button", { name: "Hủy" }).click();
+  await materialPicker.getByRole("button", { name: "Huỷ" }).click();
 
   // Attach the exercise from the bank picker, then assign it to the group.
   await page.getByRole("tab", { name: "Bài tập" }).click();
@@ -248,7 +248,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await page.getByRole("menuitem", { name: "Chọn từ ngân hàng nội dung" }).click();
   await materialPicker.getByRole("searchbox", { name: "Tìm nội dung" }).fill(RUN_CODE);
   await expect(materialPicker.getByText("Không có nội dung nào khớp từ khoá.")).toBeVisible();
-  await materialPicker.getByRole("button", { name: "Hủy" }).click();
+  await materialPicker.getByRole("button", { name: "Huỷ" }).click();
 
   // Two score-set groups; only the group-scoped "Xoá bộ"/"+ Thêm điểm thành
   // phần" buttons repeat unlabeled per group, so they need index scoping.

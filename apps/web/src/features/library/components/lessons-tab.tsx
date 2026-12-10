@@ -241,7 +241,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
         footer={
           <>
             <HvButton type="button" variant="ghost" onClick={() => setAddingMany(false)}>
-              Hủy
+              Huỷ
             </HvButton>
             <HvButton type="button" disabled={bulkPending} onClick={() => void submitBulk()}>
               {bulkPending ? "Đang tạo…" : "Thêm"}

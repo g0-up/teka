@@ -9,7 +9,7 @@ const toneClasses: Record<SessionChipTone, string> = {
   muted: "bg-cream-200 text-ink-500",
 };
 
-/** The ledger's small state pill — "Đã có", "3/12", "Buổi hủy"… */
+/** The ledger's small state pill — "Đã có", "3/12", "Buổi huỷ"… */
 export function SessionStatusChip({
   tone,
   children,

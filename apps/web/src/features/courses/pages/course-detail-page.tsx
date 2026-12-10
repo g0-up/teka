@@ -482,7 +482,7 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
               Lưu thay đổi
             </HvButton>
             <HvButton variant="ghost" onClick={close}>
-              Hủy
+              Huỷ
             </HvButton>
           </div>
         </>
@@ -998,18 +998,18 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
               <HvButton
                 variant="danger-outline"
                 size="xs"
-                aria-label={`Xóa ${pack.name}`}
+                aria-label={`Xoá ${pack.name}`}
                 disabled={save.isPending}
                 onClick={() =>
                   write(
                     packs
                       .filter((row) => row.id !== pack.id)
                       .map(({ name, sessions, price }) => ({ name, sessions, price })),
-                    `Đã xóa ${pack.name}`,
+                    `Đã xoá ${pack.name}`,
                   )
                 }
               >
-                Xóa
+                Xoá
               </HvButton>
             ) : null}
           </div>

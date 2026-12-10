@@ -326,7 +326,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     renderWizard();
 
     await screen.findByLabelText("Giờ bắt đầu lịch 1");
-    await user.click(screen.getByRole("button", { name: "Xóa lịch 1" }));
+    await user.click(screen.getByRole("button", { name: "Xoá lịch 1" }));
     expect(
       screen.getByText("Chưa có lịch. Dùng “Chọn nhanh” hoặc “+ Thêm lịch học”."),
     ).toBeInTheDocument();

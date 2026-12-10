@@ -389,7 +389,7 @@ describe("MaterialsBank", () => {
       within(await screen.findByRole("listbox")).getByRole("option", { name: "Khác" }),
     ).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await user.click(within(editDialog).getByRole("button", { name: "Hủy" }));
+    await user.click(within(editDialog).getByRole("button", { name: "Huỷ" }));
 
     await user.click(screen.getByRole("button", { name: "Thêm học liệu" }));
     const createDialog = await screen.findByRole("dialog", { name: "Thêm học liệu" });
@@ -433,7 +433,7 @@ describe("MaterialsBank", () => {
     await screen.findByRole("row", { name: /Slide số tự nhiên/ });
 
     expect(
-      screen.getByText(/Không xóa cứng nội dung còn được phiên bản đang hoạt động tham chiếu/),
+      screen.getByText(/Không xoá cứng nội dung còn được phiên bản đang hoạt động tham chiếu/),
     ).toBeInTheDocument();
   });
 

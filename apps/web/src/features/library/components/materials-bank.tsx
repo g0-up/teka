@@ -67,7 +67,7 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
         onAdd={() => setCreating(true)}
         footnote={
           <p className="text-[13px] text-ink-500">
-            Không xóa cứng nội dung còn được phiên bản đang hoạt động tham chiếu — chỉ ngừng hoạt
+            Không xoá cứng nội dung còn được phiên bản đang hoạt động tham chiếu — chỉ ngừng hoạt
             động. Cờ &quot;chia sẻ cho học viên&quot; nằm ở từng buổi, không nằm ở file.
           </p>
         }

@@ -21,7 +21,7 @@ describe("FormDialogFooter", () => {
 
     expect(screen.getByRole("button", { name: "Đang lưu…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Xoá" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await user.click(screen.getByRole("button", { name: "Huỷ" }));
     expect(onCancel).toHaveBeenCalledOnce();
   });
 

@@ -134,7 +134,7 @@ describe("ClassbookPage sessions ledger", () => {
 
     const cancelledRow = rowOf(screen.getByRole("button", { name: /Th 7, 08\/08/ }));
     expect(within(cancelledRow).getByText("Nghỉ lễ")).toBeInTheDocument();
-    expect(within(cancelledRow).getByText("Buổi hủy")).toBeInTheDocument();
+    expect(within(cancelledRow).getByText("Buổi huỷ")).toBeInTheDocument();
 
     const plannedRow = rowOf(screen.getByRole("button", { name: /Th 4, 19\/08/ }));
     expect(within(plannedRow).getByText("1 dự kiến")).toBeInTheDocument();
@@ -382,7 +382,7 @@ describe("ClassbookPage CSV export", () => {
     const text = await blob.text();
     expect(text.startsWith('"Buổi";"Trạng thái";"Bài học"')).toBe(true);
     expect(text).toContain('"Th 4, 05/08";"Đã dạy"');
-    expect(text).toContain('"Hủy"');
+    expect(text).toContain('"Huỷ"');
     expect(text).toContain('"-150000"');
   });
 });

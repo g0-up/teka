@@ -40,10 +40,10 @@ async function cancelOpenInvitations(page: Page) {
   await expect(page.getByRole("heading", { name: "Lời mời nhận lớp" })).toBeVisible();
   for (const status of ["Chờ xác nhận", "Đã đồng ý"]) {
     while ((await invitationRow(page, status).count()) > 0) {
-      await invitationRow(page, status).first().getByRole("button", { name: "Hủy" }).click();
-      await page.getByRole("button", { name: "Hủy lời mời" }).click();
-      await expect(page.getByText(`Đã hủy lời mời của ${MEMBER_NAME}`)).toBeVisible();
-      await expect(page.getByText(`Đã hủy lời mời của ${MEMBER_NAME}`)).toBeHidden();
+      await invitationRow(page, status).first().getByRole("button", { name: "Huỷ" }).click();
+      await page.getByRole("button", { name: "Huỷ lời mời" }).click();
+      await expect(page.getByText(`Đã huỷ lời mời của ${MEMBER_NAME}`)).toBeVisible();
+      await expect(page.getByText(`Đã huỷ lời mời của ${MEMBER_NAME}`)).toBeHidden();
     }
   }
 }

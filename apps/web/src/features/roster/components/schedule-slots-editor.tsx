@@ -24,7 +24,7 @@ export interface ScheduleSlotsEditorProps {
  * The khung-giờ list shared by class create and edit dialogs
  * (prototype `modalClass.slots`): each card pairs one
  * start time with the weekdays it repeats on; "+ Thêm khung giờ khác"
- * appends the starter slot and "Xóa" only renders while another slot
+ * appends the starter slot and "Xoá" only renders while another slot
  * remains, so a class can never edit its way to zero khung giờ.
  */
 export function ScheduleSlotsEditor({
@@ -83,7 +83,7 @@ export function ScheduleSlotsEditor({
                   onClick={() => onChange(value.filter((_, i) => i !== index))}
                   className="ml-auto px-1.5 py-1 text-[12.5px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
                 >
-                  Xóa
+                  Xoá
                 </button>
               ) : null}
             </div>

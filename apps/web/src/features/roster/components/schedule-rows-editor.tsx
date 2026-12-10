@@ -105,7 +105,7 @@ export function ScheduleRowsEditor({
               </span>
               <button
                 type="button"
-                aria-label={`Xóa lịch ${number}`}
+                aria-label={`Xoá lịch ${number}`}
                 onClick={() => onChange(value.filter((_, at) => at !== index))}
                 className="inline-flex size-9 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-coral-100 hover:text-coral-500"
               >

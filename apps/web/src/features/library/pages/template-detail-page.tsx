@@ -323,7 +323,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             footer={
               <>
                 <HvButton type="button" variant="ghost" onClick={() => setDrafting(false)}>
-                  Hủy
+                  Huỷ
                 </HvButton>
                 <HvButton
                   type="button"

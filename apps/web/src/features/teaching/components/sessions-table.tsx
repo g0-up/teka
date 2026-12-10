@@ -200,7 +200,7 @@ export function SessionsTable({
                     <td className={cn(bodyCell, "hidden max-w-[260px] sm:table-cell")}>
                       {cancelled ? (
                         <span className="text-ink-500 italic">
-                          {session.cancel_reason?.trim() ? session.cancel_reason : "Buổi hủy"}
+                          {session.cancel_reason?.trim() ? session.cancel_reason : "Buổi huỷ"}
                         </span>
                       ) : lessonNumber === null ? (
                         muted
@@ -214,7 +214,7 @@ export function SessionsTable({
 
                     <td className={cn(bodyCell, "hidden sm:table-cell")}>
                       {cancelled ? (
-                        <SessionStatusChip tone="coral">Buổi hủy</SessionStatusChip>
+                        <SessionStatusChip tone="coral">Buổi huỷ</SessionStatusChip>
                       ) : planStatus === null ? (
                         muted
                       ) : (
@@ -286,7 +286,7 @@ export function SessionsTable({
 
                     <td className={cn(bodyCell, "sm:hidden")}>
                       {cancelled ? (
-                        <SessionStatusChip tone="muted">Hủy</SessionStatusChip>
+                        <SessionStatusChip tone="muted">Huỷ</SessionStatusChip>
                       ) : planned ? (
                         muted
                       ) : work.noteChip === "missing" ? (

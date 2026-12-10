@@ -305,7 +305,7 @@ export function PermissionMatrix() {
         footer={
           <>
             <HvButton type="button" variant="ghost" onClick={() => setConfirming(null)}>
-              Hủy
+              Huỷ
             </HvButton>
             <HvButton
               type="button"

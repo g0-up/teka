@@ -212,7 +212,7 @@ export function ClassInvitationsPage() {
                                 disabled={busy}
                                 onClick={() => setCancelling(item)}
                               >
-                                Hủy
+                                Huỷ
                               </HvButton>
                             </>
                           ) : null}
@@ -266,9 +266,9 @@ export function ClassInvitationsPage() {
         onOpenChange={(open) => {
           if (!open) setCancelling(null);
         }}
-        title={cancelling ? `Hủy lời mời của ${cancelling.teacher_name}?` : "Hủy lời mời?"}
+        title={cancelling ? `Huỷ lời mời của ${cancelling.teacher_name}?` : "Huỷ lời mời?"}
         description="Người được mời sẽ không còn thấy lời mời này. Bạn có thể gửi lại sau."
-        confirmLabel="Hủy lời mời"
+        confirmLabel="Huỷ lời mời"
         cancelLabel="Giữ lại"
         tone="danger"
         pending={cancel.isPending}
@@ -276,11 +276,11 @@ export function ClassInvitationsPage() {
           if (!cancelling) return;
           cancel.mutate(cancelling.id, {
             onSuccess: () => {
-              hvToast(`Đã hủy lời mời của ${cancelling.teacher_name}`);
+              hvToast(`Đã huỷ lời mời của ${cancelling.teacher_name}`);
               setCancelling(null);
             },
             onError: (error) =>
-              hvToast(apiErrorMessage(error, "Không hủy được lời mời."), { variant: "danger" }),
+              hvToast(apiErrorMessage(error, "Không huỷ được lời mời."), { variant: "danger" }),
           });
         }}
       />

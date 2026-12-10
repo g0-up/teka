@@ -13,23 +13,23 @@ describe("HvConfirmDialog", () => {
       <HvConfirmDialog
         open
         onOpenChange={onOpenChange}
-        title="Xóa bộ điểm?"
+        title="Xoá bộ điểm?"
         description="Không thể hoàn tác."
-        confirmLabel="Xác nhận xóa"
+        confirmLabel="Xác nhận xoá"
         tone="danger"
         onConfirm={onConfirm}
       />,
     );
 
-    expect(screen.getByRole("dialog", { name: "Xóa bộ điểm?" })).toBeInTheDocument();
-    const cancel = screen.getByRole("button", { name: "Hủy" });
+    expect(screen.getByRole("dialog", { name: "Xoá bộ điểm?" })).toBeInTheDocument();
+    const cancel = screen.getByRole("button", { name: "Huỷ" });
     await waitFor(() => expect(cancel).toHaveFocus());
 
     await user.click(cancel);
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onConfirm).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Xác nhận xóa" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
@@ -49,13 +49,13 @@ describe("HvConfirmDialog", () => {
       <HvConfirmDialog
         open
         onOpenChange={vi.fn()}
-        title="Xóa?"
-        confirmLabel="Xóa"
+        title="Xoá?"
+        confirmLabel="Xoá"
         tone="danger"
         onConfirm={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Xóa" })).toHaveClass("bg-coral-400");
+    expect(screen.getByRole("button", { name: "Xoá" })).toHaveClass("bg-coral-400");
   });
 
   it("disables both actions and ignores dismissal while pending", async () => {
@@ -65,15 +65,15 @@ describe("HvConfirmDialog", () => {
       <HvConfirmDialog
         open
         onOpenChange={onOpenChange}
-        title="Xóa?"
-        confirmLabel="Xóa"
+        title="Xoá?"
+        confirmLabel="Xoá"
         pending
         onConfirm={vi.fn()}
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Hủy" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Xóa" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Huỷ" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Xoá" })).toBeDisabled();
 
     await user.keyboard("{Escape}");
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -99,7 +99,7 @@ describe("HvConfirmDialog", () => {
     await user.click(confirm);
     expect(onConfirm).not.toHaveBeenCalled();
 
-    const cancel = screen.getByRole("button", { name: "Hủy" });
+    const cancel = screen.getByRole("button", { name: "Huỷ" });
     expect(cancel).toBeEnabled();
     await user.click(cancel);
     expect(onOpenChange).toHaveBeenLastCalledWith(false);

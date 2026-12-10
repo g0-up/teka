@@ -64,7 +64,7 @@ describe("ClassDetailPage", () => {
     expect(await screen.findByRole("dialog", { name: "Sửa lớp học" })).toBeInTheDocument();
     expect(router.state.location.search).toContain("tab=students");
     expect(router.state.location.search).toContain("edit=1");
-    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await user.click(screen.getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(router.state.location.search).not.toContain("edit=1"));
     expect(router.state.location.search).toContain("tab=students");
   });

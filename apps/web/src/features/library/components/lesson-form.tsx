@@ -166,7 +166,7 @@ export function LessonDialog({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form={ADD_FORM_ID} disabled={mutation.isPending}>
             {mutation.isPending ? "Đang lưu…" : "Thêm"}

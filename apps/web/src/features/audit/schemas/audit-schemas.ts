@@ -4,7 +4,7 @@ import { z } from "zod";
  * Wire shape of one audit row, mirroring `LogResponse` in
  * `apps/api/internal/features/audit/dto.go`. `actor_user_id` is null for
  * actor-less rows; an empty `actor_name` means the teacher record no longer
- * exists (LEFT JOIN miss) and renders as "(đã xóa)".
+ * exists (LEFT JOIN miss) and renders as "(đã xoá)".
  */
 export const auditLogSchema = z.object({
   id: z.string(),

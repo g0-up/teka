@@ -424,7 +424,7 @@ describe("StudentsPage roster flows", () => {
     const row = (await within(table).findByRole("link", { name: "Nguyễn Văn An" })).closest("tr")!;
     await userEvent.click(within(row).getByRole("button", { name: "Sửa" }));
     expect(await screen.findByRole("dialog", { name: "Sửa học sinh" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Huỷ" }));
 
     await userEvent.click(within(row).getByRole("button", { name: "Xoá" }));
     expect(await screen.findByRole("dialog", { name: "Xoá học sinh" })).toBeInTheDocument();

@@ -40,7 +40,7 @@ export function PlanEditorModal({ lessonLabel, initial, onCancel, onSave }: Plan
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={onCancel}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="button" onClick={() => onSave(draft)}>
             Lưu giáo án

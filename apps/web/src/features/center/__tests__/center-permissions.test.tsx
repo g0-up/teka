@@ -267,7 +267,7 @@ describe("PermissionMatrix on the owner permissions page", () => {
     const confirm = await screen.findByRole("dialog");
     expect(within(confirm).getByText(/Chốt kỳ học phí/)).toBeInTheDocument();
     expect(within(confirm).getByText(/1 thành viên/)).toBeInTheDocument();
-    await user.click(within(confirm).getByRole("button", { name: "Hủy" }));
+    await user.click(within(confirm).getByRole("button", { name: "Huỷ" }));
     expect(puts).toBe(0);
 
     await user.click(hocVuSave);

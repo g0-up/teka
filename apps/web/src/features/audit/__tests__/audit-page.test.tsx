@@ -62,7 +62,7 @@ describe("AuditPage", () => {
     // Appended, not replaced.
     expect(screen.getByText("class.create")).toBeInTheDocument();
     // Deleted teacher renders the placeholder, not an empty cell.
-    expect(screen.getByText("(đã xóa)")).toBeInTheDocument();
+    expect(screen.getByText("(đã xoá)")).toBeInTheDocument();
     // 4xx warning and 5xx danger badges.
     expect(screen.getByText("403")).toHaveClass("text-sun-600");
     expect(screen.getByText("500")).toHaveClass("text-coral-600");

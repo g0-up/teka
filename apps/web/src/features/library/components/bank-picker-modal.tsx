@@ -82,7 +82,7 @@ export function BankPickerModal<T extends { id: string }>({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton
             type="button"

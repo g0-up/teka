@@ -48,7 +48,7 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
           {currentTeacher ? currentTeacher.full_name : "Không rõ"}
         </span>
         . Bàn giao sẽ chuyển lớp, lịch học và các buổi <em>đã lên lịch</em> từ hôm nay trở đi sang
-        giáo viên mới. Buổi đã dạy, đã hủy và học phí đã chốt vẫn giữ nguyên.
+        giáo viên mới. Buổi đã dạy, đã huỷ và học phí đã chốt vẫn giữ nguyên.
       </p>
       {targets.length === 0 ? (
         <p className="mt-3 text-[13px] text-ink-500">
@@ -89,7 +89,7 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
                 onClick={() => setArming(false)}
                 disabled={reassign.isPending}
               >
-                Hủy
+                Huỷ
               </HvButton>
             </div>
           ) : (

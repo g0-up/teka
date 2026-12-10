@@ -247,7 +247,7 @@ describe("CoursesPage", () => {
     const confirm = await screen.findByRole("dialog", { name: 'Xoá khóa "Văn 9 luyện thi"?' });
 
     // Cancelling the confirmation returns to the edit form.
-    await user.click(within(confirm).getByRole("button", { name: "Hủy" }));
+    await user.click(within(confirm).getByRole("button", { name: "Huỷ" }));
     expect(screen.getByRole("dialog", { name: "Sửa khóa học" })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Xoá" }));

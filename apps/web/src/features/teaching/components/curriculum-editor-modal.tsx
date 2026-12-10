@@ -43,7 +43,7 @@ export function CurriculumEditorModal({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={onCancel}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="button" onClick={save}>
             Lưu chương trình
@@ -70,7 +70,7 @@ export function CurriculumEditorModal({
             />
             <button
               type="button"
-              aria-label={`Xóa bài ${index + 1}`}
+              aria-label={`Xoá bài ${index + 1}`}
               onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
               className="p-1 text-[13px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
             >

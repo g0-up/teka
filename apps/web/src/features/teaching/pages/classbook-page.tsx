@@ -297,7 +297,7 @@ export function ClassbookPage() {
               }`;
         return [
           formatSessionDate(session.session_date),
-          held ? "Đã dạy" : session.status === "planned" ? "Chưa điểm danh" : "Hủy",
+          held ? "Đã dạy" : session.status === "planned" ? "Chưa điểm danh" : "Huỷ",
           lesson,
           held ? (row.present ?? "") : "",
           row.eligible ?? "",

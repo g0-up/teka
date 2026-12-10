@@ -567,7 +567,7 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
       await user.click(within(item).getByRole("button", { name: /^Xoá tin nhắn của Cô Lan/ }));
       const dialog = await screen.findByRole("dialog");
 
-      await user.click(within(dialog).getByRole("button", { name: "Hủy" }));
+      await user.click(within(dialog).getByRole("button", { name: "Huỷ" }));
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(getRosterStore().messages).toHaveLength(1);

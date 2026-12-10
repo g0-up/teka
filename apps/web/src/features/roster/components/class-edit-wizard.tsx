@@ -440,7 +440,7 @@ export function ClassEditWizard({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form="class-wizard-form" disabled={saving || !canWrite || !klass}>
             {saving ? "Đang lưu…" : "Lưu thay đổi"}

@@ -112,7 +112,7 @@ export function StudentDialog({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form="student-dialog-form" disabled={mutation.isPending}>
             {mutation.isPending

@@ -4,7 +4,7 @@ import type { ClassInvitationStatus } from "../schemas/roster-schemas";
 
 /**
  * Row badge copy per invitation status. The prototype knows four states
- * (chờ / nhận / từ chối / hủy); the API adds `accepted` — the invitee said
+ * (chờ / nhận / từ chối / huỷ); the API adds `accepted` — the invitee said
  * yes but the owner has not written the stint yet — which keeps its own
  * sky badge so the owner can tell it from a finished `assigned` row.
  */
@@ -12,7 +12,7 @@ export const invitationStatusLabel: Record<ClassInvitationStatus, string> = {
   pending: "Chờ xác nhận",
   accepted: "Đã đồng ý",
   declined: "Đã từ chối",
-  cancelled: "Đã hủy",
+  cancelled: "Đã huỷ",
   assigned: "Đã nhận lớp",
 };
 

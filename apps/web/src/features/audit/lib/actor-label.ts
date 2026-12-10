@@ -9,5 +9,5 @@ export function actorLabel(log: AuditLog): string {
   if (log.actor_user_id === null) {
     return "Ẩn danh";
   }
-  return log.actor_name === "" ? "(đã xóa)" : log.actor_name;
+  return log.actor_name === "" ? "(đã xoá)" : log.actor_name;
 }
