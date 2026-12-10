@@ -2,7 +2,8 @@ import { cva } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-export type HvButtonVariant = "primary" | "secondary" | "reward" | "danger" | "ghost" | "outline";
+export type HvButtonVariant =
+  "primary" | "secondary" | "reward" | "danger" | "ghost" | "outline" | "danger-outline";
 export type HvButtonSize = "xs" | "sm" | "md" | "lg";
 
 /**
@@ -41,6 +42,12 @@ export const hvButtonVariants = cva(
         outline: cn(
           "border-[1.5px] border-line-200 bg-transparent text-ink-700",
           "hover:border-mint-400 hover:text-mint-600",
+        ),
+        // The outline shape for a destructive or negative row action (delete,
+        // decline, send back). coral-600 on white keeps AA; never coral-500.
+        "danger-outline": cn(
+          "border-[1.5px] border-line-200 bg-transparent text-coral-600",
+          "hover:border-coral-300 hover:bg-coral-100",
         ),
       },
       size: {

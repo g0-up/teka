@@ -93,6 +93,8 @@ const BUTTON_VARIANT_SURFACES: Record<HvButtonVariant, "own" | readonly string[]
   ghost: "own",
   // Table rows and dense lists: white cards, the cream page and sunken cards.
   outline: ["white", "cream-50", "cream-100", "cream-200"],
+  // Same placements as outline; its hover fill is checked below as well.
+  "danger-outline": ["white", "cream-50", "cream-100", "cream-200", "coral-100"],
 };
 
 function isButtonVariant(value: string): value is HvButtonVariant {

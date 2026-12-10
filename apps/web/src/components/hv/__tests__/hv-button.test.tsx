@@ -11,6 +11,7 @@ const VARIANTS: HvButtonVariant[] = [
   "danger",
   "ghost",
   "outline",
+  "danger-outline",
 ];
 const SIZES: HvButtonSize[] = ["xs", "sm", "md", "lg"];
 
@@ -21,9 +22,10 @@ const VARIANT_BG_CLASS: Record<HvButtonVariant, string> = {
   danger: "bg-coral-400",
   ghost: "bg-white",
   outline: "bg-transparent",
+  "danger-outline": "bg-transparent",
 };
 
-// `null`: the variant has no press shadow at all (outline is a flat bordered action).
+// `null`: the variant has no press shadow at all (the outlines are flat bordered actions).
 const VARIANT_PRESS_SHADOW: Record<HvButtonVariant, string | null> = {
   primary: "shadow-press-mint",
   secondary: "shadow-press-sky",
@@ -31,6 +33,7 @@ const VARIANT_PRESS_SHADOW: Record<HvButtonVariant, string | null> = {
   danger: "shadow-press-coral",
   ghost: "shadow-[0_var(--press-depth)_0_var(--line-300),inset_0_0_0_2px_var(--line-200)]",
   outline: null,
+  "danger-outline": null,
 };
 
 const SIZE_MIN_HEIGHT: Record<HvButtonSize, string> = {
@@ -50,6 +53,7 @@ const VARIANT_ACTIVE_SHADOW: Record<HvButtonVariant, string | null> = {
   danger: "active:shadow-none",
   ghost: "active:shadow-[inset_0_0_0_2px_var(--line-200)]",
   outline: null,
+  "danger-outline": null,
 };
 
 describe("HvButton", () => {
@@ -116,6 +120,19 @@ describe("HvButton", () => {
     expect(button).toHaveClass("rounded-[var(--radius-xs)]", "font-extrabold");
     expect(button).not.toHaveClass("rounded-lg");
     expect(button).not.toHaveClass("font-bold");
+  });
+
+  it("draws the danger-outline variant in AA coral text", () => {
+    render(
+      <HvButton variant="danger-outline" size="xs">
+        Xoá
+      </HvButton>,
+    );
+    const button = screen.getByRole("button", { name: "Xoá" });
+
+    expect(button).toHaveClass("border-[1.5px]", "border-line-200", "text-coral-600");
+    expect(button.className).toContain("hover:bg-coral-100");
+    expect(button).not.toHaveClass("text-coral-500");
   });
 
   it("keeps data-hv-variant authoritative over caller attributes", () => {
