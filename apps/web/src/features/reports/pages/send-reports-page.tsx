@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvBadge, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 
 import { useReportPeriods } from "../hooks/use-reports";
 import type { ReportPeriod } from "../schemas/reports-schemas";
@@ -58,11 +58,7 @@ export function SendReportsPage() {
             state="error"
             title="Không tải được danh sách kỳ học phí"
             description="Kiểm tra kết nối rồi thử lại."
-            action={
-              <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-                Thử lại
-              </HvButton>
-            }
+            onRetry={() => void refetch()}
           />
         ) : (data?.items.length ?? 0) === 0 ? (
           <HvStateBlock state="empty" title="Chưa có kỳ học phí nào trong trung tâm." />

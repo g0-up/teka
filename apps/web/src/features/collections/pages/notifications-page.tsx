@@ -421,16 +421,7 @@ export function NotificationsPage() {
               state="error"
               title="Không tải được thông báo của kỳ này"
               description="Kiểm tra kết nối rồi thử lại."
-              action={
-                <HvButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void ledgerQuery.refetch()}
-                >
-                  Thử lại
-                </HvButton>
-              }
+              onRetry={() => void ledgerQuery.refetch()}
             />
           ) : (ledger?.length ?? 0) === 0 ? (
             <HvStateBlock state="empty" title="Chưa có thông báo nào cho kỳ này." />

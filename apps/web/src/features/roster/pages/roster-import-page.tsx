@@ -34,11 +34,7 @@ export function RosterImportPage() {
         state="error"
         title="Không tải được thông tin trung tâm."
         description="Kiểm tra kết nối rồi thử lại."
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   }

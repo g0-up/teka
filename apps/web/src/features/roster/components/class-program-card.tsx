@@ -107,16 +107,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
           state="error"
           compact
           title="Không tải được chương trình của lớp"
-          action={
-            <HvButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => void program.refetch()}
-            >
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void program.refetch()}
         />
       ) : (
         <div className="flex flex-col gap-3">

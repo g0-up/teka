@@ -1,6 +1,6 @@
 import { Navigate } from "react-router";
 
-import { HvButton, HvStateBlock } from "@/components/hv";
+import { HvStateBlock } from "@/components/hv";
 
 import { useCurrentPeriod } from "../hooks/use-billing";
 
@@ -22,11 +22,7 @@ export function BillingIndexRedirect() {
         state="error"
         title="Không tải được kỳ thu học phí hiện tại"
         description="Kiểm tra kết nối rồi thử lại."
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   }

@@ -29,11 +29,7 @@ function PeriodLoadError({ onRetry }: { onRetry: () => void }) {
       state="error"
       title="Không tải được kỳ thu học phí này"
       description="Kiểm tra kết nối rồi thử lại."
-      action={
-        <HvButton type="button" size="sm" variant="ghost" onClick={onRetry}>
-          Thử lại
-        </HvButton>
-      }
+      onRetry={onRetry}
     />
   );
 }

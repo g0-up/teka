@@ -112,16 +112,7 @@ export function BankPickerModal<T extends { id: string }>({
         {isPending ? (
           <HvStateBlock state="loading" title={`Đang tải ${noun}`} compact />
         ) : isError ? (
-          <HvStateBlock
-            state="error"
-            title={`Không tải được ${noun}`}
-            compact
-            action={
-              <HvButton type="button" size="sm" variant="ghost" onClick={onRetry}>
-                Thử lại
-              </HvButton>
-            }
-          />
+          <HvStateBlock state="error" title={`Không tải được ${noun}`} compact onRetry={onRetry} />
         ) : !items || items.length === 0 ? (
           <HvStateBlock
             state="empty"

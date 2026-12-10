@@ -80,7 +80,8 @@ Feature UI reaches for these before raw shadcn or one-off markup:
   locks both actions and dismissal; `confirmDisabled` blocks only confirm),
   `HvNotice` (`tone` info/warning/danger; danger defaults to `role="alert"`),
   `HvStateBlock` for the loading/empty/error trio instead of hand-written
-  "Đang tải…" text, `hvToast` for transient results.
+  "Đang tải…" text (load errors pass `onRetry` for the standard "Thử lại"
+  button instead of building one in `action`), `hvToast` for transient results.
 - Controls: `HvButton` (`sm` and up keep a 44px hit area; `xs` is 32px and
   only for actions inside table rows or dense lists, usually with
   `variant="outline"`, the unfilled bordered action; the rendered variant is

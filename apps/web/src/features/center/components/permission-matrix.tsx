@@ -152,11 +152,7 @@ export function PermissionMatrix() {
         title="Không tải được phân quyền"
         description="Kiểm tra kết nối rồi thử lại."
         className="mt-3"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   }

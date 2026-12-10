@@ -47,11 +47,7 @@ export function AuditPage() {
           state="error"
           title="Không tải được nhật ký hoạt động"
           description="Kiểm tra kết nối rồi thử lại."
-          action={
-            <HvButton type="button" size="sm" variant="ghost" onClick={() => void query.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void query.refetch()}
         />
       ) : null}
       {query.isPending ? (

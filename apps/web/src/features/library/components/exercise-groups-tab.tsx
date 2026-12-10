@@ -59,11 +59,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
       <HvStateBlock
         state="error"
         title="Không tải được nhóm bài tập"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void groups.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void groups.refetch()}
       />
     );
   }

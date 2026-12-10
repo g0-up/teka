@@ -257,19 +257,10 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
         state="error"
         title="Không tải được buổi học này"
         description="Kiểm tra kết nối rồi thử lại."
-        action={
-          <HvButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              if (sessionError) void refetchSession();
-              if (rosterError) void refetchRoster();
-            }}
-          >
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => {
+          if (sessionError) void refetchSession();
+          if (rosterError) void refetchRoster();
+        }}
       />
     );
   }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 
-import { HvButton, HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
+import { HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { currentMonth, useClassesList } from "@/features/roster";
 import { listClassSessions, sessionsKeys } from "@/features/sessions";
@@ -165,16 +165,7 @@ export function LessonPlansPage() {
           state="error"
           title="Không tải được danh sách lớp"
           description="Kiểm tra kết nối rồi thử lại."
-          action={
-            <HvButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => void classesQuery.refetch()}
-            >
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void classesQuery.refetch()}
         />
       ) : queue.length === 0 ? (
         <HvStateBlock state="empty" title="Chưa có lớp nào đang hoạt động." />

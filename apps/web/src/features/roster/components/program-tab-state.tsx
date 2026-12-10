@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { HvButton, HvStateBlock } from "@/components/hv";
+import { HvStateBlock } from "@/components/hv";
 
 import type { ClassLesson, ClassProgram } from "../schemas/class-program-schemas";
 
@@ -27,16 +27,7 @@ export function ProgramTabState({
         state="error"
         title="Không tải được chương trình của lớp"
         description="Kiểm tra kết nối rồi thử lại."
-        action={
-          <HvButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => void (program.isError ? program.refetch() : lessons.refetch())}
-          >
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void (program.isError ? program.refetch() : lessons.refetch())}
       />
     );
   }

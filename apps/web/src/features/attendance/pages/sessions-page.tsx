@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
-import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
 import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
@@ -134,16 +134,7 @@ export function SessionsPage() {
             state="error"
             title="Không tải được danh sách lớp"
             description="Kiểm tra kết nối rồi thử lại."
-            action={
-              <HvButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => void classesQuery.refetch()}
-              >
-                Thử lại
-              </HvButton>
-            }
+            onRetry={() => void classesQuery.refetch()}
           />
         ) : classes.length === 0 ? (
           <HvStateBlock
@@ -186,16 +177,7 @@ export function SessionsPage() {
               state="error"
               title="Không tải được buổi học"
               description="Kiểm tra kết nối rồi thử lại."
-              action={
-                <HvButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void sessionsQuery.refetch()}
-                >
-                  Thử lại
-                </HvButton>
-              }
+              onRetry={() => void sessionsQuery.refetch()}
             />
           ) : allSessions.length === 0 ? (
             <HvStateBlock state="empty" title="Không có buổi học nào quanh thời điểm này." />

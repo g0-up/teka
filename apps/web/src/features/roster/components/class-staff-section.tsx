@@ -53,11 +53,7 @@ export function ClassStaffSection({ classId }: { classId: string }) {
           compact
           title="Không tải được nhân sự lớp"
           className="mt-2"
-          action={
-            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void refetch()}
         />
       ) : (
         <ClassStaffBody classId={classId} staff={staff} members={members} />

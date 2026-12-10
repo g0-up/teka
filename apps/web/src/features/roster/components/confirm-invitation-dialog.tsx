@@ -87,16 +87,7 @@ export function ConfirmInvitationDialog({
             state="error"
             compact
             title="Không tải được giáo viên hiện tại của lớp."
-            action={
-              <HvButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => void staff.refetch()}
-              >
-                Thử lại
-              </HvButton>
-            }
+            onRetry={() => void staff.refetch()}
           />
         ) : current && current.teacher_id !== invitation.teacher_id ? (
           <p>

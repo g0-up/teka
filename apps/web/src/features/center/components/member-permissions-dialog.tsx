@@ -81,11 +81,7 @@ export function MemberPermissionsDialog({
             compact
             title="Không tải được phân quyền"
             description="Kiểm tra kết nối rồi thử lại."
-            action={
-              <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-                Thử lại
-              </HvButton>
-            }
+            onRetry={() => void refetch()}
           />
         ) : (
           <HvStateBlock state="loading" compact title="Đang tải phân quyền…" />

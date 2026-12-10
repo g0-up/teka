@@ -132,11 +132,7 @@ export function ClassListPage() {
         <HvStateBlock
           state="error"
           title="Không tải được danh sách lớp"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : (
         <ClassTable

@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
+import { HvBadge, HvCard, HvStateBlock } from "@/components/hv";
 
 import type { ClassStaff } from "../schemas/roster-schemas";
 
@@ -47,16 +47,7 @@ export function StaffList({
   }
   if (isError) {
     return (
-      <HvStateBlock
-        state="error"
-        compact
-        title="Không tải được nhân sự lớp"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={onRetry}>
-            Thử lại
-          </HvButton>
-        }
-      />
+      <HvStateBlock state="error" compact title="Không tải được nhân sự lớp" onRetry={onRetry} />
     );
   }
   if (staff.length === 0) {

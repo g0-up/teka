@@ -444,11 +444,7 @@ function ScoresPanel({ version, templateId, authoring }: VersionScopedPanelProps
       <HvStateBlock
         state="error"
         title="Không tải được cơ cấu điểm"
-        action={
-          <HvButton size="sm" variant="ghost" onClick={() => void detail.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void detail.refetch()}
       />
     );
   }
@@ -486,11 +482,7 @@ function LogsPanel({ version, templateId, authoring }: VersionScopedPanelProps) 
       <HvStateBlock
         state="error"
         title="Không tải được trường nhật ký"
-        action={
-          <HvButton size="sm" variant="ghost" onClick={() => void detail.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void detail.refetch()}
       />
     );
   }

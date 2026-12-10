@@ -400,11 +400,7 @@ function StudentsPageContent() {
               state="error"
               title="Không tải được danh sách học sinh"
               description="Kiểm tra kết nối rồi thử lại."
-              action={
-                <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-                  Thử lại
-                </HvButton>
-              }
+              onRetry={() => void refetch()}
             />
           ) : null}
           {!isPending && !isError && students.length === 0 ? (

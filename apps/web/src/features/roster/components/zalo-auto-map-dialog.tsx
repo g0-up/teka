@@ -273,16 +273,7 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
         state="error"
         compact
         title="Không tải được danh sách người liên hệ."
-        action={
-          <HvButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => void contactsQuery.refetch()}
-          >
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void contactsQuery.refetch()}
       />
     );
   } else if (sessionGone) {

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 
 import { HvButton, HvNotice, HvStateBlock } from "@/components/hv";
 
@@ -32,6 +33,21 @@ describe("HvStateBlock", () => {
   it("renders errors as an alert", () => {
     render(<HvStateBlock state="error" title="Không tải được danh sách." />);
     expect(screen.getByRole("alert")).toHaveTextContent("Không tải được danh sách.");
+  });
+
+  it("renders the retry button when onRetry is given and calls it on click", async () => {
+    const onRetry = vi.fn();
+    render(<HvStateBlock state="error" title="Không tải được danh sách." onRetry={onRetry} />);
+    const retry = screen.getByRole("button", { name: "Thử lại" });
+    expect(retry).toHaveAttribute("type", "button");
+    expect(retry).toHaveAttribute("data-hv-variant", "ghost");
+    await userEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders no retry button without onRetry", () => {
+    render(<HvStateBlock state="error" title="Không tải được danh sách." />);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
   });
 });
 

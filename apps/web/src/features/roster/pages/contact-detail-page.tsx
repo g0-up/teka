@@ -46,11 +46,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
         state="error"
         compact
         title="Không tải được trạng thái Zalo"
-        action={
-          <HvButton type="button" variant="ghost" size="sm" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   } else if (!status?.linked) {
@@ -190,11 +186,7 @@ function ContactDetailContent() {
         state="error"
         title="Không tải được người liên hệ"
         description="Kiểm tra kết nối rồi thử lại."
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   }
@@ -247,16 +239,7 @@ function ContactDetailContent() {
             state="error"
             compact
             title="Không tải được học sinh của người liên hệ"
-            action={
-              <HvButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => void studentsQuery.refetch()}
-              >
-                Thử lại
-              </HvButton>
-            }
+            onRetry={() => void studentsQuery.refetch()}
           />
         ) : students.length === 0 ? (
           <HvStateBlock state="empty" compact title="Người liên hệ này chưa có học sinh nào." />

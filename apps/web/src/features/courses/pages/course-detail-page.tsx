@@ -557,11 +557,7 @@ function CourseHistory({ courseId }: { courseId: string }) {
         state="error"
         compact
         title="Không tải được lịch sử thay đổi"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void logs.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void logs.refetch()}
       />
     );
   }
@@ -1163,11 +1159,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
           <HvStateBlock
             state="error"
             title="Không tải được buổi học"
-            action={
-              <HvButton size="sm" variant="ghost" onClick={() => void lessons.refetch()}>
-                Thử lại
-              </HvButton>
-            }
+            onRetry={() => void lessons.refetch()}
           />
         ) : (
           <HvTableScroll
@@ -1216,11 +1208,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
         <HvStateBlock
           state="error"
           title="Không tải được chương trình mẫu"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void detail.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void detail.refetch()}
         />
       ) : sub === "exercises" ? (
         <TemplateExercises lessons={detail.data.lessons} />
@@ -1362,11 +1350,7 @@ function ClassesTab({ course }: { course: Course }) {
       <HvStateBlock
         state="error"
         title="Không tải được lớp của khóa"
-        action={
-          <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void list.refetch()}
       />
     );
   }

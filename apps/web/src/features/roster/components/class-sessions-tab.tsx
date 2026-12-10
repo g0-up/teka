@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import {
   HvBadge,
   type HvBadgeVariant,
-  HvButton,
   HvNotice,
   HvStateBlock,
   HvTableScroll,
@@ -127,11 +126,7 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
           state="error"
           title="Không tải được buổi học"
           description="Kiểm tra kết nối rồi thử lại."
-          action={
-            <HvButton type="button" size="sm" variant="ghost" onClick={() => void result.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void result.refetch()}
         />
       ) : sessions.length === 0 ? (
         <HvStateBlock

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvModal, HvStateBlock } from "@/components/hv";
+import { HvModal, HvStateBlock } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { useZaloFriends, type ZaloFriend } from "@/features/zalo";
 import { ApiError } from "@/lib/api/errors";
@@ -84,11 +84,7 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
         state="error"
         compact
         title="Không tải được danh sách bạn bè."
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   } else {

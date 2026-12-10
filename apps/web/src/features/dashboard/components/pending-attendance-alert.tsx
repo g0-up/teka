@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvButton, hvButtonVariants, HvStateBlock } from "@/components/hv";
+import { hvButtonVariants, HvStateBlock } from "@/components/hv";
 import { cn, formatSessionDate } from "@/lib/utils";
 
 import { usePendingSessions } from "../hooks/use-dashboard";
@@ -40,11 +40,7 @@ export function PendingAttendanceAlert({ className }: { className?: string }) {
         compact
         title="Không tải được danh sách buổi cần điểm danh"
         className={className}
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void refetch()}
       />
     );
   }

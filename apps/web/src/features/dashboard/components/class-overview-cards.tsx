@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvStateBlock, ProgressBar } from "@/components/hv";
+import { HvBadge, HvStateBlock, ProgressBar } from "@/components/hv";
 import { useCurrentPeriod } from "@/features/billing";
 import { formatScheduleSummary, useClassesList, type Class } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
@@ -114,11 +114,7 @@ export function ClassOverviewCards({ className }: { className?: string }) {
           title="Không tải được danh sách lớp"
           description="Kiểm tra kết nối rồi thử lại."
           className="mt-3"
-          action={
-            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void refetch()}
         />
       ) : classes.length === 0 ? (
         // The hint sends the owner to the class catalog to create the first class.

@@ -48,15 +48,7 @@ export function StudentDetailPage() {
 
   if (isError || !student) {
     return (
-      <HvStateBlock
-        state="error"
-        title="Không tải được học sinh"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-            Thử lại
-          </HvButton>
-        }
-      />
+      <HvStateBlock state="error" title="Không tải được học sinh" onRetry={() => void refetch()} />
     );
   }
 

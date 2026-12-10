@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useClassesList } from "@/features/roster";
 import { cn, formatMoney } from "@/lib/utils";
 
@@ -167,16 +167,7 @@ export function CollectionsPage() {
               state="error"
               title="Không tải được công nợ phụ huynh"
               description="Kiểm tra kết nối rồi thử lại."
-              action={
-                <HvButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void contactQuery.refetch()}
-                >
-                  Thử lại
-                </HvButton>
-              }
+              onRetry={() => void contactQuery.refetch()}
             />
           ) : rows.length === 0 ? (
             <HvStateBlock state="empty" title="Không có phụ huynh nào." />
@@ -202,16 +193,7 @@ export function CollectionsPage() {
               state="error"
               title="Không tải được công nợ của lớp"
               description="Kiểm tra kết nối rồi thử lại."
-              action={
-                <HvButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void classQuery.refetch()}
-                >
-                  Thử lại
-                </HvButton>
-              }
+              onRetry={() => void classQuery.refetch()}
             />
           ) : rowsByClass.length === 0 ? (
             <HvStateBlock state="empty" title="Lớp này chưa có buổi học nào trong kỳ." />

@@ -82,11 +82,7 @@ export function ZaloConnectCard() {
           compact
           title="Không tải được trạng thái kết nối Zalo"
           className="mt-3.5"
-          action={
-            <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void refetch()}
         />
       ) : null}
 

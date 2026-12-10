@@ -1,6 +1,6 @@
 import { SearchIcon } from "lucide-react";
 
-import { HvButton, HvStateBlock, HvTableScroll } from "@/components/hv";
+import { HvStateBlock, HvTableScroll } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -36,11 +36,7 @@ export function VersionMaterialsTab({ version }: VersionMaterialsTabProps) {
       <HvStateBlock
         state="error"
         title="Không tải được tài liệu"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void detail.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void detail.refetch()}
       />
     );
   }

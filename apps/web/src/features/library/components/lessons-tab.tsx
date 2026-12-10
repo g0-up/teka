@@ -130,11 +130,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
       <HvStateBlock
         state="error"
         title="Không tải được buổi học"
-        action={
-          <HvButton size="sm" variant="ghost" onClick={() => void lessons.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void lessons.refetch()}
       />
     );
   }

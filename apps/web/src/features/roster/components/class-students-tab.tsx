@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvButton, HvNotice, HvStateBlock, HvTableScroll } from "@/components/hv";
+import { HvNotice, HvStateBlock, HvTableScroll } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatPhoneLocal } from "@/lib/utils";
@@ -67,16 +67,7 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
           state="error"
           title="Không tải được danh sách học viên"
           description="Kiểm tra kết nối rồi thử lại."
-          action={
-            <HvButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => void enrollments.refetch()}
-            >
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void enrollments.refetch()}
         />
       ) : rows.length === 0 ? (
         <HvStateBlock

@@ -75,18 +75,7 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
         description={
           forbidden ? "Bạn không còn phụ trách lớp này." : "Kiểm tra kết nối rồi thử lại."
         }
-        action={
-          forbidden ? undefined : (
-            <HvButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => void messages.refetch()}
-            >
-              Thử lại
-            </HvButton>
-          )
-        }
+        onRetry={forbidden ? undefined : () => void messages.refetch()}
       />
     );
   }

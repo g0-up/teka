@@ -225,11 +225,7 @@ export function TaskBoardPage() {
       state="error"
       title="Không tải được bảng công việc"
       description="Kiểm tra kết nối rồi thử lại."
-      action={
-        <HvButton type="button" size="sm" variant="ghost" onClick={() => void boardQuery.refetch()}>
-          Thử lại
-        </HvButton>
-      }
+      onRetry={() => void boardQuery.refetch()}
     />
   ) : !board || board.columns.length === 0 ? (
     <HvStateBlock

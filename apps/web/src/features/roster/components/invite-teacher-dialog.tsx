@@ -131,16 +131,7 @@ export function InviteTeacherDialog({
                 state="error"
                 compact
                 title="Không tải được danh sách thành viên."
-                action={
-                  <HvButton
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void directory.refetch()}
-                  >
-                    Thử lại
-                  </HvButton>
-                }
+                onRetry={() => void directory.refetch()}
               />
             ) : candidates.length === 0 && directory.isSuccess ? (
               <HvStateBlock state="empty" compact title="Không còn thành viên nào để mời." />

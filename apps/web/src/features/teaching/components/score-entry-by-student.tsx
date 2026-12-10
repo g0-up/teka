@@ -271,16 +271,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
             state="error"
             compact
             title="Không tải được điểm thành phần."
-            action={
-              <HvButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={rosterError ? onRosterRetry : draft.reload}
-              >
-                Thử lại
-              </HvButton>
-            }
+            onRetry={rosterError ? onRosterRetry : draft.reload}
           />
         ) : (
           <div className="flex max-h-[min(60dvh,520px)] flex-col overflow-y-auto">

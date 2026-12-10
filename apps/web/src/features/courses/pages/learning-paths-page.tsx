@@ -123,11 +123,7 @@ export function LearningPathsPage() {
         <HvStateBlock
           state="error"
           title="Không tải được lộ trình học"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : rows.length === 0 ? (
         <HvStateBlock state="empty" title="Không có lộ trình nào ở trạng thái này." />

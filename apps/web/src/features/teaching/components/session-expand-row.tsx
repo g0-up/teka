@@ -328,16 +328,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
                   state="error"
                   compact
                   title="Không tải được danh sách học sinh."
-                  action={
-                    <HvButton
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void rosterQuery.refetch()}
-                    >
-                      Thử lại
-                    </HvButton>
-                  }
+                  onRetry={() => void rosterQuery.refetch()}
                 />
               ) : (
                 <div className="flex max-h-[280px] flex-col gap-1 overflow-y-auto">

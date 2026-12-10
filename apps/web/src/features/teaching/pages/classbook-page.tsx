@@ -409,11 +409,7 @@ export function ClassbookPage() {
               <HvStateBlock
                 state="error"
                 title="Không tải được buổi học."
-                action={
-                  <HvButton type="button" variant="ghost" size="sm" onClick={refetchSessions}>
-                    Thử lại
-                  </HvButton>
-                }
+                onRetry={refetchSessions}
               />
             ) : selectedClass && derived.length === 0 ? (
               <HvStateBlock

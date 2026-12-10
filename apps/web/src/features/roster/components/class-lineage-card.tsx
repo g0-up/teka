@@ -222,11 +222,7 @@ function ClassAuditList({ classId }: { classId: string }) {
         compact
         title="Không tải được lịch sử thay đổi"
         className="mt-2"
-        action={
-          <HvButton type="button" size="sm" variant="ghost" onClick={() => void logs.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void logs.refetch()}
       />
     );
   }

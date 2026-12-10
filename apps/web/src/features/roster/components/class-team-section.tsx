@@ -66,16 +66,7 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
               compact
               title="Không tải được lời mời"
               className="mt-1"
-              action={
-                <HvButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void invitations.refetch()}
-                >
-                  Thử lại
-                </HvButton>
-              }
+              onRetry={() => void invitations.refetch()}
             />
           ) : open.length === 0 ? (
             <HvStateBlock
