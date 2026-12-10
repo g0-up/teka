@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { HvStateBlock, ProgressBar } from "@/components/hv";
+import { HvButton, HvStateBlock, ProgressBar } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { Curriculum } from "../lib/teaching-store";
@@ -29,13 +29,9 @@ export function CurriculumCard({
   const [expanded, setExpanded] = useState(false);
 
   const editLink = canWrite ? (
-    <button
-      type="button"
-      onClick={onEdit}
-      className="p-0 text-[13px] font-extrabold text-mint-600 hover:text-mint-500"
-    >
+    <HvButton variant="ghost" size="sm" onClick={onEdit}>
       ✎ Sửa chương trình
-    </button>
+    </HvButton>
   ) : null;
 
   if (!curriculum) {
@@ -85,14 +81,10 @@ export function CurriculumCard({
       <div className="mt-0.5 text-[13px] text-ink-500">
         Buổi tới: Bài {nextIndex + 1} · {curriculum.lessons[nextIndex]}
       </div>
-      <div className="mt-2.5 flex gap-4">
-        <button
-          type="button"
-          onClick={() => setExpanded((current) => !current)}
-          className="p-0 text-[13px] font-extrabold text-sky-500 hover:text-sky-600"
-        >
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <HvButton variant="ghost" size="sm" onClick={() => setExpanded((current) => !current)}>
           {expanded ? "Thu gọn chương trình" : "Xem toàn bộ chương trình"}
-        </button>
+        </HvButton>
         {editLink}
       </div>
       {expanded ? (

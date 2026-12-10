@@ -1,7 +1,6 @@
 import { useState } from "react";
 
-import { hvButtonVariants } from "@/components/hv";
-import { cn } from "@/lib/utils";
+import { HvButton } from "@/components/hv";
 
 import type { LessonPlan } from "../lib/teaching-store";
 import { PlanStatusPill } from "./plan-status-pill";
@@ -95,13 +94,9 @@ export function PlanReviewPanel({
             <div className="mt-3.5 rounded-[14px] bg-cream-100 px-3.5 py-3 text-[13px] text-ink-500">
               Chưa có giáo án để duyệt — giáo viên nộp trong màn Sổ lớp.
             </div>
-            <button
-              type="button"
-              onClick={onRemind}
-              className="mt-2.5 w-full rounded-[16px] border-2 border-sky-300 bg-white px-4 py-[11px] text-[14px] font-extrabold text-sky-500 hover:bg-sky-50 focus-visible:ring-4 focus-visible:outline-none"
-            >
+            <HvButton variant="ghost" size="sm" block onClick={onRemind} className="mt-2.5">
               Nhắc giáo viên nộp qua Zalo
-            </button>
+            </HvButton>
           </>
         ) : null}
 
@@ -122,21 +117,23 @@ export function PlanReviewPanel({
               className="mt-1.5 w-full resize-y rounded-[14px] border-2 border-line-200 px-3 py-2.5 text-[13.5px] outline-none focus:border-mint-400"
             />
             <div className="mt-3 flex gap-2.5">
-              <button
-                type="button"
+              <HvButton
+                variant="primary"
+                size="sm"
                 onClick={() => onApprove(comment.trim())}
-                className={cn(hvButtonVariants({ variant: "primary", size: "sm" }), "flex-1")}
+                className="flex-1"
               >
                 Duyệt giáo án
-              </button>
-              <button
-                type="button"
+              </HvButton>
+              <HvButton
+                variant="danger-outline"
+                size="sm"
                 disabled={!hasComment}
                 onClick={() => onRequestRedo(comment.trim())}
-                className="flex-1 rounded-[16px] border-2 border-coral-400 bg-white px-4 py-[11px] text-[14px] font-extrabold text-coral-600 hover:bg-coral-100 disabled:cursor-not-allowed disabled:border-line-200 disabled:text-ink-400"
+                className="flex-1"
               >
                 Yêu cầu sửa
-              </button>
+              </HvButton>
             </div>
             {!hasComment ? (
               <p className="mt-1.5 text-[12px] text-ink-500">
@@ -147,13 +144,9 @@ export function PlanReviewPanel({
         ) : null}
 
         {(status === "approved" || status === "redo") && canAct ? (
-          <button
-            type="button"
-            onClick={onReopen}
-            className="mt-3 p-0 text-[13px] font-extrabold text-sky-500 hover:text-sky-600"
-          >
+          <HvButton variant="ghost" size="sm" onClick={onReopen} className="mt-3">
             Mở lại để duyệt lại
-          </button>
+          </HvButton>
         ) : null}
       </div>
     </section>

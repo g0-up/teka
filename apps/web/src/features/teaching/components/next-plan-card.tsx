@@ -1,5 +1,4 @@
-import { hvButtonVariants } from "@/components/hv";
-import { cn } from "@/lib/utils";
+import { HvButton } from "@/components/hv";
 
 import type { LessonPlan } from "../lib/teaching-store";
 import { PlanStatusPill } from "./plan-status-pill";
@@ -61,13 +60,9 @@ export function NextPlanCard({
       ) : null}
       {canEdit ? (
         <>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="mt-2.5 w-full rounded-[14px] bg-sky-50 px-3.5 py-2.5 text-[13px] font-extrabold text-sky-600 hover:bg-sky-100"
-          >
+          <HvButton variant="ghost" size="sm" block onClick={onEdit} className="mt-2.5">
             ✎ Soạn giáo án trực tiếp
-          </button>
+          </HvButton>
           <label className="mt-2 block cursor-pointer rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-center text-[12.5px] font-extrabold text-ink-500 hover:border-sky-300 hover:bg-sky-50">
             hoặc đính kèm file Word/PDF
             <input
@@ -94,13 +89,9 @@ export function NextPlanCard({
         </div>
       )}
       {canSubmit ? (
-        <button
-          type="button"
-          onClick={onSubmit}
-          className={cn(hvButtonVariants({ variant: "primary", size: "sm", block: true }), "mt-2")}
-        >
+        <HvButton variant="primary" size="sm" block onClick={onSubmit} className="mt-2">
           Nộp duyệt giáo án
-        </button>
+        </HvButton>
       ) : null}
     </section>
   );
