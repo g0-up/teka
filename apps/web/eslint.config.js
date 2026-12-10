@@ -6,6 +6,26 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+/**
+ * `no-restricted-syntax` entries. A later config block replaces the rule's
+ * options instead of merging them, so each block lists every guard it needs.
+ */
+const xssGuard = {
+  selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+  message:
+    "Render server HTML only through RichTextView (src/features/tasks/components/rich-text-view.tsx), which sanitizes it first.",
+};
+
+/** Helpers that keep getting copied into features; the shared copy lives in src/lib. */
+const dedupGuard = {
+  selector:
+    "FunctionDeclaration[id.name=/^(apiMessage|vnPhonePattern|blankToNull|optionalText|parseMoney|todayIso|localIso|today)$/]," +
+    "VariableDeclarator[id.name=/^(apiMessage|textareaClassName|vnPhonePattern|blankToNull|optionalText|parseMoney)$/]," +
+    "VariableDeclarator[id.name=/^(today|todayIso)$/][init.type='ArrowFunctionExpression']",
+  message:
+    "Dùng helper chung trong src/lib (xem docs/frontend-guidelines.md) thay vì khai báo lại.",
+};
+
 export default tseslint.config(
   { ignores: ["dist", "coverage"] },
   {
@@ -27,21 +47,24 @@ export default tseslint.config(
       },
     },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-          message:
-            "Render server HTML only through RichTextView (src/features/tasks/components/rich-text-view.tsx), which sanitizes it first.",
-        },
-      ],
+      "no-restricted-syntax": ["error", xssGuard],
+    },
+  },
+  {
+    // Feature code must reuse the shared helpers instead of redeclaring them.
+    // Flat config replaces a rule's options per block, so every block that
+    // sets this rule repeats xssGuard.
+    files: ["src/features/**/*.{ts,tsx}"],
+    ignores: ["**/__tests__/**"],
+    rules: {
+      "no-restricted-syntax": ["error", xssGuard, dedupGuard],
     },
   },
   {
     // The one place that may inject HTML: it sanitizes with DOMPurify first.
     files: ["src/features/tasks/components/rich-text-view.tsx"],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["error", dedupGuard],
     },
   },
   {
