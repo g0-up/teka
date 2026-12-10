@@ -1,8 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
+import { API_URL } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -120,5 +122,39 @@ describe("EnrollExistingStudentDialog", () => {
     expect(getRosterStore().enrollments.some((e) => e.student_id === studentOnlyChild.id)).toBe(
       false,
     );
+  });
+
+  it("sends only student, class and the chosen start date, and offers no field to type a price", async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${API_URL}/enrollments`, async ({ request }) => {
+        bodies.push(await request.clone().json());
+      }),
+    );
+    renderWithProviders(
+      <EnrollExistingStudentDialog open onOpenChange={() => undefined} klass={classWithSchedule} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Ghi danh vào lớp" }));
+    expect(await screen.findByText("Chọn một học sinh")).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    await user.type(screen.getByRole("combobox", { name: "Học sinh" }), "khôi");
+    await user.click(await screen.findByRole("option", { name: studentOnlyChild.full_name }));
+    // With the picker closed the only input left is the start date; nothing accepts a price.
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Đơn giá/)).not.toBeInTheDocument();
+    expect(screen.getByText("150.000 ₫/buổi")).toBeInTheDocument();
+
+    const startedOn = screen.getByLabelText("Ngày bắt đầu");
+    await user.clear(startedOn);
+    await user.type(startedOn, "2026-12-07");
+    await user.click(screen.getByRole("button", { name: "Ghi danh vào lớp" }));
+    await screen.findByText(/Đã ghi danh/);
+    expect(bodies).toEqual([
+      { student_id: studentOnlyChild.id, class_id: classWithSchedule.id, started_on: "2026-12-07" },
+    ]);
   });
 });

@@ -1,13 +1,13 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
-import { HvButton, HvModal, HvStateBlock, hvToast } from "@/components/hv";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { HvButton, HvModal, HvStateBlock } from "@/components/hv";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { formatMoney, localTodayIso } from "@/lib/utils";
 
-import { useCreateEnrollment, useEnrollableStudents } from "../hooks/use-enrollments";
-import { enrollmentCreateInputSchema } from "../schemas/roster-schemas";
+import { useEnrollSubmit } from "../hooks/use-enroll-submit";
+import { useEnrollableStudents } from "../hooks/use-enrollments";
 import type { Class, EnrollableStudent, Enrollment } from "../schemas/roster-schemas";
+import { EnrollmentFields } from "./enrollment-fields";
 
 interface EnrollExistingStudentDialogProps {
   open: boolean;
@@ -36,8 +36,11 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [picked, setPicked] = useState<EnrollableStudent | undefined>(undefined);
-  const [startedOn, setStartedOn] = useState(localTodayIso());
-  const [error, setError] = useState<string | null>(null);
+  const enroll = useEnrollSubmit({
+    missingPickError: "Chọn một học sinh",
+    onClose: () => handleOpenChange(false),
+    onSuccess,
+  });
   /** Index of the option the keyboard (or focus) is on; -1 when none is. */
   const [activeIndex, setActiveIndex] = useState(-1);
 
@@ -53,15 +56,13 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
       setDebouncedQuery("");
       setPicked(undefined);
       setActiveIndex(-1);
-      setStartedOn(localTodayIso());
-      setError(null);
+      enroll.reset();
     }
     onOpenChange(next);
   }
 
   const search = useEnrollableStudents(open ? klass.id : undefined, debouncedQuery);
   const students = search.data ?? [];
-  const createMutation = useCreateEnrollment();
   // The listbox is only drawn while there are results to pick from, so that is
   // what "expanded" means. A stale index from an older result set never points
   // past the current one.
@@ -97,37 +98,14 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
     }
   }
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    if (!picked) {
-      setError("Chọn một học sinh");
-      return;
-    }
-    const parsed = enrollmentCreateInputSchema.safeParse({
-      student_id: picked.id,
-      class_id: klass.id,
-      started_on: startedOn,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
-      return;
-    }
-    const studentName = picked.full_name;
-    createMutation.mutate(parsed.data, {
-      onSuccess: (enrollment) => {
-        handleOpenChange(false);
-        hvToast(
-          `Đã ghi danh ${studentName} vào ${klass.name} — tính tiền từ buổi có mặt đầu tiên`,
-          { variant: "success" },
-        );
-        onSuccess?.(enrollment);
-      },
-      onError: (err) => {
-        setError(err instanceof Error ? err.message : "Không thể ghi danh");
-      },
-    });
-  }
+  const enrollPick = picked
+    ? {
+        studentId: picked.id,
+        studentName: picked.full_name,
+        classId: klass.id,
+        className: klass.name,
+      }
+    : undefined;
 
   return (
     <HvModal
@@ -139,17 +117,17 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
           <HvButton type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
             Huỷ
           </HvButton>
-          <HvButton
-            type="submit"
-            form="enroll-existing-student-form"
-            disabled={createMutation.isPending}
-          >
-            {createMutation.isPending ? "Đang lưu…" : "Ghi danh vào lớp"}
+          <HvButton type="submit" form="enroll-existing-student-form" disabled={enroll.isPending}>
+            {enroll.isPending ? "Đang lưu…" : "Ghi danh vào lớp"}
           </HvButton>
         </>
       }
     >
-      <form id="enroll-existing-student-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="enroll-existing-student-form"
+        onSubmit={(event) => enroll.submit(event, enrollPick)}
+        noValidate
+      >
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="enroll-existing-student">Học sinh</FieldLabel>
@@ -219,29 +197,13 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
               </>
             )}
           </Field>
-          <Field>
-            <FieldLabel htmlFor="enroll-existing-started-on">Ngày bắt đầu</FieldLabel>
-            <Input
-              id="enroll-existing-started-on"
-              type="date"
-              value={startedOn}
-              onChange={(event) => setStartedOn(event.target.value)}
-            />
-          </Field>
-          <Field>
-            {/* A read-only value, not a control: a static caption, not a <label>. */}
-            <p className="flex w-fit items-center gap-2 text-[13px] leading-snug font-extrabold text-ink-500">
-              Đơn giá / buổi
-            </p>
-            <div className="rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[15px] font-bold text-ink-700">
-              {formatMoney(klass.default_unit_price)}/buổi
-            </div>
-          </Field>
-          <p className="text-[12.5px] text-ink-500">
-            Đơn giá kế thừa từ lớp, lưu ở lượt ghi danh này. Chỉ tính tiền từ buổi có mặt đầu tiên —
-            kỳ đã chốt không đổi.
-          </p>
-          {error ? <FieldError>{error}</FieldError> : null}
+          <EnrollmentFields
+            startedOnId="enroll-existing-started-on"
+            startedOn={enroll.startedOn}
+            onStartedOnChange={enroll.setStartedOn}
+            unitPrice={klass.default_unit_price}
+            error={enroll.error}
+          />
         </FieldGroup>
       </form>
     </HvModal>
