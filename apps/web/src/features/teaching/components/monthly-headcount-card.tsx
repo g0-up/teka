@@ -1,3 +1,4 @@
+import { HvCard } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { MonthHeadcount, RetentionStat } from "../lib/classbook-stats";
@@ -19,7 +20,7 @@ export function MonthlyHeadcountCard({
   const max = Math.max(1, ...history.map((item) => item.count));
 
   return (
-    <section className="rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
+    <HvCard as="section">
       <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
         SĨ SỐ THEO THÁNG
       </div>
@@ -42,6 +43,6 @@ export function MonthlyHeadcountCard({
         Tái tục T{previousMonthNumber}→T{monthNumber}: {retention.pct}% — {retention.continuing}/
         {retention.previous} học sinh học tiếp
       </div>
-    </section>
+    </HvCard>
   );
 }

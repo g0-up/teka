@@ -1,4 +1,4 @@
-import { HvTableScroll } from "@/components/hv";
+import { HvCard, HvTableScroll } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { LessonPlanStatus } from "../lib/teaching-store";
@@ -27,7 +27,7 @@ export function ReviewQueueTable({
   onSelect: (classId: string) => void;
 }) {
   return (
-    <div className="flex-[1.4] overflow-hidden rounded-[24px] bg-white shadow-soft-md">
+    <HvCard padding="none" className="flex-[1.4]">
       <HvTableScroll aria-label="Bảng hàng chờ duyệt">
         <div className="min-w-[440px]">
           <div
@@ -48,7 +48,7 @@ export function ReviewQueueTable({
               onClick={() => onSelect(row.classId)}
               className={cn(
                 gridClassName,
-                "w-full cursor-pointer border-b border-line-100 px-[18px] py-3 text-left focus-visible:ring-4 focus-visible:outline-none",
+                "w-full cursor-pointer border-b border-line-100 px-[18px] py-3 text-left focus-visible:ring-4 focus-visible:ring-inset focus-visible:outline-none",
                 row.classId === selectedClassId ? "bg-mint-50" : "hover:bg-cream-100",
               )}
             >
@@ -64,6 +64,6 @@ export function ReviewQueueTable({
           ))}
         </div>
       </HvTableScroll>
-    </div>
+    </HvCard>
   );
 }

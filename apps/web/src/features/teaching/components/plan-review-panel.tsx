@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { HvButton } from "@/components/hv";
+import { HvButton, HvCard } from "@/components/hv";
 
 import type { LessonPlan } from "../lib/teaching-store";
 import { PlanStatusPill } from "./plan-status-pill";
@@ -55,7 +55,7 @@ export function PlanReviewPanel({
   const hasComment = comment.trim().length > 0;
 
   return (
-    <section className="min-w-[min(340px,100%)] flex-1 overflow-hidden rounded-[24px] bg-white shadow-soft-lg">
+    <HvCard as="section" padding="none" className="min-w-[min(340px,100%)] flex-1">
       <div className="bg-sky-300 px-[18px] py-[14px] text-on-brand">
         <h2 className="font-display text-[17px] font-bold">
           {classTitle} — {teacher}
@@ -149,6 +149,6 @@ export function PlanReviewPanel({
           </HvButton>
         ) : null}
       </div>
-    </section>
+    </HvCard>
   );
 }

@@ -1,4 +1,4 @@
-import { HvButton } from "@/components/hv";
+import { HvButton, HvCard } from "@/components/hv";
 
 import type { LessonPlan } from "../lib/teaching-store";
 import { PlanStatusPill } from "./plan-status-pill";
@@ -37,7 +37,7 @@ export function NextPlanCard({
   const canEdit = canWrite && status !== "pending" && status !== "approved";
 
   return (
-    <section className="rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
+    <HvCard as="section">
       <div className="flex items-center gap-2">
         <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
           GIÁO ÁN BUỔI TỚI
@@ -93,6 +93,6 @@ export function NextPlanCard({
           Nộp duyệt giáo án
         </HvButton>
       ) : null}
-    </section>
+    </HvCard>
   );
 }

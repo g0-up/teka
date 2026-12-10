@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { HvButton, HvStateBlock, ProgressBar } from "@/components/hv";
+import { HvButton, HvCard, HvStateBlock, ProgressBar } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { Curriculum } from "../lib/teaching-store";
@@ -36,7 +36,7 @@ export function CurriculumCard({
 
   if (!curriculum) {
     return (
-      <section className="min-w-[min(340px,100%)] flex-[1.7] rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
+      <HvCard as="section" className="min-w-[min(340px,100%)] flex-[1.7]">
         <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
         </div>
@@ -47,7 +47,7 @@ export function CurriculumCard({
           title={`Chưa có chương trình cho lớp ${classTitle} — tạo danh sách bài để theo dõi tiến độ khóa.`}
           action={editLink}
         />
-      </section>
+      </HvCard>
     );
   }
 
@@ -59,7 +59,7 @@ export function CurriculumCard({
   const nextIndex = Math.min(done, total - 1);
 
   return (
-    <section className="min-w-[min(340px,100%)] flex-[1.7] rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
+    <HvCard as="section" className="min-w-[min(340px,100%)] flex-[1.7]">
       <div className="flex flex-wrap items-baseline gap-2.5">
         <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
@@ -107,6 +107,6 @@ export function CurriculumCard({
           ))}
         </div>
       ) : null}
-    </section>
+    </HvCard>
   );
 }
