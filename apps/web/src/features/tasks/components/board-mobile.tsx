@@ -63,10 +63,11 @@ export function BoardMobile({
   }
 
   const { activeTask } = dnd;
+  const tabbed = sorted.length <= SEGMENTED_MAX_COLUMNS;
 
   return (
     <div className="flex flex-col gap-3">
-      {sorted.length <= SEGMENTED_MAX_COLUMNS ? (
+      {tabbed ? (
         <HvSegmented
           aria-label="Chọn cột"
           variant="tabs"
@@ -93,23 +94,31 @@ export function BoardMobile({
         />
       )}
       <DndContext {...dnd.contextProps}>
-        <TaskColumn
-          column={active}
-          tasks={tasksByColumn.get(active.id) ?? []}
-          columns={columns}
-          assigneeNameFor={assigneeNameFor}
-          canCreate={canCreate}
-          canMove={canMove}
-          isDropTarget={activeTask !== null && dnd.overColumnId === active.id}
-          reducedMotion={dnd.reducedMotion}
-          filtering={filtering}
-          onOpenTask={onOpenTask}
-          onCreateTask={onCreateTask}
-          onMoveTask={onMoveTask}
-          onQuickDone={onQuickDone}
-          getColumnProps={() => getColumnProps(active.id)}
-          getTaskProps={getTaskProps}
-        />
+        <div
+          {...(tabbed && {
+            role: "tabpanel",
+            id: `task-column-tab-panel-${active.id}`,
+            "aria-labelledby": `task-column-tab-tab-${active.id}`,
+          })}
+        >
+          <TaskColumn
+            column={active}
+            tasks={tasksByColumn.get(active.id) ?? []}
+            columns={columns}
+            assigneeNameFor={assigneeNameFor}
+            canCreate={canCreate}
+            canMove={canMove}
+            isDropTarget={activeTask !== null && dnd.overColumnId === active.id}
+            reducedMotion={dnd.reducedMotion}
+            filtering={filtering}
+            onOpenTask={onOpenTask}
+            onCreateTask={onCreateTask}
+            onMoveTask={onMoveTask}
+            onQuickDone={onQuickDone}
+            getColumnProps={() => getColumnProps(active.id)}
+            getTaskProps={getTaskProps}
+          />
+        </div>
         <DragOverlay dropAnimation={dnd.reducedMotion ? null : undefined}>
           {activeTask ? (
             <TaskCardPreview

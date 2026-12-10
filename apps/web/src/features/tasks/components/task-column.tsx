@@ -39,7 +39,7 @@ const HEADER_BUTTON =
 
 /**
  * One kanban column: header (name, count, done marker) plus its task list.
- * The list is both the lib's listbox and a dnd-kit droppable, so a card
+ * The task list is a dnd-kit droppable wrapping the lib's listbox, so a card
  * dropped on the column's empty space (the trailing spacer keeps some even
  * in a full column) lands at the bottom rather than nowhere.
  */
@@ -110,15 +110,30 @@ export function TaskColumn({
         </div>
       </div>
       <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
-        <div
-          {...getColumnProps()}
-          ref={setNodeRef}
-          className="flex min-h-[80px] flex-1 flex-col gap-2 rounded-[12px]"
-        >
+        <div ref={setNodeRef} className="flex min-h-[80px] flex-1 flex-col gap-2 rounded-[12px]">
+          {/* The listbox owns only option cards (plus the hidden spacer); the empty state sits beside it. */}
+          <div {...getColumnProps()} className="flex flex-1 flex-col gap-2">
+            {tasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                columns={columns}
+                assigneeName={assigneeNameFor(task.assigneeId)}
+                onOpen={() => onOpenTask(task.id)}
+                onMove={(columnId) => onMoveTask(task.id, columnId)}
+                onQuickDone={() => onQuickDone(task.id)}
+                moveDisabled={!canMove}
+                reducedMotion={reducedMotion}
+                getTaskProps={(extra) => getTaskProps(task.id, extra)}
+              />
+            ))}
+            {/* Drop zone below the last card so "into this column" is always reachable. */}
+            <div aria-hidden className="min-h-12 flex-1" />
+          </div>
           {tasks.length === 0 ? (
             <div
               className={cn(
-                "flex min-h-[120px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[12px]",
+                "order-first flex min-h-[120px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[12px]",
                 "border-2 border-dashed border-line-300 px-3 py-5 text-center text-[13px] text-ink-500",
                 isDropTarget && "border-mint-400 bg-mint-50",
               )}
@@ -135,24 +150,7 @@ export function TaskColumn({
                 </button>
               ) : null}
             </div>
-          ) : (
-            tasks.map((task) => (
-              <TaskCard
-                key={task.id}
-                task={task}
-                columns={columns}
-                assigneeName={assigneeNameFor(task.assigneeId)}
-                onOpen={() => onOpenTask(task.id)}
-                onMove={(columnId) => onMoveTask(task.id, columnId)}
-                onQuickDone={() => onQuickDone(task.id)}
-                moveDisabled={!canMove}
-                reducedMotion={reducedMotion}
-                getTaskProps={(extra) => getTaskProps(task.id, extra)}
-              />
-            ))
-          )}
-          {/* Drop zone below the last card so "into this column" is always reachable. */}
-          <div aria-hidden className="min-h-12 flex-1" />
+          ) : null}
         </div>
       </SortableContext>
     </div>
