@@ -3,10 +3,12 @@ import { Link } from "react-router";
 
 import {
   HvBadge,
-  type HvBadgeVariant,
+  HvCard,
   HvNotice,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
+  type HvBadgeVariant,
 } from "@/components/hv";
 import { listClassSessions, sessionsKeys, type Session } from "@/features/sessions";
 import { addDaysIso, cn } from "@/lib/utils";
@@ -16,9 +18,8 @@ import { isScheduledSession, OPEN_ENDED_HORIZON_DAYS } from "../lib/class-sessio
 import { formatFullDate, formatWeekday } from "../lib/roster-format";
 import type { Class } from "../schemas/roster-schemas";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px]";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 const statusLabel: Record<Session["status"], string> = {
   planned: "Sắp diễn ra",
@@ -134,55 +135,52 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
           title="Chưa có buổi học. Áp dụng chương trình mẫu để sinh danh sách buổi theo lịch hàng tuần."
         />
       ) : (
-        <HvTableScroll
-          aria-label="Bảng buổi học của lớp"
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-        >
-          <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
-            <thead>
-              <tr>
-                <th className={headCellClassName}>Ngày</th>
-                <th className={headCellClassName}>Giờ</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>Học viên</th>
-                <th className={headCellClassName}>Buổi mẫu</th>
-                <th className={headCellClassName}>Nguồn</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((session) => {
-                const weekday = new Date(`${session.session_date}T00:00:00Z`).getUTCDay();
-                return (
-                  <tr key={session.id}>
-                    <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                      {formatWeekday(weekday)} · {formatFullDate(session.session_date)}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {session.start_time ?? "—"}
-                    </td>
-                    <td className={cellClassName}>
-                      <HvBadge variant={statusVariant[session.status]} size="sm" dot>
-                        {statusLabel[session.status]}
-                      </HvBadge>
-                      {session.cancel_reason ? (
-                        <span className="ml-2 text-[13px] text-ink-500">
-                          {session.cancel_reason}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>{session.student_count}</td>
-                    <td className={cn(cellClassName, "text-ink-700")}>
-                      {lessonTitleBySession.get(session.id) ?? "—"}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {isScheduledSession(session, klass.schedules) ? "Lịch tuần" : "Thêm tay"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </HvTableScroll>
+        <HvCard variant="flat" padding="none">
+          <HvTableScroll aria-label="Bảng buổi học của lớp">
+            <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+              <thead>
+                <tr>
+                  <th className={headCell}>Ngày</th>
+                  <th className={headCell}>Giờ</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>Học viên</th>
+                  <th className={headCell}>Buổi mẫu</th>
+                  <th className={headCell}>Nguồn</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((session) => {
+                  const weekday = new Date(`${session.session_date}T00:00:00Z`).getUTCDay();
+                  return (
+                    <tr key={session.id}>
+                      <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                        {formatWeekday(weekday)} · {formatFullDate(session.session_date)}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>{session.start_time ?? "—"}</td>
+                      <td className={bodyCell}>
+                        <HvBadge variant={statusVariant[session.status]} size="sm" dot>
+                          {statusLabel[session.status]}
+                        </HvBadge>
+                        {session.cancel_reason ? (
+                          <span className="ml-2 text-[13px] text-ink-500">
+                            {session.cancel_reason}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>{session.student_count}</td>
+                      <td className={cn(bodyCell, "text-ink-700")}>
+                        {lessonTitleBySession.get(session.id) ?? "—"}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>
+                        {isScheduledSession(session, klass.schedules) ? "Lịch tuần" : "Thêm tay"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
     </div>
   );

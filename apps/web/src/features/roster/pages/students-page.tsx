@@ -4,6 +4,7 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import {
   HvButton,
   hvButtonVariants,
+  HvCard,
   HvNotice,
   HvPageHeader,
   HvSegmented,
@@ -349,7 +350,7 @@ function StudentsPageContent() {
       <HvTabPanel idBase={TAB_ID_BASE} value={activeTab} className="flex flex-col gap-4">
         {/* Same filter card as /classes. On the by-class tab it also picks the
           class: filters, then the class picker, then the student search last. */}
-        <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+        <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
           {isByClassTab && classes.length > 0 ? (
             <>
               <ClassFilterBar
@@ -376,7 +377,7 @@ function StudentsPageContent() {
             onChange={(event) => setQuery(event.target.value)}
             className="min-h-11 min-w-0 px-3.5 text-[13.5px]"
           />
-        </div>
+        </HvCard>
 
         {isContactsTab ? (
           <ContactsTab

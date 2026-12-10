@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvNotice, HvStateBlock, HvTableScroll } from "@/components/hv";
+import { HvCard, HvNotice, HvStateBlock, hvTableClasses, HvTableScroll } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatPhoneLocal } from "@/lib/utils";
@@ -10,9 +10,8 @@ import { useStudentsList } from "../hooks/use-students";
 import { formatFullDate } from "../lib/roster-format";
 import type { Class } from "../schemas/roster-schemas";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px]";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 /**
  * Active enrollments of the class. The contact columns come from the
@@ -75,48 +74,47 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
           title="Lớp chưa có học viên. Bật “Cần tuyển sinh” để đưa lớp vào danh sách tuyển sinh."
         />
       ) : (
-        <HvTableScroll
-          aria-label="Bảng học sinh của lớp"
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-        >
-          <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
-            <thead>
-              <tr>
-                <th className={headCellClassName}>Học viên</th>
-                <th className={headCellClassName}>Phụ huynh</th>
-                <th className={headCellClassName}>Điện thoại</th>
-                <th className={headCellClassName}>Ngày vào lớp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((enrollment) => {
-                const student = contactByStudent.get(enrollment.student_id);
-                return (
-                  <tr key={enrollment.id}>
-                    <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                      <Link
-                        to={`/students/${enrollment.student_id}`}
-                        state={backState}
-                        className="hover:text-mint-600"
-                      >
-                        {enrollment.student_name}
-                      </Link>
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {student?.contact_name ?? "—"}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {student?.contact_phone ? formatPhoneLocal(student.contact_phone) : "—"}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {formatFullDate(enrollment.started_on)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </HvTableScroll>
+        <HvCard variant="flat" padding="none">
+          <HvTableScroll aria-label="Bảng học sinh của lớp">
+            <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+              <thead>
+                <tr>
+                  <th className={headCell}>Học viên</th>
+                  <th className={headCell}>Phụ huynh</th>
+                  <th className={headCell}>Điện thoại</th>
+                  <th className={headCell}>Ngày vào lớp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((enrollment) => {
+                  const student = contactByStudent.get(enrollment.student_id);
+                  return (
+                    <tr key={enrollment.id}>
+                      <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                        <Link
+                          to={`/students/${enrollment.student_id}`}
+                          state={backState}
+                          className="hover:text-mint-600"
+                        >
+                          {enrollment.student_name}
+                        </Link>
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>
+                        {student?.contact_name ?? "—"}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>
+                        {student?.contact_phone ? formatPhoneLocal(student.contact_phone) : "—"}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>
+                        {formatFullDate(enrollment.started_on)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
     </div>
   );

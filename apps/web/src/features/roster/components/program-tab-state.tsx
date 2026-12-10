@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { HvStateBlock } from "@/components/hv";
+import { HvCard, HvStateBlock } from "@/components/hv";
 
 import type { ClassLesson, ClassProgram } from "../schemas/class-program-schemas";
 
@@ -55,15 +55,12 @@ export function LessonSections({
   return (
     <div className="flex flex-col gap-3">
       {ordered.map((lesson) => (
-        <section
-          key={lesson.id}
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white p-4"
-        >
+        <HvCard as="section" key={lesson.id} variant="flat">
           <h3 className="font-display text-[15px] font-bold text-ink-900">
             Buổi {lesson.position} · {lesson.title}
           </h3>
           <div className="mt-2">{children(lesson)}</div>
-        </section>
+        </HvCard>
       ))}
     </div>
   );

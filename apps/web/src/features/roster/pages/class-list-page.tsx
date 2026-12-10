@@ -2,7 +2,7 @@ import { RefreshCwIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { HvButton, HvNotice, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { HvButton, HvCard, HvNotice, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { useBackState } from "@/lib/hooks/use-back-state";
 import { localTodayIso } from "@/lib/utils";
@@ -111,14 +111,14 @@ export function ClassListPage() {
         }
       />
 
-      <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+      <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
         <ClassFilterBar q={q} weekday={weekday} shift={shift} onChange={handleFilterChange} />
         <ClassStatusChips
           stats={stats.data}
           value={view}
           onChange={(next) => set({ view: next })}
         />
-      </div>
+      </HvCard>
 
       {truncated ? (
         <HvNotice tone="warning">

@@ -15,6 +15,7 @@ import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { cn, formatMoney, localTodayIso } from "@/lib/utils";
 
 import { ScheduleRowsEditor, type ScheduleRowError } from "./schedule-rows-editor";
+import { SectionCard } from "./section-card";
 import { getClassAvailability } from "../api/classes-api";
 import { useClassInvitations } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
@@ -136,7 +137,8 @@ function firstErrorMessage(errors: FieldErrors<ClassWizardInput>): string | unde
   return errors.root?.message;
 }
 
-function SectionCard({
+/** A wizard section: an h3 under the dialog title, anchored for the section nav. */
+function WizardSection({
   id,
   title,
   children,
@@ -145,18 +147,15 @@ function SectionCard({
   title: string;
   children: React.ReactNode;
 }) {
-  const headingId = `wiz-${id}-title`;
   return (
-    <section
+    <SectionCard
       id={`wiz-${id}`}
-      aria-labelledby={headingId}
-      className="rounded-[24px] border-2 border-line-100 bg-white p-5"
+      headingLevel={3}
+      contentClassName="mt-4 flex flex-col gap-4"
+      title={title}
     >
-      <h3 id={headingId} className="mb-4 font-display text-[17px] font-bold text-ink-900">
-        {title}
-      </h3>
-      <div className="flex flex-col gap-4">{children}</div>
-    </section>
+      {children}
+    </SectionCard>
   );
 }
 
@@ -507,7 +506,7 @@ export function ClassEditWizard({
             onScroll={trackSection}
             className="relative flex min-w-0 flex-1 flex-col gap-4 sm:overflow-y-auto sm:pr-1"
           >
-            <SectionCard id="info" title="Thông tin lớp học">
+            <WizardSection id="info" title="Thông tin lớp học">
               <Field data-invalid={Boolean(errors.name)}>
                 <FieldLabel htmlFor="wiz-name">Tên lớp *</FieldLabel>
                 <Input
@@ -594,9 +593,9 @@ export function ClassEditWizard({
                 </div>
                 <FieldError errors={[errors.tags]} />
               </div>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="links" title="Liên kết lớp">
+            <WizardSection id="links" title="Liên kết lớp">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.parent_class_id)}>
                   <FieldLabel htmlFor="wiz-prev">Lớp trước</FieldLabel>
@@ -630,9 +629,9 @@ export function ClassEditWizard({
                 </Field>
               </div>
               <Hint>Lớp sau sẽ nhận lớp này làm lớp trước; mỗi lớp chỉ có một lớp sau.</Hint>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="mode" title="Hình thức học">
+            <WizardSection id="mode" title="Hình thức học">
               <div role="radiogroup" aria-label="Hình thức học" className="flex flex-wrap gap-5">
                 {MODE_OPTIONS.map((option) => {
                   const on = values.study_mode === option.value;
@@ -688,9 +687,9 @@ export function ClassEditWizard({
                   <FieldError errors={[errors.end_date]} />
                 </Field>
               </div>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="sched" title="Lịch học hàng tuần">
+            <WizardSection id="sched" title="Lịch học hàng tuần">
               {scheduled ? (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
@@ -770,9 +769,9 @@ export function ClassEditWizard({
                   Lớp tự học — không cần lịch cố định.
                 </p>
               )}
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="res" title="Nguồn lực dự kiến">
+            <WizardSection id="res" title="Nguồn lực dự kiến">
               <Field data-invalid={Boolean(errors.room)}>
                 <FieldLabel htmlFor="wiz-room">Phòng học</FieldLabel>
                 <div className="flex flex-wrap gap-2">
@@ -846,9 +845,9 @@ export function ClassEditWizard({
                       : "Chọn giáo viên để gửi lời mời khi lưu; có thể bỏ qua."}
                 </Hint>
               </Field>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="note" title="Thông tin bổ sung">
+            <WizardSection id="note" title="Thông tin bổ sung">
               <Field data-invalid={Boolean(errors.note)}>
                 <FieldLabel htmlFor="wiz-note-text">Ghi chú</FieldLabel>
                 <textarea
@@ -866,7 +865,7 @@ export function ClassEditWizard({
                 </p>
               ) : null}
               <FieldError errors={[errors.root]} />
-            </SectionCard>
+            </WizardSection>
           </div>
         </form>
       )}

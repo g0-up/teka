@@ -1,29 +1,41 @@
 import { useId } from "react";
 
 import { HvBadge, HvCard, HvStateBlock } from "@/components/hv";
+import { cn } from "@/lib/utils";
 
 import type { ClassStaff } from "../schemas/roster-schemas";
 
-/** A titled region card on the class detail's "Thông tin" tab, with an optional header action. */
+/**
+ * A titled region card, with an optional header action. Class detail cards use
+ * the default h2; the edit wizard nests its sections under the dialog title, so
+ * it renders h3 and passes the `id` its section nav scrolls to.
+ */
 export function SectionCard({
+  id,
   title,
+  headingLevel = 2,
   action,
+  contentClassName,
   children,
 }: {
+  id?: string;
   title: string;
+  headingLevel?: 2 | 3;
   action?: React.ReactNode;
+  contentClassName?: string;
   children: React.ReactNode;
 }) {
   const headingId = useId();
+  const Heading = headingLevel === 3 ? "h3" : "h2";
   return (
-    <HvCard role="region" aria-labelledby={headingId}>
+    <HvCard id={id} role="region" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className="font-display text-[16px] font-bold text-ink-900">
+        <Heading id={headingId} className="font-display text-[16px] font-bold text-ink-900">
           {title}
-        </h2>
+        </Heading>
         {action}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className={cn("mt-3", contentClassName)}>{children}</div>
     </HvCard>
   );
 }
