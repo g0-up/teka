@@ -73,7 +73,7 @@ export function ZaloConnectCard() {
           who is already linked would be invited to link a second time. */}
       {isError ? (
         <div className="mt-3.5 flex flex-col items-start gap-2.5">
-          <p className="text-[12.5px] text-coral-500">Không tải được trạng thái kết nối Zalo.</p>
+          <p className="text-[12.5px] text-coral-600">Không tải được trạng thái kết nối Zalo.</p>
           <HvButton type="button" size="sm" variant="ghost" onClick={() => void refetch()}>
             Thử lại
           </HvButton>
@@ -86,7 +86,7 @@ export function ZaloConnectCard() {
             Đã kết nối · {accountName}
           </p>
           {expired ? (
-            <p className="text-[12.5px] text-coral-500">
+            <p className="text-[12.5px] text-coral-600">
               Phiên Zalo đã hết hạn — quét lại mã để tiếp tục gửi thông báo.
             </p>
           ) : (

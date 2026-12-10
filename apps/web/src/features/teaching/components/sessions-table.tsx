@@ -34,7 +34,7 @@ const COLUMN_COUNT = 8;
 const headClassName =
   "px-3 py-3 text-left text-[11.5px] font-extrabold tracking-[0.3px] text-ink-500 whitespace-nowrap";
 const cellClassName = "px-3 py-[9px] align-middle text-[13.5px]";
-const muted = <span className="text-ink-300">·</span>;
+const muted = <span className="text-ink-500">·</span>;
 
 /**
  * The classbook ledger: one `<tr>` per session, the open session's detail

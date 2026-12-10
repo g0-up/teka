@@ -516,7 +516,7 @@ export function TaskFormModal({
         <Field data-invalid={Boolean(errors.title)}>
           <div className="flex items-baseline gap-1">
             <FieldLabel htmlFor="task-title">Tiêu đề</FieldLabel>
-            <span aria-hidden className="text-coral-500">
+            <span aria-hidden className="text-coral-600">
               *
             </span>
           </div>

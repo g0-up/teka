@@ -275,7 +275,7 @@ export function TaskDescriptionEditor({
             </button>
           ) : null}
           {linkPanel.error ? (
-            <p id={`${id}-link-error`} role="alert" className="w-full text-[12px] text-coral-400">
+            <p id={`${id}-link-error`} role="alert" className="w-full text-[12px] text-coral-600">
               {linkPanel.error}
             </p>
           ) : null}
@@ -290,7 +290,7 @@ export function TaskDescriptionEditor({
         <p
           className={cn(
             "px-3 pb-2 text-right text-[11.5px]",
-            overLimit ? "font-semibold text-coral-400" : "text-ink-500",
+            overLimit ? "font-semibold text-coral-600" : "text-ink-500",
           )}
         >
           {state.count}/{DESCRIPTION_MAX_CHARS}

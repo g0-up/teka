@@ -105,7 +105,7 @@ export function ClassTable({
                 </td>
                 <td className={cellClassName}>
                   {lines.length === 0 ? (
-                    <span className="font-bold text-ink-300">Chưa có lịch</span>
+                    <span className="font-bold text-ink-500">Chưa có lịch</span>
                   ) : (
                     <div className="flex flex-col gap-1">
                       {lines.map((line) => (
@@ -128,7 +128,7 @@ export function ClassTable({
                 </td>
                 <td className={cellClassName}>
                   {klass.tags.length === 0 ? (
-                    <span className="text-ink-300">-</span>
+                    <span className="text-ink-500">-</span>
                   ) : (
                     <div className="flex flex-wrap gap-1">
                       {klass.tags.map((tag) => (

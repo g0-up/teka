@@ -72,7 +72,7 @@ export function CurriculumEditorModal({
               type="button"
               aria-label={`Xóa bài ${index + 1}`}
               onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-              className="p-1 text-[13px] font-extrabold text-coral-400 hover:text-coral-600"
+              className="p-1 text-[13px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
             >
               ✕
             </button>

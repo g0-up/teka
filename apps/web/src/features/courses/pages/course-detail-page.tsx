@@ -681,14 +681,7 @@ function SettingsCard({ course, onSetup }: { course: Course; onSetup: () => void
           >
             <div className="min-w-0 flex-1">
               <div className="text-[14.5px] font-extrabold text-ink-900">{row.label}</div>
-              <div
-                className={cn(
-                  "mt-0.5 text-[12.5px]",
-                  row.sub.startsWith("Chưa") ? "text-ink-300" : "text-ink-500",
-                )}
-              >
-                {row.sub}
-              </div>
+              <div className="mt-0.5 text-[12.5px] text-ink-500">{row.sub}</div>
             </div>
             <span aria-hidden="true" className="text-[16px] font-extrabold text-ink-300">
               ›
@@ -855,7 +848,7 @@ function SetupView({
             type="button"
             disabled={update.isPending}
             onClick={() => bind(null, "Đã bỏ chương trình mẫu")}
-            className="mt-2 text-[12.5px] font-extrabold text-coral-400 hover:text-coral-600"
+            className="mt-2 text-[12.5px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
           >
             Bỏ chương trình mẫu
           </button>
@@ -1035,7 +1028,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
                     `Đã xóa ${pack.name}`,
                   )
                 }
-                className="text-[12.5px] font-extrabold text-coral-400 hover:text-coral-600 disabled:opacity-50"
+                className="text-[12.5px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100 disabled:opacity-50"
               >
                 Xóa
               </button>
@@ -1414,7 +1407,7 @@ function ClassesTab({ course }: { course: Course }) {
                       {inherited ? "" : " (override)"}
                     </span>
                   ) : (
-                    <span className="text-ink-300">—</span>
+                    <span className="text-ink-500">—</span>
                   )}
                 </td>
                 <td className={cn(cellClassName, "text-ink-500")}>

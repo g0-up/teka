@@ -67,7 +67,7 @@ export function UnsavedScoresGuard({
             type="button"
             variant="ghost"
             size="sm"
-            className="text-coral-500"
+            className="text-coral-600"
             disabled={pending}
             onClick={onDiscard}
           >

@@ -81,7 +81,7 @@ export function ScheduleSlotsEditor({
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((_, i) => i !== index))}
-                  className="ml-auto px-1.5 py-1 text-[12.5px] font-extrabold text-coral-400 hover:text-coral-600"
+                  className="ml-auto px-1.5 py-1 text-[12.5px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
                 >
                   Xóa
                 </button>

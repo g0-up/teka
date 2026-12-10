@@ -45,7 +45,7 @@ const NO_TEMPLATE = "none";
 /** Stands for a stored version whose template has been deleted. */
 const ORPHAN_TEMPLATE = "orphan";
 
-const hintClassName = "text-[12px] text-ink-400";
+const hintClassName = "text-[12px] text-ink-500";
 
 export type CourseDialogProps = {
   open: boolean;

@@ -431,7 +431,7 @@ function StageRow({
             aria-label={`Xoá chặng ${stage.name}`}
             className={cn(
               stepButtonClassName,
-              "text-coral-400 hover:border-coral-300 hover:bg-coral-100",
+              "text-coral-600 hover:border-coral-300 hover:bg-coral-100",
             )}
             onClick={() => setDeleting(true)}
           >

@@ -116,7 +116,7 @@ export function ScheduleRowsEditor({
               <p
                 id={errorId}
                 role="alert"
-                className="mt-1.5 text-[12.5px] font-bold text-coral-500"
+                className="mt-1.5 text-[12.5px] font-bold text-coral-600"
               >
                 {error.message}
               </p>

@@ -205,7 +205,7 @@ export function CoursesPage() {
                     className={cn(
                       cellClassName,
                       "font-extrabold",
-                      course.classes_running > 0 ? "text-mint-600" : "text-ink-300",
+                      course.classes_running > 0 ? "text-mint-600" : "text-ink-500",
                     )}
                   >
                     {course.classes_running > 0 ? `${course.classes_running} lớp` : "—"}
