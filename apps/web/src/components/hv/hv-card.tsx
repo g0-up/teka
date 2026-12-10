@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 export type HvCardVariant = "raised" | "flat" | "sunken";
 export type HvCardPadding = "none" | "sm" | "md" | "lg";
+/** Elements a card may render as, so a card keeps its section or list semantics. */
+export type HvCardElement = "div" | "section" | "ul";
 
 const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
   variants: {
@@ -16,8 +18,10 @@ const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
     padding: {
       // Edge-to-edge content such as a table. `overflow-clip` trims it to the
       // rounded corners without making the card a scroll container, so a
-      // `sticky` descendant still sticks to the viewport.
-      none: "overflow-clip p-0",
+      // `sticky` descendant still sticks to the viewport. The clip would cut
+      // the outer focus ring of an `HvTableScroll` filling the card, so that
+      // region draws its ring inside instead.
+      none: "overflow-clip p-0 [&_[role=region]:focus-visible]:ring-inset",
       sm: "p-[var(--space-3)]",
       md: "p-[var(--pad-card)]",
       lg: "p-[var(--space-6)]",
@@ -37,7 +41,9 @@ const hvCardVariants = cva("rounded-[var(--radius-xl)] bg-white", {
   },
 });
 
-export interface HvCardProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface HvCardProps extends React.HTMLAttributes<HTMLElement> {
+  /** Rendered element. Defaults to "div"; use "section" for a titled card, "ul" for a list card. */
+  as?: HvCardElement;
   /** Surface treatment. Defaults to "raised". */
   variant?: HvCardVariant;
   /** Inner padding scale. Defaults to "md" (20px); "none" for edge-to-edge tables. */
@@ -46,10 +52,22 @@ export interface HvCardProps extends React.HTMLAttributes<HTMLDivElement> {
   interactive?: boolean;
 }
 
-export const HvCard = React.forwardRef<HTMLDivElement, HvCardProps>(
-  ({ className, variant = "raised", padding = "md", interactive = false, ...rest }, ref) => (
-    <div
-      ref={ref}
+export const HvCard = React.forwardRef<HTMLElement, HvCardProps>(
+  (
+    {
+      as: Element = "div",
+      className,
+      variant = "raised",
+      padding = "md",
+      interactive = false,
+      ...rest
+    },
+    ref,
+  ) => (
+    <Element
+      // Each allowed tag is an HTMLElement; the union of their specific ref
+      // types is not assignable from `Ref<HTMLElement>` without this cast.
+      ref={ref as React.Ref<HTMLDivElement & HTMLUListElement>}
       className={cn(hvCardVariants({ variant, padding, interactive }), className)}
       {...rest}
     />

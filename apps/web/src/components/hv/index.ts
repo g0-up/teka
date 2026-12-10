@@ -4,7 +4,7 @@ export { hvButtonVariants } from "./hv-button-variants";
 export type { HvButtonSize, HvButtonVariant } from "./hv-button-variants";
 
 export { HvCard } from "./hv-card";
-export type { HvCardPadding, HvCardProps, HvCardVariant } from "./hv-card";
+export type { HvCardElement, HvCardPadding, HvCardProps, HvCardVariant } from "./hv-card";
 
 export { HvPageHeader } from "./hv-page-header";
 export type { HvPageHeaderBack, HvPageHeaderLevel, HvPageHeaderProps } from "./hv-page-header";
