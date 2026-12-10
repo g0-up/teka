@@ -1,6 +1,7 @@
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 
 import { HvBadge, HvStateBlock, HvTableScroll } from "@/components/hv";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn } from "@/lib/utils";
 
 import type { ClassShift } from "../api/classes-api";
@@ -46,8 +47,7 @@ export function ClassTable({
   emptyLabel,
 }: ClassTableProps) {
   // Detail pages return here with the list's filters intact.
-  const location = useLocation();
-  const backState = { from: location.pathname + location.search };
+  const backState = useBackState();
   // An empty row inside the wide table would sit off-screen on a phone.
   if (classes.length === 0 && emptyLabel) return <HvStateBlock state="empty" title={emptyLabel} />;
 

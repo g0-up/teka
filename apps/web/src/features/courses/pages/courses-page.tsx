@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import {
@@ -12,6 +12,7 @@ import {
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatMoney } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
@@ -67,8 +68,7 @@ function stageNamesByCourse(paths: LearningPath[]): Map<string, string[]> {
 export function CoursesPage() {
   const navigate = useNavigate();
   // Detail pages return here with the list's filters intact.
-  const location = useLocation();
-  const backState = { from: location.pathname + location.search };
+  const backState = useBackState();
   const [searchParams, setSearchParams] = useSearchParams();
   const status: StatusFilter = statusFilterSchema.parse(searchParams.get("status") ?? undefined);
   const { has, isResolved } = useCenterContext();

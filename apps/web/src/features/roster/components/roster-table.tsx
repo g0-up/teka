@@ -1,6 +1,7 @@
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 
 import { HvBadge, HvButton, HvCard, HvTableScroll } from "@/components/hv";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatPhoneLocal } from "@/lib/utils";
 
 import type { Student } from "../schemas/roster-schemas";
@@ -50,8 +51,7 @@ export function RosterTable({
   onAnonymize,
 }: RosterTableProps) {
   // Detail pages return here with the list's filters intact.
-  const location = useLocation();
-  const backState = { from: location.pathname + location.search };
+  const backState = useBackState();
   const isUnenrolled = variant === "unenrolled";
   const showEnrollmentColumns = variant !== "all";
 

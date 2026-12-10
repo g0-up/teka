@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { HvBadge, HvButton, HvCard } from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
 import { useContactMonthlyBalances, useContactsInfinite } from "../hooks/use-contacts";
@@ -37,8 +38,7 @@ interface ContactsTabProps {
  */
 export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: ContactsTabProps) {
   // Detail pages return here with the list's filters intact.
-  const location = useLocation();
-  const backState = { from: location.pathname + location.search };
+  const backState = useBackState();
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const rawMonth = searchParams.get("month") ?? "";

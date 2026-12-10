@@ -1,9 +1,10 @@
 import { RefreshCwIcon } from "lucide-react";
 import { useCallback, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { HvButton, HvNotice, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { localTodayIso } from "@/lib/utils";
 
 import type { ListClassesParams } from "../api/classes-api";
@@ -28,8 +29,7 @@ import { canWriteClass } from "../lib/class-permissions";
 export function ClassListPage() {
   const navigate = useNavigate();
   // Detail pages return here with the list's filters intact.
-  const location = useLocation();
-  const backState = { from: location.pathname + location.search };
+  const backState = useBackState();
   const { has, isOwner } = useCenterContext();
   const canCreate = has("classes.create");
   const [searchParams, setSearchParams] = useSearchParams();

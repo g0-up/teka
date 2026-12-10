@@ -1,7 +1,8 @@
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 
 import { HvNotice, HvStateBlock, HvTableScroll } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatPhoneLocal } from "@/lib/utils";
 
 import { useEnrollmentsList } from "../hooks/use-enrollments";
@@ -20,8 +21,7 @@ const cellClassName = "border-t border-line-100 px-[18px] py-[11px]";
  */
 export function ClassStudentsTab({ klass }: { klass: Class }) {
   // The student page links back here, to this class tab.
-  const location = useLocation();
-  const backState = { from: location.pathname + location.search };
+  const backState = useBackState();
   const { has, isOwner } = useCenterContext();
   const enrollments = useEnrollmentsList({ class_id: klass.id, active: true, per_page: 100 });
   const canReadStudents = has("students.list");
