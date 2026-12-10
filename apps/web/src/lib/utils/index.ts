@@ -1,5 +1,6 @@
 export { cn } from "./cn";
 export { copyToClipboard } from "./copy-to-clipboard";
+export { addDaysIso, localIsoDate, localTodayIso, shiftMonth } from "./dates";
 export {
   formatDateTime,
   formatDayMonth,

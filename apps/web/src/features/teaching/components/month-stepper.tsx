@@ -1,6 +1,5 @@
 import { HvIcon } from "@/components/hv";
-
-import { shiftMonth } from "../lib/classbook-stats";
+import { shiftMonth } from "@/lib/utils";
 
 interface MonthStepperProps {
   /** "YYYY-MM". */

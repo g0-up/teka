@@ -6,7 +6,7 @@ import { useCurrentPeriod } from "@/features/billing";
 import { formatScheduleSummary, useClassesList, type Class } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import type { Session } from "@/features/sessions";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatMoney, localTodayIso } from "@/lib/utils";
 
 import { useClassPeriodSessions, useClassStudentCounts } from "../hooks/use-dashboard";
 
@@ -62,7 +62,7 @@ function ClassOverviewCard({
         ) : null}
       </div>
       <p className="mt-[2px] text-[13px] text-ink-500">
-        {formatScheduleSummary(cls.schedules, new Date().toISOString().slice(0, 10))} ·{" "}
+        {formatScheduleSummary(cls.schedules, localTodayIso())} ·{" "}
         {formatMoney(cls.default_unit_price)}/buổi
       </p>
       <div className="mt-3 flex gap-[14px] text-[13.5px] text-ink-700">

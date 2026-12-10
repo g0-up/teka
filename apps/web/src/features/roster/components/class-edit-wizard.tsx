@@ -10,7 +10,7 @@ import { useCenterContext } from "@/features/center";
 import { useMemberDirectory } from "@/features/tasks";
 import { ApiError } from "@/lib/api/errors";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { cn } from "@/lib/utils";
+import { cn, localTodayIso } from "@/lib/utils";
 
 import { MoneyInput } from "./money-input";
 import { ScheduleRowsEditor, type ScheduleRowError } from "./schedule-rows-editor";
@@ -29,8 +29,6 @@ import {
   type ScheduleRowInput,
   type StudyMode,
 } from "../schemas/roster-schemas";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 const SECTIONS = [
   { id: "info", label: "Thông tin lớp học" },
@@ -109,7 +107,7 @@ function toWizardDefaults(klass: Class): ClassWizardInput {
     study_mode: klass.study_mode,
     start_date: klass.start_date,
     end_date: klass.end_date ?? "",
-    slots: activeScheduleRows(klass.schedules, today()),
+    slots: activeScheduleRows(klass.schedules, localTodayIso()),
     room: klass.room,
     teacher_id: "",
     note: klass.note ?? "",
@@ -339,13 +337,13 @@ export function ClassEditWizard({
     const source = otherClasses.find(
       (item) =>
         item.course?.id === values.course_id &&
-        activeScheduleRows(item.schedules, today()).length > 0,
+        activeScheduleRows(item.schedules, localTodayIso()).length > 0,
     );
     if (!source) {
       hvToast("Chưa có lớp nào của khóa để sao chép lịch");
       return;
     }
-    applyRows(activeScheduleRows(source.schedules, today()));
+    applyRows(activeScheduleRows(source.schedules, localTodayIso()));
   }
 
   async function findFree(kind: "room" | "teacher") {
@@ -412,7 +410,7 @@ export function ClassEditWizard({
   const submit = form.handleSubmit(
     async (submitted) => {
       if (!canWrite) return;
-      const result = await save(submitted, today());
+      const result = await save(submitted, localTodayIso());
       if (result.ok) {
         hvToast("Đã lưu thay đổi", { variant: "success" });
         onOpenChange(false);

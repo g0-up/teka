@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router";
 
 import { HvButton, HvNotice, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { localTodayIso } from "@/lib/utils";
 
 import type { ListClassesParams } from "../api/classes-api";
 import { ClassDialog } from "../components/class-dialog";
@@ -33,7 +34,7 @@ export function ClassListPage() {
   const creating = canCreate && searchParams.get("create") === "1";
   const [editingId, setEditingId] = useState<string | null>(null);
   const { view, q, weekday, shift, set } = useClassListUrlState();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
 
   const params: ListClassesParams = { status: "all", per_page: 100 };
   if (isClassPhaseView(view)) {

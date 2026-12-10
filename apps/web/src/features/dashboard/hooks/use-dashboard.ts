@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import type { Period } from "@/features/billing";
 import { listStudents, studentsKeys, type Class } from "@/features/roster";
 import { listClassSessions, sessionsKeys } from "@/features/sessions";
+import { localTodayIso } from "@/lib/utils";
 
 import { getPendingSessions, getPeriodPreview } from "../api/dashboard-api";
 
@@ -58,7 +59,7 @@ export function useClassStudentCounts(classes: Class[]) {
  * dashboard never shows.
  */
 export function useClassPeriodSessions(classes: Class[], period: Period | undefined) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const to = period && period.period_end < today ? period.period_end : today;
   return useQueries({
     queries: classes.map((cls) => ({

@@ -8,6 +8,7 @@ import { useCenterContext } from "@/features/center";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { ColumnId, DropTarget, TaskId } from "@/lib/kanban";
 import { useKanban } from "@/lib/kanban";
+import { localTodayIso } from "@/lib/utils";
 
 import type { GetBoardParams } from "../api/tasks-api";
 import { BoardDesktop } from "../components/board-desktop";
@@ -21,7 +22,6 @@ import { useMemberDirectory } from "../hooks/use-member-directory";
 import { useTaskBoard } from "../hooks/use-task-board";
 import { useTasksDataSource, type AppColumn, type AppTask } from "../hooks/use-tasks-data-source";
 import { isFiltering } from "../lib/board-filters";
-import { localIsoDate } from "../lib/due-state";
 import { kanbanErrorToastMessage } from "../lib/map-api-error";
 import type { BoardCounts } from "../schemas/task-schemas";
 
@@ -76,7 +76,7 @@ export function TaskBoardPage() {
   const canDelete = has("tasks.delete");
   const canManageBoard = has("tasks.manage_board");
 
-  const today = localIsoDate(new Date());
+  const today = localTodayIso();
   const urlState = useBoardUrlState();
   // A teacher without `tasks.view_all` never sees the filter bar, so their
   // board query stays a plain `{ today }` — one cache entry, not one per

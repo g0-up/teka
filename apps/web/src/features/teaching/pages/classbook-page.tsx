@@ -11,7 +11,7 @@ import {
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { canWriteClass, useClassesList, useEnrollmentsList } from "@/features/roster";
-import { formatSessionDate } from "@/lib/utils";
+import { formatSessionDate, localTodayIso } from "@/lib/utils";
 
 import { ClassKpiStrip, type ClassKpi } from "../components/class-kpi-strip";
 import { ClassSelect } from "../components/class-select";
@@ -28,7 +28,6 @@ import {
   parseMonthParam,
   retentionStat,
   scoredStudentCount,
-  todayIso,
 } from "../lib/classbook-stats";
 import { downloadCsv, type CsvCell } from "../lib/csv";
 import { SESSION_COST_VND, type TeachingState } from "../lib/teaching-store";
@@ -67,7 +66,7 @@ const viewOptions: HvSegmentedOption<ClassbookView>[] = [
 export function ClassbookPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const today = todayIso();
+  const today = localTodayIso();
   const activeClassId = searchParams.get("class_id") ?? "";
   const month = parseMonthParam(searchParams.get("month"), today);
   const [view, setView] = useState<ClassbookView>("sessions");

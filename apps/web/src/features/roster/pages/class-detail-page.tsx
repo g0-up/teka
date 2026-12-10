@@ -4,6 +4,7 @@ import { z } from "zod";
 import { HvSegmented, HvStateBlock, type HvSegmentedOption } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
+import { localTodayIso } from "@/lib/utils";
 
 import { ClassChatPanel } from "../components/class-chat-panel";
 import { ClassDetailHeader } from "../components/class-detail-header";
@@ -39,7 +40,7 @@ export function ClassDetailPage() {
   const tab: Tab = tabSchema.parse(searchParams.get("tab") ?? undefined);
   const { isOwner, has } = useCenterContext();
   const klass = useClass(id);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
 
   function setEdit(open: boolean) {
     const params = new URLSearchParams(searchParams);

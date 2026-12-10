@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { HvButton, HvModal, HvSelect, type HvSelectOption, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { useClassesList } from "../hooks/use-classes";
 import { useCreateEnrollment } from "../hooks/use-enrollments";
@@ -26,8 +26,6 @@ interface EnrollStudentDialogProps {
   onLater?: () => void;
   onSuccess?: (enrollment: Enrollment) => void;
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** The known student being enrolled, echoed back so the teacher can't mix children up. */
 function StudentChip({ student }: { student: Student }) {
@@ -57,7 +55,7 @@ function StudentChip({ student }: { student: Student }) {
  */
 export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
   const { open, onOpenChange, studentId, stepBadge, onLater, onSuccess } = props;
-  const [startedOn, setStartedOn] = useState(today());
+  const [startedOn, setStartedOn] = useState(localTodayIso());
   const [pickedClass, setPickedClass] = useState<Class | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +67,7 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
    */
   function handleOpenChange(next: boolean) {
     if (!next) {
-      setStartedOn(today());
+      setStartedOn(localTodayIso());
       setPickedClass(undefined);
       setError(null);
     }
@@ -82,7 +80,7 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
   const classSelectOptions: HvSelectOption[] = classOptions.map((klass) => ({
     value: klass.id,
     label: klass.name,
-    meta: `${formatScheduleSummary(klass.schedules, today())} · ${formatMoney(klass.default_unit_price)}/buổi`,
+    meta: `${formatScheduleSummary(klass.schedules, localTodayIso())} · ${formatMoney(klass.default_unit_price)}/buổi`,
   }));
 
   const createMutation = useCreateEnrollment();

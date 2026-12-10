@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { HvButton, HvModal, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { useCreateEnrollment, useEnrollableStudents } from "../hooks/use-enrollments";
 import { enrollmentCreateInputSchema } from "../schemas/roster-schemas";
@@ -16,8 +16,6 @@ interface EnrollExistingStudentDialogProps {
   klass: Class;
   onSuccess?: (enrollment: Enrollment) => void;
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * `POST /enrollments` for one known class picking an existing student —
@@ -32,7 +30,7 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [picked, setPicked] = useState<EnrollableStudent | undefined>(undefined);
-  const [startedOn, setStartedOn] = useState(today());
+  const [startedOn, setStartedOn] = useState(localTodayIso());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -46,7 +44,7 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
       setQuery("");
       setDebouncedQuery("");
       setPicked(undefined);
-      setStartedOn(today());
+      setStartedOn(localTodayIso());
       setError(null);
     }
     onOpenChange(next);

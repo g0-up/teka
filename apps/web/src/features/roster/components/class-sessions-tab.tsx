@@ -9,10 +9,10 @@ import {
   HvTableScroll,
 } from "@/components/hv";
 import { listClassSessions, sessionsKeys, type Session } from "@/features/sessions";
-import { cn } from "@/lib/utils";
+import { addDaysIso, cn } from "@/lib/utils";
 
 import { useClassProgram, useClassProgramLessons } from "../hooks/use-class-program";
-import { addDays, isScheduledSession, OPEN_ENDED_HORIZON_DAYS } from "../lib/class-sessions";
+import { isScheduledSession, OPEN_ENDED_HORIZON_DAYS } from "../lib/class-sessions";
 import { formatFullDate, formatWeekday } from "../lib/roster-format";
 import type { Class } from "../schemas/roster-schemas";
 
@@ -50,7 +50,7 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
   const lessons = useClassProgramLessons(klass.id, Boolean(program.data));
   const window = {
     from: klass.start_date,
-    to: klass.end_date ?? addDays(today, OPEN_ENDED_HORIZON_DAYS),
+    to: klass.end_date ?? addDaysIso(today, OPEN_ENDED_HORIZON_DAYS),
     readonly: true,
   };
   const result = useQuery({

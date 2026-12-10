@@ -6,7 +6,7 @@ import { HvButton, HvModal, HvSelect, type HvSelectOption, hvToast } from "@/com
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { AllocationEditor, type AllocationLine } from "./allocation-editor";
 import { MoneyField } from "./money-field";
@@ -36,16 +36,12 @@ const methodOptions: HvSelectOption[] = (Object.keys(methodLabels) as PaymentMet
   (method) => ({ value: method, label: methodLabels[method] }),
 );
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function toDefaultValues(contactId: string): RecordPaymentInput {
   return {
     contact_id: contactId,
     amount: 0,
     method: "cash",
-    received_on: today(),
+    received_on: localTodayIso(),
     reference_code: "",
     note: "",
   };

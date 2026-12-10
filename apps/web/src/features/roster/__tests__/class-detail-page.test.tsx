@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
+import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
@@ -32,14 +33,6 @@ function renderPage(route = `/classes/${classWithSchedule.id}`) {
 const memberCenterHandler = http.get(`${API_URL}/centers/me`, () =>
   HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: ["classes.read"] })),
 );
-
-const todayIso = () => new Date().toISOString().slice(0, 10);
-
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 describe("ClassDetailPage", () => {
   beforeEach(() => {
@@ -378,7 +371,7 @@ describe("ClassDetailPage", () => {
         ),
       ).toBeInTheDocument();
       expect(seen[0]!.get("from")).toBe("2026-01-05");
-      expect(seen[0]!.get("to")).toBe(addDays(todayIso(), 90));
+      expect(seen[0]!.get("to")).toBe(addDaysIso(localTodayIso(), 90));
       expect(seen[0]!.get("readonly")).toBe("true");
     });
 

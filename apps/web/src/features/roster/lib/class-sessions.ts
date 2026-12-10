@@ -5,12 +5,6 @@ import type { Schedule } from "../schemas/roster-schemas";
 /** How far past today an open-ended class is materialised. */
 export const OPEN_ENDED_HORIZON_DAYS = 90;
 
-export function addDays(isoDate: string, days: number): string {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 /**
  * Whether a session matches a schedule row effective on its date — i.e. it
  * was generated from the weekly timetable rather than added by hand.

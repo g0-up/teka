@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import type { Class } from "@/features/roster";
 import type { AttendanceSummary, Session } from "@/features/sessions";
+import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 
 import type { AttendanceRow, ConfirmAttendanceInput } from "../schemas/attendance-schemas";
@@ -13,9 +14,7 @@ import type { AttendanceRow, ConfirmAttendanceInput } from "../schemas/attendanc
  * failing) as real time moves on.
  */
 function daysAgo(count: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - count);
-  return date.toISOString().slice(0, 10);
+  return addDaysIso(localTodayIso(), -count);
 }
 
 // --- Fixtures ---

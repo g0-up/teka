@@ -6,6 +6,7 @@ import { HvButton, HvModal, HvSelect } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
+import { localTodayIso } from "@/lib/utils";
 
 import { MoneyInput } from "./money-input";
 import { ClassEditWizard } from "./class-edit-wizard";
@@ -22,12 +23,10 @@ export type ClassDialogProps =
   | { mode?: "create"; open: boolean; onOpenChange: (open: boolean) => void }
   | { mode: "edit"; classId: string; open: boolean; onOpenChange: (open: boolean) => void };
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 function toCreateDefaults(): ClassDialogInput {
   return {
     name: "",
-    start_date: today(),
+    start_date: localTodayIso(),
     end_date: "",
     default_unit_price: 0,
     slots: [emptySlot()],

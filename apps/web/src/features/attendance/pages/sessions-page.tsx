@@ -3,7 +3,7 @@ import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "r
 
 import { HvCard } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
-import { cn } from "@/lib/utils";
+import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
   ClassFilterBar,
   ClassPickerPills,
@@ -14,7 +14,7 @@ import {
 import { MonthCalendarModal } from "../components/month-calendar-modal";
 import { SessionListItem } from "../components/session-list-item";
 import { SessionTrioPicker } from "../components/session-trio-picker";
-import { addDaysIso, bySessionOrder, monthOf, resolveAnchor, todayIso } from "../lib/session-dates";
+import { bySessionOrder, monthOf, resolveAnchor } from "../lib/session-dates";
 
 /**
  * Half-width of the session window queried around the anchor. Wide enough
@@ -55,7 +55,7 @@ export function SessionsPage() {
   // The query window is centered here, not on the anchor: recentering happens
   // only in navigation handlers (arrow/calendar taps at a window edge), never
   // during render, so a widening window can't feed back into itself.
-  const [windowCenter, setWindowCenter] = useState(todayIso);
+  const [windowCenter, setWindowCenter] = useState(localTodayIso);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   const { data: classesPage } = useClassesList({ status: "active", per_page: 100 });
@@ -83,7 +83,7 @@ export function SessionsPage() {
     to: addDaysIso(windowCenter, WINDOW_RADIUS_DAYS),
   });
   const allSessions = sessions ?? [];
-  const todayStr = todayIso();
+  const todayStr = localTodayIso();
 
   const unconfirmedPast = allSessions
     .filter(

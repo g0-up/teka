@@ -17,7 +17,7 @@ import {
 import { formatScheduleSummary, useClassesList } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime, localTodayIso } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
 import {
@@ -1355,7 +1355,7 @@ function ClassesTab({ course }: { course: Course }) {
     has("library.read") ? course.default_template?.template_id : undefined,
   );
   const byClass = versionByClass(versions.data ?? []);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
 
   if (list.isPending) {
     return <HvStateBlock state="loading" title="Đang tải lớp của khóa" />;

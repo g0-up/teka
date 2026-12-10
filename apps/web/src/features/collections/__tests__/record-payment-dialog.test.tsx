@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
 import { API_URL, fail } from "@/test/msw/handlers";
@@ -39,10 +39,20 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   useAuthStore.getState().clearSession();
 });
 
 describe("RecordPaymentDialog", () => {
+  it("defaults the received date to the local day in the early morning, while the UTC day lags behind", () => {
+    // Only Date is faked so msw keeps its real timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T06:30:00+07:00"));
+    renderDialog();
+
+    expect(screen.getByLabelText("Ngày thu")).toHaveValue("2026-12-01");
+  });
+
   it("blocks the reallocation submit while the edited allocation sum mismatches the payment amount, and enables it once the sum matches again", async () => {
     const user = userEvent.setup();
     renderDialog();

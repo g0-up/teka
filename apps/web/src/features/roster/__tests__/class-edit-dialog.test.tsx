@@ -31,15 +31,14 @@ function classWithStaffRoles(roles: string[]) {
   );
 }
 
-/** Matches the page's `today()` (UTC ISO date). */
-const todayIso = () => new Date().toISOString().slice(0, 10);
-
-function dayBefore(date: string): string {
-  const parsed = new Date(`${date}T00:00:00`);
-  parsed.setDate(parsed.getDate() - 1);
-  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(
-    parsed.getDate(),
-  ).padStart(2, "0")}`;
+/**
+ * Freezes the clock at 05:30 on 2026-12-01 in UTC+7, when the UTC day is still
+ * 2026-11-30: schedule changes must apply from the user's local day. Only Date
+ * is faked so msw and userEvent keep their real timers.
+ */
+function freezeEarlyMorning() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T05:30:00+07:00"));
 }
 
 function renderWizard(onOpenChange = () => undefined) {
@@ -81,6 +80,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   useAuthStore.getState().clearSession();
 });
 
@@ -168,6 +168,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
   });
 
   it("saves info, room and a changed time, closing the old schedule row", async () => {
+    freezeEarlyMorning();
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     renderWizard(onOpenChange);
@@ -195,13 +196,13 @@ describe("ClassDialog edit mode (class wizard)", () => {
     // Close-and-replace: the old row stays, closed yesterday; the new one starts today.
     expect(saved?.schedules).toHaveLength(2);
     const closed = saved?.schedules.find((s) => s.id === classSchedule.id);
-    expect(closed?.effective_to).toBe(dayBefore(todayIso()));
+    expect(closed?.effective_to).toBe("2026-11-30");
     const replacement = saved?.schedules.find((s) => s.id !== classSchedule.id);
     expect(replacement).toMatchObject({
       weekday: 2,
       start_time: "19:30",
       duration_min: 90,
-      effective_from: todayIso(),
+      effective_from: "2026-12-01",
     });
   });
 
@@ -243,6 +244,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
   });
 
   it("switches to self-paced study and retires the timetable", async () => {
+    freezeEarlyMorning();
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     renderWizard(onOpenChange);
@@ -262,7 +264,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     const saved = savedClass();
     expect(saved?.study_mode).toBe("self_paced");
     expect(saved?.schedules.find((s) => s.id === classSchedule.id)?.effective_to).toBe(
-      dayBefore(todayIso()),
+      "2026-11-30",
     );
   });
 

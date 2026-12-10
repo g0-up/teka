@@ -1,12 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
 import type { Class, Schedule } from "@/features/roster";
 import type { Session } from "@/features/sessions";
-import { formatSessionDate } from "@/lib/utils";
+import { formatSessionDate, localTodayIso } from "@/lib/utils";
 import { API_URL, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
@@ -292,7 +292,7 @@ describe("SessionsPage", () => {
     const sessionToday: Session = {
       ...sessionUnconfirmedPast,
       id: "91000000-0000-4000-8000-000000000009",
-      session_date: new Date().toISOString().slice(0, 10),
+      session_date: localTodayIso(),
     };
     server.use(
       http.get(`${API_URL}/classes/:classId/sessions`, () =>
@@ -310,6 +310,46 @@ describe("SessionsPage", () => {
     // Today's pending session reads as overdue-style "chưa điểm danh".
     expect(centerCard).toHaveTextContent("Chưa điểm danh");
     expect(screen.getByRole("button", { name: "Buổi kế tiếp" })).toBeEnabled();
+  });
+
+  it("anchors to today's session in the early morning, before the UTC day turns over", async () => {
+    // 06:00 in UTC+7 is still the previous day in UTC: a UTC "today" would
+    // anchor on yesterday's session instead. Only Date is faked so msw keeps
+    // its real timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T06:00:00+07:00"));
+    const sessionYesterday: Session = {
+      ...sessionUnconfirmedPast,
+      id: "91000000-0000-4000-8000-000000000010",
+      session_date: "2026-11-30",
+    };
+    const sessionToday: Session = {
+      ...sessionUnconfirmedPast,
+      id: "91000000-0000-4000-8000-000000000011",
+      session_date: "2026-12-01",
+    };
+    const sessionLater: Session = {
+      ...sessionUpcoming,
+      id: "91000000-0000-4000-8000-000000000012",
+      session_date: "2026-12-03",
+    };
+    server.use(
+      http.get(`${API_URL}/classes/:classId/sessions`, () =>
+        HttpResponse.json(ok([sessionYesterday, sessionToday, sessionLater])),
+      ),
+    );
+    try {
+      renderSessionsPage();
+
+      expect(await screen.findByText("HÔM NAY")).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: new RegExp(formatSessionDate("2026-12-01")) }),
+      ).toHaveTextContent("Chưa điểm danh");
+      expect(screen.getByRole("button", { name: "Buổi trước" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Buổi kế tiếp" })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("steps the anchor back one session with the previous arrow", async () => {
