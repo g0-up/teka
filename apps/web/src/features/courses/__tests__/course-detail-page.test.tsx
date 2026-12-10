@@ -8,9 +8,11 @@ import {
   getLibraryStore,
   libraryHandlers,
   resetLibraryStore,
+  versionToan6Draft,
 } from "@/features/library/__tests__/library-handlers";
 import { API_URL, fail, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { CourseDetailPage } from "../pages/course-detail-page";
@@ -411,9 +413,11 @@ describe("CourseDetailPage", () => {
       "true",
     );
 
-    const templates = screen.getByRole("combobox", { name: "Chương trình mẫu" });
-    await within(templates).findByRole("option", { name: "Toán 6 cơ bản" });
-    await user.selectOptions(templates, "Toán 6 cơ bản");
+    // The picker stays disabled until the template list has loaded.
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Chương trình mẫu" })).toBeEnabled(),
+    );
+    await pickOption(user, screen, "Chương trình mẫu", "Toán 6 cơ bản");
     await user.click(await screen.findByRole("button", { name: "Gắn v1" }));
 
     expect(await screen.findByText("Đã gắn chương trình mẫu")).toBeInTheDocument();
@@ -432,14 +436,48 @@ describe("CourseDetailPage", () => {
     await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
 
     const picker = screen.getByRole("combobox", { name: "Phiên bản mặc định cho khóa" });
-    const draft = await within(picker).findByRole("option", {
-      name: "v2 — Bản nháp (không thể gắn)",
-    });
-    expect(within(picker).getByRole("option", { name: "v1 — Đã phát hành" })).toBeInTheDocument();
+    await waitFor(() => expect(picker).toHaveTextContent("v1 — Đã phát hành"));
+    await user.click(picker);
+    const draft = await screen.findByRole("option", { name: "v2 — Bản nháp (không thể gắn)" });
+    expect(screen.getByRole("option", { name: "v1 — Đã phát hành" })).toBeInTheDocument();
 
-    await user.selectOptions(picker, draft);
+    await user.click(draft);
     expect(await screen.findByText("v2 còn nháp — kích hoạt trước khi gắn")).toBeInTheDocument();
     expect(stored().default_template_version_id).toBe(courseToan6.default_template_version_id);
+  });
+
+  it("binds the published version picked in setup and sends its id", async () => {
+    const user = userEvent.setup();
+    getLibraryStore().versions.find((version) => version.id === versionToan6Draft.id)!.status =
+      "published";
+    const sent: Promise<unknown>[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      if (request.method === "PUT" && request.url.endsWith(`/courses/${courseToan6.id}`)) {
+        sent.push(request.clone().json());
+      }
+    };
+    server.events.on("request:start", onRequest);
+    try {
+      renderPage(`/courses/${courseToan6.id}?tab=setup`);
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 nền tảng" });
+
+      const picker = screen.getByRole("combobox", { name: "Phiên bản mặc định cho khóa" });
+      await waitFor(() => expect(picker).toHaveTextContent("v1 — Đã phát hành"));
+      // Re-picking the bound version is a no-op, not a write.
+      await pickOption(user, screen, "Phiên bản mặc định cho khóa", "v1 — Đã phát hành");
+      await pickOption(user, screen, "Phiên bản mặc định cho khóa", "v2 — Đã phát hành");
+
+      expect(
+        await screen.findByText("Khóa dùng v2 — lớp đang chạy giữ phiên bản cũ"),
+      ).toBeInTheDocument();
+      const bodies = (await Promise.all(sent)) as { default_template_version_id: string }[];
+      expect(bodies.map((body) => body.default_template_version_id)).toEqual([
+        versionToan6Draft.id,
+      ]);
+      expect(stored().default_template_version_id).toBe(versionToan6Draft.id);
+    } finally {
+      server.events.removeListener("request:start", onRequest);
+    }
   });
 
   it("reports a default version that was archived since it was chosen", async () => {

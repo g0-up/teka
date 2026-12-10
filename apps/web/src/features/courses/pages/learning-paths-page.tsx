@@ -21,14 +21,7 @@ import { StageDialog } from "../components/stage-dialog";
 import { StatusFilterBar, type StatusFilterOption } from "../components/status-filter-bar";
 import { useDeleteStage, usePathsList, useReorderStages } from "../hooks/use-paths";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
-import {
-  cellClassName,
-  dashedAddClassName,
-  headCellClassName,
-  mintActionClassName,
-  skyActionClassName,
-  tableCardClassName,
-} from "../lib/table-classes";
+import { cellClassName, headCellClassName, tableCardClassName } from "../lib/table-classes";
 import { pathStatusSchema, type LearningPath, type Stage } from "../schemas/paths-schemas";
 
 type StatusFilter = "all" | z.infer<typeof pathStatusSchema>;
@@ -42,8 +35,12 @@ const filters: readonly StatusFilterOption<StatusFilter>[] = [
   { value: "archived", label: pathStatusLabel.archived },
 ];
 
-const stepButtonClassName =
-  "flex size-[30px] items-center justify-center rounded-[10px] border-[1.5px] border-line-200 bg-white font-extrabold text-ink-500 hover:border-mint-400 disabled:cursor-not-allowed disabled:opacity-40";
+/** Dashed pill/box for the inline "+ add" affordances of the stage list. */
+const dashedAddClassName =
+  "border-dashed border-line-300 bg-transparent font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50 disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Square icon variant of the outline row action (reorder and delete a stage). */
+const stepButtonClassName = "w-8 px-0 text-[14px]";
 
 /** Distinct courses across the path's stages — a course may sit in two stages. */
 function courseCount(path: LearningPath): number {
@@ -161,9 +158,9 @@ export function LearningPathsPage() {
                       <td className={cellClassName}>
                         <div className="flex justify-end gap-1">
                           {canEdit ? (
-                            <button
-                              type="button"
-                              className={skyActionClassName}
+                            <HvButton
+                              variant="outline"
+                              size="xs"
                               aria-label={`Sửa ${path.name}`}
                               onClick={(event) => {
                                 event.stopPropagation();
@@ -171,11 +168,11 @@ export function LearningPathsPage() {
                               }}
                             >
                               Sửa
-                            </button>
+                            </HvButton>
                           ) : null}
-                          <button
-                            type="button"
-                            className={mintActionClassName}
+                          <HvButton
+                            variant="outline"
+                            size="xs"
                             aria-expanded={expanded}
                             aria-label={`${expanded ? "Thu gọn" : "Quản lý chặng"} ${path.name}`}
                             onClick={(event) => {
@@ -184,7 +181,7 @@ export function LearningPathsPage() {
                             }}
                           >
                             {expanded ? "Thu gọn ▴" : "Quản lý chặng ▾"}
-                          </button>
+                          </HvButton>
                         </div>
                       </td>
                     </tr>
@@ -385,36 +382,36 @@ function StageRow({
       </div>
       {canEdit ? (
         <div className="flex gap-1">
-          <button
-            type="button"
+          <HvButton
+            variant="outline"
+            size="xs"
             className={stepButtonClassName}
             aria-label={`Đưa ${stage.name} lên`}
             disabled={isFirst || moving}
             onClick={onMoveUp}
           >
             ↑
-          </button>
-          <button
-            type="button"
+          </HvButton>
+          <HvButton
+            variant="outline"
+            size="xs"
             className={stepButtonClassName}
             aria-label={`Đưa ${stage.name} xuống`}
             disabled={isLast || moving}
             onClick={onMoveDown}
           >
             ↓
-          </button>
-          <button
-            type="button"
+          </HvButton>
+          <HvButton
+            variant="danger-outline"
+            size="xs"
             title="Xoá chặng"
             aria-label={`Xoá chặng ${stage.name}`}
-            className={cn(
-              stepButtonClassName,
-              "text-coral-600 hover:border-coral-300 hover:bg-coral-100",
-            )}
+            className={stepButtonClassName}
             onClick={() => setDeleting(true)}
           >
             ×
-          </button>
+          </HvButton>
         </div>
       ) : null}
 

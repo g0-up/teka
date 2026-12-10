@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvStateBlock, HvTableScroll } from "@/components/hv";
+import { HvBadge, HvButton, HvStateBlock, HvTableScroll } from "@/components/hv";
 import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn } from "@/lib/utils";
 
@@ -13,8 +13,6 @@ import type { Class } from "../schemas/roster-schemas";
 const headCellClassName =
   "whitespace-nowrap bg-cream-200 px-1 py-[10px] text-[11.5px] font-extrabold uppercase tracking-[0.4px] text-ink-500 first:pl-[18px] last:pr-[18px]";
 const cellClassName = "border-t border-line-100 px-1 py-3 first:pl-[18px] last:pr-[18px]";
-const actionClassName =
-  "rounded-[10px] border-[1.5px] border-line-200 px-2.5 py-[5px] text-[12px] font-extrabold";
 
 /** Session dot per shift: morning mint, afternoon sun, evening sky. */
 const shiftDotClassName: Record<ClassShift, string> = {
@@ -160,32 +158,29 @@ export function ClassTable({
                 <td className={cellClassName}>
                   <div className="flex justify-end gap-1">
                     {onEdit && (!canEdit || canEdit(klass)) ? (
-                      <button
-                        type="button"
+                      <HvButton
+                        variant="outline"
+                        size="xs"
                         aria-label={`Sửa lớp ${klass.name}`}
                         onClick={(event) => {
                           event.stopPropagation();
                           onEdit(klass);
                         }}
-                        className={cn(
-                          actionClassName,
-                          "text-ink-500 hover:border-mint-400 hover:text-mint-600",
-                        )}
                       >
                         Sửa
-                      </button>
+                      </HvButton>
                     ) : null}
-                    <button
-                      type="button"
+                    <HvButton
+                      variant="outline"
+                      size="xs"
                       aria-label={`Mở lớp ${klass.name}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         onOpen(klass);
                       }}
-                      className={cn(actionClassName, "text-sky-500 hover:border-sky-300")}
                     >
                       Mở
-                    </button>
+                    </HvButton>
                   </div>
                 </td>
               </tr>

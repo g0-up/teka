@@ -7,6 +7,7 @@ import {
   HvButton,
   HvPageHeader,
   HvSegmented,
+  HvSelect,
   HvStateBlock,
   HvTableScroll,
   HvTabPanel,
@@ -85,10 +86,6 @@ const cardTitleClassName = "font-display text-[19px] font-bold text-ink-900";
 const cardNoteClassName = "text-[12.5px] text-ink-500";
 const linkButtonClassName =
   "cursor-pointer border-none bg-transparent p-0 font-extrabold text-sky-500 hover:text-sky-600";
-const outlineSmallClassName =
-  "rounded-[10px] border-[1.5px] border-line-200 bg-transparent px-2.5 py-[5px] text-[12px] font-extrabold text-ink-500 hover:border-mint-400 hover:text-mint-600";
-const openTemplateClassName =
-  "rounded-[12px] border-[1.5px] border-line-200 bg-transparent px-3 py-[7px] text-[12.5px] font-extrabold text-sky-500 hover:border-sky-300";
 const inputClassName =
   "w-full rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[14.5px] outline-none focus:border-mint-400";
 const fieldLabelClassName = "block text-[13px] font-extrabold text-ink-500";
@@ -228,14 +225,14 @@ function CourseWorkspace({ course }: { course: Course }) {
             <span className="whitespace-nowrap">
               Mã khóa học: <b className="text-ink-900">{course.code}</b>
             </span>
-            <button
-              type="button"
+            <HvButton
+              variant="outline"
+              size="xs"
               title="Sao chép mã"
               onClick={() => void copyCourseCode(course.code)}
-              className="rounded-[8px] bg-cream-200 px-2 py-[3px] text-[11.5px] font-extrabold text-ink-500 hover:bg-sky-100 hover:text-sky-600"
             >
               Sao chép
-            </button>
+            </HvButton>
             <span aria-hidden="true" className="text-line-300">
               ·
             </span>
@@ -259,24 +256,17 @@ function CourseWorkspace({ course }: { course: Course }) {
         actions={
           canEdit ? (
             <>
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="rounded-[14px] border-2 border-line-200 bg-transparent px-4 py-2.5 text-[13.5px] font-extrabold text-ink-700 hover:border-mint-400 hover:text-mint-600"
-              >
+              <HvButton variant="ghost" size="sm" onClick={() => setEditing(true)}>
                 Sửa khóa
-              </button>
-              <button
-                type="button"
+              </HvButton>
+              <HvButton
+                variant="ghost"
+                size="sm"
                 onClick={toggleStatus}
                 disabled={archive.isPending || update.isPending}
-                className={cn(
-                  "rounded-[14px] border-2 bg-transparent px-4 py-2.5 text-[13.5px] font-extrabold disabled:opacity-50",
-                  stopped ? "border-mint-300 text-mint-600" : "border-sun-300 text-sun-600",
-                )}
               >
                 {stopped ? "Kích hoạt lại" : "Dừng hoạt động"}
-              </button>
+              </HvButton>
             </>
           ) : undefined
         }
@@ -444,13 +434,9 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
       <div className="flex items-center gap-2.5">
         <div className={cn(cardTitleClassName, "flex-1")}>Thông tin chung</div>
         {canEdit ? (
-          <button
-            type="button"
-            onClick={() => (open ? close() : setOpen(true))}
-            className={outlineSmallClassName}
-          >
+          <HvButton variant="ghost" size="sm" onClick={() => (open ? close() : setOpen(true))}>
             {open ? "Đóng" : "Chỉnh sửa"}
-          </button>
+          </HvButton>
         ) : null}
       </div>
       {open ? (
@@ -492,13 +478,9 @@ function GeneralCard({ course, canEdit, stageLabel, pathLabel }: GeneralCardProp
             <HvButton onClick={save} disabled={update.isPending}>
               Lưu thay đổi
             </HvButton>
-            <button
-              type="button"
-              onClick={close}
-              className="rounded-[14px] border-2 border-line-200 bg-transparent px-4 py-2.5 font-extrabold text-ink-500"
-            >
+            <HvButton variant="ghost" onClick={close}>
               Hủy
-            </button>
+            </HvButton>
           </div>
         </>
       ) : (
@@ -777,13 +759,13 @@ function SetupView({
               phiên bản của khóa; lớp đang chạy giữ phiên bản cũ cho tới khi nâng thủ công.
             </div>
           </div>
-          <button
-            type="button"
+          <HvButton
+            variant="ghost"
+            size="sm"
             onClick={() => (href ? void navigate(href) : hvToast("Khóa chưa gắn chương trình mẫu"))}
-            className={openTemplateClassName}
           >
             Mở chương trình mẫu →
-          </button>
+          </HvButton>
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-2.5">
           <div className="min-w-[220px] flex-1">
@@ -809,21 +791,22 @@ function SetupView({
             <label htmlFor="course-version" className={fieldLabelClassName}>
               Phiên bản mặc định cho khóa
             </label>
-            <select
+            <HvSelect
               id="course-version"
               value={course.default_template_version_id ?? ""}
               disabled={!canPick || !template || update.isPending}
-              onChange={(event) => pickVersion(event.target.value)}
-              className="mt-1.5 w-full rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[14.5px] font-bold disabled:opacity-60"
-            >
-              {sortedVersions.length === 0 ? <option value="">—</option> : null}
-              {sortedVersions.map((version) => (
-                <option key={version.id} value={version.id}>
-                  v{version.version_no} — {versionStatusLabel[version.status]}
-                  {version.status !== "published" ? " (không thể gắn)" : ""}
-                </option>
-              ))}
-            </select>
+              onValueChange={pickVersion}
+              options={sortedVersions.map((version) => ({
+                value: version.id,
+                label: `v${version.version_no} — ${versionStatusLabel[version.status]}${
+                  version.status !== "published" ? " (không thể gắn)" : ""
+                }`,
+              }))}
+              placeholder="—"
+              sheetTitle="Phiên bản mặc định cho khóa"
+              searchNoun="phiên bản"
+              className="mt-1.5 w-full"
+            />
           </div>
         </div>
         {course.default_template_version_id && !template ? (
@@ -841,14 +824,15 @@ function SetupView({
           </p>
         ) : null}
         {canEdit && course.default_template_version_id ? (
-          <button
-            type="button"
+          <HvButton
+            variant="danger-outline"
+            size="sm"
             disabled={update.isPending}
             onClick={() => bind(null, "Đã bỏ chương trình mẫu")}
-            className="mt-2 text-[12.5px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
+            className="mt-2"
           >
             Bỏ chương trình mẫu
-          </button>
+          </HvButton>
         ) : null}
 
         <div className="mt-4 text-[12px] font-extrabold tracking-[0.4px] text-ink-500">
@@ -873,13 +857,13 @@ function SetupView({
                   ? "Theo phiên bản mặc định của khóa."
                   : "Lớp tự chọn phiên bản khác khóa. Điểm đã chấm giữ theo cấu trúc cũ."}
               </div>
-              <button
-                type="button"
+              <HvButton
+                variant="outline"
+                size="xs"
                 onClick={() => void navigate(`/classes/${klass.id}`)}
-                className={outlineSmallClassName}
               >
                 {inherited ? "Đổi phiên bản" : "Về kế thừa"}
-              </button>
+              </HvButton>
             </div>
           );
         })}
@@ -915,20 +899,17 @@ function TemplatePicker({
 
   return (
     <div className="mt-1.5 flex flex-col gap-1.5">
-      <select
+      <HvSelect
         id="course-template"
         value={templateId}
         disabled={disabled}
-        onChange={(event) => setTemplateId(event.target.value)}
-        className="w-full rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[14.5px] font-bold"
-      >
-        <option value="">Chọn chương trình mẫu…</option>
-        {templates.map((template) => (
-          <option key={template.id} value={template.id}>
-            {template.name}
-          </option>
-        ))}
-      </select>
+        onValueChange={setTemplateId}
+        options={templates.map((template) => ({ value: template.id, label: template.name }))}
+        placeholder="Chọn chương trình mẫu…"
+        sheetTitle="Chương trình mẫu"
+        searchNoun="chương trình"
+        className="w-full"
+      />
       {templateId && !versions.isPending ? (
         published.length === 0 ? (
           <span className="text-[12.5px] text-ink-500">
@@ -1011,8 +992,9 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
               {full > pack.price ? `−${Math.round((1 - pack.price / full) * 100)}%` : ""}
             </div>
             {canEdit ? (
-              <button
-                type="button"
+              <HvButton
+                variant="danger-outline"
+                size="xs"
                 aria-label={`Xóa ${pack.name}`}
                 disabled={save.isPending}
                 onClick={() =>
@@ -1023,10 +1005,9 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
                     `Đã xóa ${pack.name}`,
                   )
                 }
-                className="text-[12.5px] font-extrabold rounded-md text-coral-600 hover:bg-coral-100 disabled:opacity-50"
               >
                 Xóa
-              </button>
+              </HvButton>
             ) : null}
           </div>
         );
@@ -1127,13 +1108,14 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
           {lessons.data ? ` · ${lessonRows.length} buổi` : ""}
         </div>
         {href ? (
-          <button
-            type="button"
+          <HvButton
+            variant="ghost"
+            size="sm"
             onClick={() => void navigate(href)}
-            className={cn(openTemplateClassName, "ml-auto")}
+            className="ml-auto"
           >
             Mở chương trình mẫu →
-          </button>
+          </HvButton>
         ) : null}
       </div>
 

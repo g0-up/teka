@@ -24,13 +24,7 @@ import {
   courseStatusVariant,
   templateLabel,
 } from "../lib/course-labels";
-import {
-  cellClassName,
-  headCellClassName,
-  mintActionClassName,
-  skyActionClassName,
-  tableCardClassName,
-} from "../lib/table-classes";
+import { cellClassName, headCellClassName, tableCardClassName } from "../lib/table-classes";
 import type { Course } from "../schemas/courses-schemas";
 import type { LearningPath } from "../schemas/paths-schemas";
 
@@ -211,30 +205,30 @@ export function CoursesPage() {
                   </td>
                   <td className={cellClassName}>
                     <div className="flex justify-end gap-1.5">
-                      <button
-                        type="button"
+                      <HvButton
+                        variant="outline"
+                        size="xs"
                         title="Sao chép mã"
                         aria-label={`Sao chép mã ${course.code}`}
-                        className={skyActionClassName}
                         onClick={(event) => {
                           event.stopPropagation();
                           void copyCourseCode(course.code);
                         }}
                       >
                         Mã
-                      </button>
+                      </HvButton>
                       {canEdit ? (
-                        <button
-                          type="button"
+                        <HvButton
+                          variant="outline"
+                          size="xs"
                           aria-label={`Sửa ${course.name}`}
-                          className={mintActionClassName}
                           onClick={(event) => {
                             event.stopPropagation();
                             setEditing(course);
                           }}
                         >
                           Sửa
-                        </button>
+                        </HvButton>
                       ) : null}
                     </div>
                   </td>

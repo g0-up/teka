@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import {
   HvBadge,
+  HvButton,
   HvChip,
   HvConfirmDialog,
   HvPageHeader,
@@ -38,18 +39,6 @@ const headCellClassName =
   "whitespace-nowrap bg-cream-200 px-1 py-[10px] text-[11.5px] font-extrabold uppercase tracking-[0.4px] text-ink-500 first:pl-[18px] last:pr-[18px]";
 const cellClassName =
   "border-t border-line-100 px-1 py-[11px] align-middle first:pl-[18px] last:pr-[18px]";
-const actionClassName =
-  "rounded-[10px] px-2.5 py-[5px] text-[12px] font-extrabold disabled:cursor-not-allowed disabled:opacity-50";
-const primaryActionClassName = cn(actionClassName, "bg-mint-50 text-mint-600 hover:bg-mint-100");
-const outlineActionClassName = cn(actionClassName, "border-[1.5px] border-line-200");
-const neutralActionClassName = cn(
-  outlineActionClassName,
-  "text-ink-500 hover:border-sky-300 hover:text-sky-500",
-);
-const dangerActionClassName = cn(
-  outlineActionClassName,
-  "text-coral-600 hover:border-coral-300 hover:bg-coral-100",
-);
 
 /**
  * `/class-invitations` — one list for both roles. The API already narrows a
@@ -197,18 +186,18 @@ export function ClassInvitationsPage() {
                       <div className="flex flex-wrap justify-end gap-1">
                         {isOwner && open ? (
                           <>
-                            <button
-                              type="button"
-                              className={primaryActionClassName}
+                            <HvButton
+                              variant="outline"
+                              size="xs"
                               disabled={busy}
                               onClick={() => setConfirming(item)}
                             >
                               {item.role_key === "giao_vien" ? "GV nhận lớp" : "Phân công"}
-                            </button>
+                            </HvButton>
                             {item.status === "pending" ? (
-                              <button
-                                type="button"
-                                className={neutralActionClassName}
+                              <HvButton
+                                variant="outline"
+                                size="xs"
                                 disabled={busy}
                                 onClick={() =>
                                   run(
@@ -220,23 +209,23 @@ export function ClassInvitationsPage() {
                                 }
                               >
                                 Nhắc lại
-                              </button>
+                              </HvButton>
                             ) : null}
-                            <button
-                              type="button"
-                              className={dangerActionClassName}
+                            <HvButton
+                              variant="danger-outline"
+                              size="xs"
                               disabled={busy}
                               onClick={() => setCancelling(item)}
                             >
                               Hủy
-                            </button>
+                            </HvButton>
                           </>
                         ) : null}
                         {!isOwner && item.status === "pending" ? (
                           <>
-                            <button
-                              type="button"
-                              className={primaryActionClassName}
+                            <HvButton
+                              variant="outline"
+                              size="xs"
                               disabled={busy}
                               onClick={() =>
                                 run(
@@ -248,10 +237,10 @@ export function ClassInvitationsPage() {
                               }
                             >
                               Chấp nhận
-                            </button>
-                            <button
-                              type="button"
-                              className={dangerActionClassName}
+                            </HvButton>
+                            <HvButton
+                              variant="danger-outline"
+                              size="xs"
                               disabled={busy}
                               onClick={() =>
                                 run(
@@ -263,7 +252,7 @@ export function ClassInvitationsPage() {
                               }
                             >
                               Từ chối
-                            </button>
+                            </HvButton>
                           </>
                         ) : null}
                       </div>

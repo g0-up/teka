@@ -187,13 +187,14 @@ export function ProfilePage() {
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
+            <HvButton
+              variant="ghost"
+              size="sm"
               onClick={() => hvToast("Tải dữ liệu — tính năng đang phát triển")}
-              className="mt-3.5 cursor-pointer rounded-xl border-[1.5px] border-line-300 px-3.5 py-2 text-[13px] font-extrabold text-ink-500 transition-colors hover:border-mint-400 hover:text-mint-600"
+              className="mt-3.5 self-start"
             >
               Tải toàn bộ dữ liệu (.xlsx)
-            </button>
+            </HvButton>
           </HvCard>
         </div>
       </div>

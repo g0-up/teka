@@ -86,21 +86,22 @@ export function ClassListPage() {
         description="Theo dõi, tổ chức và quản lý các lớp học của trung tâm."
         actions={
           <>
-            <button
-              type="button"
+            <HvButton
+              variant="outline"
+              size="sm"
               title="Tải lại"
               aria-label="Tải lại"
               onClick={() => {
                 void list.refetch();
                 void stats.refetch();
               }}
-              className="flex size-11 items-center justify-center rounded-[14px] border-2 border-line-200 bg-white text-ink-500 hover:border-mint-400 hover:text-mint-600"
+              className="w-11 px-0"
             >
               <RefreshCwIcon
                 aria-hidden="true"
                 className={list.isFetching ? "size-[18px] animate-spin" : "size-[18px]"}
               />
-            </button>
+            </HvButton>
             {canCreate ? (
               <HvButton size="sm" onClick={() => setCreating(true)}>
                 + Lớp học
