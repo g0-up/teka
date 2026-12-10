@@ -26,6 +26,13 @@ const dedupGuard = {
     "Dùng helper chung trong src/lib hoặc hvTableClasses/HvCard (xem docs/frontend-guidelines.md) thay vì khai báo lại.",
 };
 
+/** Arbitrary px type sizes and radii; the scale lives in src/styles/tokens. */
+const scalePattern = String.raw`/\b(text|rounded(-[trblse]{1,2})?)-\[\d+(\.\d+)?px\]/`;
+const scaleGuard = {
+  selector: `Literal[value=${scalePattern}], TemplateElement[value.raw=${scalePattern}]`,
+  message: "Dùng token cỡ chữ/radius (docs/frontend-guidelines.md, mục Type and radius scale)",
+};
+
 export default tseslint.config(
   { ignores: ["dist", "coverage"] },
   {
@@ -55,14 +62,22 @@ export default tseslint.config(
     files: ["src/features/**/*.{ts,tsx}"],
     ignores: ["**/__tests__/**"],
     rules: {
-      "no-restricted-syntax": ["error", xssGuard, dedupGuard],
+      "no-restricted-syntax": ["error", xssGuard, dedupGuard, scaleGuard],
+    },
+  },
+  {
+    // Design-system components take type sizes and radii from the token scale.
+    files: ["src/components/hv/**/*.{ts,tsx}"],
+    ignores: ["**/__tests__/**"],
+    rules: {
+      "no-restricted-syntax": ["error", xssGuard, scaleGuard],
     },
   },
   {
     // The one place that may inject HTML: it sanitizes with DOMPurify first.
     files: ["src/features/tasks/components/rich-text-view.tsx"],
     rules: {
-      "no-restricted-syntax": ["error", dedupGuard],
+      "no-restricted-syntax": ["error", dedupGuard, scaleGuard],
     },
   },
   {
