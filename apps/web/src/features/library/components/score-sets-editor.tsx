@@ -266,7 +266,7 @@ export function ScoreSetsEditor({
 
   return (
     <section aria-label="Cơ cấu điểm" className="flex flex-col gap-3">
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Hai lớp dùng hai phiên bản khác nhau có thể có cấu trúc điểm khác nhau — báo cáo join qua
         phiên bản, không qua khóa.
       </p>
@@ -286,7 +286,7 @@ export function ScoreSetsEditor({
                   value={group.title}
                   aria-invalid={Boolean(groupErrors?.group)}
                   onChange={(event) => updateGroupTitle(gi, event.target.value)}
-                  className="max-w-[280px] font-display text-[16px] font-extrabold"
+                  className="max-w-[280px] font-display text-[length:var(--text-sm)] font-extrabold"
                 />
                 <FieldError
                   errors={[groupErrors?.group ? { message: groupErrors.group } : undefined]}
@@ -298,13 +298,13 @@ export function ScoreSetsEditor({
             </div>
             <p
               className={cn(
-                "text-[13px] font-bold",
+                "text-[length:var(--text-xs)] font-bold",
                 roundedSum === 100 ? "text-ink-700" : "text-coral-600",
               )}
             >
               Tổng trọng số: {roundedSum}%
             </p>
-            <p className="text-[12px] text-ink-500">
+            <p className="text-[length:var(--text-2xs)] text-ink-500">
               Mã là tên máy dùng trong bảng điểm của lớp; trọng số 0 nghĩa là không tính vào tổng.
             </p>
             {group.rows.length === 0 ? (
@@ -331,7 +331,10 @@ export function ScoreSetsEditor({
                       return (
                         <tr key={row.key}>
                           <td
-                            className={cn(bodyCell, "align-top font-mono text-[13px] text-ink-500")}
+                            className={cn(
+                              bodyCell,
+                              "align-top font-mono text-[length:var(--text-xs)] text-ink-500",
+                            )}
                           >
                             {n}
                           </td>
@@ -433,11 +436,13 @@ export function ScoreSetsReadOnly({ groups }: { groups: ScoreSetGroup[] }) {
       ) : (
         groups.map((group) => (
           <HvCard key={group.key} variant="flat" className="flex flex-col gap-2">
-            <h3 className="font-display text-[15px] font-extrabold text-ink-900">{group.title}</h3>
+            <h3 className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
+              {group.title}
+            </h3>
             {group.components.length === 0 ? (
               <HvStateBlock state="empty" compact title="Chưa có thành phần nào." />
             ) : (
-              <table className="w-full border-collapse text-[14px]">
+              <table className="w-full border-collapse text-[length:var(--text-body-sm)]">
                 <thead>
                   <tr>
                     <th className={headCell}>Mã</th>
@@ -449,7 +454,12 @@ export function ScoreSetsReadOnly({ groups }: { groups: ScoreSetGroup[] }) {
                 <tbody>
                   {group.components.map((component) => (
                     <tr key={component.key}>
-                      <td className={cn(bodyCell, "font-mono text-[13px] text-ink-700")}>
+                      <td
+                        className={cn(
+                          bodyCell,
+                          "font-mono text-[length:var(--text-xs)] text-ink-700",
+                        )}
+                      >
                         {component.key}
                       </td>
                       <td className={cn(bodyCell, "font-bold text-ink-900")}>{component.label}</td>

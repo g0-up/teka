@@ -19,8 +19,8 @@ interface PlanEditorModalProps {
 }
 
 const fieldClassName =
-  "mt-1.5 w-full rounded-[14px] border-2 border-line-200 px-3 py-2.5 text-[13.5px] outline-none focus:border-mint-400";
-const labelClassName = "block text-[13px] font-extrabold text-ink-500";
+  "mt-1.5 w-full rounded-[var(--radius-control)] border-2 border-line-200 px-3 py-2.5 text-[length:var(--text-xs)] outline-none focus:border-mint-400";
+const labelClassName = "block text-[length:var(--text-xs)] font-extrabold text-ink-500";
 
 /** Mount only while open (the parent conditionally renders) so the draft resets per session. */
 export function PlanEditorModal({ lessonLabel, initial, onCancel, onSave }: PlanEditorModalProps) {

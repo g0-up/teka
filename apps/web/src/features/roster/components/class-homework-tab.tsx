@@ -23,19 +23,21 @@ export function ClassHomeworkTab({ klass }: ClassHomeworkTabProps) {
         <LessonSections lessons={items}>
           {(lesson) =>
             lesson.exercises.length === 0 ? (
-              <p className="text-[13px] text-ink-500">Chưa gắn bài tập</p>
+              <p className="text-[length:var(--text-xs)] text-ink-500">Chưa gắn bài tập</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {lesson.exercises.map((exercise) => (
-                  <li key={exercise.id} className="text-[14px]">
+                  <li key={exercise.id} className="text-[length:var(--text-body-sm)]">
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-bold text-ink-900">{exercise.title}</span>
-                      <span className="text-[13px] text-ink-500">
+                      <span className="text-[length:var(--text-xs)] text-ink-500">
                         {formatDifficulty(exercise.difficulty)}
                       </span>
                     </p>
                     {exercise.description ? (
-                      <p className="text-[13px] text-ink-600">{exercise.description}</p>
+                      <p className="text-[length:var(--text-xs)] text-ink-600">
+                        {exercise.description}
+                      </p>
                     ) : null}
                   </li>
                 ))}

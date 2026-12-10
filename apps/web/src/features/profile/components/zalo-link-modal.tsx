@@ -147,7 +147,7 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
     if (showConsent) {
       return (
         <div className="flex flex-col gap-3">
-          <ul className="flex flex-col gap-2 text-[13.5px] text-ink-700">
+          <ul className="flex flex-col gap-2 text-[length:var(--text-xs)] text-ink-700">
             {ZALO_CONSENT.points.map((point) => (
               <li key={point} className="flex gap-2.5">
                 <span aria-hidden className="font-black text-mint-600">
@@ -159,7 +159,7 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
           </ul>
           <label
             htmlFor={consentCheckboxId}
-            className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-cream-200 p-3 text-[13.5px] font-bold text-ink-900"
+            className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-cream-200 p-3 text-[length:var(--text-xs)] font-bold text-ink-900"
           >
             <input
               id={consentCheckboxId}
@@ -176,7 +176,7 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
 
     if (failed) {
       return (
-        <p aria-live="polite" className="text-[13.5px] text-ink-700">
+        <p aria-live="polite" className="text-[length:var(--text-xs)] text-ink-700">
           {failureMessage()}
         </p>
       );
@@ -186,10 +186,13 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
       return (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <Spinner className="size-8 text-mint-600" />
-          <p aria-live="polite" className="font-display text-[15px] font-bold text-ink-900">
+          <p
+            aria-live="polite"
+            className="font-display text-[length:var(--text-sm)] font-bold text-ink-900"
+          >
             Đã quét · chờ xác nhận trên điện thoại
           </p>
-          <p className="text-[13px] text-ink-500">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             Mở Zalo trên điện thoại và bấm đồng ý để hoàn tất kết nối.
           </p>
         </div>
@@ -202,9 +205,9 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
           <img
             src={qrSource}
             alt="Mã QR đăng nhập Zalo"
-            className="size-[220px] rounded-[16px] border border-line-200 bg-white p-2"
+            className="size-[220px] rounded-[var(--radius-md)] border border-line-200 bg-white p-2"
           />
-          <p className="text-center text-[13px] text-ink-500">
+          <p className="text-center text-[length:var(--text-xs)] text-ink-500">
             Mở Zalo trên điện thoại → Quét mã → hướng camera vào mã này.
           </p>
           <div className="w-full">
@@ -214,7 +217,10 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
                 style={{ width: `${(secondsLeft / ATTEMPT_TTL_SECONDS) * 100}%` }}
               />
             </div>
-            <p role="timer" className="mt-1.5 text-center text-[12.5px] text-ink-500">
+            <p
+              role="timer"
+              className="mt-1.5 text-center text-[length:var(--text-2xs)] text-ink-500"
+            >
               <span aria-hidden>Mã hết hạn sau {secondsLeft}s</span>
               {/* Announced in 10-second steps: a per-second live region would
                   talk over everything else on the screen. */}
@@ -233,11 +239,11 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
             download="zalo-qr.png"
             target="_blank"
             rel="noopener"
-            className="rounded-xl border-[1.5px] border-line-300 px-3.5 py-2 text-[13px] font-extrabold text-ink-500 transition-colors hover:border-mint-400 hover:text-mint-600 md:hidden"
+            className="rounded-xl border-[1.5px] border-line-300 px-3.5 py-2 text-[length:var(--text-xs)] font-extrabold text-ink-500 transition-colors hover:border-mint-400 hover:text-mint-600 md:hidden"
           >
             Lưu ảnh QR
           </a>
-          <p className="text-center text-[12px] text-ink-500 md:hidden">
+          <p className="text-center text-[length:var(--text-2xs)] text-ink-500 md:hidden">
             Đang dùng điện thoại? Lưu ảnh, mở Zalo → Quét mã → chọn ảnh từ thư viện.
           </p>
         </div>
@@ -247,7 +253,7 @@ export function ZaloLinkModal({ open, onOpenChange, onLinked }: ZaloLinkModalPro
     return (
       <div className="flex flex-col items-center gap-3 py-6">
         <Spinner className="size-8 text-mint-600" />
-        <p className="text-[13.5px] text-ink-500">Đang tạo mã QR…</p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">Đang tạo mã QR…</p>
       </div>
     );
   }

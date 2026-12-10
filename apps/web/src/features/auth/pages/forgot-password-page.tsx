@@ -34,8 +34,10 @@ export function ForgotPasswordPage() {
     return (
       <AuthCard>
         <div className="flex flex-col items-center gap-3 text-center">
-          <h1 className="font-display text-[17px] font-bold text-ink-900">Đã gửi yêu cầu</h1>
-          <p className="text-[14px] text-ink-500">
+          <h1 className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+            Đã gửi yêu cầu
+          </h1>
+          <p className="text-[length:var(--text-body-sm)] text-ink-500">
             Nếu số điện thoại hợp lệ, liên kết đặt lại đã được gửi qua Zalo.
           </p>
           <Link to="/login" className="font-bold text-mint-600 underline-offset-4 hover:underline">
@@ -49,14 +51,19 @@ export function ForgotPasswordPage() {
   return (
     <AuthCard>
       <div className="mb-6 text-center">
-        <h1 className="font-display text-[17px] font-bold text-ink-900">Quên mật khẩu?</h1>
-        <p className="mt-1 text-[13px] text-ink-500">
+        <h1 className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+          Quên mật khẩu?
+        </h1>
+        <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
           Nhập số điện thoại đăng nhập để nhận liên kết đặt lại mật khẩu.
         </p>
       </div>
       <form onSubmit={(event) => void onSubmit(event)} noValidate>
         <Field data-invalid={Boolean(errors.phone)}>
-          <FieldLabel htmlFor="phone" className="font-display text-[14px] font-bold text-ink-700">
+          <FieldLabel
+            htmlFor="phone"
+            className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-700"
+          >
             Số điện thoại
           </FieldLabel>
           <Input
@@ -69,7 +76,10 @@ export function ForgotPasswordPage() {
             aria-invalid={Boolean(errors.phone)}
             {...form.register("phone")}
           />
-          <FieldError className="text-[14px] text-coral-600" errors={[errors.phone]} />
+          <FieldError
+            className="text-[length:var(--text-body-sm)] text-coral-600"
+            errors={[errors.phone]}
+          />
         </Field>
         <div className="mt-6">
           <HvButton type="submit" variant="primary" size="lg" block disabled={mutation.isPending}>

@@ -91,7 +91,7 @@ export function VersionResourceTab<T extends { id: string; title: string }>({
       ) : (
         <HvCard variant="flat" padding="none">
           <HvTableScroll aria-label={`Bảng ${noun} của phiên bản`}>
-            <table className="w-full min-w-[720px] border-collapse text-left text-[14px]">
+            <table className="w-full min-w-[720px] border-collapse text-left text-[length:var(--text-body-sm)]">
               <thead>
                 <tr>
                   <th className={cn(headCell, "w-[64px]")}>STT</th>
@@ -106,7 +106,12 @@ export function VersionResourceTab<T extends { id: string; title: string }>({
               <tbody>
                 {filtered.map((row, index) => (
                   <tr key={row.item.id} className="border-t border-line-100">
-                    <td className={cn(bodyCell, "font-mono text-[13px] text-ink-500")}>
+                    <td
+                      className={cn(
+                        bodyCell,
+                        "font-mono text-[length:var(--text-xs)] text-ink-500",
+                      )}
+                    >
                       {index + 1}
                     </td>
                     {renderCells(row.item)}

@@ -111,7 +111,7 @@ export function TemplateDetailPage() {
             )}
             <Link
               to="/library"
-              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
               Về kho học liệu
             </Link>
@@ -185,13 +185,15 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
         description={
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[13px]">Mã: {template.code}</span>
+              <span className="font-mono text-[length:var(--text-xs)]">Mã: {template.code}</span>
               {[template.subject, template.level].filter(Boolean).join(" · ") ? (
                 <span>{[template.subject, template.level].filter(Boolean).join(" · ")}</span>
               ) : null}
             </div>
             {template.description ? (
-              <p className="mt-2 max-w-[640px] text-[14px] text-ink-700">{template.description}</p>
+              <p className="mt-2 max-w-[640px] text-[length:var(--text-body-sm)] text-ink-700">
+                {template.description}
+              </p>
             ) : null}
           </>
         }

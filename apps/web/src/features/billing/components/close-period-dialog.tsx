@@ -32,20 +32,20 @@ export function ClosePeriodDialog({
   return (
     <HvModal open={open} onOpenChange={onOpenChange} title="Chốt sổ kỳ này?">
       <div className="flex flex-col gap-3">
-        <p className="text-[14px] text-ink-700">
+        <p className="text-[length:var(--text-body-sm)] text-ink-700">
           Sau khi chốt sổ, số liệu sẽ bị khoá và không thể mở lại. Mọi sai sót sau đó chỉ có thể sửa
           bằng điều chỉnh ở kỳ kế tiếp.
         </p>
         <div className="rounded-[var(--radius-lg)] bg-cream-100 p-4">
-          <p className="text-[13px] text-ink-500">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             {studentCount} học sinh · {contactCount} phụ huynh sẽ nhận thông báo
           </p>
-          <p className="mt-1 font-display text-[22px] font-bold text-mint-600">
+          <p className="mt-1 font-display text-[length:var(--text-display-sm)] font-bold text-mint-600">
             {formatMoney(grandTotal)}
           </p>
         </div>
         {blocked ? (
-          <p className="text-[13px] font-semibold text-coral-600">
+          <p className="text-[length:var(--text-xs)] font-semibold text-coral-600">
             Không thể chốt sổ khi còn buổi học chưa điểm danh.
           </p>
         ) : null}

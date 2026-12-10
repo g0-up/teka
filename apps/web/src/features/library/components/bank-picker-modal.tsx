@@ -126,7 +126,7 @@ export function BankPickerModal<T extends { id: string }>({
                 key={item.id}
                 className="flex items-center gap-3 border-t border-line-100 py-2 first:border-t-0"
               >
-                <label className="flex min-w-0 flex-1 items-center gap-3 text-[14px] text-ink-900">
+                <label className="flex min-w-0 flex-1 items-center gap-3 text-[length:var(--text-body-sm)] text-ink-900">
                   <input
                     type="checkbox"
                     className="size-4 accent-mint-600"

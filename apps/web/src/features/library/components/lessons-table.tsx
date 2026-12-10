@@ -26,7 +26,7 @@ export function LessonsTable({ lessons, templateId, editing }: LessonsTableProps
   return (
     <HvCard variant="flat" padding="none">
       <HvTableScroll aria-label="Bảng danh sách buổi học">
-        <table className="w-full min-w-[760px] border-collapse text-left text-[14px]">
+        <table className="w-full min-w-[760px] border-collapse text-left text-[length:var(--text-body-sm)]">
           <thead>
             <tr>
               <th className={cn(headCell, "w-[64px]")}>STT</th>
@@ -45,7 +45,7 @@ export function LessonsTable({ lessons, templateId, editing }: LessonsTableProps
           <tbody>
             {lessons.map((lesson, index) => (
               <tr key={lesson.id} className="transition-colors hover:bg-cream-100">
-                <td className={cn(bodyCell, "font-mono text-[13px] text-ink-500")}>
+                <td className={cn(bodyCell, "font-mono text-[length:var(--text-xs)] text-ink-500")}>
                   {lesson.position}
                 </td>
                 <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
@@ -56,7 +56,9 @@ export function LessonsTable({ lessons, templateId, editing }: LessonsTableProps
                     {lesson.title}
                   </Link>
                   {lesson.unit ? (
-                    <div className="text-[12px] font-normal text-ink-500">{lesson.unit}</div>
+                    <div className="text-[length:var(--text-2xs)] font-normal text-ink-500">
+                      {lesson.unit}
+                    </div>
                   ) : null}
                 </td>
                 <td className={bodyCell}>

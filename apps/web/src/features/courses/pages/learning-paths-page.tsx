@@ -45,7 +45,7 @@ const dashedAddClassName =
   "border-dashed border-line-300 bg-transparent font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Square icon variant of the outline row action (reorder and delete a stage). */
-const stepButtonClassName = "w-8 px-0 text-[14px]";
+const stepButtonClassName = "w-8 px-0 text-[length:var(--text-body-sm)]";
 
 /** Distinct courses across the path's stages — a course may sit in two stages. */
 function courseCount(path: LearningPath): number {
@@ -121,7 +121,7 @@ export function LearningPathsPage() {
       ) : (
         <HvCard padding="none">
           <HvTableScroll aria-label="Bảng lộ trình học">
-            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[13.5px]">
+            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
               <colgroup>
                 <col className="w-[56px]" />
                 <col className="w-[34%]" />
@@ -264,7 +264,9 @@ function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
   return (
     <div className="flex flex-col gap-2">
       {path.stages.length === 0 && !canEdit ? (
-        <p className="py-2 text-[13px] font-bold text-ink-500">Lộ trình chưa có chặng nào.</p>
+        <p className="py-2 text-[length:var(--text-xs)] font-bold text-ink-500">
+          Lộ trình chưa có chặng nào.
+        </p>
       ) : null}
       {path.stages.map((stage, index) => (
         <StageRow
@@ -287,7 +289,7 @@ function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
             type="button"
             className={cn(
               dashedAddClassName,
-              "inline-flex items-center gap-1.5 rounded-[14px] border-2 px-3.5 py-[9px] text-[12.5px]",
+              "inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border-2 px-3.5 py-[9px] text-[length:var(--text-2xs)]",
             )}
             onClick={() => setAddingStage(true)}
           >
@@ -344,7 +346,7 @@ function StageRow({
     >
       <span
         aria-hidden="true"
-        className="flex size-[30px] flex-none items-center justify-center rounded-full bg-mint-400 font-display text-[14px] font-extrabold text-on-brand"
+        className="flex size-[30px] flex-none items-center justify-center rounded-full bg-mint-400 font-display text-[length:var(--text-body-sm)] font-extrabold text-on-brand"
       >
         {number}
       </span>
@@ -352,18 +354,20 @@ function StageRow({
         <button
           type="button"
           title="Đổi tên chặng"
-          className="w-[120px] text-left text-[14.5px] font-extrabold text-ink-900 hover:text-mint-600"
+          className="w-[120px] text-left text-[length:var(--text-body-sm)] font-extrabold text-ink-900 hover:text-mint-600"
           onClick={() => setRenaming(true)}
         >
           {stage.name}
         </button>
       ) : (
-        <span className="w-[120px] text-[14.5px] font-extrabold text-ink-900">{stage.name}</span>
+        <span className="w-[120px] text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
+          {stage.name}
+        </span>
       )}
       <div className="flex min-w-[160px] flex-1 flex-wrap gap-1.5">
         {stage.courses.map((course) => {
           const chipClassName = cn(
-            "inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-extrabold",
+            "inline-flex items-center rounded-full px-2.5 py-1 text-[length:var(--text-2xs)] font-extrabold",
             course.status === "active" ? "bg-mint-50 text-mint-600" : "bg-cream-200 text-ink-500",
           );
           const label = `${course.code} · ${course.name}`;
@@ -383,7 +387,7 @@ function StageRow({
             aria-label={`Thêm khóa vào ${stage.name}`}
             className={cn(
               dashedAddClassName,
-              "inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-1 text-[12px]",
+              "inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-1 text-[length:var(--text-2xs)]",
             )}
             onClick={() => setPicking(true)}
           >

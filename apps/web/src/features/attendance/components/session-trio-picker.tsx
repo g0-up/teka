@@ -38,7 +38,7 @@ function TrioCard({
   const location = useLocation();
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className="px-1 text-[11px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+      <span className="px-1 text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
         {caption}
       </span>
       {session ? (
@@ -46,29 +46,32 @@ function TrioCard({
           to={{ pathname: `/sessions/${session.id}/attendance`, search: location.search }}
           onClick={() => onNavigate(session)}
           className={cn(
-            "flex min-h-[64px] flex-col justify-center gap-[2px] rounded-[14px] border-2 px-3 py-2 transition-colors",
+            "flex min-h-[64px] flex-col justify-center gap-[2px] rounded-[var(--radius-sm)] border-2 px-3 py-2 transition-colors",
             isAnchor ? "border-mint-300 bg-mint-50" : "border-line-100 bg-white hover:bg-cream-100",
           )}
         >
-          <span className="truncate text-[13.5px] font-extrabold text-ink-900">
+          <span className="truncate text-[length:var(--text-xs)] font-extrabold text-ink-900">
             {formatSessionDate(session.session_date)}
             {session.start_time ? (
               <span className="font-semibold text-ink-500"> · {session.start_time}</span>
             ) : null}
           </span>
           <span
-            className={cn("text-[12.5px] font-bold", sessionStatusInfo(session, today).textClass)}
+            className={cn(
+              "text-[length:var(--text-2xs)] font-bold",
+              sessionStatusInfo(session, today).textClass,
+            )}
           >
             {sessionStatusInfo(session, today).text}
           </span>
           {session.attendance_summary ? (
-            <span className="text-[11.5px] font-semibold text-ink-500">
+            <span className="text-[length:var(--text-2xs)] font-semibold text-ink-500">
               {formatAttendanceSummary(session.attendance_summary)}
             </span>
           ) : null}
         </Link>
       ) : (
-        <div className="flex min-h-[64px] items-center justify-center rounded-[14px] border-2 border-dashed border-line-200 text-[12.5px] font-semibold text-ink-500">
+        <div className="flex min-h-[64px] items-center justify-center rounded-[var(--radius-sm)] border-2 border-dashed border-line-200 text-[length:var(--text-2xs)] font-semibold text-ink-500">
           Chưa có buổi
         </div>
       )}
@@ -100,7 +103,7 @@ function ArrowButton({
         }
       }}
       className={cn(
-        "flex size-11 shrink-0 items-center justify-center self-center rounded-full font-display text-[18px] font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-4",
+        "flex size-11 shrink-0 items-center justify-center self-center rounded-full font-display text-[length:var(--text-md)] font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-4",
         target
           ? "bg-white text-ink-500 shadow-soft-sm hover:bg-cream-100"
           : "bg-cream-100 text-ink-300",

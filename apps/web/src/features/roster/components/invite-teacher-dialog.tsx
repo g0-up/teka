@@ -172,7 +172,9 @@ export function InviteTeacherDialog({
             />
           </Field>
         </FieldGroup>
-        {errorMessage ? <p className="mt-2 text-[13px] text-coral-600">{errorMessage}</p> : null}
+        {errorMessage ? (
+          <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+        ) : null}
       </form>
     </HvModal>
   );

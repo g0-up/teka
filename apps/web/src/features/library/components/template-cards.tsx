@@ -46,12 +46,14 @@ function TemplateCard({ template, canEdit }: { template: ProgramTemplate; canEdi
         <div>
           <Link
             to={`/library/templates/${template.id}`}
-            className="font-display text-[17px] font-extrabold text-ink-900 hover:text-mint-600"
+            className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900 hover:text-mint-600"
           >
             {template.name}
           </Link>
           {subjectLine(template) ? (
-            <p className="mt-0.5 text-[13px] font-medium text-ink-500">{subjectLine(template)}</p>
+            <p className="mt-0.5 text-[length:var(--text-xs)] font-medium text-ink-500">
+              {subjectLine(template)}
+            </p>
           ) : null}
         </div>
         <HvBadge variant={templateStatusVariant[status]} size="sm" dot>
@@ -59,7 +61,7 @@ function TemplateCard({ template, canEdit }: { template: ProgramTemplate; canEdi
         </HvBadge>
       </div>
 
-      <p className="text-[13px] font-medium text-ink-500">
+      <p className="text-[length:var(--text-xs)] font-medium text-ink-500">
         {template.lesson_count} buổi mẫu · {template.version_count} phiên bản ·{" "}
         {template.class_count} lớp đang gắn
       </p>

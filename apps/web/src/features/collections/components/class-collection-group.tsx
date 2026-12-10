@@ -21,8 +21,10 @@ export function ClassCollectionGroup({ className, rows }: ClassCollectionGroupPr
   return (
     <HvCard variant="flat" padding="sm" className="flex flex-col gap-0 overflow-hidden p-0">
       <div className="flex items-center justify-between bg-mint-50 px-4 py-3">
-        <p className="font-display text-[15px] font-bold text-mint-600">{className}</p>
-        <p className="text-[13px] text-ink-500">
+        <p className="font-display text-[length:var(--text-sm)] font-bold text-mint-600">
+          {className}
+        </p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">
           {formatMoney(collected)} / {formatMoney(due)}
         </p>
       </div>
@@ -30,10 +32,12 @@ export function ClassCollectionGroup({ className, rows }: ClassCollectionGroupPr
         {rows.map((row) => (
           <div key={row.invoice_id} className="flex items-center justify-between gap-3 px-4 py-3">
             <div>
-              <p className="text-[14px] font-bold text-ink-900">{row.student_name}</p>
-              <p className="text-[13px] text-ink-500">{row.contact_name}</p>
+              <p className="text-[length:var(--text-body-sm)] font-bold text-ink-900">
+                {row.student_name}
+              </p>
+              <p className="text-[length:var(--text-xs)] text-ink-500">{row.contact_name}</p>
               {row.invoice_outstanding > 0 ? (
-                <p className="text-[13px] text-coral-600">
+                <p className="text-[length:var(--text-xs)] text-coral-600">
                   thiếu {formatMoney(row.invoice_outstanding)}
                 </p>
               ) : null}

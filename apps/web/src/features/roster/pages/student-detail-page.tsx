@@ -68,19 +68,21 @@ export function StudentDetailPage() {
             {canOpenContact ? (
               <Link
                 to={`/contacts/${student.contact_id}`}
-                className="inline-block text-[14px] text-ink-500 hover:text-mint-600"
+                className="inline-block text-[length:var(--text-body-sm)] text-ink-500 hover:text-mint-600"
               >
                 {student.contact_name}
               </Link>
             ) : (
-              <span className="inline-block text-[14px] text-ink-500">{student.contact_name}</span>
+              <span className="inline-block text-[length:var(--text-body-sm)] text-ink-500">
+                {student.contact_name}
+              </span>
             )}
             {student.contact_phone ? (
               <>
                 {" · "}
                 <a
                   href={`tel:${student.contact_phone}`}
-                  className="text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
+                  className="text-[length:var(--text-body-sm)] font-bold text-mint-600 underline-offset-4 hover:underline"
                 >
                   {formatPhoneLocal(student.contact_phone)}
                 </a>
@@ -103,7 +105,9 @@ export function StudentDetailPage() {
       />
 
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-[16px] font-bold text-ink-900">Ghi danh</h2>
+        <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+          Ghi danh
+        </h2>
         {isOwner ? (
           <HvButton size="sm" onClick={() => setEnrollOpen(true)}>
             Ghi danh vào lớp
@@ -114,10 +118,10 @@ export function StudentDetailPage() {
         {enrollments.map((enrollment) => (
           <HvCard key={enrollment.id} variant="flat" className="flex items-center justify-between">
             <div>
-              <p className="font-display text-[15px] font-bold text-ink-900">
+              <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
                 {enrollment.class_name}
               </p>
-              <p className="text-[13px] text-ink-500">
+              <p className="text-[length:var(--text-xs)] text-ink-500">
                 {enrollment.started_on} — {enrollment.ended_on ?? "Đang học"} ·{" "}
                 {formatMoney(enrollment.unit_price)}
               </p>
@@ -130,7 +134,9 @@ export function StudentDetailPage() {
           </HvCard>
         ))}
         {enrollments.length === 0 ? (
-          <p className="text-[13px] text-ink-500">Học sinh chưa được ghi danh vào lớp nào.</p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">
+            Học sinh chưa được ghi danh vào lớp nào.
+          </p>
         ) : null}
       </div>
 

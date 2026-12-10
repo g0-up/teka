@@ -90,15 +90,17 @@ const StudentRow = React.memo(function StudentRow({
         className="flex min-h-14 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-3 text-left transition-colors hover:bg-cream-100 focus-visible:ring-4 focus-visible:outline-none"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-bold text-ink-900">{name}</span>
+          <span className="block truncate text-[length:var(--text-xs)] font-bold text-ink-900">
+            {name}
+          </span>
           {displayNote || late ? (
-            <span className="block truncate text-[12px] text-ink-500">
+            <span className="block truncate text-[length:var(--text-2xs)] text-ink-500">
               {[displayNote, late ? "Đi muộn" : null].filter(Boolean).join(" · ")}
             </span>
           ) : null}
         </span>
         {average !== null ? <StatPill kind="star" value={formatAverage(average)} /> : null}
-        <span className="text-[12.5px] font-bold text-ink-500 tabular-nums">
+        <span className="text-[length:var(--text-2xs)] font-bold text-ink-500 tabular-nums">
           {scored}/{cells.length}
         </span>
         <HvIcon
@@ -116,7 +118,7 @@ const StudentRow = React.memo(function StudentRow({
         >
           {cells.map((cell) => (
             <div key={cell.key} className="flex flex-col gap-1">
-              <span className="truncate text-[12px] font-bold text-ink-500">
+              <span className="truncate text-[length:var(--text-2xs)] font-bold text-ink-500">
                 {cell.componentName}
               </span>
               {editable ? (
@@ -244,7 +246,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
     return (
       <div className="flex flex-col">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <p className="text-[12px] text-ink-500">{intro}</p>
+          <p className="text-[length:var(--text-2xs)] text-ink-500">{intro}</p>
           {held && canWrite && components.length > 0 ? (
             <HvButton
               type="button"
@@ -295,7 +297,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
             </ul>
             {absentRows.length > 0 ? (
               <details className="mt-2">
-                <summary className="flex min-h-11 cursor-pointer items-center rounded-[var(--radius-md)] px-3 text-[13px] font-bold text-ink-500 hover:bg-cream-100">
+                <summary className="flex min-h-11 cursor-pointer items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-xs)] font-bold text-ink-500 hover:bg-cream-100">
                   Vắng ({absentRows.length})
                 </summary>
                 <ul className="flex flex-col gap-1 px-3 pb-2">
@@ -308,12 +310,12 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
                         key={row.student_id}
                         className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5"
                       >
-                        <span className="text-[13.5px] font-bold text-ink-700">
+                        <span className="text-[length:var(--text-xs)] font-bold text-ink-700">
                           {row.student_name}
                         </span>
                         <span
                           className={cn(
-                            "rounded-full px-2.5 py-[3px] text-[12px] font-extrabold",
+                            "rounded-full px-2.5 py-[3px] text-[length:var(--text-2xs)] font-extrabold",
                             row.status === "excused"
                               ? "bg-sky-50 text-sky-600"
                               : "bg-coral-100 text-coral-600",
@@ -322,7 +324,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
                           {row.status === "excused" ? "Có phép" : "Vắng"}
                         </span>
                         {stored.length > 0 ? (
-                          <span className="basis-full text-[12.5px] text-ink-500 tabular-nums">
+                          <span className="basis-full text-[length:var(--text-2xs)] text-ink-500 tabular-nums">
                             {stored
                               .map((c) => `${c.componentName} ${formatScore(c.value)}`)
                               .join(" · ")}

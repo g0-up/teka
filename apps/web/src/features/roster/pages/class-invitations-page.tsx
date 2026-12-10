@@ -110,7 +110,7 @@ export function ClassInvitationsPage() {
       ) : (
         <HvCard padding="none">
           <HvTableScroll aria-label="Bảng lời mời vào lớp">
-            <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-[13.5px]">
+            <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
               <colgroup>
                 <col className="w-[62px]" />
                 <col className="w-[30%]" />
@@ -151,23 +151,25 @@ export function ClassInvitationsPage() {
                           // stint exists the invitee has nothing to open there.
                           <span className="font-extrabold text-ink-900">{item.class_name}</span>
                         )}
-                        <div className="truncate text-[12px] text-ink-500">
+                        <div className="truncate text-[length:var(--text-2xs)] text-ink-500">
                           {item.course_name ?? "Chưa gắn khóa"}
                         </div>
                         {item.message ? (
-                          <div className="mt-0.5 text-[12px] italic text-ink-500">
+                          <div className="mt-0.5 text-[length:var(--text-2xs)] italic text-ink-500">
                             “{item.message}”
                           </div>
                         ) : null}
                       </td>
                       <td className={bodyCell}>
                         <div className="font-bold text-ink-900">{item.teacher_name}</div>
-                        <div className="text-[12px] text-ink-500">{item.role_label}</div>
+                        <div className="text-[length:var(--text-2xs)] text-ink-500">
+                          {item.role_label}
+                        </div>
                       </td>
                       <td className={cn(bodyCell, "text-ink-500")}>
                         {formatDateTime(item.sent_at)}
                         {item.reminded_at ? (
-                          <span className="block text-[12px] text-ink-500">
+                          <span className="block text-[length:var(--text-2xs)] text-ink-500">
                             Nhắc lại {formatDateTime(item.reminded_at)}
                           </span>
                         ) : null}

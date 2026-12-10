@@ -42,7 +42,10 @@ export function AttendanceRow({
   const excused = status === "excused";
   return (
     <div
-      className={cn("rounded-[16px] border-2 border-line-100 transition-colors", meta.rowTintClass)}
+      className={cn(
+        "rounded-[var(--radius-md)] border-2 border-line-100 transition-colors",
+        meta.rowTintClass,
+      )}
     >
       <div
         role="radiogroup"
@@ -55,7 +58,7 @@ export function AttendanceRow({
       >
         <span className="flex min-w-0 flex-col pl-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-[15px] font-extrabold text-ink-900">
+            <span className="truncate text-[length:var(--text-sm)] font-extrabold text-ink-900">
               {row.student_name}
             </span>
             {duplicateName && row.display_note ? (
@@ -65,10 +68,12 @@ export function AttendanceRow({
             ) : null}
           </span>
           {!duplicateName && row.display_note ? (
-            <span className="truncate text-[12px] text-ink-500">{row.display_note}</span>
+            <span className="truncate text-[length:var(--text-2xs)] text-ink-500">
+              {row.display_note}
+            </span>
           ) : null}
           {excused ? (
-            <span className="truncate text-[12px] font-bold text-sky-500">
+            <span className="truncate text-[length:var(--text-2xs)] font-bold text-sky-500">
               Vắng có phép{note.trim() ? ` — ${note.trim()}` : ""}
             </span>
           ) : null}
@@ -103,7 +108,7 @@ export function AttendanceRow({
             maxLength={500}
             value={note}
             onChange={(event) => onNoteChange(row.student_id, event.target.value)}
-            className="w-full rounded-[10px] border border-line-200 bg-white px-3 py-[6px] text-[13px] text-ink-900 outline-none placeholder:text-ink-300 focus:border-sky-300"
+            className="w-full rounded-[var(--radius-xs)] border border-line-200 bg-white px-3 py-[6px] text-[length:var(--text-xs)] text-ink-900 outline-none placeholder:text-ink-300 focus:border-sky-300"
           />
         </div>
       ) : null}

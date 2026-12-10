@@ -69,19 +69,19 @@ export function TaskColumn({
     <div
       data-over={isDropTarget || undefined}
       className={cn(
-        "flex min-h-[360px] flex-col rounded-[16px] p-2 transition-[box-shadow,background-color]",
+        "flex min-h-[360px] flex-col rounded-[var(--radius-md)] p-2 transition-[box-shadow,background-color]",
         columnTintClassName(column),
         isDropTarget && "shadow-[0_0_0_2px_var(--color-mint-400),0_0_0_6px_var(--color-mint-100)]",
         className,
       )}
     >
       <div className="flex items-center justify-between gap-1.5 pb-2 pl-2 pr-1 pt-1">
-        <div className="flex min-w-0 items-center gap-[7px] text-[15px] font-extrabold text-ink-900">
+        <div className="flex min-w-0 items-center gap-[7px] text-[length:var(--text-sm)] font-extrabold text-ink-900">
           {column.isDone ? (
             <CheckIcon aria-hidden className="size-4 shrink-0 text-mint-600" />
           ) : null}
           <p className="truncate">{column.name}</p>
-          <span className="shrink-0 rounded-full bg-white px-2 py-[3px] font-body text-[11.5px] font-extrabold tabular-nums text-ink-500">
+          <span className="shrink-0 rounded-full bg-white px-2 py-[3px] font-body text-[length:var(--text-2xs)] font-extrabold tabular-nums text-ink-500">
             {tasks.length}
           </span>
         </div>
@@ -110,7 +110,10 @@ export function TaskColumn({
         </div>
       </div>
       <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
-        <div ref={setNodeRef} className="flex min-h-[80px] flex-1 flex-col gap-2 rounded-[12px]">
+        <div
+          ref={setNodeRef}
+          className="flex min-h-[80px] flex-1 flex-col gap-2 rounded-[var(--radius-sm)]"
+        >
           {/* The listbox owns only option cards (plus the hidden spacer); the empty state sits beside it. */}
           <div {...getColumnProps()} className="flex flex-1 flex-col gap-2">
             {tasks.map((task) => (
@@ -133,8 +136,8 @@ export function TaskColumn({
           {tasks.length === 0 ? (
             <div
               className={cn(
-                "order-first flex min-h-[120px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[12px]",
-                "border-2 border-dashed border-line-300 px-3 py-5 text-center text-[13px] text-ink-500",
+                "order-first flex min-h-[120px] flex-1 flex-col items-center justify-center gap-1.5 rounded-[var(--radius-sm)]",
+                "border-2 border-dashed border-line-300 px-3 py-5 text-center text-[length:var(--text-xs)] text-ink-500",
                 isDropTarget && "border-mint-400 bg-mint-50",
               )}
             >
@@ -143,7 +146,7 @@ export function TaskColumn({
                 <button
                   type="button"
                   onClick={() => onCreateTask(column.id)}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] px-3 font-display text-[14px] font-bold text-mint-600 hover:bg-mint-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-mint-100"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] px-3 font-display text-[length:var(--text-body-sm)] font-bold text-mint-600 hover:bg-mint-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-mint-100"
                 >
                   <PlusIcon aria-hidden className="size-4" />
                   Thêm việc

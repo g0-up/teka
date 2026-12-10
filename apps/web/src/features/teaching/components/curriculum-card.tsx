@@ -37,7 +37,7 @@ export function CurriculumCard({
   if (!curriculum) {
     return (
       <HvCard as="section" className="min-w-[min(340px,100%)] flex-[1.7]">
-        <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
+        <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
         </div>
         <HvStateBlock
@@ -61,24 +61,24 @@ export function CurriculumCard({
   return (
     <HvCard as="section" className="min-w-[min(340px,100%)] flex-[1.7]">
       <div className="flex flex-wrap items-baseline gap-2.5">
-        <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
+        <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
         </div>
-        <div className="font-display text-[17px] font-bold text-ink-900">
+        <div className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
           {classTitle} — {total} buổi
         </div>
-        <div className="ml-auto text-[13.5px] font-extrabold text-mint-600">
+        <div className="ml-auto text-[length:var(--text-xs)] font-extrabold text-mint-600">
           Buổi {done}/{total}
         </div>
       </div>
       <ProgressBar value={(done / total) * 100} size="sm" className="mt-2.5" />
-      <div className="mt-2.5 text-[14px] text-ink-700">
+      <div className="mt-2.5 text-[length:var(--text-body-sm)] text-ink-700">
         Đang học:{" "}
         <b className="text-ink-900">
           Bài {Math.max(1, done)} · {currentTitle}
         </b>
       </div>
-      <div className="mt-0.5 text-[13px] text-ink-500">
+      <div className="mt-0.5 text-[length:var(--text-xs)] text-ink-500">
         Buổi tới: Bài {nextIndex + 1} · {curriculum.lessons[nextIndex]}
       </div>
       <div className="mt-2.5 flex flex-wrap gap-2">
@@ -93,7 +93,7 @@ export function CurriculumCard({
             <div
               key={`${index}:${title}`}
               className={cn(
-                "flex items-baseline gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px] font-bold",
+                "flex items-baseline gap-2 rounded-[var(--radius-xs)] px-2.5 py-1.5 text-[length:var(--text-xs)] font-bold",
                 index < done
                   ? "bg-mint-50 text-mint-600"
                   : index === done

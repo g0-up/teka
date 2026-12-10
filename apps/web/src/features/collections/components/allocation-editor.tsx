@@ -54,7 +54,7 @@ export function AllocationEditor({
   return (
     <div className="rounded-[var(--radius-lg)] bg-cream-100 p-3">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-ink-500">
+        <p className="text-[length:var(--text-2xs)] font-bold uppercase tracking-wide text-ink-500">
           Phân bổ tự động — nợ cũ trước, rồi kỳ này
         </p>
         <HvButton
@@ -70,7 +70,9 @@ export function AllocationEditor({
       <div className="mt-2 flex flex-col gap-2">
         {value.map((line) => (
           <div key={line.invoice_id} className="flex items-center justify-between gap-3">
-            <span className="text-[14px] text-ink-700">{line.student_name}</span>
+            <span className="text-[length:var(--text-body-sm)] text-ink-700">
+              {line.student_name}
+            </span>
             <div className="w-36">
               <MoneyInput
                 id={`allocation-${line.invoice_id}`}
@@ -83,12 +85,12 @@ export function AllocationEditor({
         ))}
       </div>
       <div className="mt-2 flex items-center justify-between border-t border-line-200 pt-2">
-        <span className="text-[13px] text-ink-500">Còn lại chưa phân bổ</span>
+        <span className="text-[length:var(--text-xs)] text-ink-500">Còn lại chưa phân bổ</span>
         <span
           className={
             remainder === 0
-              ? "font-display text-[14px] font-bold text-mint-600"
-              : "font-display text-[14px] font-bold text-coral-600"
+              ? "font-display text-[length:var(--text-body-sm)] font-bold text-mint-600"
+              : "font-display text-[length:var(--text-body-sm)] font-bold text-coral-600"
           }
         >
           {formatMoney(remainder)}

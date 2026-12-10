@@ -134,22 +134,22 @@ export function BillingReviewPage() {
       <PriorOnlyList students={review.prior_only} />
 
       <div className="fixed inset-x-0 bottom-14 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-line-200 bg-white p-3 md:bottom-0">
-        <span className="text-[13px] text-ink-500">
+        <span className="text-[length:var(--text-xs)] text-ink-500">
           {review.totals.student_count} học sinh · {contactCount} phụ huynh
         </span>
         <div className="flex flex-col items-end">
-          <span className="font-display text-[22px] font-bold text-mint-600">
+          <span className="font-display text-[length:var(--text-display-sm)] font-bold text-mint-600">
             {formatMoney(review.totals.total_due)}
           </span>
           {review.totals.total_prior_outstanding !== 0 ? (
-            <span className="text-[12px] text-ink-500">
+            <span className="text-[length:var(--text-2xs)] text-ink-500">
               Nợ kỳ trước: <PriorOutstandingAmount amount={review.totals.total_prior_outstanding} />
             </span>
           ) : null}
         </div>
         {closed ? (
           <div className="flex items-center gap-2">
-            <span className="rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1.5 font-display text-[13px] font-bold text-mint-600">
+            <span className="rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1.5 font-display text-[length:var(--text-xs)] font-bold text-mint-600">
               ✓ Đã chốt — kỳ đã khóa
             </span>
             {canRunSends ? (

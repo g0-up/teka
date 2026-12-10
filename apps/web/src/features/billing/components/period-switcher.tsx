@@ -30,7 +30,7 @@ export function PeriodSwitcher({ currentPeriodId }: PeriodSwitcherProps) {
             type="button"
             onClick={() => void navigate(`/billing/${period.id}`)}
             className={cn(
-              "rounded-[var(--radius-pill)] px-3 py-1.5 font-display text-[13px] font-bold transition-colors",
+              "rounded-[var(--radius-pill)] px-3 py-1.5 font-display text-[length:var(--text-xs)] font-bold transition-colors",
               active ? "bg-mint-400 text-on-brand" : "text-ink-500 hover:bg-cream-100",
             )}
           >

@@ -378,7 +378,7 @@ function StudentsPageContent() {
             }
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="min-h-11 min-w-0 px-3.5 text-[13.5px]"
+            className="min-h-11 min-w-0 px-3.5 text-[length:var(--text-xs)]"
           />
         </HvCard>
 

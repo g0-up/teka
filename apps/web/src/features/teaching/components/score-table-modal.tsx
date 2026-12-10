@@ -63,9 +63,11 @@ const TableRow = React.memo(function TableRow({
         scope="row"
         className={cn("sticky left-0 z-10 bg-white text-left font-normal", BODY_CELL, NAME_COLUMN)}
       >
-        <span className="block truncate text-[13.5px] font-extrabold text-ink-900">{name}</span>
+        <span className="block truncate text-[length:var(--text-xs)] font-extrabold text-ink-900">
+          {name}
+        </span>
         {displayNote || late ? (
-          <span className="block truncate text-[12px] text-ink-500">
+          <span className="block truncate text-[length:var(--text-2xs)] text-ink-500">
             {[displayNote, late ? "Đi muộn" : null].filter(Boolean).join(" · ")}
           </span>
         ) : null}
@@ -85,7 +87,7 @@ const TableRow = React.memo(function TableRow({
       <td
         className={cn(
           BODY_CELL,
-          "text-center text-[13.5px] font-extrabold text-ink-700 tabular-nums",
+          "text-center text-[length:var(--text-xs)] font-extrabold text-ink-700 tabular-nums",
           SCORE_COLUMN,
         )}
       >
@@ -161,7 +163,7 @@ export function ScoreTableModal({
         />
       }
     >
-      <table className="w-full border-separate border-spacing-0 text-[13px]">
+      <table className="w-full border-separate border-spacing-0 text-[length:var(--text-xs)]">
         <thead>
           <tr>
             <th scope="col" className={cn(HEADER_CELL, "left-0 z-20 text-left", NAME_COLUMN)}>
@@ -206,7 +208,7 @@ export function ScoreTableModal({
             <tr>
               <td
                 colSpan={components.length + 2}
-                className="sticky left-0 bg-cream-50 px-2 py-2.5 text-[12.5px] text-ink-500"
+                className="sticky left-0 bg-cream-50 px-2 py-2.5 text-[length:var(--text-2xs)] text-ink-500"
               >
                 <span className="font-extrabold">Vắng ({absentRows.length}):</span>{" "}
                 {absentRows.map((row) => row.student_name).join(", ")}

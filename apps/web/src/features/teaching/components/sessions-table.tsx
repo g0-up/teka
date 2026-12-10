@@ -94,7 +94,7 @@ export function SessionsTable({
   return (
     <HvCard padding="none">
       <HvTableScroll aria-label="Bảng buổi học">
-        <table className="w-full border-collapse text-[13.5px] sm:min-w-[960px]">
+        <table className="w-full border-collapse text-[length:var(--text-xs)] sm:min-w-[960px]">
           <thead>
             <tr>
               <th scope="col" className={headCell}>
@@ -177,7 +177,7 @@ export function SessionsTable({
                           event.stopPropagation();
                           onSelect(session.id);
                         }}
-                        className="-mx-1 flex min-h-8 flex-col rounded-[8px] px-1 text-left focus-visible:ring-4 focus-visible:outline-none"
+                        className="-mx-1 flex min-h-8 flex-col rounded-[var(--radius-xs)] px-1 text-left focus-visible:ring-4 focus-visible:outline-none"
                       >
                         <span
                           className={cn(
@@ -188,9 +188,11 @@ export function SessionsTable({
                           {dateLabel}
                         </span>
                         {selected ? (
-                          <span className="text-[11px] font-bold text-mint-600">đang mở</span>
+                          <span className="text-[length:var(--text-2xs)] font-bold text-mint-600">
+                            đang mở
+                          </span>
                         ) : lessonNumber !== null ? (
-                          <span className="text-[11px] text-ink-500 sm:hidden">
+                          <span className="text-[length:var(--text-2xs)] text-ink-500 sm:hidden">
                             Bài {lessonNumber}
                           </span>
                         ) : null}
@@ -313,7 +315,7 @@ export function SessionsTable({
           </tbody>
         </table>
       </HvTableScroll>
-      <p className="px-4 py-[10px] text-[12px] text-ink-500">
+      <p className="px-4 py-[10px] text-[length:var(--text-2xs)] text-ink-500">
         Doanh thu buổi = học phí của học sinh có mặt − 300.000đ chi phí buổi (phòng + trợ giảng).
         Bấm vào buổi để mở nhận xét, giáo án &amp; điểm.
       </p>

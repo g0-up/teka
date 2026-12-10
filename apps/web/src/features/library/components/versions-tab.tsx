@@ -56,7 +56,7 @@ export function VersionsTab({
               className="flex cursor-pointer flex-col gap-2 px-4 py-3 hover:bg-cream-100 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-[15px] font-extrabold text-ink-900">
+                <span className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
                   v{version.version_no}
                 </span>
                 <HvBadge variant={versionStatusVariant[version.status]}>
@@ -69,14 +69,16 @@ export function VersionsTab({
                         key={klass.id}
                         to={`/classes/${klass.id}`}
                         onClick={(event) => event.stopPropagation()}
-                        className="rounded-full border border-line-200 bg-cream-100 px-2 py-0.5 text-[12px] font-bold text-ink-700 hover:text-mint-600"
+                        className="rounded-full border border-line-200 bg-cream-100 px-2 py-0.5 text-[length:var(--text-2xs)] font-bold text-ink-700 hover:text-mint-600"
                       >
                         {klass.name}
                       </Link>
                     ))}
                   </span>
                 ) : (
-                  <span className="text-[13px] text-ink-500">Chưa có lớp nào gắn</span>
+                  <span className="text-[length:var(--text-xs)] text-ink-500">
+                    Chưa có lớp nào gắn
+                  </span>
                 )}
               </div>
               <div className="flex items-center gap-2 self-end sm:self-auto">

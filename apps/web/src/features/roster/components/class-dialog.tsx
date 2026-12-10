@@ -166,7 +166,7 @@ function CreateClassForm({
             <div className="flex items-baseline gap-2">
               <FieldLabel>Lịch học trong tuần</FieldLabel>
               {weeklySessionCount(slots) > 0 ? (
-                <span className="text-[12.5px] font-bold text-ink-500">
+                <span className="text-[length:var(--text-2xs)] font-bold text-ink-500">
                   · {weeklySessionCount(slots)} buổi/tuần
                 </span>
               ) : null}
@@ -235,7 +235,7 @@ function CreateClassForm({
               <FieldError errors={[errors.end_date]} />
             </Field>
           </div>
-          <p className="text-[12px] text-ink-500">
+          <p className="text-[length:var(--text-2xs)] text-ink-500">
             Học phí lưu ở từng lượt ghi danh (mặc định kế thừa học phí lớp).
           </p>
           <FieldError errors={[errors.root]} />

@@ -32,7 +32,9 @@ export function ClassPickerSelect({
   const labelId = useId();
 
   if (classes.length === 0) {
-    return emptyLabel ? <p className="text-[13px] font-bold text-ink-500">{emptyLabel}</p> : null;
+    return emptyLabel ? (
+      <p className="text-[length:var(--text-xs)] font-bold text-ink-500">{emptyLabel}</p>
+    ) : null;
   }
 
   const options = classes.map((klass) => ({ value: klass.id, label: klass.name }));

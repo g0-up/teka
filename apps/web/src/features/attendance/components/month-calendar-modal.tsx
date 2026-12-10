@@ -59,18 +59,18 @@ export function MonthCalendarModal({
           type="button"
           aria-label="Tháng trước"
           onClick={() => setMonth((current) => shiftMonth(current, -1))}
-          className="flex size-11 items-center justify-center rounded-full text-[18px] font-extrabold text-ink-500 transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4"
+          className="flex size-11 items-center justify-center rounded-full text-[length:var(--text-md)] font-extrabold text-ink-500 transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4"
         >
           ‹
         </button>
-        <span className="font-display text-[15px] font-extrabold text-ink-900">
+        <span className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
           {monthTitle(month)}
         </span>
         <button
           type="button"
           aria-label="Tháng sau"
           onClick={() => setMonth((current) => shiftMonth(current, 1))}
-          className="flex size-11 items-center justify-center rounded-full text-[18px] font-extrabold text-ink-500 transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4"
+          className="flex size-11 items-center justify-center rounded-full text-[length:var(--text-md)] font-extrabold text-ink-500 transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4"
         >
           ›
         </button>
@@ -80,7 +80,7 @@ export function MonthCalendarModal({
         {WEEKDAY_HEADERS.map((weekday) => (
           <span
             key={weekday}
-            className="py-1 text-[11px] font-extrabold uppercase tracking-[0.4px] text-ink-500"
+            className="py-1 text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500"
           >
             {weekday}
           </span>
@@ -96,7 +96,7 @@ export function MonthCalendarModal({
               <span
                 key={day}
                 className={cn(
-                  "flex h-11 items-center justify-center text-[13px] font-semibold text-ink-500",
+                  "flex h-11 items-center justify-center text-[length:var(--text-xs)] font-semibold text-ink-500",
                   day === today && "rounded-full ring-2 ring-mint-300",
                 )}
               >
@@ -116,7 +116,7 @@ export function MonthCalendarModal({
               aria-label={formatSessionDate(day)}
               onClick={() => onPickSession(daySessions[0]!)}
               className={cn(
-                "flex h-11 flex-col items-center justify-center gap-[3px] rounded-[10px] text-[13px] font-extrabold text-ink-900 transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4",
+                "flex h-11 flex-col items-center justify-center gap-[3px] rounded-[var(--radius-xs)] text-[length:var(--text-xs)] font-extrabold text-ink-900 transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4",
                 day === today && "ring-2 ring-mint-300",
               )}
             >

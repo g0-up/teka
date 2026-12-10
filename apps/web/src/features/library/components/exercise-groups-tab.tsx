@@ -69,7 +69,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Mỗi bài tập trong buổi mẫu gán vào một nhóm. Nhóm gắn theo phiên bản.
       </p>
       {rows.length === 0 ? (
@@ -82,7 +82,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
               className="flex items-center justify-between gap-2 border-t border-line-100 px-4 py-3 first:border-t-0"
             >
               <span className="font-bold text-ink-900">{group.name}</span>
-              <span className="text-[13px] text-ink-500">
+              <span className="text-[length:var(--text-xs)] text-ink-500">
                 Dùng trong {group.exercise_count} bài
               </span>
               {authoring ? (

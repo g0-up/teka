@@ -83,7 +83,7 @@ export function TemplateLessonPage() {
             )}
             <Link
               to={`/library/templates/${id}`}
-              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
               Về chương trình mẫu
             </Link>

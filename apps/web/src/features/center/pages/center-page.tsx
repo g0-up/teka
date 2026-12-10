@@ -61,7 +61,7 @@ export function CenterPage() {
     return (
       <CenterPageLayout>
         <HvCard>
-          <p className="truncate font-display text-[19px] font-bold text-ink-900">
+          <p className="truncate font-display text-[length:var(--text-md)] font-bold text-ink-900">
             {data.center_name}
           </p>
           <HvBadge variant="neutral" size="sm" className="mt-1.5">
@@ -80,7 +80,7 @@ export function CenterPage() {
         <HvCard>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              <p className="truncate font-display text-[19px] font-bold text-ink-900">
+              <p className="truncate font-display text-[length:var(--text-md)] font-bold text-ink-900">
                 {center.name}
               </p>
               <HvBadge variant="success" size="sm" className="mt-1.5">
@@ -101,7 +101,7 @@ export function CenterPage() {
         </HvCard>
 
         <HvCard>
-          <p className="font-display text-[17px] font-bold text-ink-900">
+          <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
             Giáo viên trong trung tâm
           </p>
           <MemberList
@@ -119,8 +119,10 @@ export function CenterPage() {
             className="flex items-center gap-3 rounded-[inherit] p-[var(--pad-card)] focus-visible:outline-none focus-visible:ring-4"
           >
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[17px] font-bold text-ink-900">Phân quyền vai trò</p>
-              <p className="mt-1 text-[13px] text-ink-500">
+              <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+                Phân quyền vai trò
+              </p>
+              <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
                 Quyền của mỗi vai trò áp dụng cho mọi thành viên giữ vai trò đó. Cấp hoặc chặn riêng
                 từng người bằng nút "Phân quyền" ở danh sách giáo viên.
               </p>

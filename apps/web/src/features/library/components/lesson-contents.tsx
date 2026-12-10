@@ -158,10 +158,10 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-display text-[17px] font-extrabold text-ink-900">
+          <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
             Nội dung buổi học
           </h2>
-          <p className="text-[13px] text-ink-500">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             Video, âm thanh, hình ảnh, tài liệu, ghi chú, buổi học trực tuyến hoặc liên kết ngoài.
           </p>
         </div>
@@ -202,7 +202,9 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa thêm nội dung cho buổi học mẫu.</p>
+        <p className="text-[length:var(--text-body-sm)] text-ink-500">
+          Chưa thêm nội dung cho buổi học mẫu.
+        </p>
       ) : (
         <ul className="flex flex-col">
           {rows.map((material, index) => (
@@ -304,7 +306,7 @@ function MaterialRow({
     <li className="flex flex-col gap-2 border-t border-line-100 py-2 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
         <Icon aria-hidden="true" className="size-4 shrink-0 text-ink-500" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-bold text-ink-900">
+        <span className="min-w-0 flex-1 truncate text-[length:var(--text-body-sm)] font-bold text-ink-900">
           {material.title}
         </span>
         {!material.active ? (
@@ -312,9 +314,11 @@ function MaterialRow({
             Ngừng
           </HvBadge>
         ) : null}
-        <span className="text-[12px] text-ink-500">{materialFormatLabel(material.url)}</span>
+        <span className="text-[length:var(--text-2xs)] text-ink-500">
+          {materialFormatLabel(material.url)}
+        </span>
         {editable ? (
-          <label className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink-700">
+          <label className="flex items-center gap-1.5 text-[length:var(--text-2xs)] font-bold text-ink-700">
             <input
               type="checkbox"
               className="size-4 accent-mint-600"
@@ -374,7 +378,7 @@ function MaterialRow({
         ) : null}
       </div>
       {expanded ? (
-        <div className="ml-6 flex flex-col gap-1.5 text-[13px] text-ink-700">
+        <div className="ml-6 flex flex-col gap-1.5 text-[length:var(--text-xs)] text-ink-700">
           {material.description ? (
             <p className="whitespace-pre-wrap">{material.description}</p>
           ) : null}

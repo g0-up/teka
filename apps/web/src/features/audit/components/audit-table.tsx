@@ -85,14 +85,16 @@ function AuditRow({
         <TableCell className={cn(bodyCell, "font-semibold text-ink-900")}>
           {actorLabel(log)}
         </TableCell>
-        <TableCell className={cn(bodyCell, "font-mono text-[13px]")}>{log.action}</TableCell>
+        <TableCell className={cn(bodyCell, "font-mono text-[length:var(--text-xs)]")}>
+          {log.action}
+        </TableCell>
         <TableCell className={cn(bodyCell, "text-ink-500")}>{log.entity_type || "—"}</TableCell>
         <TableCell className={bodyCell}>
           <HvBadge variant={statusVariant(log.status_code)} size="sm">
             {log.status_code}
           </HvBadge>
         </TableCell>
-        <TableCell className={cn(bodyCell, "font-mono text-[13px] text-ink-500")}>
+        <TableCell className={cn(bodyCell, "font-mono text-[length:var(--text-xs)] text-ink-500")}>
           {log.ip}
         </TableCell>
         <TableCell className={bodyCell}>
@@ -102,7 +104,7 @@ function AuditRow({
             aria-expanded={expanded}
             aria-label={`Chi tiết ${log.action}`}
             aria-controls={expanded ? `audit-details-${log.id}` : undefined}
-            className="rounded-[var(--radius-md)] px-2 py-1 text-[12px] font-semibold text-mint-600 hover:bg-mint-50"
+            className="rounded-[var(--radius-md)] px-2 py-1 text-[length:var(--text-2xs)] font-semibold text-mint-600 hover:bg-mint-50"
           >
             Chi tiết
           </button>
@@ -111,7 +113,10 @@ function AuditRow({
       {expanded ? (
         <TableRow>
           <TableCell colSpan={7} className={cn(bodyCell, "bg-cream-100")}>
-            <div id={`audit-details-${log.id}`} className="space-y-2 py-1 text-[13px]">
+            <div
+              id={`audit-details-${log.id}`}
+              className="space-y-2 py-1 text-[length:var(--text-xs)]"
+            >
               <p className="font-mono text-ink-900">
                 {log.method} {log.path}
               </p>
@@ -123,7 +128,7 @@ function AuditRow({
               </p>
               <p className="text-ink-500">{log.user_agent}</p>
               {log.metadata ? (
-                <pre className="rounded-[var(--radius-md)] bg-white p-3 font-mono text-[12px] text-ink-700">
+                <pre className="rounded-[var(--radius-md)] bg-white p-3 font-mono text-[length:var(--text-2xs)] text-ink-700">
                   {JSON.stringify(log.metadata, null, 2)}
                 </pre>
               ) : null}

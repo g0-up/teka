@@ -18,9 +18,9 @@ export interface AssigneeAvatarProps {
 const HUES = ["bg-mint-400", "bg-sky-300", "bg-sun-400", "bg-coral-400"] as const;
 
 const SIZE_CLASS: Record<AssigneeAvatarSize, string> = {
-  md: "size-7 text-[11px]",
-  sm: "size-[26px] text-[10.5px]",
-  xs: "size-5 text-[9px]",
+  md: "size-7 text-[length:var(--text-2xs)]",
+  sm: "size-[26px] text-[length:var(--text-2xs)]",
+  xs: "size-5 text-[length:var(--text-2xs)]",
 };
 
 /** Up to two initials — first and last word — with diacritics stripped so "Đ" and "D" collapse to the same letter. */

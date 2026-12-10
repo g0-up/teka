@@ -98,7 +98,7 @@ export function AdjustmentDialog({
       {row ? (
         <form id="adjustment-dialog-form" onSubmit={(event) => void onSubmit(event)} noValidate>
           <FieldGroup>
-            <p className="text-[13px] text-ink-500">{row.student_name}</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">{row.student_name}</p>
             <Field data-invalid={Boolean(errors.amount)}>
               <FieldLabel htmlFor="adjustment-amount">Số tiền điều chỉnh (đồng)</FieldLabel>
               <Input
@@ -121,7 +121,7 @@ export function AdjustmentDialog({
               />
               <FieldError errors={[errors.reason]} />
             </Field>
-            <p className="text-[14px] text-ink-700">
+            <p className="text-[length:var(--text-body-sm)] text-ink-700">
               Tổng mới: <span className="font-display font-bold">{formatMoney(newTotal)}</span>
             </p>
             <FieldError errors={[errors.root]} />

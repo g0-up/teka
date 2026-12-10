@@ -150,12 +150,14 @@ export function LogFieldsEditor({ versionId, templateId, fields }: LogFieldsEdit
   return (
     <HvCard as="section" variant="flat" aria-label="Trường nhật ký" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-[16px] font-extrabold text-ink-900">Trường nhật ký</h2>
+        <h2 className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
+          Trường nhật ký
+        </h2>
         <HvButton type="button" size="sm" variant="secondary" onClick={add}>
           Thêm trường
         </HvButton>
       </div>
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Giáo viên điền các trường này sau mỗi buổi học của lớp dùng phiên bản này.
       </p>
       {rows.length === 0 ? (
@@ -167,7 +169,9 @@ export function LogFieldsEditor({ versionId, templateId, fields }: LogFieldsEdit
             const own = errors.rows[index] ?? {};
             return (
               <li key={row.key} className={rowClassName}>
-                <span className="w-6 pt-2.5 font-mono text-[13px] text-ink-500">{n}</span>
+                <span className="w-6 pt-2.5 font-mono text-[length:var(--text-xs)] text-ink-500">
+                  {n}
+                </span>
                 <div className="grid flex-1 gap-2 sm:grid-cols-[1fr_180px]">
                   <div className="flex flex-col gap-1">
                     <Input
@@ -201,7 +205,7 @@ export function LogFieldsEditor({ versionId, templateId, fields }: LogFieldsEdit
                       <FieldError errors={[own.options ? { message: own.options } : undefined]} />
                     </div>
                   ) : null}
-                  <label className="flex items-center gap-2 text-[13px] text-ink-700 sm:col-span-2">
+                  <label className="flex items-center gap-2 text-[length:var(--text-xs)] text-ink-700 sm:col-span-2">
                     <input
                       type="checkbox"
                       className="size-4 accent-mint-600"
@@ -262,7 +266,9 @@ export function LogFieldsEditor({ versionId, templateId, fields }: LogFieldsEdit
 export function LogFieldsReadOnly({ fields }: { fields: LogField[] }) {
   return (
     <HvCard as="section" variant="flat" aria-label="Trường nhật ký" className="flex flex-col gap-3">
-      <h2 className="font-display text-[16px] font-extrabold text-ink-900">Trường nhật ký</h2>
+      <h2 className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
+        Trường nhật ký
+      </h2>
       {fields.length === 0 ? (
         <HvStateBlock state="empty" compact title="Chưa có trường nào." />
       ) : (
@@ -272,8 +278,10 @@ export function LogFieldsReadOnly({ fields }: { fields: LogField[] }) {
               key={field.id}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-100 py-2"
             >
-              <span className="font-mono text-[13px] text-ink-500">{field.position}</span>
-              <span className="min-w-0 flex-1 text-[14px] font-bold text-ink-900">
+              <span className="font-mono text-[length:var(--text-xs)] text-ink-500">
+                {field.position}
+              </span>
+              <span className="min-w-0 flex-1 text-[length:var(--text-body-sm)] font-bold text-ink-900">
                 {field.label}
               </span>
               <HvBadge variant="neutral" size="sm">
@@ -285,7 +293,12 @@ export function LogFieldsReadOnly({ fields }: { fields: LogField[] }) {
                 </HvBadge>
               ) : null}
               {field.kind === "select" ? (
-                <span className={cn("basis-full text-[13px] text-ink-500", "sm:basis-auto")}>
+                <span
+                  className={cn(
+                    "basis-full text-[length:var(--text-xs)] text-ink-500",
+                    "sm:basis-auto",
+                  )}
+                >
                   {field.options.join(", ")}
                 </span>
               ) : null}

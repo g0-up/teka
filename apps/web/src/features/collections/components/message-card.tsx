@@ -30,23 +30,25 @@ export function MessageCard({ row, onMarkSent, marking }: MessageCardProps) {
     <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] bg-cream-0 p-4 shadow-card">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-100">
-          <span className="font-display text-[16px] font-bold text-sky-600">
+          <span className="font-display text-[length:var(--text-sm)] font-bold text-sky-600">
             {initial(row.contact_name)}
           </span>
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-[15px] font-bold text-ink-900">
+          <p className="truncate font-display text-[length:var(--text-sm)] font-bold text-ink-900">
             {row.contact_name}
           </p>
-          {row.phone ? <p className="text-[13px] text-ink-500">{row.phone}</p> : null}
+          {row.phone ? (
+            <p className="text-[length:var(--text-xs)] text-ink-500">{row.phone}</p>
+          ) : null}
         </div>
         {sent ? (
-          <span className="shrink-0 rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1 text-[13px] font-bold text-mint-600">
+          <span className="shrink-0 rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1 text-[length:var(--text-xs)] font-bold text-mint-600">
             ✓ Đã gửi
           </span>
         ) : null}
       </div>
-      <div className="whitespace-pre-wrap rounded-[var(--radius-lg)] bg-sky-50 p-3 text-[13px] text-ink-700">
+      <div className="whitespace-pre-wrap rounded-[var(--radius-lg)] bg-sky-50 p-3 text-[length:var(--text-xs)] text-ink-700">
         {row.message_text}
       </div>
       <div className="flex items-center gap-2">

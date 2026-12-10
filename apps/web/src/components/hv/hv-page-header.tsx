@@ -37,10 +37,9 @@ export interface HvPageHeaderProps {
   className?: string;
 }
 
-// The fallbacks keep the agreed sizes until the typography tokens declare them.
 const titleSizeClassName: Record<HvPageHeaderLevel, string> = {
-  page: "text-[length:var(--text-h1-page,26px)]",
-  detail: "text-[length:var(--text-h1-detail,22px)]",
+  page: "text-[length:var(--text-h1-page)]",
+  detail: "text-[length:var(--text-h1-detail)]",
 };
 
 /**
@@ -103,9 +102,7 @@ export function HvPageHeader({
             {meta}
           </div>
           {description != null ? (
-            <div className="mt-1 text-[length:var(--text-body-sm,14px)] text-ink-500">
-              {description}
-            </div>
+            <div className="mt-1 text-[length:var(--text-body-sm)] text-ink-500">{description}</div>
           ) : null}
         </div>
         {actions != null ? (

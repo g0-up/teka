@@ -107,11 +107,11 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
                 className="flex items-start justify-between gap-3 rounded-[var(--radius-md)] border border-line-200 bg-white p-3"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                  <p className="flex flex-wrap items-baseline gap-x-2 text-[length:var(--text-xs)]">
                     <span className="font-bold text-ink-900">{message.author_name}</span>
                     <span className="text-ink-500">{formatDateTime(message.created_at)}</span>
                   </p>
-                  <p className="mt-1 text-[14px] whitespace-pre-wrap text-ink-900">
+                  <p className="mt-1 text-[length:var(--text-body-sm)] whitespace-pre-wrap text-ink-900">
                     {message.body}
                   </p>
                 </div>
@@ -148,7 +148,9 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
             placeholder="Nhắn cho đội ngũ lớp…"
             onChange={(event) => setDraft(event.target.value)}
           />
-          {tooLong ? <p className="text-[13px] text-coral-600">{TOO_LONG}</p> : null}
+          {tooLong ? (
+            <p className="text-[length:var(--text-xs)] text-coral-600">{TOO_LONG}</p>
+          ) : null}
           <div className="flex justify-end">
             <HvButton size="sm" type="submit" disabled={!canSend}>
               Gửi
@@ -156,7 +158,9 @@ export function ClassChatPanel({ klass, canPost, isOwner }: ClassChatPanelProps)
           </div>
         </form>
       ) : (
-        <p className="text-[13px] text-ink-500">Bạn không có quyền nhắn tin trong lớp này.</p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">
+          Bạn không có quyền nhắn tin trong lớp này.
+        </p>
       )}
 
       <HvConfirmDialog

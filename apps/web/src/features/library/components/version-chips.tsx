@@ -26,7 +26,7 @@ export function VersionChips({
   const ordered = [...versions].sort((a, b) => b.version_no - a.version_no);
   return (
     <HvCard variant="flat" padding="sm" className="flex flex-wrap items-center gap-3">
-      <span className="text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+      <span className="text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
         Phiên bản
       </span>
       <div role="radiogroup" aria-label="Phiên bản" className="flex flex-wrap gap-2">

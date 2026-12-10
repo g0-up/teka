@@ -177,7 +177,10 @@ export function MemberPermissionsDialog({
       }
     >
       <div className="flex flex-col gap-2">
-        <label htmlFor="member-role" className="text-[13px] font-bold text-ink-700">
+        <label
+          htmlFor="member-role"
+          className="text-[length:var(--text-xs)] font-bold text-ink-700"
+        >
           Vai trò
         </label>
         <HvSelect
@@ -195,14 +198,14 @@ export function MemberPermissionsDialog({
         />
       </div>
 
-      <p className="mt-3 text-[12.5px] text-ink-500">
+      <p className="mt-3 text-[length:var(--text-2xs)] text-ink-500">
         Chặn riêng luôn thắng: quyền bị chặn riêng sẽ không có hiệu lực kể cả khi vai trò hoặc cấp
         riêng có cấp quyền đó.
       </p>
 
       {groupCatalog(data.catalog).map((group) => (
         <div key={group.resource} className="mt-4">
-          <p className="text-[12.5px] font-bold text-ink-500">{group.label}</p>
+          <p className="text-[length:var(--text-2xs)] font-bold text-ink-500">{group.label}</p>
           <div className="flex flex-col divide-y divide-line-200">
             {group.entries.map((permission) => {
               const mode = draft[permission.key] ?? "inherit";
@@ -211,7 +214,9 @@ export function MemberPermissionsDialog({
               return (
                 <div key={permission.key} className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13.5px] text-ink-700">{permission.label}</p>
+                    <p className="truncate text-[length:var(--text-xs)] text-ink-700">
+                      {permission.label}
+                    </p>
                     {effective ? (
                       <HvBadge
                         variant={mode === "grant" ? "info" : "success"}

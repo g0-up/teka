@@ -93,19 +93,19 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-[16px] font-bold text-ink-900">
+        <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
           Buổi học ({sessions.length})
         </h2>
         <div className="flex flex-wrap items-center gap-3">
           <Link
             to={`/classbook?class_id=${klass.id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Sổ đầu bài
           </Link>
           <Link
             to={`/sessions?class_id=${klass.id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Điểm danh
           </Link>
@@ -137,7 +137,7 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
       ) : (
         <HvCard variant="flat" padding="none">
           <HvTableScroll aria-label="Bảng buổi học của lớp">
-            <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+            <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
               <thead>
                 <tr>
                   <th className={headCell}>Ngày</th>
@@ -162,7 +162,7 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
                           {statusLabel[session.status]}
                         </HvBadge>
                         {session.cancel_reason ? (
-                          <span className="ml-2 text-[13px] text-ink-500">
+                          <span className="ml-2 text-[length:var(--text-xs)] text-ink-500">
                             {session.cancel_reason}
                           </span>
                         ) : null}

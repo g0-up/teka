@@ -107,11 +107,13 @@ export function ConfirmInvitationDialog({
         </p>
       )}
       {invitation.status === "pending" ? (
-        <p className="mt-2 text-[13px] text-ink-500">
+        <p className="mt-2 text-[length:var(--text-xs)] text-ink-500">
           Người được mời chưa trả lời — phân công ngay sẽ bỏ qua bước chấp nhận.
         </p>
       ) : null}
-      {errorMessage ? <p className="mt-2 text-[13px] text-coral-600">{errorMessage}</p> : null}
+      {errorMessage ? (
+        <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+      ) : null}
     </HvModal>
   );
 }

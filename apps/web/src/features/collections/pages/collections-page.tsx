@@ -87,20 +87,20 @@ export function CollectionsPage() {
         <HvCard variant="flat" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-6">
             <div>
-              <p className="text-[13px] text-ink-500">Phải thu</p>
-              <p className="font-display text-[18px] font-bold text-ink-900">
+              <p className="text-[length:var(--text-xs)] text-ink-500">Phải thu</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
                 {formatMoney(summary.total_due)}
               </p>
             </div>
             <div>
-              <p className="text-[13px] text-ink-500">Đã thu</p>
-              <p className="font-display text-[18px] font-bold text-mint-600">
+              <p className="text-[length:var(--text-xs)] text-ink-500">Đã thu</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-mint-600">
                 {formatMoney(summary.total_paid)}
               </p>
             </div>
             <div>
-              <p className="text-[13px] text-ink-500">Còn lại</p>
-              <p className="font-display text-[18px] font-bold text-coral-600">
+              <p className="text-[length:var(--text-xs)] text-ink-500">Còn lại</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-coral-600">
                 {formatMoney(summary.total_outstanding)}
               </p>
             </div>

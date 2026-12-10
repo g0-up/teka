@@ -56,17 +56,19 @@ export function ClassInfoTab({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <SectionCard title="Lịch học hàng tuần">
         {schedules.length === 0 ? (
-          <p className="text-[13px] text-ink-500">Lớp chưa có lịch học hàng tuần.</p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">
+            Lớp chưa có lịch học hàng tuần.
+          </p>
         ) : (
           <>
-            <p className="font-display text-[20px] font-extrabold text-ink-900">
+            <p className="font-display text-[length:var(--text-lg)] font-extrabold text-ink-900">
               {formatScheduleLabel(schedules, today)}
             </p>
             <ul className="mt-2 flex flex-col gap-2">
               {schedules.map((schedule) => (
                 <li
                   key={schedule.id}
-                  className="flex items-center justify-between gap-2 text-[14px]"
+                  className="flex items-center justify-between gap-2 text-[length:var(--text-body-sm)]"
                 >
                   <span className="font-bold text-ink-900">{formatWeekday(schedule.weekday)}</span>
                   <span className="text-ink-500">
@@ -99,7 +101,7 @@ export function ClassInfoTab({
       </SectionCard>
 
       <SectionCard title="Lối tắt">
-        <ul className="flex flex-col gap-2 text-[14px]">
+        <ul className="flex flex-col gap-2 text-[length:var(--text-body-sm)]">
           <li>
             <ShortcutLink to={`/classbook?class_id=${klass.id}`}>Sổ đầu bài</ShortcutLink>
           </li>

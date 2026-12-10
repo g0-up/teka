@@ -86,13 +86,13 @@ const opsHints: Partial<Record<Tab, string>> = {
   tasks: "Việc chuẩn bị tài liệu cho khóa.",
 };
 
-const cardTitleClassName = "font-display text-[19px] font-bold text-ink-900";
-const cardNoteClassName = "text-[12.5px] text-ink-500";
+const cardTitleClassName = "font-display text-[length:var(--text-md)] font-bold text-ink-900";
+const cardNoteClassName = "text-[length:var(--text-2xs)] text-ink-500";
 const linkButtonClassName =
   "cursor-pointer border-none bg-transparent p-0 font-extrabold text-sky-500 hover:text-sky-600";
 const inputClassName =
-  "w-full rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[14.5px] outline-none focus:border-mint-400";
-const fieldLabelClassName = "block text-[13px] font-extrabold text-ink-500";
+  "w-full rounded-[var(--radius-control)] border-2 border-line-200 bg-white px-3 py-2.5 text-[length:var(--text-body-sm)] outline-none focus:border-mint-400";
+const fieldLabelClassName = "block text-[length:var(--text-xs)] font-extrabold text-ink-500";
 
 /**
  * `/courses/:id` — the prototype's "Chi tiết khóa học": a header card with
@@ -133,7 +133,7 @@ export function CourseDetailPage() {
             )}
             <Link
               to="/courses"
-              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
               Về danh sách khóa học
             </Link>
@@ -225,7 +225,7 @@ function CourseWorkspace({ course }: { course: Course }) {
           </HvBadge>
         }
         description={
-          <div className="flex flex-wrap items-center gap-2.5 text-[13.5px]">
+          <div className="flex flex-wrap items-center gap-2.5 text-[length:var(--text-xs)]">
             <span className="whitespace-nowrap">
               Mã khóa học: <b className="text-ink-900">{course.code}</b>
             </span>
@@ -243,7 +243,7 @@ function CourseWorkspace({ course }: { course: Course }) {
             <button
               type="button"
               onClick={showHistory}
-              className={cn(linkButtonClassName, "text-[13px]")}
+              className={cn(linkButtonClassName, "text-[length:var(--text-xs)]")}
             >
               Lịch sử
             </button>
@@ -307,7 +307,7 @@ function CourseWorkspace({ course }: { course: Course }) {
             <div className={cardTitleClassName}>
               {tabLabels.find(([value]) => value === tab)?.[1]} — chưa có màn hình chi tiết
             </div>
-            <div className="mx-auto mt-1 max-w-[480px] text-[13.5px] text-ink-500">
+            <div className="mx-auto mt-1 max-w-[480px] text-[length:var(--text-xs)] text-ink-500">
               {opsHints[tab]}
             </div>
           </HvCard>
@@ -375,8 +375,10 @@ function InfoTab({ course, canEdit, historyRef, onSetup, stageLabel, pathLabel }
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-[12px] font-bold text-ink-500">{label}</div>
-      <div className="mt-0.5 text-[15px] font-extrabold text-ink-900">{children}</div>
+      <div className="text-[length:var(--text-2xs)] font-bold text-ink-500">{label}</div>
+      <div className="mt-0.5 text-[length:var(--text-sm)] font-extrabold text-ink-900">
+        {children}
+      </div>
     </div>
   );
 }
@@ -524,7 +526,7 @@ function CourseHistory({ courseId }: { courseId: string }) {
 
   if (!canRead) {
     return (
-      <p className="border-t border-line-100 py-2.5 text-[13px] text-ink-500">
+      <p className="border-t border-line-100 py-2.5 text-[length:var(--text-xs)] text-ink-500">
         Chỉ chủ trung tâm xem được lịch sử thay đổi.
       </p>
     );
@@ -549,7 +551,10 @@ function CourseHistory({ courseId }: { courseId: string }) {
   return (
     <ul>
       {rows.map((log) => (
-        <li key={log.id} className="flex gap-3 border-t border-line-100 py-[9px] text-[13px]">
+        <li
+          key={log.id}
+          className="flex gap-3 border-t border-line-100 py-[9px] text-[length:var(--text-xs)]"
+        >
           <div className="w-[78px] flex-none font-bold text-ink-500">
             {formatDateTime(log.occurred_at)}
           </div>
@@ -565,7 +570,7 @@ function CourseHistory({ courseId }: { courseId: string }) {
             type="button"
             disabled={logs.isFetchingNextPage}
             onClick={() => void logs.fetchNextPage()}
-            className={cn(linkButtonClassName, "text-[13px]")}
+            className={cn(linkButtonClassName, "text-[length:var(--text-xs)]")}
           >
             Xem thêm
           </button>
@@ -661,10 +666,15 @@ function SettingsCard({ course, onSetup }: { course: Course; onSetup: () => void
             className="flex w-full items-center gap-3 border-t border-line-100 bg-transparent px-1 py-3 text-left hover:bg-cream-100"
           >
             <div className="min-w-0 flex-1">
-              <div className="text-[14.5px] font-extrabold text-ink-900">{row.label}</div>
-              <div className="mt-0.5 text-[12.5px] text-ink-500">{row.sub}</div>
+              <div className="text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
+                {row.label}
+              </div>
+              <div className="mt-0.5 text-[length:var(--text-2xs)] text-ink-500">{row.sub}</div>
             </div>
-            <span aria-hidden="true" className="text-[16px] font-extrabold text-ink-300">
+            <span
+              aria-hidden="true"
+              className="text-[length:var(--text-sm)] font-extrabold text-ink-300"
+            >
               ›
             </span>
           </button>
@@ -687,7 +697,8 @@ function versionPill(inherited: boolean) {
   return inherited ? "bg-mint-50 text-mint-600" : "bg-sun-100 text-sun-600";
 }
 
-const pillClassName = "inline-block rounded-full px-2.5 py-[3px] text-[12px] font-extrabold";
+const pillClassName =
+  "inline-block rounded-full px-2.5 py-[3px] text-[length:var(--text-2xs)] font-extrabold";
 
 /**
  * Thiết lập: the course's default template version with the classes that
@@ -750,7 +761,7 @@ function SetupView({
       <button
         type="button"
         onClick={onBack}
-        className={cn(linkButtonClassName, "mt-3.5 self-start text-[13px]")}
+        className={cn(linkButtonClassName, "mt-3.5 self-start text-[length:var(--text-xs)]")}
       >
         ← Thông tin chung
       </button>
@@ -779,7 +790,7 @@ function SetupView({
             {template || !canPick ? (
               <div
                 id="course-template"
-                className="mt-1.5 rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3 py-2.5 text-[14.5px] font-extrabold text-ink-700"
+                className="mt-1.5 rounded-[var(--radius-sm)] border-2 border-dashed border-line-200 bg-cream-50 px-3 py-2.5 text-[length:var(--text-body-sm)] font-extrabold text-ink-700"
               >
                 {template?.name ?? "Chưa gắn chương trình mẫu"}
               </div>
@@ -814,16 +825,16 @@ function SetupView({
           </div>
         </div>
         {course.default_template_version_id && !template ? (
-          <p className="mt-2 text-[12.5px] font-bold text-coral-600">
+          <p className="mt-2 text-[length:var(--text-2xs)] font-bold text-coral-600">
             Chương trình mẫu đã gắn không còn trong kho; chọn chương trình khác.
           </p>
         ) : template?.status === "archived" ? (
-          <p className="mt-2 text-[12.5px] font-bold text-sun-600">
+          <p className="mt-2 text-[length:var(--text-2xs)] font-bold text-sun-600">
             Phiên bản này đã lưu trữ; chọn phiên bản đã phát hành khác cho lớp mới.
           </p>
         ) : null}
         {canEdit && !has("library.read") ? (
-          <p className="mt-2 text-[12.5px] text-ink-500">
+          <p className="mt-2 text-[length:var(--text-2xs)] text-ink-500">
             Cần quyền xem Kho học liệu để chọn chương trình mẫu.
           </p>
         ) : null}
@@ -839,7 +850,7 @@ function SetupView({
           </HvButton>
         ) : null}
 
-        <div className="mt-4 text-[12px] font-extrabold tracking-[0.4px] text-ink-500">
+        <div className="mt-4 text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
           LỚP THUỘC KHÓA — PHIÊN BẢN ĐANG DÙNG
         </div>
         {classRows.map((klass) => {
@@ -848,7 +859,7 @@ function SetupView({
           return (
             <div
               key={klass.id}
-              className="flex flex-wrap items-center gap-3 border-t border-line-100 py-2.5 text-[13.5px]"
+              className="flex flex-wrap items-center gap-3 border-t border-line-100 py-2.5 text-[length:var(--text-xs)]"
             >
               <div className="w-[180px] font-extrabold text-ink-900">{klass.name}</div>
               <span className={cn(pillClassName, versionPill(inherited))}>
@@ -856,7 +867,7 @@ function SetupView({
                   ? `${inherited ? "Kế thừa" : "Override →"} v${version.version_no}`
                   : "Chưa áp dụng chương trình"}
               </span>
-              <div className="flex-1 text-[12.5px] text-ink-500">
+              <div className="flex-1 text-[length:var(--text-2xs)] text-ink-500">
                 {inherited
                   ? "Theo phiên bản mặc định của khóa."
                   : "Lớp tự chọn phiên bản khác khóa. Điểm đã chấm giữ theo cấu trúc cũ."}
@@ -916,7 +927,7 @@ function TemplatePicker({
       />
       {templateId && !versions.isPending ? (
         published.length === 0 ? (
-          <span className="text-[12.5px] text-ink-500">
+          <span className="text-[length:var(--text-2xs)] text-ink-500">
             Chương trình này chưa có phiên bản đã phát hành.
           </span>
         ) : (
@@ -987,12 +998,12 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
         return (
           <div
             key={pack.id}
-            className="flex items-center gap-3 border-t border-line-100 py-2.5 text-[13.5px]"
+            className="flex items-center gap-3 border-t border-line-100 py-2.5 text-[length:var(--text-xs)]"
           >
             <div className="flex-1 font-extrabold text-ink-900">{pack.name}</div>
             <div className="text-ink-500">{pack.sessions} buổi</div>
             <div className="w-[110px] text-right font-extrabold">{formatMoney(pack.price)}</div>
-            <div className="w-[90px] text-right text-[12px] font-extrabold text-mint-600">
+            <div className="w-[90px] text-right text-[length:var(--text-2xs)] font-extrabold text-mint-600">
               {full > pack.price ? `−${Math.round((1 - pack.price / full) * 100)}%` : ""}
             </div>
             {canEdit ? (
@@ -1027,7 +1038,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
             placeholder="Tên gói (VD: Gói 36 buổi)"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="min-w-[160px] flex-[1.5] rounded-[14px] border-2 border-line-200 px-3 py-[9px] text-[13.5px] outline-none focus:border-mint-400"
+            className="min-w-[160px] flex-[1.5] rounded-[var(--radius-control)] border-2 border-line-200 px-3 py-[9px] text-[length:var(--text-xs)] outline-none focus:border-mint-400"
           />
           <input
             type="number"
@@ -1035,7 +1046,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
             placeholder="Số buổi"
             value={sessions}
             onChange={(event) => setSessions(event.target.value)}
-            className="w-[100px] rounded-[14px] border-2 border-line-200 px-3 py-[9px] text-[13.5px] outline-none focus:border-mint-400"
+            className="w-[100px] rounded-[var(--radius-control)] border-2 border-line-200 px-3 py-[9px] text-[length:var(--text-xs)] outline-none focus:border-mint-400"
           />
           <input
             type="number"
@@ -1044,7 +1055,7 @@ function TuitionPacksCard({ course, canEdit }: { course: Course; canEdit: boolea
             placeholder="Giá gói (đ)"
             value={price}
             onChange={(event) => setPrice(event.target.value)}
-            className="w-[140px] rounded-[14px] border-2 border-line-200 px-3 py-[9px] text-[13.5px] outline-none focus:border-mint-400"
+            className="w-[140px] rounded-[var(--radius-control)] border-2 border-line-200 px-3 py-[9px] text-[length:var(--text-xs)] outline-none focus:border-mint-400"
           />
           <HvButton variant="secondary" onClick={add} disabled={save.isPending}>
             <PlusIcon aria-hidden="true" className="size-4" />
@@ -1082,7 +1093,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
     return (
       <HvCard className="mt-3.5 py-[34px] text-center">
         <div className={cardTitleClassName}>Khóa chưa gắn chương trình mẫu</div>
-        <div className="mt-1 text-[13.5px] text-ink-500">
+        <div className="mt-1 text-[length:var(--text-xs)] text-ink-500">
           Gắn một phiên bản chương trình mẫu ở mục Thiết lập → Chương trình học.
         </div>
         <div className="mt-3.5 flex justify-center">
@@ -1108,7 +1119,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
           value={sub}
           onValueChange={setSub}
         />
-        <div className="text-[13px] font-bold text-ink-500">
+        <div className="text-[length:var(--text-xs)] font-bold text-ink-500">
           {template.name} · v{template.version_no}
           {lessons.data ? ` · ${lessonRows.length} buổi` : ""}
         </div>
@@ -1139,7 +1150,7 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
           ) : (
             <HvCard padding="none" className="mt-3">
               <HvTableScroll aria-label="Bảng buổi học của khóa" className="max-h-[64vh]">
-                <table className="w-full min-w-[640px] border-collapse text-left text-[13.5px]">
+                <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-xs)]">
                   <thead className="sticky top-0">
                     <tr>
                       <th className={cn(headCell, "w-[56px]")}>STT</th>
@@ -1216,7 +1227,7 @@ function TemplateExercises({ lessons }: { lessons: VersionLessons }) {
   return (
     <HvCard padding="none" className="mt-3">
       <HvTableScroll aria-label="Bảng bài tập của khóa">
-        <table className="w-full min-w-[700px] border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-[700px] border-collapse text-left text-[length:var(--text-xs)]">
           <thead>
             <tr>
               <th className={cn(headCell, "w-[56px]")}>STT</th>
@@ -1232,14 +1243,19 @@ function TemplateExercises({ lessons }: { lessons: VersionLessons }) {
               <tr key={exercise.id} className="hover:bg-cream-100">
                 <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
                 <td className={bodyCell}>
-                  <span className="rounded-[8px] bg-cream-200 px-2 py-1 text-[12px] font-extrabold text-ink-500">
+                  <span className="rounded-[var(--radius-xs)] bg-cream-200 px-2 py-1 text-[length:var(--text-2xs)] font-extrabold text-ink-500">
                     {exercise.code}
                   </span>
                 </td>
                 <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{exercise.title}</td>
                 <td className={bodyCell}>
                   {exercise.skill ? (
-                    <span className={cn(pillClassName, "bg-sky-100 text-[11.5px] text-sky-600")}>
+                    <span
+                      className={cn(
+                        pillClassName,
+                        "bg-sky-100 text-[length:var(--text-2xs)] text-sky-600",
+                      )}
+                    >
                       {exercise.skill}
                     </span>
                   ) : (
@@ -1275,7 +1291,7 @@ function TemplateMaterials({ lessons }: { lessons: VersionLessons }) {
   return (
     <HvCard padding="none" className="mt-3">
       <HvTableScroll aria-label="Bảng tài liệu của khóa">
-        <table className="w-full min-w-[660px] border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-[660px] border-collapse text-left text-[length:var(--text-xs)]">
           <thead>
             <tr>
               <th className={cn(headCell, "w-[56px]")}>STT</th>
@@ -1290,12 +1306,17 @@ function TemplateMaterials({ lessons }: { lessons: VersionLessons }) {
               <tr key={material.id} className="hover:bg-cream-100">
                 <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
                 <td className={bodyCell}>
-                  <span className={cn(pillClassName, "bg-cream-200 text-[11.5px] text-ink-700")}>
+                  <span
+                    className={cn(
+                      pillClassName,
+                      "bg-cream-200 text-[length:var(--text-2xs)] text-ink-700",
+                    )}
+                  >
                     {materialKindLabel[material.kind]}
                   </span>
                 </td>
                 <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{material.title}</td>
-                <td className={cn(bodyCell, "text-[12.5px] text-ink-500")}>
+                <td className={cn(bodyCell, "text-[length:var(--text-2xs)] text-ink-500")}>
                   {materialFormatLabel(material.url)}
                 </td>
                 <td className={cn(bodyCell, "font-bold")}>{usedLabel(used)}</td>
@@ -1339,7 +1360,7 @@ function ClassesTab({ course }: { course: Course }) {
   return (
     <HvCard padding="none" className="mt-3">
       <HvTableScroll aria-label="Bảng lớp dùng khóa">
-        <table className="w-full min-w-[560px] border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-[560px] border-collapse text-left text-[length:var(--text-xs)]">
           <thead>
             <tr>
               <th className={headCell}>Lớp</th>

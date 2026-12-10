@@ -65,16 +65,18 @@ export function SendReportsPage() {
         ) : (
           groupByTeacher(data?.items ?? []).map((group) => (
             <HvCard key={group.teacherId}>
-              <p className="font-display text-[16px] font-bold text-ink-900">{group.teacherName}</p>
+              <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+                {group.teacherName}
+              </p>
               <ul className="mt-2 flex flex-col divide-y divide-line-200">
                 {group.periods.map((period) => (
                   <li key={period.id}>
                     <Link
                       to={`/notifications/${period.id}`}
                       aria-label={`Gửi thông báo tháng ${period.month}/${period.year} của ${group.teacherName}`}
-                      className="flex items-center justify-between gap-3 rounded-[10px] px-2 py-3 transition-colors hover:bg-cream-100"
+                      className="flex items-center justify-between gap-3 rounded-[var(--radius-xs)] px-2 py-3 transition-colors hover:bg-cream-100"
                     >
-                      <span className="font-display text-[14px] font-bold text-ink-900">
+                      <span className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
                         Tháng {period.month}/{period.year}
                       </span>
                       <span className="flex items-center gap-2">

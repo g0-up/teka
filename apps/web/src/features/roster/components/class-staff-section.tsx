@@ -45,7 +45,9 @@ export function ClassStaffSection({ classId }: { classId: string }) {
 
   return (
     <HvCard className="max-w-[640px]">
-      <p className="font-display text-[16px] font-bold text-ink-900">Nhân sự lớp</p>
+      <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+        Nhân sự lớp
+      </p>
       {isPending ? (
         <HvStateBlock state="loading" compact title="Đang tải nhân sự lớp…" className="mt-2" />
       ) : isError || !staff ? (
@@ -98,16 +100,16 @@ function ClassStaffBody({
       ) : null}
 
       <div>
-        <p className="text-[13px] font-bold text-ink-700">
+        <p className="text-[length:var(--text-xs)] font-bold text-ink-700">
           {giaoVien?.role_label ?? ROLE_LABELS[STAFF_ROLE_GIAO_VIEN]}
         </p>
         <div className="mt-1 flex items-center justify-between gap-2">
-          <span className="text-[14px] text-ink-900">
+          <span className="text-[length:var(--text-body-sm)] text-ink-900">
             {giaoVien ? giaoVien.teacher_name : "Chưa gán"}
           </span>
           <a
             href="#teacher-handoff"
-            className="text-[13px] font-bold text-mint-600 hover:underline"
+            className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Bàn giao lớp
           </a>
@@ -158,7 +160,7 @@ function EndedStaffList({ classId, endedStaff }: { classId: string; endedStaff: 
         <ul className="mt-2 flex flex-col gap-1">
           {endedStaff.map((item) => (
             <li key={item.id} className="flex items-center justify-between gap-2">
-              <span className="text-[13px] text-ink-500">
+              <span className="text-[length:var(--text-xs)] text-ink-500">
                 {item.teacher_name} — {item.role_label} · kết thúc {formatDateTime(item.ended_at!)}
               </span>
               <HvButton size="sm" variant="ghost" onClick={() => setRevoking(item)}>
@@ -224,14 +226,18 @@ function StaffRoleGroup({
 
   return (
     <div>
-      <p className="text-[13px] font-bold text-ink-700">{roleLabel}</p>
+      <p className="text-[length:var(--text-xs)] font-bold text-ink-700">{roleLabel}</p>
       {activeStaff.length === 0 ? (
-        <p className="mt-1 text-[13px] text-ink-500">Chưa gán {roleLabel.toLowerCase()}</p>
+        <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
+          Chưa gán {roleLabel.toLowerCase()}
+        </p>
       ) : (
         <ul className="mt-1 flex flex-col gap-1">
           {activeStaff.map((item) => (
             <li key={item.id} className="flex items-center justify-between gap-2">
-              <span className="text-[14px] text-ink-900">{item.teacher_name}</span>
+              <span className="text-[length:var(--text-body-sm)] text-ink-900">
+                {item.teacher_name}
+              </span>
               <HvButton size="sm" variant="ghost" onClick={() => setRemoving(item)}>
                 Gỡ
               </HvButton>
@@ -284,7 +290,9 @@ function StaffRoleGroup({
         </HvButton>
       )}
 
-      {errorMessage ? <p className="mt-1 text-[13px] text-coral-600">{errorMessage}</p> : null}
+      {errorMessage ? (
+        <p className="mt-1 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+      ) : null}
 
       {removing ? (
         <RemoveStaffDialog
@@ -424,7 +432,9 @@ function RemoveStaffDialog({
           liệu cũ của lớp. Nếu gán nhầm ngay từ đầu, chọn thu hồi.
         </p>
       )}
-      {errorMessage ? <p className="mt-2 text-[13px] text-coral-600">{errorMessage}</p> : null}
+      {errorMessage ? (
+        <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+      ) : null}
     </HvModal>
   );
 }

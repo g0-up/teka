@@ -56,7 +56,7 @@ export function LessonSections({
     <div className="flex flex-col gap-3">
       {ordered.map((lesson) => (
         <HvCard as="section" key={lesson.id} variant="flat">
-          <h3 className="font-display text-[15px] font-bold text-ink-900">
+          <h3 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
             Buổi {lesson.position} · {lesson.title}
           </h3>
           <div className="mt-2">{children(lesson)}</div>

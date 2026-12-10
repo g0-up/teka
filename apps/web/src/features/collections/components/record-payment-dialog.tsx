@@ -173,7 +173,7 @@ export function RecordPaymentDialog({
         }
       >
         <div className="flex flex-col gap-3">
-          <p className="text-[14px] text-ink-700">
+          <p className="text-[length:var(--text-body-sm)] text-ink-700">
             Đã ghi nhận <strong>{formatMoney(payment.amount)}</strong> từ {contactName}.
           </p>
           <AllocationEditor
@@ -206,7 +206,7 @@ export function RecordPaymentDialog({
     >
       <form id="record-payment-form" onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
-          <p className="text-[13px] text-ink-500">Từ {contactName}</p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">Từ {contactName}</p>
           <Field data-invalid={Boolean(errors.amount)}>
             <FieldLabel htmlFor="payment-amount">Số tiền</FieldLabel>
             <MoneyInput

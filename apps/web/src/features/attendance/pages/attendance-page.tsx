@@ -78,11 +78,11 @@ function PanelHeader({
 }) {
   return (
     <div className="rounded-t-[var(--radius-xl)] bg-mint-400 px-5 py-4 text-on-brand">
-      <p className="font-display text-[19px] font-bold">
+      <p className="font-display text-[length:var(--text-md)] font-bold">
         {session.class_name} — {formatSessionDate(session.session_date)}
         {session.start_time ? ` · ${session.start_time}` : ""}
       </p>
-      {subtitle ? <p className="text-[13px] opacity-90">{subtitle}</p> : null}
+      {subtitle ? <p className="text-[length:var(--text-xs)] opacity-90">{subtitle}</p> : null}
     </div>
   );
 }
@@ -269,8 +269,8 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
     return (
       <HvCard padding="none" className="flex flex-col">
         <PanelHeader session={session} />
-        <div className="flex flex-col items-center gap-1 px-5 py-[26px] text-center text-[14.5px] text-ink-500">
-          <span aria-hidden className="text-[30px]">
+        <div className="flex flex-col items-center gap-1 px-5 py-[26px] text-center text-[length:var(--text-body-sm)] text-ink-500">
+          <span aria-hidden className="text-[length:var(--text-2xl)]">
             🚫
           </span>
           <p className="font-bold text-ink-900">Buổi học đã huỷ</p>
@@ -299,7 +299,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
       <div className="flex items-center gap-[10px] border-b border-line-100 px-4 py-3">
         <StatusCountChips counts={counts} />
         {confirmed ? (
-          <span className="ml-auto shrink-0 text-[12.5px] text-ink-500">
+          <span className="ml-auto shrink-0 text-[length:var(--text-2xs)] text-ink-500">
             Sửa được cả buổi đã qua
           </span>
         ) : null}
@@ -390,7 +390,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
           </>
         }
       >
-        <p className="text-[14px] text-ink-600">
+        <p className="text-[length:var(--text-body-sm)] text-ink-600">
           Điểm danh chưa được lưu. Nếu rời khỏi trang bây giờ, các thay đổi sẽ mất.
         </p>
       </HvModal>

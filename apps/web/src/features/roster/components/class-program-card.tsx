@@ -113,13 +113,13 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
         <div className="flex flex-col gap-3">
           {program.data ? (
             <div className="flex flex-col gap-1">
-              <p className="flex flex-wrap items-center gap-2 text-[14px] font-bold text-ink-900">
+              <p className="flex flex-wrap items-center gap-2 text-[length:var(--text-body-sm)] font-bold text-ink-900">
                 <span>
                   {program.data.template_name} · v{program.data.version_no} ·{" "}
                   {program.data.lesson_count} buổi
                 </span>
                 {program.data.version_status === "archived" ? (
-                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[12px] font-bold text-ink-600">
+                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[length:var(--text-2xs)] font-bold text-ink-600">
                     Đã lưu trữ
                   </span>
                 ) : null}
@@ -127,7 +127,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
               {canReadLibrary ? (
                 <Link
                   to={`/library/templates/${program.data.template_id}`}
-                  className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+                  className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
                 >
                   Mở chương trình mẫu
                 </Link>
@@ -140,7 +140,9 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
               ) : null}
             </div>
           ) : (
-            <p className="text-[13px] text-ink-500">Lớp chưa áp dụng chương trình mẫu.</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">
+              Lớp chưa áp dụng chương trình mẫu.
+            </p>
           )}
 
           {isOwner && !picking ? (

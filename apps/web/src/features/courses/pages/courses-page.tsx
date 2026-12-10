@@ -126,7 +126,7 @@ export function CoursesPage() {
           placeholder="Tìm theo tên, mã khóa học…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="ml-auto w-[240px] rounded-[14px] border-2 border-line-200 bg-white px-3 py-[9px] text-[13.5px] outline-none focus:border-mint-400 max-sm:ml-0 max-sm:w-full"
+          className="ml-auto w-[240px] rounded-[var(--radius-control)] border-2 border-line-200 bg-white px-3 py-[9px] text-[length:var(--text-xs)] outline-none focus:border-mint-400 max-sm:ml-0 max-sm:w-full"
         />
       </div>
 
@@ -143,7 +143,7 @@ export function CoursesPage() {
       ) : (
         <HvCard padding="none">
           <HvTableScroll aria-label="Bảng khóa học">
-            <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-[13.5px]">
+            <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
               <colgroup>
                 <col className="w-[44px]" />
                 <col className="w-[120px]" />
@@ -180,7 +180,12 @@ export function CoursesPage() {
                     onClick={() => void navigate(`/courses/${course.id}`, { state: backState })}
                   >
                     <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
-                    <td className={cn(bodyCell, "text-[12.5px] font-extrabold text-ink-500")}>
+                    <td
+                      className={cn(
+                        bodyCell,
+                        "text-[length:var(--text-2xs)] font-extrabold text-ink-500",
+                      )}
+                    >
                       {course.code}
                     </td>
                     <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{course.name}</td>
@@ -202,7 +207,7 @@ export function CoursesPage() {
                     >
                       {course.classes_running > 0 ? `${course.classes_running} lớp` : "—"}
                     </td>
-                    <td className={cn(bodyCell, "text-[12.5px] text-ink-500")}>
+                    <td className={cn(bodyCell, "text-[length:var(--text-2xs)] text-ink-500")}>
                       {templateLabel(course)}
                     </td>
                     <td className={bodyCell}>

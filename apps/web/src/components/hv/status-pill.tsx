@@ -21,7 +21,7 @@ export function StatusPill({ status, className, children, ...rest }: StatusPillP
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-3 py-1 font-display text-[13px] font-bold",
+        "inline-flex items-center rounded-full px-3 py-1 font-display text-[length:var(--text-xs)] font-bold",
         statusPillClasses[status],
         className,
       )}

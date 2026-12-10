@@ -49,11 +49,12 @@ export interface SessionExpandRowHandle {
   discard: () => void;
 }
 
-const blockLabelClassName = "text-[12px] font-extrabold tracking-[0.3px] text-ink-500";
+const blockLabelClassName =
+  "text-[length:var(--text-2xs)] font-extrabold tracking-[0.3px] text-ink-500";
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="rounded-[6px] border border-line-300 bg-cream-200 px-1.5 py-px font-mono text-[11px] text-ink-500">
+    <kbd className="rounded-[var(--radius-xs)] border border-line-300 bg-cream-200 px-1.5 py-px font-mono text-[length:var(--text-2xs)] text-ink-500">
       {children}
     </kbd>
   );
@@ -231,7 +232,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
               value={noteValue}
               onChange={(event) => setNoteDraft(event.target.value)}
               placeholder="Không khí lớp, phần yếu cần lưu ý cho họp tuần…"
-              className="mt-1.5 w-full resize-y rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[13.5px] outline-none focus:border-mint-400"
+              className="mt-1.5 w-full resize-y rounded-[var(--radius-control)] border-2 border-line-200 bg-white px-3 py-2.5 text-[length:var(--text-xs)] outline-none focus:border-mint-400"
             />
             <div className="mt-2 flex items-center gap-2.5">
               <HvButton
@@ -245,7 +246,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
               </HvButton>
               <span
                 className={cn(
-                  "text-[12.5px] font-bold",
+                  "text-[length:var(--text-2xs)] font-bold",
                   noteDirty ? "text-sun-600" : "text-mint-600",
                 )}
               >
@@ -256,7 +257,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
         ) : (
           <>
             <div className={blockLabelClassName}>NHẬN XÉT CHUNG CỦA BUỔI</div>
-            <p className="mt-1.5 text-[13.5px] text-ink-700">
+            <p className="mt-1.5 text-[length:var(--text-xs)] text-ink-700">
               {storedNote.trim() || "Chưa có nhận xét."}
             </p>
           </>
@@ -269,7 +270,9 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
         {derived.lessonIndex === null ? (
           <>
             <div className={blockLabelClassName}>GIÁO ÁN</div>
-            <p className="mt-1.5 text-[13px] text-ink-500">Buổi huỷ — không có giáo án.</p>
+            <p className="mt-1.5 text-[length:var(--text-xs)] text-ink-500">
+              Buổi huỷ — không có giáo án.
+            </p>
           </>
         ) : (
           <>
@@ -281,14 +284,14 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
               <PlanStatusPill status={plan?.status ?? "none"} />
             </div>
             {lessonTitle ? (
-              <div className="mt-1 font-display text-[16px] font-bold text-ink-900">
+              <div className="mt-1 font-display text-[length:var(--text-sm)] font-bold text-ink-900">
                 {lessonTitle}
               </div>
             ) : null}
             {plan ? (
               <PlanSummary plan={plan} />
             ) : (
-              <p className="mt-2 text-[13px] text-ink-500">
+              <p className="mt-2 text-[length:var(--text-xs)] text-ink-500">
                 Chưa có giáo án cho buổi này — soạn ở tab Chương trình &amp; giáo án.
               </p>
             )}
@@ -318,7 +321,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
             />
           ) : (
             <>
-              <div className="mb-1.5 text-[12px] text-ink-500">
+              <div className="mb-1.5 text-[length:var(--text-2xs)] text-ink-500">
                 Chấm điểm kiểm tra cuối buổi (0–10) rồi bấm lưu.
               </div>
               {rosterQuery.isPending ? (
@@ -339,9 +342,9 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
                     return (
                       <div
                         key={row.student_id}
-                        className="flex items-center gap-2.5 rounded-[10px] px-2 py-1 hover:bg-cream-100"
+                        className="flex items-center gap-2.5 rounded-[var(--radius-xs)] px-2 py-1 hover:bg-cream-100"
                       >
-                        <span className="flex-1 text-[13.5px] font-bold text-ink-700">
+                        <span className="flex-1 text-[length:var(--text-xs)] font-bold text-ink-700">
                           {row.student_name}
                         </span>
                         {editable ? (
@@ -366,7 +369,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
                         ) : (
                           <span
                             className={cn(
-                              "ml-auto rounded-full px-2.5 py-[3px] text-[13px] font-extrabold",
+                              "ml-auto rounded-full px-2.5 py-[3px] text-[length:var(--text-xs)] font-extrabold",
                               absent && held
                                 ? "bg-coral-100 text-coral-600"
                                 : "bg-cream-200 text-ink-500",
@@ -391,7 +394,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
                   >
                     Lưu điểm buổi
                   </HvButton>
-                  <span className="text-[12.5px] font-bold text-sun-600">
+                  <span className="text-[length:var(--text-2xs)] font-bold text-sun-600">
                     {scoresDirty ? "Chưa lưu" : ""}
                   </span>
                 </div>
@@ -428,7 +431,7 @@ export const SessionExpandRow = React.forwardRef<SessionExpandRowHandle, Session
           </div>
           <div className="px-4 py-3.5">{scoresBlock}</div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-100 bg-white px-4 py-2.5 text-[12px] text-ink-500">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-100 bg-white px-4 py-2.5 text-[length:var(--text-2xs)] text-ink-500">
           <span className="hidden items-center gap-1.5 sm:inline-flex">
             Di chuyển <Kbd>↑</Kbd> <Kbd>↓</Kbd> · mở/đóng <Kbd>Enter</Kbd>
           </span>

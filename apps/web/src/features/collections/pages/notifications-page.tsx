@@ -102,8 +102,10 @@ function LedgerRow({ row }: { row: NotificationRow }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <p className="truncate text-[14px] font-bold text-ink-900">{row.contact_name}</p>
-        <p className="text-[12px] text-ink-500">
+        <p className="truncate text-[length:var(--text-body-sm)] font-bold text-ink-900">
+          {row.contact_name}
+        </p>
+        <p className="text-[length:var(--text-2xs)] text-ink-500">
           {ledgerChannelLabels[row.channel]}
           {row.sent_at ? ` · ${formatDateTime(row.sent_at)}` : ""}
         </p>
@@ -348,7 +350,7 @@ export function NotificationsPage() {
       <div className="flex flex-col gap-4">
         {header}
         <HvTabPanel idBase={PURPOSE_ID_BASE} value={purpose} className="flex flex-col gap-4">
-          <p className="text-[13px] text-ink-500">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             Việc gửi báo cáo do người được giao quyền hoặc chủ trung tâm thực hiện. Dưới đây là các
             thông báo đã tạo cho kỳ này.
           </p>
@@ -383,7 +385,7 @@ export function NotificationsPage() {
 
       <HvTabPanel idBase={PURPOSE_ID_BASE} value={purpose} className="flex flex-col gap-4">
         {sentOverlap ? (
-          <HvCard variant="flat" className="text-[13px] font-bold text-coral-600">
+          <HvCard variant="flat" className="text-[length:var(--text-xs)] font-bold text-coral-600">
             {sentOverlap}
           </HvCard>
         ) : null}
@@ -391,10 +393,12 @@ export function NotificationsPage() {
         <HvCard variant="flat" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[13px] text-ink-500">Số phụ huynh</p>
-              <p className="font-display text-[18px] font-bold text-ink-900">{totalCount}</p>
+              <p className="text-[length:var(--text-xs)] text-ink-500">Số phụ huynh</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+                {totalCount}
+              </p>
             </div>
-            <p className="text-[14px] text-ink-500">
+            <p className="text-[length:var(--text-body-sm)] text-ink-500">
               <strong className="font-display text-mint-600">{sentCount}</strong>/{totalCount} đã
               gửi
             </p>
@@ -417,7 +421,7 @@ export function NotificationsPage() {
           <fieldset className="flex flex-col gap-1 border-t border-line-200 pt-3">
             <legend className="sr-only">Kênh gửi</legend>
             <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 text-[14px] text-ink-900">
+              <label className="flex items-center gap-2 text-[length:var(--text-body-sm)] text-ink-900">
                 <input
                   type="radio"
                   name="send-channel"
@@ -428,7 +432,7 @@ export function NotificationsPage() {
               </label>
               <label
                 className={cn(
-                  "flex items-center gap-2 text-[14px]",
+                  "flex items-center gap-2 text-[length:var(--text-body-sm)]",
                   personalReady ? "text-ink-900" : "text-ink-500",
                 )}
               >
@@ -444,20 +448,20 @@ export function NotificationsPage() {
               </label>
             </div>
             {zaloExpired ? (
-              <p id="send-channel-note" className="text-[13px] text-coral">
+              <p id="send-channel-note" className="text-[length:var(--text-xs)] text-coral">
                 Phiên Zalo đã hết hạn.{" "}
                 <Link to="/profile" className="font-bold underline">
                   Quét lại mã
                 </Link>
               </p>
             ) : zalo && !zalo.linked ? (
-              <p id="send-channel-note" className="text-[13px] text-ink-500">
+              <p id="send-channel-note" className="text-[length:var(--text-xs)] text-ink-500">
                 <Link to="/profile" className="underline">
                   Kết nối Zalo để gửi tự động
                 </Link>
               </p>
             ) : zaloStatusError ? (
-              <p id="send-channel-note" className="text-[13px] text-ink-500">
+              <p id="send-channel-note" className="text-[length:var(--text-xs)] text-ink-500">
                 Không kiểm tra được trạng thái Zalo — chỉ gửi thủ công được.
               </p>
             ) : null}

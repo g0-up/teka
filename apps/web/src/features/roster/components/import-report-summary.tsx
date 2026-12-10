@@ -14,8 +14,8 @@ const ENTITY_LABELS: { key: keyof Omit<ImportReport, "committed">; label: string
 function EntityRow({ label, entity }: { label: string; entity: ImportReportEntity }) {
   return (
     <div className="flex items-center justify-between border-t border-line-100 py-2 first:border-t-0">
-      <span className="text-[13.5px] text-ink-500">{label}</span>
-      <span className="text-[13.5px]">
+      <span className="text-[length:var(--text-xs)] text-ink-500">{label}</span>
+      <span className="text-[length:var(--text-xs)]">
         <span className="font-extrabold text-mint-600">{entity.created}</span>
         <span className="text-ink-500"> tạo mới · </span>
         <span className="font-extrabold text-ink-900">{entity.reused}</span>
@@ -45,7 +45,7 @@ function isEmptyReport(report: ImportReport): boolean {
 export function ImportReportSummary({ report }: { report: ImportReport }) {
   if (isEmptyReport(report)) {
     return (
-      <HvCard variant="flat" className="text-[13.5px] text-coral-600">
+      <HvCard variant="flat" className="text-[length:var(--text-xs)] text-coral-600">
         File không có dòng dữ liệu nào — nhập từ dòng 3 trở đi (dòng 2 là dòng ví dụ, hệ thống bỏ
         qua).
       </HvCard>
@@ -54,10 +54,10 @@ export function ImportReportSummary({ report }: { report: ImportReport }) {
 
   return (
     <HvCard>
-      <p className="font-display text-[16px] font-bold text-ink-900">
+      <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
         {report.committed ? "Đã nhập xong" : "File hợp lệ"}
       </p>
-      <p className="mt-0.5 text-[13px] text-ink-500">
+      <p className="mt-0.5 text-[length:var(--text-xs)] text-ink-500">
         {report.committed
           ? "Dữ liệu đã được ghi vào hệ thống."
           : "Chưa ghi gì cả — bấm “Nhập dữ liệu” để lưu vào hệ thống."}

@@ -66,7 +66,7 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
         canEdit={canEdit}
         onAdd={() => setCreating(true)}
         footnote={
-          <p className="text-[13px] text-ink-500">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             Không xoá cứng nội dung còn được phiên bản đang hoạt động tham chiếu — chỉ ngừng hoạt
             động. Cờ &quot;chia sẻ cho học viên&quot; nằm ở từng buổi, không nằm ở file.
           </p>
@@ -86,7 +86,7 @@ export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
                 <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
                   {material.title}
                   {material.description ? (
-                    <p className="mt-0.5 line-clamp-2 text-[13px] font-medium text-ink-500">
+                    <p className="mt-0.5 line-clamp-2 text-[length:var(--text-xs)] font-medium text-ink-500">
                       {material.description}
                     </p>
                   ) : null}

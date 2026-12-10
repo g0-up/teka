@@ -37,14 +37,14 @@ export function EnrollmentFields({
       </Field>
       <Field>
         {/* A read-only value, not a control: a static caption, not a <label>. */}
-        <p className="flex w-fit items-center gap-2 text-[13px] leading-snug font-extrabold text-ink-500">
+        <p className="flex w-fit items-center gap-2 text-[length:var(--text-xs)] leading-snug font-extrabold text-ink-500">
           Học phí / buổi
         </p>
-        <div className="rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[15px] font-bold text-ink-700">
+        <div className="rounded-[var(--radius-sm)] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[length:var(--text-sm)] font-bold text-ink-700">
           {unitPrice === undefined ? "—" : `${formatMoney(unitPrice)}/buổi`}
         </div>
       </Field>
-      <p className="text-[12.5px] text-ink-500">
+      <p className="text-[length:var(--text-2xs)] text-ink-500">
         Học phí kế thừa từ lớp, lưu ở lượt ghi danh này. Chỉ tính tiền từ buổi có mặt đầu tiên — kỳ
         đã chốt không đổi.
       </p>

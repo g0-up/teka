@@ -38,12 +38,14 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-[16px] font-bold text-ink-900">Học viên ({total})</h2>
+        <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+          Học viên ({total})
+        </h2>
         {/* Teachers do not enroll students, so only the owner gets the way into the students page to add one. */}
         {isOwner ? (
           <Link
             to={`/students?class_id=${klass.id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Thêm học viên
           </Link>
@@ -76,7 +78,7 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
       ) : (
         <HvCard variant="flat" padding="none">
           <HvTableScroll aria-label="Bảng học sinh của lớp">
-            <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+            <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
               <thead>
                 <tr>
                   <th className={headCell}>Học viên</th>

@@ -59,7 +59,7 @@ export function PathDetailPage() {
             )}
             <Link
               to="/paths"
-              className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
               Về danh sách lộ trình
             </Link>
@@ -114,13 +114,13 @@ function PathWorkspace({ path }: { path: LearningPath }) {
         description={
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[13px]">Mã: {path.code}</span>
+              <span className="font-mono text-[length:var(--text-xs)]">Mã: {path.code}</span>
               <HvBadge variant={pathStatusVariant[path.status]} size="sm" dot>
                 {pathStatusLabel[path.status]}
               </HvBadge>
             </div>
             {path.description ? (
-              <p className="mt-2 max-w-[720px] text-[14px] whitespace-pre-line text-ink-700">
+              <p className="mt-2 max-w-[720px] text-[length:var(--text-body-sm)] whitespace-pre-line text-ink-700">
                 {path.description}
               </p>
             ) : null}
@@ -141,7 +141,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-[18px] font-extrabold text-ink-900">
+        <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
           Các giai đoạn ({path.stages.length})
         </h2>
         {canEdit ? (
@@ -152,7 +152,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
       </div>
 
       {canEdit && catalog.isError ? (
-        <p role="alert" className="text-[13px] text-coral-600">
+        <p role="alert" className="text-[length:var(--text-xs)] text-coral-600">
           Không tải được danh mục khóa học. Bạn vẫn có thể gỡ khóa học đã gắn.
         </p>
       ) : null}
@@ -173,7 +173,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
             <li key={stage.id} className="relative">
               <span
                 aria-hidden="true"
-                className="absolute top-4 -left-[35px] flex size-6 items-center justify-center rounded-full bg-mint-600 font-display text-[12px] font-extrabold text-white"
+                className="absolute top-4 -left-[35px] flex size-6 items-center justify-center rounded-full bg-mint-600 font-display text-[length:var(--text-2xs)] font-extrabold text-white"
               >
                 {stage.position}
               </span>
@@ -273,12 +273,16 @@ function StageCard({
     <HvCard as="section" variant="flat" aria-label={label} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[12px] font-extrabold tracking-[0.4px] text-ink-500 uppercase">
+          <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500 uppercase">
             Giai đoạn {stage.position}
           </div>
-          <h3 className="font-display text-[17px] font-extrabold text-ink-900">{stage.name}</h3>
+          <h3 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
+            {stage.name}
+          </h3>
           {stage.goal ? (
-            <p className="mt-1 text-[14px] whitespace-pre-line text-ink-700">{stage.goal}</p>
+            <p className="mt-1 text-[length:var(--text-body-sm)] whitespace-pre-line text-ink-700">
+              {stage.goal}
+            </p>
           ) : null}
         </div>
         {canEdit ? (
@@ -322,14 +326,14 @@ function StageCard({
       </div>
 
       {stage.courses.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa gắn khóa học nào.</p>
+        <p className="text-[length:var(--text-body-sm)] text-ink-500">Chưa gắn khóa học nào.</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
           {stage.courses.map((course) => (
             <li
               key={course.id}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border-2 border-line-200 bg-white py-1 pl-3 text-[13px] font-bold text-ink-700",
+                "inline-flex items-center gap-1.5 rounded-full border-2 border-line-200 bg-white py-1 pl-3 text-[length:var(--text-xs)] font-bold text-ink-700",
                 canEdit ? "pr-1" : "pr-3",
               )}
             >
@@ -340,7 +344,9 @@ function StageCard({
               ) : (
                 <span>{course.name}</span>
               )}
-              <span className="font-mono text-[12px] text-ink-500">{course.code}</span>
+              <span className="font-mono text-[length:var(--text-2xs)] text-ink-500">
+                {course.code}
+              </span>
               {course.status !== "active" ? (
                 <HvBadge variant="neutral" size="sm">
                   {courseStatusLabel[course.status]}

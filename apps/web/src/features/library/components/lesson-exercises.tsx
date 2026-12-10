@@ -111,8 +111,10 @@ export function LessonExercises({
     <HvCard as="section" variant="flat" aria-label="Bài tập" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-display text-[17px] font-extrabold text-ink-900">Bài tập</h2>
-          <p className="text-[13px] text-ink-500">
+          <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
+            Bài tập
+          </h2>
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             Bài tập tự soạn hoặc chọn từ ngân hàng bài tập chung của trung tâm.
           </p>
         </div>
@@ -134,9 +136,9 @@ export function LessonExercises({
         <HvStateBlock state="empty" compact title="Chưa có bài tập nào trong buổi." />
       ) : (
         <HvTableScroll aria-label="Bài tập của buổi">
-          <table className="w-full border-collapse text-left text-[14px]">
+          <table className="w-full border-collapse text-left text-[length:var(--text-body-sm)]">
             <thead>
-              <tr className="border-b border-line-200 text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+              <tr className="border-b border-line-200 text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
                 <th scope="col" className="py-2 pr-2 font-extrabold">
                   STT
                 </th>
@@ -165,7 +167,7 @@ export function LessonExercises({
                   <td className="py-2 pr-2 text-ink-500">{index + 1}</td>
                   <td className="max-w-[280px] py-2 pr-2">
                     <p className="truncate font-bold text-ink-900">{exercise.title}</p>
-                    <p className="flex flex-wrap items-center gap-1 text-[12.5px] text-ink-500">
+                    <p className="flex flex-wrap items-center gap-1 text-[length:var(--text-2xs)] text-ink-500">
                       <span>
                         {[exercise.skill, exercise.level].filter(Boolean).join(" · ") ||
                           formatDifficulty(exercise.difficulty)}

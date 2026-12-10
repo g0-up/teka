@@ -30,7 +30,10 @@ export function SectionCard({
   return (
     <HvCard id={id} role="region" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Heading id={headingId} className="font-display text-[16px] font-bold text-ink-900">
+        <Heading
+          id={headingId}
+          className="font-display text-[length:var(--text-sm)] font-bold text-ink-900"
+        >
           {title}
         </Heading>
         {action}
@@ -68,7 +71,10 @@ export function StaffList({
   return (
     <ul className="flex flex-col gap-2">
       {staff.map((item) => (
-        <li key={item.id} className="flex items-center justify-between gap-2 text-[14px]">
+        <li
+          key={item.id}
+          className="flex items-center justify-between gap-2 text-[length:var(--text-body-sm)]"
+        >
           <span className="font-bold text-ink-900">{item.teacher_name}</span>
           <HvBadge variant="neutral" size="sm">
             {item.role_label}

@@ -51,13 +51,13 @@ export function StageCoursesDialog({ pathId, stage, open, onOpenChange }: StageC
     >
       <div className="flex flex-col gap-3">
         {stage.courses.length === 0 ? (
-          <p className="text-[14px] text-ink-500">Chưa gắn khóa học nào.</p>
+          <p className="text-[length:var(--text-body-sm)] text-ink-500">Chưa gắn khóa học nào.</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {stage.courses.map((course) => (
               <li
                 key={course.id}
-                className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 py-1 pr-1 pl-3 text-[13px] font-bold text-ink-700"
+                className="inline-flex items-center gap-1.5 rounded-full bg-cream-100 py-1 pr-1 pl-3 text-[length:var(--text-xs)] font-bold text-ink-700"
               >
                 {course.code} · {course.name}
                 <button
@@ -76,7 +76,7 @@ export function StageCoursesDialog({ pathId, stage, open, onOpenChange }: StageC
           </ul>
         )}
         {catalog.isError ? (
-          <p role="alert" className="text-[13px] text-coral-600">
+          <p role="alert" className="text-[length:var(--text-xs)] text-coral-600">
             Không tải được danh sách khóa học. Bạn vẫn có thể gỡ khóa đã gắn.
           </p>
         ) : null}

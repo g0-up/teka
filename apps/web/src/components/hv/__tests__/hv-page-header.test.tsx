@@ -33,7 +33,7 @@ describe("HvPageHeader", () => {
     const { rerender } = renderHeader({ title: "Trang" });
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading).toHaveClass("font-display", "font-extrabold", "text-ink-900");
-    expect(heading).toHaveClass("text-[length:var(--text-h1-page,26px)]");
+    expect(heading).toHaveClass("text-[length:var(--text-h1-page)]");
 
     rerender(
       <MemoryRouter>
@@ -41,7 +41,7 @@ describe("HvPageHeader", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveClass(
-      "text-[length:var(--text-h1-detail,22px)]",
+      "text-[length:var(--text-h1-detail)]",
     );
   });
 

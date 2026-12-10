@@ -68,10 +68,12 @@ export function AcceptInvitePage() {
   return (
     <AuthCard>
       <div className="mb-6 text-center">
-        <h1 className="font-display text-[22px] font-extrabold text-ink-900">
+        <h1 className="font-display text-[length:var(--text-h1-detail)] font-extrabold text-ink-900">
           {preview.center_name}
         </h1>
-        <p className="mt-1 text-[13px] text-ink-500">Tạo tài khoản cho số {preview.phone_masked}</p>
+        <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
+          Tạo tài khoản cho số {preview.phone_masked}
+        </p>
       </div>
       <form onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>

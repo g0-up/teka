@@ -43,7 +43,7 @@ export function RosterImportPage() {
       <div>
         <ImportPageHeading />
         <HvCard className="mt-[18px]">
-          <p className="text-[14px] text-ink-500">
+          <p className="text-[length:var(--text-body-sm)] text-ink-500">
             Chỉ chủ trung tâm mới nhập được dữ liệu từ file Excel. Nhờ chủ trung tâm nhập giúp nếu
             bạn cần thêm lớp hoặc học sinh hàng loạt.
           </p>
@@ -142,8 +142,10 @@ function ImportFlow() {
       <ImportPageHeading />
 
       <HvCard>
-        <p className="font-display text-[16px] font-bold text-ink-900">1. Tải file mẫu</p>
-        <p className="mt-0.5 mb-3 text-[13px] text-ink-500">
+        <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+          1. Tải file mẫu
+        </p>
+        <p className="mt-0.5 mb-3 text-[length:var(--text-xs)] text-ink-500">
           File mẫu có 2 sheet: <strong>Lop</strong> và <strong>HocSinh</strong>, kèm dòng ví dụ. Giữ
           nguyên tên sheet và dòng tiêu đề. Dòng 2 là dòng ví dụ — hệ thống bỏ qua; nhập dữ liệu
           thật từ <strong>dòng 3</strong> trở đi. Cột <strong>SĐT giáo viên</strong> có thể để
@@ -158,22 +160,26 @@ function ImportFlow() {
           {templateMutation.isPending ? "Đang tải…" : "Tải file mẫu"}
         </HvButton>
         {templateMutation.isError ? (
-          <p className="mt-2 text-[13px] text-coral-600">
+          <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">
             {apiErrorMessage(templateMutation.error, "Không tải được file mẫu.")}
           </p>
         ) : null}
       </HvCard>
 
       <HvCard>
-        <p className="font-display text-[16px] font-bold text-ink-900">2. Chọn file đã điền</p>
-        <p className="mt-0.5 mb-3 text-[13px] text-ink-500">Định dạng .xlsx, tối đa 2 MB.</p>
+        <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+          2. Chọn file đã điền
+        </p>
+        <p className="mt-0.5 mb-3 text-[length:var(--text-xs)] text-ink-500">
+          Định dạng .xlsx, tối đa 2 MB.
+        </p>
         <input
           ref={fileInputRef}
           type="file"
           accept=".xlsx"
           aria-label="Chọn file Excel"
           onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
-          className="block w-full text-[13.5px] text-ink-500 file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-[var(--radius-md)] file:border-0 file:bg-cream-200 file:px-4 file:font-display file:text-[14px] file:font-bold file:text-ink-700 hover:file:bg-line-200"
+          className="block w-full text-[length:var(--text-xs)] text-ink-500 file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-[var(--radius-md)] file:border-0 file:bg-cream-200 file:px-4 file:font-display file:text-[length:var(--text-body-sm)] file:font-bold file:text-ink-700 hover:file:bg-line-200"
         />
       </HvCard>
 
@@ -207,13 +213,13 @@ function ImportFlow() {
       </div>
 
       {runningCommit ? (
-        <p className="text-[13px] text-ink-500">
+        <p className="text-[length:var(--text-xs)] text-ink-500">
           Đang ghi dữ liệu, đừng đóng trang. File lớn có thể mất khoảng một phút.
         </p>
       ) : null}
 
       {failure ? (
-        <HvCard variant="flat" className="text-[13.5px] text-coral-600">
+        <HvCard variant="flat" className="text-[length:var(--text-xs)] text-coral-600">
           {failure}
         </HvCard>
       ) : null}

@@ -17,13 +17,16 @@ export function AttendanceTableHeader() {
         "sticky top-(--h-topbar) z-10 border-b lg:top-0 border-line-100 bg-white px-3 pb-2 pt-1",
       )}
     >
-      <span className="text-[11px] font-extrabold uppercase tracking-wide text-ink-500">
+      <span className="text-[length:var(--text-2xs)] font-extrabold uppercase tracking-wide text-ink-500">
         Học sinh
       </span>
       {ATTENDANCE_STATUSES.map((status) => (
         <span
           key={status.value}
-          className={cn("text-center text-[10.5px] font-extrabold leading-tight", status.inkClass)}
+          className={cn(
+            "text-center text-[length:var(--text-2xs)] font-extrabold leading-tight",
+            status.inkClass,
+          )}
         >
           {status.label}
         </span>

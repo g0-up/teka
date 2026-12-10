@@ -46,7 +46,7 @@ const NO_TEMPLATE = "none";
 /** Stands for a stored version whose template has been deleted. */
 const ORPHAN_TEMPLATE = "orphan";
 
-const hintClassName = "text-[12px] text-ink-500";
+const hintClassName = "text-[length:var(--text-2xs)] text-ink-500";
 
 export type CourseDialogProps = {
   open: boolean;
@@ -391,7 +391,7 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
           searchNoun="chương trình"
         />
         {orphaned ? (
-          <FieldDescription className="text-[12px] font-bold text-coral-600">
+          <FieldDescription className="text-[length:var(--text-2xs)] font-bold text-coral-600">
             Chương trình mẫu đã gắn không còn trong kho; chọn chương trình khác hoặc “— Chưa gắn —”.
           </FieldDescription>
         ) : null}

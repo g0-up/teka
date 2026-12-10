@@ -191,7 +191,7 @@ export function HvModal({
         {description != null ? (
           <DialogPrimitive.Description
             id={descriptionId}
-            className="mb-[var(--space-4)] pr-10 text-[12.5px] text-ink-500"
+            className="mb-[var(--space-4)] pr-10 text-[length:var(--text-2xs)] text-ink-500"
           >
             {description}
           </DialogPrimitive.Description>

@@ -51,7 +51,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
     );
   } else if (!status?.linked) {
     body = (
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Chưa kết nối Zalo để gửi thông báo học phí.{" "}
         <Link to="/profile" className="font-bold text-mint-600 underline-offset-4 hover:underline">
           Kết nối Zalo trước
@@ -60,7 +60,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
     );
   } else if (status.status === "expired") {
     body = (
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Phiên Zalo đã hết hạn.{" "}
         <Link to="/profile" className="font-bold text-mint-600 underline-offset-4 hover:underline">
           Quét lại mã
@@ -81,7 +81,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
   } else {
     body = (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
         <HvButton size="sm" onClick={() => setPickerOpen(true)}>
           Chọn bạn Zalo
         </HvButton>
@@ -91,7 +91,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
 
   return (
     <HvCard className="flex flex-col gap-2">
-      <h2 className="font-display text-[16px] font-bold text-ink-900">Zalo</h2>
+      <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">Zalo</h2>
       {body}
       {/* Mounted only while open so a closed picker keeps no stale query/mutation state. */}
       {pickerOpen ? (
@@ -124,13 +124,13 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
 function ContactZaloReadOnlyCard({ contact }: { contact: Contact }) {
   return (
     <HvCard className="flex flex-col gap-2">
-      <h2 className="font-display text-[16px] font-bold text-ink-900">Zalo</h2>
+      <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">Zalo</h2>
       {contact.zalo_name ? (
         <HvBadge variant="success" dot className="self-start">
           {contact.zalo_name}
         </HvBadge>
       ) : (
-        <p className="text-[13px] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
       )}
     </HvCard>
   );
@@ -203,7 +203,7 @@ function ContactDetailContent() {
         description={
           <a
             href={`tel:${contact.phone}`}
-            className="inline-block text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
+            className="inline-block text-[length:var(--text-body-sm)] font-bold text-mint-600 underline-offset-4 hover:underline"
           >
             {formatPhoneLocal(contact.phone)}
           </a>
@@ -224,7 +224,9 @@ function ContactDetailContent() {
       )}
 
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-[16px] font-bold text-ink-900">Học sinh</h2>
+        <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+          Học sinh
+        </h2>
         {isOwner ? (
           <HvButton size="sm" onClick={() => setAddStudentOpen(true)}>
             Thêm học sinh
@@ -247,7 +249,7 @@ function ContactDetailContent() {
           students.map((student) => (
             <Link key={student.id} to={`/students/${student.id}`}>
               <HvCard variant="flat" interactive className="flex items-center justify-between">
-                <p className="font-display text-[15px] font-bold text-ink-900">
+                <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
                   {student.full_name}
                 </p>
                 {student.display_note ? (

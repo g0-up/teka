@@ -52,7 +52,7 @@ export function CoursePickerList({
         className={className}
       />
       {full ? (
-        <span className="text-[13px] text-ink-500">
+        <span className="text-[length:var(--text-xs)] text-ink-500">
           Mỗi {stageNoun} tối đa {MAX_STAGE_COURSES} khóa học.
         </span>
       ) : null}

@@ -148,5 +148,9 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
 
 function TagsRow({ tags }: { tags: string[] }) {
   if (tags.length === 0) return null;
-  return <p className="mt-0.5 text-[13px] font-medium text-ink-500">{tags.join(", ")}</p>;
+  return (
+    <p className="mt-0.5 text-[length:var(--text-xs)] font-medium text-ink-500">
+      {tags.join(", ")}
+    </p>
+  );
 }

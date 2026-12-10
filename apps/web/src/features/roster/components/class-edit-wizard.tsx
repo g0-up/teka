@@ -161,7 +161,7 @@ function WizardSection({
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
-  return <p className="text-[12.5px] font-semibold text-ink-500">{children}</p>;
+  return <p className="text-[length:var(--text-2xs)] font-semibold text-ink-500">{children}</p>;
 }
 
 /**
@@ -487,7 +487,7 @@ export function ClassEditWizard({
                       aria-current={active ? "true" : undefined}
                       onClick={() => jumpTo(section.id)}
                       className={cn(
-                        "w-full rounded-r-[12px] border-l-[3px] px-3 py-2.5 text-left text-[13.5px] font-extrabold transition-colors",
+                        "w-full rounded-r-[var(--radius-sm)] border-l-[3px] px-3 py-2.5 text-left text-[length:var(--text-xs)] font-extrabold transition-colors",
                         active
                           ? "border-sky-500 bg-sky-50 text-sky-600"
                           : "border-line-100 bg-transparent text-ink-500 hover:text-ink-700",
@@ -562,13 +562,16 @@ export function ClassEditWizard({
                 <FieldError errors={[errors.default_unit_price]} />
               </Field>
               {rateChanged ? (
-                <p className="rounded-[var(--radius-md)] bg-sun-100 px-4 py-3 text-[13px] font-bold text-sun-600">
+                <p className="rounded-[var(--radius-md)] bg-sun-100 px-4 py-3 text-[length:var(--text-xs)] font-bold text-sun-600">
                   Học phí mới chỉ áp cho lượt ghi danh từ nay về sau và buổi học kế tiếp. Học phí đã
                   chốt và đã gửi không thay đổi.
                 </p>
               ) : null}
               <div>
-                <p className="mb-2 text-[13px] font-extrabold text-ink-500" id="wiz-tags-label">
+                <p
+                  className="mb-2 text-[length:var(--text-xs)] font-extrabold text-ink-500"
+                  id="wiz-tags-label"
+                >
                   Thẻ
                 </p>
                 <div role="group" aria-labelledby="wiz-tags-label" className="flex flex-wrap gap-2">
@@ -581,7 +584,7 @@ export function ClassEditWizard({
                         aria-pressed={on}
                         onClick={() => toggleTag(tag)}
                         className={cn(
-                          "rounded-full border-[1.5px] px-3 py-1.5 text-[12.5px] font-extrabold transition-colors",
+                          "rounded-full border-[1.5px] px-3 py-1.5 text-[length:var(--text-2xs)] font-extrabold transition-colors",
                           on
                             ? "border-sky-300 bg-sky-100 text-sky-600"
                             : "border-line-200 bg-white text-ink-500 hover:border-line-300",
@@ -639,7 +642,7 @@ export function ClassEditWizard({
                   return (
                     <label
                       key={option.value}
-                      className="flex cursor-pointer items-center gap-2 text-[14px] font-bold text-ink-700"
+                      className="flex cursor-pointer items-center gap-2 text-[length:var(--text-body-sm)] font-bold text-ink-700"
                     >
                       <input
                         type="radio"
@@ -722,7 +725,7 @@ export function ClassEditWizard({
                     <div
                       role="group"
                       aria-label="Lịch chọn nhanh"
-                      className="flex flex-wrap gap-2 rounded-[16px] bg-sky-50 p-3"
+                      className="flex flex-wrap gap-2 rounded-[var(--radius-md)] bg-sky-50 p-3"
                     >
                       {/* One-shot actions that fill the rows below, not toggles: plain buttons. */}
                       {QUICK_PRESETS.map((preset) => (
@@ -756,7 +759,7 @@ export function ClassEditWizard({
                       idPrefix="wiz-slot"
                     />
                   ) : (
-                    <p className="rounded-[16px] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[13px] font-bold text-ink-500">
+                    <p className="rounded-[var(--radius-md)] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[length:var(--text-xs)] font-bold text-ink-500">
                       Chưa có lịch. Dùng “Chọn nhanh” hoặc “Thêm lịch học”.
                     </p>
                   )}
@@ -767,7 +770,7 @@ export function ClassEditWizard({
                   />
                 </>
               ) : (
-                <p className="rounded-[16px] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[13px] font-bold text-ink-500">
+                <p className="rounded-[var(--radius-md)] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[length:var(--text-xs)] font-bold text-ink-500">
                   Lớp tự học — không cần lịch cố định.
                 </p>
               )}
@@ -862,7 +865,7 @@ export function ClassEditWizard({
                 <FieldError errors={[errors.note]} />
               </Field>
               {!canWrite ? (
-                <p className="text-[13px] text-ink-500">
+                <p className="text-[length:var(--text-xs)] text-ink-500">
                   Chỉ giáo viên phụ trách hoặc chủ trung tâm mới sửa được lớp.
                 </p>
               ) : null}

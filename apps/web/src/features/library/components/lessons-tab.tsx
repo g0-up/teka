@@ -151,7 +151,7 @@ export function LessonsTab({ version, templateId, authoring }: LessonsTabProps) 
             value={view}
             onValueChange={setView}
           />
-          <span className="text-[13px] text-ink-500">
+          <span className="text-[length:var(--text-xs)] text-ink-500">
             {filtered.length} buổi · {totalMinutes} phút
           </span>
         </div>

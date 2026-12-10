@@ -19,13 +19,13 @@ const bodyCell = hvTableClasses.cell();
 export function ImportErrorTable({ payload }: { payload: ImportErrorsPayload }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13.5px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         File có {payload.errors.length} dòng cần sửa. Chưa có dữ liệu nào được ghi vào hệ thống —
         sửa file rồi kiểm tra lại.
       </p>
       <HvCard padding="none">
         <HvTableScroll aria-label="Bảng các dòng lỗi" className="max-h-[52vh] overflow-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left text-[13.5px]">
+          <table className="w-full min-w-[560px] border-collapse text-left text-[length:var(--text-xs)]">
             <thead>
               <tr>
                 <th className={headCell}>Sheet</th>
@@ -52,7 +52,7 @@ export function ImportErrorTable({ payload }: { payload: ImportErrorsPayload }) 
         </HvTableScroll>
       </HvCard>
       {payload.truncated ? (
-        <p className="text-[13px] text-ink-500">
+        <p className="text-[length:var(--text-xs)] text-ink-500">
           Còn {payload.truncated} lỗi nữa chưa hiển thị. Sửa các lỗi trên rồi kiểm tra lại.
         </p>
       ) : null}

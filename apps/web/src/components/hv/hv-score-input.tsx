@@ -110,7 +110,11 @@ export const HvScoreInput = React.forwardRef<HTMLInputElement, HvScoreInputProps
           {...rest}
         />
         {invalid ? (
-          <p id={errorId} role="alert" className="text-[12px] font-semibold text-coral-600">
+          <p
+            id={errorId}
+            role="alert"
+            className="text-[length:var(--text-2xs)] font-semibold text-coral-600"
+          >
             {SCORE_INPUT_ERROR_TEXT}
           </p>
         ) : null}

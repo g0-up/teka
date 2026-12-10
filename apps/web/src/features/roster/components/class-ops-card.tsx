@@ -50,7 +50,10 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
   return (
     <HvCard aria-labelledby={headingId} role="region">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className="font-display text-[16px] font-bold text-ink-900">
+        <h2
+          id={headingId}
+          className="font-display text-[length:var(--text-sm)] font-bold text-ink-900"
+        >
           Thông tin vận hành
         </h2>
         {canWrite && !editing ? (
@@ -61,7 +64,10 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span id={recruitingLabelId} className="text-[14px] font-bold text-ink-700">
+        <span
+          id={recruitingLabelId}
+          className="text-[length:var(--text-body-sm)] font-bold text-ink-700"
+        >
           Cần tuyển sinh
         </span>
         {canWrite ? (
@@ -102,10 +108,12 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
       ) : (
         <dl className="mt-3 flex flex-col gap-3">
           <div>
-            <dt className="text-[12px] font-bold tracking-[0.3px] text-ink-500">Thẻ</dt>
+            <dt className="text-[length:var(--text-2xs)] font-bold tracking-[0.3px] text-ink-500">
+              Thẻ
+            </dt>
             <dd className="mt-1">
               {klass.tags.length === 0 ? (
-                <span className="text-[13px] text-ink-500">Chưa có thẻ</span>
+                <span className="text-[length:var(--text-xs)] text-ink-500">Chưa có thẻ</span>
               ) : (
                 <div className="flex flex-wrap gap-1">
                   {klass.tags.map((tag) => (
@@ -118,8 +126,10 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
             </dd>
           </div>
           <div>
-            <dt className="text-[12px] font-bold tracking-[0.3px] text-ink-500">Ghi chú</dt>
-            <dd className="mt-1 text-[14px] whitespace-pre-wrap text-ink-900">
+            <dt className="text-[length:var(--text-2xs)] font-bold tracking-[0.3px] text-ink-500">
+              Ghi chú
+            </dt>
+            <dd className="mt-1 text-[length:var(--text-body-sm)] whitespace-pre-wrap text-ink-900">
               {klass.note ?? <span className="text-ink-500">Chưa có ghi chú</span>}
             </dd>
           </div>

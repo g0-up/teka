@@ -62,9 +62,9 @@ export function ClassLineageCard({ klass, canWrite, canReadAudit }: ClassLineage
       ) : (
         <div className="flex flex-col gap-3">
           {klass.parent_class_id === null ? (
-            <p className="text-[13px] text-ink-500">Lớp không tách từ lớp nào.</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">Lớp không tách từ lớp nào.</p>
           ) : (
-            <p className="text-[14px] text-ink-900">
+            <p className="text-[length:var(--text-body-sm)] text-ink-900">
               {parent ? (
                 <ClassLink klass={parent} />
               ) : (
@@ -75,12 +75,16 @@ export function ClassLineageCard({ klass, canWrite, canReadAudit }: ClassLineage
             </p>
           )}
           {klass.lineage_note ? (
-            <p className="text-[14px] whitespace-pre-wrap text-ink-700">{klass.lineage_note}</p>
+            <p className="text-[length:var(--text-body-sm)] whitespace-pre-wrap text-ink-700">
+              {klass.lineage_note}
+            </p>
           ) : null}
           {children.length > 0 ? (
             <div>
-              <p className="text-[12px] font-bold tracking-[0.3px] text-ink-500">Lớp tách ra</p>
-              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[14px]">
+              <p className="text-[length:var(--text-2xs)] font-bold tracking-[0.3px] text-ink-500">
+                Lớp tách ra
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--text-body-sm)]">
                 {children.map((child) => (
                   <li key={child.id}>
                     <ClassLink klass={child} />
@@ -238,7 +242,7 @@ function ClassAuditList({ classId }: { classId: string }) {
   }
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <ul className="flex flex-col gap-1 text-[13px]">
+      <ul className="flex flex-col gap-1 text-[length:var(--text-xs)]">
         {items.map((log) => (
           <li key={log.id} className="flex flex-wrap items-center gap-x-2 text-ink-700">
             <span className="font-bold text-ink-900">{actorLabel(log)}</span>

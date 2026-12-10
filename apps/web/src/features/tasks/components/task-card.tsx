@@ -70,7 +70,7 @@ export function TaskCardBody({ task, assigneeName, actions, quickDone }: TaskCar
       <div className="flex items-start gap-1.5">
         <p
           className={cn(
-            "min-w-0 flex-1 font-body text-[14.5px] font-extrabold leading-[1.3] text-ink-900 [overflow-wrap:anywhere]",
+            "min-w-0 flex-1 font-body text-[length:var(--text-body-sm)] font-extrabold leading-[1.3] text-ink-900 [overflow-wrap:anywhere]",
             done && "line-through decoration-ink-300 decoration-[1.5px]",
           )}
         >
@@ -86,7 +86,9 @@ export function TaskCardBody({ task, assigneeName, actions, quickDone }: TaskCar
         {actions}
       </div>
       {preview ? (
-        <p className="mt-1 line-clamp-2 text-[13px] leading-[1.45] text-ink-500">{preview}</p>
+        <p className="mt-1 line-clamp-2 text-[length:var(--text-xs)] leading-[1.45] text-ink-500">
+          {preview}
+        </p>
       ) : null}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
         {task.priority !== "none" ? (

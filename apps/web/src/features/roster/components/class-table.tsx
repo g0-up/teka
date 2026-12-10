@@ -58,7 +58,7 @@ export function ClassTable({
   return (
     <HvCard padding="none">
       <HvTableScroll aria-label="Bảng danh sách lớp">
-        <table className="w-full min-w-[980px] table-fixed border-collapse text-left text-[13.5px]">
+        <table className="w-full min-w-[980px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
           <colgroup>
             <col className="w-[62px]" />
             <col className="w-[26%]" />
@@ -104,7 +104,10 @@ export function ClassTable({
                       {klass.name}
                     </Link>
                     {courseLine ? (
-                      <div title={courseLine} className="mt-0.5 truncate text-[12px] text-ink-500">
+                      <div
+                        title={courseLine}
+                        className="mt-0.5 truncate text-[length:var(--text-2xs)] text-ink-500"
+                      >
                         {courseLine}
                       </div>
                     ) : null}
@@ -117,7 +120,7 @@ export function ClassTable({
                         {lines.map((line) => (
                           <div
                             key={line.key}
-                            className="flex items-center gap-2 text-[13px] text-ink-700"
+                            className="flex items-center gap-2 text-[length:var(--text-xs)] text-ink-700"
                           >
                             <span
                               aria-hidden="true"
@@ -140,7 +143,7 @@ export function ClassTable({
                         {klass.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="rounded-[8px] bg-sky-50 px-2 py-0.5 text-[11.5px] font-extrabold text-sky-600"
+                            className="rounded-[var(--radius-xs)] bg-sky-50 px-2 py-0.5 text-[length:var(--text-2xs)] font-extrabold text-sky-600"
                           >
                             {tag}
                           </span>

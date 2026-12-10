@@ -188,7 +188,7 @@ export function PermissionMatrix() {
         {/* Fixed layout so column widths depend on the role set alone, not on
             the longest label of whichever tab is open — switching tabs must
             not shift the checkbox columns. */}
-        <table className="w-full min-w-[480px] table-fixed border-collapse text-[13.5px]">
+        <table className="w-full min-w-[480px] table-fixed border-collapse text-[length:var(--text-xs)]">
           <thead>
             <tr>
               <th className="w-[45%] py-2 pr-3 text-left font-bold text-ink-500">Quyền</th>
@@ -269,7 +269,9 @@ export function PermissionMatrix() {
               ? renderGroupTable(activeTab.groups[0]!)
               : activeTab.groups.map((group) => (
                   <section key={group.resource}>
-                    <h3 className="text-[14px] font-bold text-ink-900">{group.label}</h3>
+                    <h3 className="text-[length:var(--text-body-sm)] font-bold text-ink-900">
+                      {group.label}
+                    </h3>
                     {renderGroupTable(group)}
                   </section>
                 ))}
@@ -280,7 +282,7 @@ export function PermissionMatrix() {
       <div className="flex flex-wrap items-center justify-end gap-4">
         {roles.map((role) => (
           <div key={role.id} className="flex items-center gap-2">
-            <span className="text-[13px] text-ink-500">{role.name}</span>
+            <span className="text-[length:var(--text-xs)] text-ink-500">{role.name}</span>
             <HvButton
               type="button"
               variant="primary"
@@ -322,7 +324,7 @@ export function PermissionMatrix() {
         }
       >
         {confirming ? (
-          <div className="flex flex-col gap-2 text-[13.5px] text-ink-700">
+          <div className="flex flex-col gap-2 text-[length:var(--text-xs)] text-ink-700">
             <p>
               Vai trò <strong>{confirming.role.name}</strong> sẽ nhận thêm quyền rủi ro cao:
             </p>

@@ -71,7 +71,7 @@ export function ResourceBank<T>({
   const table = (
     <HvCard variant="flat" padding="none">
       <HvTableScroll aria-label={copy.tableLabel}>
-        <table className="w-full min-w-[860px] border-collapse text-left text-[14px]">
+        <table className="w-full min-w-[860px] border-collapse text-left text-[length:var(--text-body-sm)]">
           <thead>
             <tr>
               {columns.map((column) => (

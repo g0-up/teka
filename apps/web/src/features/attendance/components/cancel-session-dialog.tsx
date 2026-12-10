@@ -74,7 +74,7 @@ export function CancelSessionDialog({
     >
       <form id="cancel-session-form" onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
-          <p className="text-[13px] text-ink-500">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
             Buổi học bị huỷ sẽ không tính tiền cho học sinh nào.
           </p>
           <Field data-invalid={Boolean(errors.reason)}>

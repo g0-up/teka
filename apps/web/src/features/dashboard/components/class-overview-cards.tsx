@@ -53,18 +53,20 @@ function ClassOverviewCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="font-display text-[18px] font-bold text-ink-900">{cls.name}</p>
+        <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+          {cls.name}
+        </p>
         {sessions != null && !sessionsFailed ? (
           <HvBadge size="sm" variant={isNew ? "info" : isFull ? "success" : "danger"}>
             {isNew ? "Lớp mới" : isFull ? "Đủ điểm danh" : `Thiếu ${countable.length - confirmed}`}
           </HvBadge>
         ) : null}
       </div>
-      <p className="mt-[2px] text-[13px] text-ink-500">
+      <p className="mt-[2px] text-[length:var(--text-xs)] text-ink-500">
         {formatScheduleSummary(cls.schedules, localTodayIso())} ·{" "}
         {formatMoney(cls.default_unit_price)}/buổi
       </p>
-      <div className="mt-3 flex gap-[14px] text-[13.5px] text-ink-700">
+      <div className="mt-3 flex gap-[14px] text-[length:var(--text-xs)] text-ink-700">
         <p>
           <b className="font-bold text-ink-900">{studentCount ?? "…"}</b> học sinh
         </p>
@@ -105,7 +107,9 @@ export function ClassOverviewCards({ className }: { className?: string }) {
 
   return (
     <section className={className}>
-      <h2 className="font-display text-[19px] font-bold text-ink-900">Lớp của bạn</h2>
+      <h2 className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+        Lớp của bạn
+      </h2>
       {isPending ? (
         <HvStateBlock state="loading" title="Đang tải danh sách lớp…" className="mt-3" />
       ) : isError ? (

@@ -21,7 +21,7 @@ export function ClassDetailHeader({ klass, canWrite, onEdit }: ClassDetailHeader
   // instead of linking somewhere the member would bounce off.
   const canOpenCourse = has("courses.read");
   const courseChipClassName =
-    "inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-display text-[12px] font-bold text-sky-700";
+    "inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 font-display text-[length:var(--text-2xs)] font-bold text-sky-700";
   async function handleCopy() {
     const copied = await copyToClipboard(klass.code);
     if (copied) {
@@ -48,7 +48,7 @@ export function ClassDetailHeader({ klass, canWrite, onEdit }: ClassDetailHeader
             type="button"
             onClick={() => void handleCopy()}
             disabled={klass.code === ""}
-            className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 font-display text-[12px] font-bold text-mint-600 hover:bg-mint-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 font-display text-[length:var(--text-2xs)] font-bold text-mint-600 hover:bg-mint-50 disabled:opacity-50"
           >
             <CopyIcon aria-hidden="true" className="size-3.5" />
             Sao chép

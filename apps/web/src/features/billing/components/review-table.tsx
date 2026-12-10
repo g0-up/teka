@@ -17,7 +17,7 @@ export interface ReviewTableProps {
  * `position: sticky`.
  */
 const headCell = hvTableClasses.headCell({ sticky: true });
-const textCell = cn(hvTableClasses.cell(), "text-[15px] text-ink-700");
+const textCell = cn(hvTableClasses.cell(), "text-[length:var(--text-sm)] text-ink-700");
 const numericCell = cn(textCell, "text-right font-display font-bold");
 
 /**
@@ -63,7 +63,9 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
                         className={cn(textCell, "sticky left-0 bg-white font-semibold")}
                       >
                         {row.student_name}
-                        <p className="text-[12px] font-normal text-ink-500">{row.contact_name}</p>
+                        <p className="text-[length:var(--text-2xs)] font-normal text-ink-500">
+                          {row.contact_name}
+                        </p>
                       </td>
                     ) : null}
                     {line ? (
@@ -72,7 +74,7 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
                           <span className="font-display font-bold text-mint-600">
                             {line.class_name}
                           </span>
-                          <span className="ml-2 text-[13px] text-ink-500">
+                          <span className="ml-2 text-[length:var(--text-xs)] text-ink-500">
                             {line.billable_count} buổi
                           </span>
                         </td>

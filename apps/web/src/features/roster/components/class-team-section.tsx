@@ -52,10 +52,10 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
       {isOwner ? (
         <div className="mt-4 border-t border-line-100 pt-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-bold text-ink-700">Lời mời đang mở</p>
+            <p className="text-[length:var(--text-xs)] font-bold text-ink-700">Lời mời đang mở</p>
             <Link
               to="/class-invitations"
-              className="text-[13px] font-bold text-mint-600 hover:underline"
+              className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
               Xem lời mời
             </Link>
@@ -83,7 +83,7 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
                 <li
                   key={item.id}
                   aria-label={`${item.teacher_name} — ${item.role_label}, ${OPEN_STAGE[item.status]}`}
-                  className="flex flex-wrap items-center justify-between gap-2 text-[14px]"
+                  className="flex flex-wrap items-center justify-between gap-2 text-[length:var(--text-body-sm)]"
                 >
                   <span>
                     <span className="font-bold text-ink-900">{item.teacher_name}</span>

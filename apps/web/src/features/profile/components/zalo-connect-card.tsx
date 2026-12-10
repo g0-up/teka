@@ -60,8 +60,10 @@ export function ZaloConnectCard() {
 
   return (
     <HvCard>
-      <p className="font-display text-[17px] font-bold text-ink-900">Kết nối Zalo</p>
-      <p className="mt-0.5 text-[12.5px] text-ink-500">
+      <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+        Kết nối Zalo
+      </p>
+      <p className="mt-0.5 text-[length:var(--text-2xs)] text-ink-500">
         Đăng nhập bằng Zalo để gửi thông báo học phí hàng loạt từ chính tài khoản của bạn.
       </p>
 
@@ -88,15 +90,15 @@ export function ZaloConnectCard() {
 
       {!isPending && !isError && linked ? (
         <div className="mt-3.5 flex flex-col gap-2.5">
-          <p className="font-display text-[15px] font-bold text-ink-900">
+          <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
             Đã kết nối · {accountName}
           </p>
           {expired ? (
-            <p className="text-[12.5px] text-coral-600">
+            <p className="text-[length:var(--text-2xs)] text-coral-600">
               Phiên Zalo đã hết hạn — quét lại mã để tiếp tục gửi thông báo.
             </p>
           ) : (
-            <p className="text-[12.5px] text-ink-500">
+            <p className="text-[length:var(--text-2xs)] text-ink-500">
               Thông báo học phí sẽ gửi từ tài khoản Zalo này.
             </p>
           )}
@@ -118,17 +120,17 @@ export function ZaloConnectCard() {
           <button
             type="button"
             onClick={() => setLinkOpen(true)}
-            className="mt-3.5 flex w-full cursor-pointer items-center gap-3 rounded-[16px] bg-[#0068ff] px-4 py-3 text-[14.5px] font-extrabold text-white shadow-[0_5px_0_#0052cc] transition-transform active:translate-y-1 active:shadow-none"
+            className="mt-3.5 flex w-full cursor-pointer items-center gap-3 rounded-[var(--radius-md)] bg-[#0068ff] px-4 py-3 text-[length:var(--text-body-sm)] font-extrabold text-white shadow-[0_5px_0_#0052cc] transition-transform active:translate-y-1 active:shadow-none"
           >
             <span
               aria-hidden
-              className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-white text-[11px] font-black text-[#0068ff]"
+              className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-xs)] bg-white text-[length:var(--text-2xs)] font-black text-[#0068ff]"
             >
               Zalo
             </span>
             Đăng nhập với Zalo
           </button>
-          <p className="mt-2.5 text-[12px] text-ink-500">
+          <p className="mt-2.5 text-[length:var(--text-2xs)] text-ink-500">
             Chưa kết nối — thông báo học phí sẽ phải sao chép và gửi thủ công.
           </p>
         </>

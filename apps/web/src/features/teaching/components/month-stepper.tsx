@@ -28,7 +28,7 @@ export function MonthStepper({ month, onChange }: MonthStepperProps) {
       >
         <HvIcon name="chevron-left" size={18} />
       </HvButton>
-      <span className="min-w-[120px] text-center font-display text-[14px] font-extrabold text-ink-900 tabular-nums">
+      <span className="min-w-[120px] text-center font-display text-[length:var(--text-body-sm)] font-extrabold text-ink-900 tabular-nums">
         Tháng {Number(monthNumber)}/{year}
       </span>
       <HvButton

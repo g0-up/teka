@@ -50,7 +50,7 @@ export function ResetPasswordPage() {
     return (
       <AuthCard>
         <div className="flex flex-col items-center gap-3 text-center">
-          <h1 className="font-display text-[17px] font-bold text-ink-900">
+          <h1 className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
             Không mở được liên kết này.
           </h1>
           <Link
@@ -67,7 +67,9 @@ export function ResetPasswordPage() {
   return (
     <AuthCard>
       <div className="mb-6 text-center">
-        <h1 className="font-display text-[17px] font-bold text-ink-900">Đặt lại mật khẩu</h1>
+        <h1 className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+          Đặt lại mật khẩu
+        </h1>
       </div>
       <form onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>

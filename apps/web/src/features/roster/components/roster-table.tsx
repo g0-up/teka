@@ -87,7 +87,7 @@ export function RosterTable({
               <Link
                 to={`/students/${student.id}`}
                 state={backState}
-                className="font-display text-[15px] font-bold text-ink-900"
+                className="font-display text-[length:var(--text-sm)] font-bold text-ink-900"
               >
                 {student.full_name}
               </Link>
@@ -96,11 +96,11 @@ export function RosterTable({
               ) : null}
             </div>
             {isUnenrolled ? <HvBadge variant="warning">Chưa vào lớp nào</HvBadge> : null}
-            {contactName(student, "text-[13px] text-ink-500")}
+            {contactName(student, "text-[length:var(--text-xs)] text-ink-500")}
             {student.contact_phone ? (
               <a
                 href={`tel:${student.contact_phone}`}
-                className="inline-flex min-h-6 items-center self-start text-[13px] text-mint-600"
+                className="inline-flex min-h-6 items-center self-start text-[length:var(--text-xs)] text-mint-600"
               >
                 {formatPhoneLocal(student.contact_phone)}
               </a>
@@ -117,7 +117,7 @@ export function RosterTable({
           page and the footer. */}
       <HvCard padding="none" className="hidden flex-col sm:flex">
         <HvTableScroll aria-label="Bảng danh sách học sinh" className="max-h-[62vh] overflow-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+          <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
             {/* Prototype grid 2fr 2fr 1.1fr 1fr 1.6fr as column ratios; the
                 center-wide list drops the two enrollment columns. */}
             {showEnrollmentColumns ? (
@@ -170,7 +170,7 @@ export function RosterTable({
                     {student.contact_phone ? (
                       <a
                         href={`tel:${student.contact_phone}`}
-                        className="inline-flex min-h-6 items-center text-[12.5px] text-ink-500 hover:text-mint-600"
+                        className="inline-flex min-h-6 items-center text-[length:var(--text-2xs)] text-ink-500 hover:text-mint-600"
                       >
                         {formatPhoneLocal(student.contact_phone)}
                       </a>

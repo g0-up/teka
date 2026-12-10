@@ -39,7 +39,11 @@ export function ScoreEntryFooter({
         variant === "sticky" && "sticky bottom-0 border-t border-line-200 bg-white pt-2.5 pb-1",
       )}
     >
-      <p role="status" aria-live="polite" className="text-[12.5px] font-bold text-ink-500">
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-[length:var(--text-2xs)] font-bold text-ink-500"
+      >
         {scoredStudents}/{total} học sinh đã chấm
         <span aria-hidden="true"> · </span>
         <span className={cn(dirtyCount > 0 && "text-sun-600")}>

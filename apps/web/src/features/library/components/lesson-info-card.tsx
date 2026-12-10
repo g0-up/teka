@@ -34,7 +34,9 @@ export function LessonInfoCard({ lesson, templateId, editable }: LessonInfoCardP
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-display text-[17px] font-extrabold text-ink-900">Thông tin chung</h2>
+          <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
+            Thông tin chung
+          </h2>
           <HvBadge variant="neutral" size="sm">
             {lessonModeLabel[lesson.mode]}
           </HvBadge>
@@ -82,13 +84,15 @@ function ViewField({
 }) {
   return (
     <div role="group" aria-label={label} className={cn("flex flex-col gap-1", className)}>
-      <span className="text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+      <span className="text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
         {label}
       </span>
       {value ? (
-        <p className="whitespace-pre-wrap text-[14px] text-ink-900">{value}</p>
+        <p className="whitespace-pre-wrap text-[length:var(--text-body-sm)] text-ink-900">
+          {value}
+        </p>
       ) : (
-        <p className="text-[14px] text-ink-500">Chưa có</p>
+        <p className="text-[length:var(--text-body-sm)] text-ink-500">Chưa có</p>
       )}
     </div>
   );

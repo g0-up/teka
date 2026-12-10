@@ -209,7 +209,7 @@ export function SessionsPage() {
             layout — the trio only ever shows three cards at a time. */}
           {unconfirmedPast.length > 0 ? (
             <HvCard padding="sm" className="flex flex-col gap-1">
-              <h2 className="px-2 py-1 text-[12.5px] font-extrabold uppercase tracking-[0.4px] text-coral-600">
+              <h2 className="px-2 py-1 text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-coral-600">
                 Cần điểm danh
               </h2>
               <div className="flex flex-col gap-[6px]">
@@ -237,7 +237,9 @@ export function SessionsPage() {
           {hasSelection ? (
             <Outlet />
           ) : (
-            <p className="text-[13px] text-ink-500">Chọn một buổi học để điểm danh.</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">
+              Chọn một buổi học để điểm danh.
+            </p>
           )}
         </div>
       </div>

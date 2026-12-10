@@ -57,8 +57,10 @@ export function BlockingSessionsPanel({ sessions }: BlockingSessionsPanelProps) 
 
   return (
     <div className="rounded-[var(--radius-xl)] bg-coral-100 p-5" role="alert">
-      <p className="font-display text-[16px] font-bold text-coral-600">Chưa thể chốt sổ</p>
-      <p className="mt-1 text-[13px] text-ink-600">
+      <p className="font-display text-[length:var(--text-sm)] font-bold text-coral-600">
+        Chưa thể chốt sổ
+      </p>
+      <p className="mt-1 text-[length:var(--text-xs)] text-ink-600">
         Còn {sessions.length} buổi học đã qua chưa được điểm danh. Chốt sổ chỉ khả dụng sau khi mọi
         buổi học đã qua trong kỳ được điểm danh.
       </p>
@@ -71,7 +73,7 @@ export function BlockingSessionsPanel({ sessions }: BlockingSessionsPanelProps) 
       <div className="mt-4 flex flex-col gap-2">
         {groupByClass(sessions).map((group) => (
           <details key={group.classId} className="rounded-[var(--radius-sm)] bg-white/60">
-            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-[14px] font-bold text-ink-700">
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-[length:var(--text-body-sm)] font-bold text-ink-700">
               {group.className} — {group.sessions.length} buổi
             </summary>
             <ul className="flex flex-col px-3 pb-2">

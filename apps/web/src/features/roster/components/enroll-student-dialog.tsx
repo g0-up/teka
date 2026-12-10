@@ -29,18 +29,20 @@ interface EnrollStudentDialogProps {
 /** The known student being enrolled, echoed back so the teacher can't mix children up. */
 function StudentChip({ student }: { student: Student }) {
   return (
-    <div className="flex items-center gap-3 rounded-[16px] bg-cream-100 p-3">
+    <div className="flex items-center gap-3 rounded-[var(--radius-md)] bg-cream-100 p-3">
       <span
         aria-hidden
-        className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-sky-50 font-display text-[15px] font-bold text-sky-500"
+        className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-sky-50 font-display text-[length:var(--text-sm)] font-bold text-sky-500"
       >
         {student.full_name.charAt(0)}
       </span>
       <span className="min-w-0">
-        <span className="block truncate font-display text-[14px] font-bold text-ink-900">
+        <span className="block truncate font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
           {student.full_name}
         </span>
-        <span className="block truncate text-[12.5px] text-ink-500">{student.contact_name}</span>
+        <span className="block truncate text-[length:var(--text-2xs)] text-ink-500">
+          {student.contact_name}
+        </span>
       </span>
     </div>
   );

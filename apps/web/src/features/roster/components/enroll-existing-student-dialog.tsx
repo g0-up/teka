@@ -133,13 +133,13 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
             <FieldLabel htmlFor="enroll-existing-student">Học sinh</FieldLabel>
             {picked ? (
               <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-line-200 bg-cream-100 px-3 py-2">
-                <p className="font-display text-[14px] font-bold text-ink-900">
+                <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
                   {picked.full_name}
                 </p>
                 <button
                   type="button"
                   onClick={() => setPicked(undefined)}
-                  className="text-[13px] font-bold text-mint-600 hover:underline"
+                  className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
                 >
                   Đổi
                 </button>
@@ -163,7 +163,7 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
                 />
                 <div className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200">
                   {debouncedQuery.trim().length < 2 ? (
-                    <p className="p-3 text-[13px] text-ink-500">
+                    <p className="p-3 text-[length:var(--text-xs)] text-ink-500">
                       Nhập ít nhất 2 ký tự để tìm theo tên.
                     </p>
                   ) : null}
@@ -186,7 +186,7 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
                           aria-selected={student === active}
                           onClick={() => pick(student)}
                           onFocus={() => setActiveIndex(index)}
-                          className="w-full px-3 py-2 text-left text-[14px] font-bold text-ink-900 hover:bg-cream-100 aria-selected:bg-cream-100"
+                          className="w-full px-3 py-2 text-left text-[length:var(--text-body-sm)] font-bold text-ink-900 hover:bg-cream-100 aria-selected:bg-cream-100"
                         >
                           {student.full_name}
                         </button>

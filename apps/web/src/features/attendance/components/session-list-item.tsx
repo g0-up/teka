@@ -56,7 +56,7 @@ export function SessionListItem({ session, unconfirmedPast, selected }: SessionL
     <Link
       to={{ pathname: `/sessions/${session.id}/attendance`, search: location.search }}
       className={cn(
-        "flex min-h-11 items-center gap-2 rounded-[12px] border-2 px-3 py-[9px] text-[13.5px] transition-colors",
+        "flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] border-2 px-3 py-[9px] text-[length:var(--text-xs)] transition-colors",
         rowColor(session, unconfirmedPast),
         selected ? "border-mint-300 bg-mint-50" : "border-transparent hover:bg-cream-100",
       )}
@@ -66,10 +66,12 @@ export function SessionListItem({ session, unconfirmedPast, selected }: SessionL
           {session.class_name} — {formatSessionDate(session.session_date)}
         </span>
         {session.start_time ? (
-          <span className="text-[12.5px] font-semibold text-ink-500">{session.start_time}</span>
+          <span className="text-[length:var(--text-2xs)] font-semibold text-ink-500">
+            {session.start_time}
+          </span>
         ) : null}
       </span>
-      <span className="ml-auto shrink-0 text-[12.5px] font-bold">{status}</span>
+      <span className="ml-auto shrink-0 text-[length:var(--text-2xs)] font-bold">{status}</span>
     </Link>
   );
 }

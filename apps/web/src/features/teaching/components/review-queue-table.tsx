@@ -33,7 +33,7 @@ export function ReviewQueueTable({
           <div
             className={cn(
               gridClassName,
-              "border-b-[1.5px] border-line-200 px-[18px] py-3 text-[11.5px] font-extrabold tracking-[0.3px] text-ink-500",
+              "border-b-[1.5px] border-line-200 px-[18px] py-3 text-[length:var(--text-2xs)] font-extrabold tracking-[0.3px] text-ink-500",
             )}
           >
             <div>LỚP</div>
@@ -52,9 +52,11 @@ export function ReviewQueueTable({
                 row.classId === selectedClassId ? "bg-mint-50" : "hover:bg-cream-100",
               )}
             >
-              <div className="text-[14px] font-extrabold text-ink-900">{row.className}</div>
-              <div className="text-[13px] text-ink-500">{row.teacher}</div>
-              <div className="overflow-hidden text-[13px] whitespace-nowrap text-ellipsis text-ink-700">
+              <div className="text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
+                {row.className}
+              </div>
+              <div className="text-[length:var(--text-xs)] text-ink-500">{row.teacher}</div>
+              <div className="overflow-hidden text-[length:var(--text-xs)] whitespace-nowrap text-ellipsis text-ink-700">
                 {row.lessonLabel}
               </div>
               <div>

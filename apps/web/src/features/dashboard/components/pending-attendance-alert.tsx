@@ -71,15 +71,15 @@ export function PendingAttendanceAlert({ className }: { className?: string }) {
     >
       <span
         aria-hidden
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-coral-400 font-display text-[20px] font-black text-on-brand"
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-coral-400 font-display text-[length:var(--text-lg)] font-black text-on-brand"
       >
         !
       </span>
       <div className="min-w-[220px] flex-1">
-        <p className="text-[15.5px] font-extrabold text-coral-600">
+        <p className="text-[length:var(--text-sm)] font-extrabold text-coral-600">
           Có {total} buổi đã dạy nhưng chưa điểm danh
         </p>
-        <p className="text-[14px] text-ink-700">
+        <p className="text-[length:var(--text-body-sm)] text-ink-700">
           {sessionList}. Chưa điểm danh là chưa tính được tiền.
         </p>
       </div>
