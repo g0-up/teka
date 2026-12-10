@@ -399,7 +399,7 @@ export function NotificationsPage() {
               gửi
             </p>
             <div className="flex gap-2">
-              <HvButton variant="secondary" size="sm" onClick={() => void copyAllUnsent()}>
+              <HvButton variant="ghost" size="sm" onClick={() => void copyAllUnsent()}>
                 Sao chép tất cả chưa gửi
               </HvButton>
               {!showEmptyState ? (

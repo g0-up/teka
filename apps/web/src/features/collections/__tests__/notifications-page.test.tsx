@@ -18,6 +18,17 @@ import {
   seedOldRunFailure,
 } from "./collections-handlers";
 
+/**
+ * Filled (`primary`/`secondary`) `HvButton`s inside one action area. A
+ * `Link` styled with `hvButtonVariants` carries no `data-hv-variant`, so it is
+ * deliberately not counted.
+ */
+function filledButtons(area: HTMLElement): Element[] {
+  return Array.from(
+    area.querySelectorAll('[data-hv-variant="primary"], [data-hv-variant="secondary"]'),
+  );
+}
+
 function renderNotificationsPage() {
   signInAs(testPrimaryTeacher);
   return renderWithProviders(<NotificationsPage />, {
@@ -95,6 +106,32 @@ describe("NotificationsPage", () => {
   });
 });
 
+describe("NotificationsPage action hierarchy", () => {
+  it("keeps at most one filled button in each action area, before and after generating", async () => {
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    // Empty state: the generate button is the panel's only filled action.
+    await screen.findByText("Chưa có thông báo nào cho kỳ này.");
+    const panel = screen.getByRole("tabpanel");
+    expect(filledButtons(panel).map((button) => button.textContent)).toEqual([
+      "Tạo thông báo học phí",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Tạo thông báo học phí" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Sao chép" })).toHaveLength(4),
+    );
+
+    const summary = screen.getByRole("button", { name: "Sao chép tất cả chưa gửi" }).parentElement!;
+    expect(filledButtons(summary).length).toBeLessThanOrEqual(1);
+    for (const copy of screen.getAllByRole("button", { name: "Sao chép" })) {
+      const card = copy.parentElement!;
+      expect(filledButtons(card).map((button) => button.textContent)).toEqual(["Đã gửi"]);
+    }
+  });
+});
+
 describe("NotificationsPage member gating (D8)", () => {
   it("renders a read-only ledger without send affordances for a plain member", async () => {
     server.use(
@@ -119,6 +156,22 @@ describe("NotificationsPage member gating (D8)", () => {
       screen.queryByRole("button", { name: "Sao chép tất cả chưa gửi" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("offers a member without reports.send no button that could start a send", async () => {
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: [] })),
+      ),
+    );
+    seedOldRunFailure("Phiên Zalo đã hết hạn");
+    renderNotificationsPage();
+
+    expect(await screen.findByText(contactUnderpaid.full_name)).toBeInTheDocument();
+    // Only the purpose tabs stay interactive: no generate, copy, mark-sent,
+    // resume or send button of any variant.
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows a static error with a retry when the read-only ledger cannot load", async () => {

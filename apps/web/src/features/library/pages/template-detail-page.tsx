@@ -198,7 +198,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
         actions={
           canEdit ? (
             <>
-              <HvButton size="sm" variant="secondary" onClick={() => setEditing(true)}>
+              <HvButton size="sm" variant="ghost" onClick={() => setEditing(true)}>
                 Sửa
               </HvButton>
               <HvButton

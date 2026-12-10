@@ -50,11 +50,7 @@ export function MessageCard({ row, onMarkSent, marking }: MessageCardProps) {
         {row.message_text}
       </div>
       <div className="flex items-center gap-2">
-        <HvButton
-          variant={sent ? "ghost" : "secondary"}
-          size="sm"
-          onClick={() => void handleCopy()}
-        >
+        <HvButton variant="ghost" size="sm" onClick={() => void handleCopy()}>
           Sao chép
         </HvButton>
         <HvButton

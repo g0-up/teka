@@ -46,6 +46,26 @@ function memberWith(...permissions: string[]) {
   );
 }
 
+/**
+ * Filled (`primary`/`secondary`) `HvButton`s inside one action area. A
+ * `Link` styled with `hvButtonVariants` carries no `data-hv-variant`, so it is
+ * deliberately not counted.
+ */
+function filledButtons(area: HTMLElement): Element[] {
+  return Array.from(
+    area.querySelectorAll('[data-hv-variant="primary"], [data-hv-variant="secondary"]'),
+  );
+}
+
+/** The header actions, the version chip row and the version banner. */
+function actionAreas(): HTMLElement[] {
+  return [
+    screen.getByRole("button", { name: "Sửa" }).parentElement!,
+    screen.getByRole("radiogroup", { name: "Phiên bản" }).parentElement!,
+    screen.getByRole("note"),
+  ];
+}
+
 function rowOf(name: string) {
   return screen.getByRole("row", { name: new RegExp(name) });
 }
@@ -699,6 +719,30 @@ describe("TemplateDetailPage as a member", () => {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole("radiogroup", { name: "Phiên bản" })).toBeInTheDocument();
+  });
+
+  it("keeps at most one filled button per action area on the draft and the published version", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("row", { name: /Phân số/ });
+
+    // Owner on the draft: Kích hoạt is the banner's single primary action.
+    expect(screen.getByRole("button", { name: "Kích hoạt" })).toHaveAttribute(
+      "data-hv-variant",
+      "primary",
+    );
+    for (const area of actionAreas()) {
+      expect(filledButtons(area).length).toBeLessThanOrEqual(1);
+    }
+    // Editing the template is a quiet header action, not a competing fill.
+    expect(screen.getByRole("button", { name: "Sửa" })).toHaveAttribute("data-hv-variant", "ghost");
+
+    await pickVersion(user, /v1 · Đã phát hành/);
+    await screen.findByText(/Phiên bản đã phát hành/);
+    for (const area of actionAreas()) {
+      expect(filledButtons(area).length).toBeLessThanOrEqual(1);
+    }
+    expect(filledButtons(screen.getByRole("note"))).toEqual([]);
   });
 
   it("authors but never publishes with library.edit alone", async () => {

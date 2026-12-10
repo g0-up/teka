@@ -46,7 +46,7 @@ export function VersionBanner({
           </span>
           <div className="flex flex-wrap gap-2">
             {canEdit && !hasDraft ? (
-              <HvButton size="sm" variant="secondary" onClick={onCreateDraft}>
+              <HvButton size="sm" variant="ghost" onClick={onCreateDraft}>
                 Tạo bản nháp
               </HvButton>
             ) : null}
