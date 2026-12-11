@@ -85,6 +85,83 @@ func (s *Service) CreateInCenter(ctx context.Context, phone, fullName, password 
 	return accountID, nil
 }
 
+// CreatePlaceholder registers a teacher the roster import names by a phone
+// nobody has registered: an account with no password in status placeholder,
+// whose profile lives in centerID. Opening its center_members row is the
+// caller's job, on the same transaction (the deferrable membership FK checks
+// it at commit). The display name carries only the last three digits, since
+// names reach members who may not see phones. ErrDuplicatePhone is returned
+// raw so the caller can report a phone registered concurrently.
+func (s *Service) CreatePlaceholder(ctx context.Context, centerID uuid.UUID, phone string) (uuid.UUID, error) {
+	normalized := validation.NormalizePhone(phone)
+	accountID := id.New()
+	acct := &Account{
+		ID:     accountID,
+		Role:   authctx.RoleTeacher,
+		Phone:  normalized,
+		Status: StatusPlaceholder,
+	}
+	t := &Teacher{ID: accountID, FullName: PlaceholderName(normalized), Timezone: DefaultTimezone, CenterID: centerID}
+	if err := s.repo.CreateAccountWithProfile(ctx, acct, t); err != nil {
+		if errors.Is(err, ErrDuplicatePhone) {
+			return uuid.Nil, ErrDuplicatePhone
+		}
+		return uuid.Nil, apperror.Internal(err)
+	}
+	return accountID, nil
+}
+
+// RegisteredPhones reports which of phones already belong to an account
+// anywhere, keyed by E.164. It exists for the roster import, which must not
+// create a placeholder for a phone someone holds; callers must keep the
+// answer center-relative in what they show, and never expose it as a lookup.
+func (s *Service) RegisteredPhones(ctx context.Context, phones []string) (map[string]bool, error) {
+	normalized := make([]string, 0, len(phones))
+	for _, p := range phones {
+		normalized = append(normalized, validation.NormalizePhone(p))
+	}
+	held, err := s.repo.ExistingPhones(ctx, normalized)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	out := make(map[string]bool, len(held))
+	for _, p := range held {
+		out[p] = true
+	}
+	return out, nil
+}
+
+// PlaceholderName is the neutral display name of a placeholder account.
+func PlaceholderName(phone string) string {
+	const visible = 3
+	if len(phone) <= visible {
+		return "GV chưa kích hoạt"
+	}
+	return "GV chưa kích hoạt ···" + phone[len(phone)-visible:]
+}
+
+// ActivatePlaceholder claims a placeholder of centerID for the invitations
+// accept flow: it sets the password and display name and flips the account
+// to active, keeping its id, membership and class stints. ErrNotFound means
+// the account is no longer a placeholder of centerID with a live membership.
+func (s *Service) ActivatePlaceholder(ctx context.Context, accountID, centerID uuid.UUID, fullName, password string) error {
+	if len(password) > 72 {
+		return apperror.Invalid("validation failed",
+			map[string]string{"password": "must be at most 72 bytes"})
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+	if err := s.repo.ActivatePlaceholder(ctx, accountID, centerID, fullName, string(hash), s.now()); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return ErrNotFound
+		}
+		return apperror.Internal(err)
+	}
+	return nil
+}
+
 // FindByPhone looks an account up by phone for the invitations accept flow to
 // decide new-phone versus existing-account handling. Unlike GetByPhone it
 // returns the bare Account and the raw ErrNotFound sentinel (not wrapped in
@@ -167,7 +244,8 @@ func (s *Service) SetPassword(ctx context.Context, accountID uuid.UUID, password
 }
 
 // SetPasswordForRecovery rewrites accountID's password hash regardless of
-// active/disabled status and leaves status untouched — the operator
+// active/disabled status and leaves status untouched; a placeholder is
+// refused with ErrPlaceholder — the operator
 // `reset-password` CLI's write path (a locked-out or disabled owner has no
 // self-service route). It deliberately does not satisfy auth.AccountService:
 // that interface's SetPassword is the active-only self-service reset path;
@@ -183,8 +261,8 @@ func (s *Service) SetPasswordForRecovery(ctx context.Context, accountID uuid.UUI
 		return apperror.Internal(err)
 	}
 	if err := s.repo.SetPasswordHashForRecovery(ctx, accountID, string(hash), s.now()); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return ErrNotFound
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrPlaceholder) {
+			return err
 		}
 		return apperror.Internal(err)
 	}

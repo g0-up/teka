@@ -92,6 +92,9 @@ func resetPassword(ctx context.Context, tx database.TxManager, teachersSvc *teac
 
 	err = tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := teachersSvc.SetPasswordForRecovery(ctx, acct.ID, password); err != nil {
+			if errors.Is(err, teachers.ErrPlaceholder) {
+				return fmt.Errorf("account %s is not activated: invite this phone from its center instead", accountPhone)
+			}
 			return err
 		}
 		return authSvc.RevokeAllForUser(ctx, acct.ID)

@@ -8,12 +8,15 @@ import (
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/features/contacts"
 	"teka/apps/api/internal/features/enrollments"
 	"teka/apps/api/internal/features/students"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/events"
+	"teka/apps/api/internal/shared/logger"
 )
 
 // maxReportedErrors caps the error list in a 422. A garbage workbook can
@@ -25,13 +28,27 @@ const maxReportedErrors = 100
 // (consumer-defined interface; implemented by *centers.Service). Resolving a
 // teacher phone through a directory derived from the caller's own scope is
 // what keeps the import inside one center — there is deliberately no
-// by-id or global-phone lookup on this interface. ResolveOwnerAnchor names
-// the caller's center owner's rows — the anchor every imported contact and
-// student is written under regardless of who runs the import — as a proven
-// authctx.OwnerAnchor rather than a hand-built Scope.
+// by-id lookup on this interface. ResolveOwnerAnchor names the caller's
+// center owner's rows — the anchor every imported contact and student is
+// written under regardless of who runs the import — as a proven
+// authctx.OwnerAnchor rather than a hand-built Scope. OpenMembership gives a
+// placeholder account created by this import its membership of the
+// importing center.
 type MemberDirectory interface {
-	MemberIDsByPhone(ctx context.Context, scope authctx.Scope) (map[string]uuid.UUID, error)
+	TeacherPhones(ctx context.Context, scope authctx.Scope) (map[string]centers.PhoneEntry, error)
 	ResolveOwnerAnchor(ctx context.Context, sc authctx.Scope) (authctx.OwnerAnchor, error)
+	OpenMembership(ctx context.Context, teacherID, centerID uuid.UUID) error
+}
+
+// PlaceholderAccounts creates the teacher accounts a workbook names but
+// nobody has registered yet (consumer-defined; implemented by
+// *teachers.Service). RegisteredPhones is asked only about the phones the
+// workbook names that the center directory does not know, so a phone held
+// elsewhere is refused instead of duplicated; CreatePlaceholder returns
+// teachers.ErrDuplicatePhone when the phone was taken in the meantime.
+type PlaceholderAccounts interface {
+	RegisteredPhones(ctx context.Context, phones []string) (map[string]bool, error)
+	CreatePlaceholder(ctx context.Context, centerID uuid.UUID, phone string) (uuid.UUID, error)
 }
 
 // The four interfaces below are the slices of the roster features this one
@@ -82,33 +99,39 @@ type EnrollmentWriter interface {
 // its own: it resolves the workbook against the caller's center and then
 // drives the classes, contacts, students and enrollments services.
 type Service struct {
-	members     MemberDirectory
-	classes     ClassWriter
-	contacts    ContactWriter
-	students    StudentWriter
-	enrollments EnrollmentWriter
-	locker      Locker
-	tx          database.TxManager
+	members      MemberDirectory
+	placeholders PlaceholderAccounts
+	classes      ClassWriter
+	contacts     ContactWriter
+	students     StudentWriter
+	enrollments  EnrollmentWriter
+	locker       Locker
+	tx           database.TxManager
+	bus          events.Bus
 }
 
 // NewService builds the imports service.
 func NewService(
 	members MemberDirectory,
+	placeholders PlaceholderAccounts,
 	classSvc ClassWriter,
 	contactSvc ContactWriter,
 	studentSvc StudentWriter,
 	enrollmentSvc EnrollmentWriter,
 	locker Locker,
 	tx database.TxManager,
+	bus events.Bus,
 ) *Service {
 	return &Service{
-		members:     members,
-		classes:     classSvc,
-		contacts:    contactSvc,
-		students:    studentSvc,
-		enrollments: enrollmentSvc,
-		locker:      locker,
-		tx:          tx,
+		members:      members,
+		placeholders: placeholders,
+		classes:      classSvc,
+		contacts:     contactSvc,
+		students:     studentSvc,
+		enrollments:  enrollmentSvc,
+		locker:       locker,
+		tx:           tx,
+		bus:          bus,
 	}
 }
 
@@ -147,7 +170,11 @@ func (s *Service) Import(ctx context.Context, scope authctx.Scope, file []byte, 
 		return nil, apperror.Internal(err)
 	}
 
-	dir, err := s.members.MemberIDsByPhone(ctx, scope)
+	centerPhones, err := s.members.TeacherPhones(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	registered, err := s.registeredElsewhere(ctx, wb, centerPhones)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +189,11 @@ func (s *Service) Import(ctx context.Context, scope authctx.Scope, file []byte, 
 		return nil, err
 	}
 
-	plan, resolveErrs := resolve(wb, dir, ownerAnchor.TeacherID)
+	plan, resolveErrs := resolve(wb, teacherDirectory{
+		center:     centerPhones,
+		registered: registered,
+		ownerID:    ownerAnchor.TeacherID,
+	})
 	rowErrs = append(rowErrs, resolveErrs...)
 	if len(rowErrs) > 0 {
 		return nil, rowErrorsErr(rowErrs)
@@ -177,7 +208,8 @@ func (s *Service) Import(ctx context.Context, scope authctx.Scope, file []byte, 
 		return nil, emptyFileErr()
 	}
 
-	rep := &Report{}
+	rep := &Report{Placeholders: []string{}}
+	var created createdPlaceholders
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		// Three of the five natural keys have no unique index behind them, so
 		// their pre-checks are only sound while nothing else writes this
@@ -193,10 +225,11 @@ func (s *Service) Import(ctx context.Context, scope authctx.Scope, file []byte, 
 		if err := s.locker.SetStatementTimeout(ctx); err != nil {
 			return err
 		}
-		applyErrs, err := s.apply(ctx, scope, ownerAnchor, plan, dryRun, rep)
+		applyErrs, made, err := s.apply(ctx, scope, ownerAnchor, plan, dryRun, rep)
 		if err != nil {
 			return err
 		}
+		created = made
 		if len(applyErrs) > 0 {
 			// Roll back rather than commit a partial roster: an operator who
 			// cannot tell which half landed is worse off than one who has to
@@ -217,7 +250,61 @@ func (s *Service) Import(ctx context.Context, scope authctx.Scope, file []byte, 
 		return nil, err
 	}
 	rep.Committed = !dryRun
+	s.publishPlaceholders(ctx, scope, ownerAnchor.CenterID, created)
 	return rep, nil
+}
+
+// registeredElsewhere asks which of the workbook's teacher phones that the
+// center directory does not know already belong to an account somewhere. The
+// question is bounded by the file's own phones, and resolution only ever turns
+// the answer into the center-relative "not in your center" message.
+func (s *Service) registeredElsewhere(ctx context.Context, wb *ParsedWorkbook, centerPhones map[string]centers.PhoneEntry) (map[string]bool, error) {
+	seen := make(map[string]struct{})
+	var unknown []string
+	add := func(phone string) {
+		if phone == "" {
+			return
+		}
+		if _, ok := centerPhones[phone]; ok {
+			return
+		}
+		if _, dup := seen[phone]; dup {
+			return
+		}
+		seen[phone] = struct{}{}
+		unknown = append(unknown, phone)
+	}
+	for _, r := range wb.Classes {
+		add(r.TeacherPhone)
+	}
+	for _, r := range wb.Students {
+		add(r.TeacherPhone)
+	}
+	if len(unknown) == 0 {
+		return map[string]bool{}, nil
+	}
+	return s.placeholders.RegisteredPhones(ctx, unknown)
+}
+
+// publishPlaceholders records each placeholder account the committed import
+// created. It runs after the commit, so a rolled-back run never claims an
+// account that does not exist.
+func (s *Service) publishPlaceholders(ctx context.Context, actor authctx.Scope, centerID uuid.UUID, created createdPlaceholders) {
+	if s.bus == nil || len(created) == 0 {
+		return
+	}
+	now := time.Now().UTC()
+	for _, p := range created {
+		s.bus.Publish(PlaceholderCreated{
+			OccurredAt:  now,
+			CenterID:    centerID,
+			ActorID:     actor.TeacherID,
+			TeacherID:   p.teacherID,
+			PhoneMasked: maskPhone(p.phone),
+		})
+	}
+	logger.FromContext(ctx).Info("roster import created placeholder teachers",
+		"center_id", centerID, "count", len(created))
 }
 
 // errDryRunRollback unwinds the transaction after a successful dry run. The

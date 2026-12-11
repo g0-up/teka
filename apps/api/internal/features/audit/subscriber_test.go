@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/features/auth"
+	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/middleware"
 )
@@ -277,6 +278,37 @@ func TestMemberJoinedMapping(t *testing.T) {
 	}
 	if row.IP != "1.2.3.4" || row.UserAgent != "ua" || !row.OccurredAt.Equal(at) {
 		t.Errorf("row missing request context: %+v", row)
+	}
+}
+
+// TestPlaceholderCreatedMapping proves each placeholder account a roster
+// import creates gets its own row naming the account, with the phone masked.
+func TestPlaceholderCreatedMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	actorID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	centerID := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	teacherID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
+	at := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), imports.PlaceholderCreated{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, TeacherID: teacherID,
+		PhoneMasked: "+84******321",
+	})
+
+	row := repo.batch(0)[0]
+	if row.Action != "teacher.placeholder_create" || row.EntityType != "teacher" || row.EntityID != teacherID.String() {
+		t.Errorf("row wrong: %+v", row)
+	}
+	if row.CenterID == nil || *row.CenterID != centerID {
+		t.Errorf("center = %v, want %v", row.CenterID, centerID)
+	}
+	if row.ActorUserID == nil || *row.ActorUserID != actorID {
+		t.Errorf("actor = %v, want %v", row.ActorUserID, actorID)
+	}
+	if row.Metadata["phone_masked"] != "+84******321" || !row.OccurredAt.Equal(at) {
+		t.Errorf("row metadata wrong: %+v", row)
 	}
 }
 

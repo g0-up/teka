@@ -23942,6 +23942,13 @@ const docTemplate = `{
                 "enrollments": {
                     "$ref": "#/definitions/imports.ReportEntity"
                 },
+                "placeholders": {
+                    "description": "Placeholders lists the teacher phones this run turns into placeholder\naccounts: no password, no sign-in, holding the file's classes until the\nowner invites the phone. Unmasked — the operator typed them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "schedules": {
                     "$ref": "#/definitions/imports.ReportEntity"
                 },

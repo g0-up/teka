@@ -23,8 +23,10 @@ import (
 	"teka/apps/api/internal/features/notifications"
 	"teka/apps/api/internal/features/statements"
 	"teka/apps/api/internal/features/teachers"
+	"teka/apps/api/internal/features/zalo"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/events"
+	"teka/apps/api/internal/shared/secrets"
 	"teka/apps/api/internal/testutil"
 )
 
@@ -50,9 +52,17 @@ func newPolicyEnv(t *testing.T) *policyEnv {
 		HTTP:     config.HTTPConfig{MaxBodyBytes: 1 << 20, LoginRateLimitPerMinute: 10},
 		JWT:      config.JWTConfig{Secret: testutil.JWTSecret, AccessTTL: 15 * time.Minute, RefreshTTL: time.Hour},
 		Database: config.DatabaseConfig{ConnMaxLifetime: time.Minute},
+		// Load() rejects non-positive lifetimes; a zero InviteTTL would mint
+		// invitations that expire as they are created.
+		Onboarding: config.OnboardingConfig{InviteTTL: 72 * time.Hour, ResetTTL: 48 * time.Hour, ResetCooldown: 15 * time.Minute},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	zaloSvc := newTestZaloService(t)
+	// Inviting runs a best-effort Zalo lookup for the owner, so the service
+	// needs the real database rather than the router tests' nil repository.
+	cipher, err := secrets.New([]byte("router-test-zalo-credential-key-32"))
+	require.NoError(t, err)
+	zaloSvc := zalo.NewService(zalo.NewRepository(db), cipher, zalo.ServiceOptions{})
+	t.Cleanup(zaloSvc.Close)
 	statementsSvc := statements.NewService(statements.NewRepository(db), database.NewTxManager(db))
 	notificationsSvc := notifications.NewService(notifications.NewRepository(db), database.NewTxManager(db),
 		statementsSvc, zaloSvc, log, cfg.Notifications)

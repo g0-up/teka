@@ -1613,6 +1613,14 @@ definitions:
         $ref: '#/definitions/imports.ReportEntity'
       enrollments:
         $ref: '#/definitions/imports.ReportEntity'
+      placeholders:
+        description: |-
+          Placeholders lists the teacher phones this run turns into placeholder
+          accounts: no password, no sign-in, holding the file's classes until the
+          owner invites the phone. Unmasked — the operator typed them.
+        items:
+          type: string
+        type: array
       schedules:
         $ref: '#/definitions/imports.ReportEntity'
       students:

@@ -96,6 +96,47 @@ describe("ClassDetailPage teacher handoff", () => {
     expect(list.getByRole("option", { name: /Thầy Nam/ })).toBeInTheDocument();
   });
 
+  it("names a teacher awaiting activation from the class staff, not as unknown", async () => {
+    // An imported teacher who has not accepted an invitation is no member yet,
+    // but the class's live giao_vien row still carries the name.
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(
+          ok({
+            center: {
+              id: "30000000-0000-4000-8000-000000000001",
+              name: "Trung Tâm Bình Minh",
+              is_owner: true,
+            },
+            members: [
+              { id: TARGET_TEACHER, full_name: "Thầy Nam", phone: "+84901000002", is_owner: true },
+            ],
+          }),
+        ),
+      ),
+      http.get(`${API_URL}/classes/:classId/staff`, () =>
+        HttpResponse.json(
+          ok([
+            {
+              id: "74000000-0000-4000-8000-000000000001",
+              teacher_id: CURRENT_TEACHER,
+              teacher_name: "GV chưa kích hoạt ···101",
+              role_key: "giao_vien",
+              role_label: "Giáo viên",
+              started_at: "2026-12-01T00:00:00Z",
+              ended_at: null,
+            },
+          ]),
+        ),
+      ),
+    );
+    renderClassSettings();
+
+    expect(await screen.findByText("Giáo viên phụ trách")).toBeInTheDocument();
+    expect(await screen.findAllByText("GV chưa kích hoạt ···101")).not.toHaveLength(0);
+    expect(screen.queryByText("Không rõ")).not.toBeInTheDocument();
+  });
+
   it("does not render the section for member accounts", async () => {
     server.use(memberCenterHandler);
     renderClassSettings();

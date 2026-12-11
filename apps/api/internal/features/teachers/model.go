@@ -13,9 +13,13 @@ import (
 )
 
 // Account statuses; mirrored by the CHECK constraint on user_accounts.status.
+// A placeholder is a teacher the roster import created from a phone nobody
+// has registered: it has no password, cannot authenticate, and becomes active
+// in place when its own center invites that phone and the invite is accepted.
 const (
-	StatusActive   = "active"
-	StatusDisabled = "disabled"
+	StatusActive      = "active"
+	StatusDisabled    = "disabled"
+	StatusPlaceholder = "placeholder"
 )
 
 // DefaultTimezone is the IANA zone assigned to new teacher profiles.

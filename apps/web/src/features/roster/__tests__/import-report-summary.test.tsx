@@ -14,6 +14,7 @@ function report(overrides: Partial<ImportReport> = {}): ImportReport {
     contacts: ZERO,
     students: ZERO,
     enrollments: ZERO,
+    placeholders: [],
     ...overrides,
   };
 }
@@ -33,6 +34,26 @@ describe("ImportReportSummary", () => {
     // keep it out of the empty-file branch.
     render(<ImportReportSummary report={report({ classes: { created: 0, reused: 2 } })} />);
     expect(screen.getByText("File hợp lệ")).toBeInTheDocument();
+  });
+
+  it("lists the teacher phones registered as accounts awaiting activation", () => {
+    render(
+      <ImportReportSummary
+        report={report({
+          committed: true,
+          classes: { created: 1, reused: 0 },
+          placeholders: ["+84900000101"],
+        })}
+      />,
+    );
+    expect(screen.getByText("Đã tạo 1 giáo viên chưa kích hoạt")).toBeInTheDocument();
+    expect(screen.getByText("0900000101")).toBeInTheDocument();
+    expect(screen.getByText(/mời các số này trong mục thành viên/i)).toBeInTheDocument();
+  });
+
+  it("shows no activation notice when every teacher already has an account", () => {
+    render(<ImportReportSummary report={report({ classes: { created: 1, reused: 0 } })} />);
+    expect(screen.queryByText(/chưa kích hoạt/i)).not.toBeInTheDocument();
   });
 
   it("warns instead of vouching for an all-zero report", () => {

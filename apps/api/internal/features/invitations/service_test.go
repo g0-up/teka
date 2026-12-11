@@ -183,10 +183,30 @@ type fakeOnboarder struct {
 	reactivateErr error
 	created       []uuid.UUID // accountIDs created via CreateInCenter, call order
 	reactivated   []uuid.UUID // accountIDs passed to Reactivate, call order
+	// placeholderOf maps a placeholder account to the center holding its live
+	// membership, mirroring ActivatePlaceholder's SQL guard.
+	placeholderOf map[uuid.UUID]uuid.UUID
+	activated     []uuid.UUID // accountIDs claimed via ActivatePlaceholder
 }
 
 func newFakeOnboarder() *fakeOnboarder {
-	return &fakeOnboarder{byPhone: map[string]teachers.Account{}}
+	return &fakeOnboarder{byPhone: map[string]teachers.Account{}, placeholderOf: map[uuid.UUID]uuid.UUID{}}
+}
+
+func (f *fakeOnboarder) ActivatePlaceholder(_ context.Context, accountID, centerID uuid.UUID, _, _ string) error {
+	for phone, acct := range f.byPhone {
+		if acct.ID != accountID {
+			continue
+		}
+		if acct.Status != teachers.StatusPlaceholder || f.placeholderOf[accountID] != centerID {
+			return teachers.ErrNotFound
+		}
+		acct.Status = teachers.StatusActive
+		f.byPhone[phone] = acct
+		f.activated = append(f.activated, accountID)
+		return nil
+	}
+	return teachers.ErrNotFound
 }
 
 func (f *fakeOnboarder) FindByPhone(_ context.Context, phone string) (teachers.Account, error) {
@@ -610,6 +630,30 @@ func TestAcceptDisabledEverMemberReactivatesOpensAndSwitches(t *testing.T) {
 	require.Equal(t, StatusAccepted, row.Status)
 }
 
+func TestAcceptPlaceholderOfThisCenterActivatesInPlace(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepository()
+	onboarder := newFakeOnboarder()
+	centerID, accountID := id.New(), id.New()
+	phone := "+84901234567"
+	onboarder.byPhone[phone] = teachers.Account{ID: accountID, Phone: phone, Status: teachers.StatusPlaceholder}
+	onboarder.placeholderOf[accountID] = centerID
+	opener := &fakeOpener{}
+	svc := newAcceptTestService(repo, onboarder, opener)
+	plaintext, invID := mintInvitation(t, repo, centerID, phone, StatusPending, time.Now().Add(time.Hour))
+
+	err := svc.Accept(context.Background(), AcceptRequest{Token: plaintext, FullName: "Nguyễn Văn A", Password: "matkhau123"}, ClientMeta{})
+	require.NoError(t, err)
+
+	require.Equal(t, []uuid.UUID{accountID}, onboarder.activated, "the imported account is claimed, keeping its id")
+	require.Empty(t, onboarder.created)
+	require.Empty(t, onboarder.reactivated)
+	require.Empty(t, opener.opened, "reopening the membership would end the stints the import opened")
+	require.Empty(t, opener.switched)
+	require.Equal(t, StatusAccepted, repo.rows[invID].Status)
+}
+
 func TestAcceptPropagatesGenuineOnboarderErrorsUnmasked(t *testing.T) {
 	t.Parallel()
 
@@ -637,12 +681,16 @@ func TestAcceptRejectionIsIdenticalAcrossEveryFailureReason(t *testing.T) {
 	activePhone := "+84901111111"
 	neverMemberPhone := "+84902222222"
 	neverMemberID := id.New()
+	foreignPlaceholderPhone := "+84906666666"
+	foreignPlaceholderID := id.New()
 
 	newScenario := func() (*Service, *fakeRepository) {
 		repo := newFakeRepository()
 		onboarder := newFakeOnboarder()
 		onboarder.byPhone[activePhone] = teachers.Account{ID: id.New(), Phone: activePhone, Status: teachers.StatusActive}
 		onboarder.byPhone[neverMemberPhone] = teachers.Account{ID: neverMemberID, Phone: neverMemberPhone, Status: teachers.StatusDisabled}
+		onboarder.byPhone[foreignPlaceholderPhone] = teachers.Account{ID: foreignPlaceholderID, Phone: foreignPlaceholderPhone, Status: teachers.StatusPlaceholder}
+		onboarder.placeholderOf[foreignPlaceholderID] = id.New()
 		opener := &fakeOpener{everMember: map[uuid.UUID]bool{}}
 		return newAcceptTestService(repo, onboarder, opener), repo
 	}
@@ -669,6 +717,10 @@ func TestAcceptRejectionIsIdenticalAcrossEveryFailureReason(t *testing.T) {
 		},
 		"disabled account never a member of this center": func(t *testing.T, svc *Service, repo *fakeRepository) error {
 			pt, _ := mintInvitation(t, repo, centerID, neverMemberPhone, StatusPending, time.Now().Add(time.Hour))
+			return svc.Accept(context.Background(), AcceptRequest{Token: pt, FullName: "X", Password: "password1"}, ClientMeta{})
+		},
+		"another center's placeholder": func(t *testing.T, svc *Service, repo *fakeRepository) error {
+			pt, _ := mintInvitation(t, repo, centerID, foreignPlaceholderPhone, StatusPending, time.Now().Add(time.Hour))
 			return svc.Accept(context.Background(), AcceptRequest{Token: pt, FullName: "X", Password: "password1"}, ClientMeta{})
 		},
 	}

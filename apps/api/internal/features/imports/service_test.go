@@ -10,8 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/events"
 )
 
 // importFixture wires the service over the in-memory roster with an owner
@@ -19,6 +21,7 @@ import (
 type importFixture struct {
 	svc      *Service
 	store    *fakeRoster
+	dir      *countingDirectory
 	locker   *fakeLocker
 	scope    authctx.Scope
 	nam, lan uuid.UUID
@@ -27,11 +30,12 @@ type importFixture struct {
 func newImportFixture() importFixture {
 	nam, lan := uuid.New(), uuid.New()
 	store := newFakeRoster()
-	dir := &countingDirectory{dir: map[string]uuid.UUID{namPhone: nam, lanPhone: lan}}
+	dir := &countingDirectory{dir: activeMembers(map[string]uuid.UUID{namPhone: nam, lanPhone: lan})}
 	svc, locker := newTestService(dir, store)
 	return importFixture{
 		svc:    svc,
 		store:  store,
+		dir:    dir,
 		locker: locker,
 		scope:  authctx.Scope{TeacherID: uuid.New(), CenterID: uuid.New(), IsOwner: true},
 		nam:    nam, lan: lan,
@@ -339,4 +343,133 @@ func TestDryRunCountsRepeatedKeysOnceLikeTheCommit(t *testing.T) {
 
 	dryRep.Committed = true
 	require.Equal(t, wetRep, dryRep, "a check must predict the commit it precedes")
+}
+
+// newcomerFixture is an import fixture whose center does not know Lan: her
+// phone has no account anywhere, so the sample workbook plans a placeholder.
+func newcomerFixture() importFixture {
+	f := newImportFixture()
+	delete(f.dir.dir, lanPhone)
+	return f
+}
+
+func TestImportCreatesPlaceholderBeforeItsClass(t *testing.T) {
+	t.Parallel()
+	f := newcomerFixture()
+
+	rep, err := f.importFile(validWorkbook(t), false)
+	require.NoError(t, err)
+	require.Equal(t, []string{lanPhone}, rep.Placeholders)
+
+	require.Len(t, f.store.placeholders, 1)
+	ph := f.store.placeholders[0]
+	require.Equal(t, lanPhone, ph.phone)
+	require.Equal(t, f.scope.CenterID, ph.centerID)
+	require.Equal(t, []uuid.UUID{ph.id}, f.dir.opened, "the placeholder joins the importing center")
+
+	// The membership has to exist before the class does: only then does the
+	// class's primary-teacher stint open, and without it the activated
+	// teacher could not write to the class.
+	require.Equal(t, "teachers.CreatePlaceholder", f.store.calls[0])
+	require.Equal(t, ph.id, f.store.classRows[1].TeacherID, "Văn 8 lands on the placeholder")
+	require.Equal(t, f.nam, f.store.classRows[0].TeacherID)
+}
+
+func TestImportReusesThePlaceholderOnTheNextRun(t *testing.T) {
+	t.Parallel()
+	f := newcomerFixture()
+	_, err := f.importFile(validWorkbook(t), false)
+	require.NoError(t, err)
+
+	// What the center directory reports once the first run committed.
+	f.dir.dir[lanPhone] = centers.PhoneEntry{TeacherID: f.store.placeholders[0].id, Kind: centers.PhoneKindPlaceholder}
+	rep, err := f.importFile(validWorkbook(t), false)
+	require.NoError(t, err)
+	require.Empty(t, rep.Placeholders)
+	require.NotNil(t, rep.Placeholders, "the report always carries the list")
+	require.Len(t, f.store.placeholders, 1)
+	require.Equal(t, ReportEntity{Reused: 2}, rep.Classes)
+}
+
+func TestDryRunPlansPlaceholderWithoutCreatingIt(t *testing.T) {
+	t.Parallel()
+	dry := newcomerFixture()
+	dryRep, err := dry.importFile(validWorkbook(t), true)
+	require.NoError(t, err)
+	require.Empty(t, dry.store.calls)
+	require.Empty(t, dry.dir.opened)
+	require.Equal(t, []string{lanPhone}, dryRep.Placeholders)
+
+	wet := newcomerFixture()
+	wetRep, err := wet.importFile(validWorkbook(t), false)
+	require.NoError(t, err)
+	dryRep.Committed = true
+	require.Equal(t, wetRep, dryRep, "the check predicts the commit, placeholder included")
+}
+
+func TestImportPhoneTakenAfterResolutionIsAConflict(t *testing.T) {
+	t.Parallel()
+	f := newcomerFixture()
+	// RegisteredPhones answered before the lock; the phone is taken by the
+	// time the placeholder insert runs.
+	f.svc.placeholders = lateRegistration{f.store}
+
+	rep, err := f.importFile(validWorkbook(t), false)
+	require.Nil(t, rep)
+	require.Equal(t, http.StatusConflict, apperror.From(err).Status)
+	require.Contains(t, apperror.From(err).Message, "hãy chạy lại")
+	require.Equal(t, rosterSnapshot{}, f.store.snapshot())
+	require.NotContains(t, f.store.calls, "classes.Create")
+}
+
+// lateRegistration reports every phone as free, then lets the store's
+// CreatePlaceholder find it taken.
+type lateRegistration struct{ store *fakeRoster }
+
+func (l lateRegistration) RegisteredPhones(context.Context, []string) (map[string]bool, error) {
+	l.store.registered[lanPhone] = true
+	return map[string]bool{}, nil
+}
+
+func (l lateRegistration) CreatePlaceholder(ctx context.Context, centerID uuid.UUID, phone string) (uuid.UUID, error) {
+	return l.store.CreatePlaceholder(ctx, centerID, phone)
+}
+
+func TestImportRefusesPhoneHeldOutsideTheCenter(t *testing.T) {
+	t.Parallel()
+	f := newcomerFixture()
+	f.store.registered[lanPhone] = true
+
+	_, err := f.importFile(validWorkbook(t), true)
+	codes := rowErrorCodes(t, err)
+	require.NotEmpty(t, codes)
+	for _, c := range codes {
+		require.Equal(t, CodeTeacherNotInCenter, c)
+	}
+	require.Empty(t, f.store.placeholders)
+}
+
+func TestImportPublishesPlaceholdersOnlyOnCommit(t *testing.T) {
+	t.Parallel()
+	f := newcomerFixture()
+	bus := events.NewSync()
+	var got []PlaceholderCreated
+	bus.Subscribe("test", 0, func(_ context.Context, e events.Event) {
+		if pc, ok := e.(PlaceholderCreated); ok {
+			got = append(got, pc)
+		}
+	})
+	f.svc.bus = bus
+
+	_, err := f.importFile(validWorkbook(t), true)
+	require.NoError(t, err)
+	require.Empty(t, got, "a dry run created nothing to record")
+
+	_, err = f.importFile(validWorkbook(t), false)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, f.store.placeholders[0].id, got[0].TeacherID)
+	require.Equal(t, f.scope.CenterID, got[0].CenterID)
+	require.Equal(t, f.scope.TeacherID, got[0].ActorID)
+	require.Equal(t, "+84******321", got[0].PhoneMasked)
 }

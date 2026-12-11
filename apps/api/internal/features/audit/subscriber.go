@@ -14,6 +14,7 @@ import (
 	"teka/apps/api/internal/features/auth"
 	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/enrollments"
+	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/features/tasks"
 	"teka/apps/api/internal/middleware"
@@ -313,6 +314,20 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 				"unassigned":   strconv.Itoa(ev.Unassigned),
 				"reassigned":   strconv.Itoa(ev.Reassigned),
 			},
+		}, true
+	case imports.PlaceholderCreated:
+		// The request row for the import names only the endpoint; a
+		// placeholder reserves its phone in every center, so each account a
+		// roster import creates gets its own row.
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      "teacher.placeholder_create",
+			EntityType:  "teacher",
+			EntityID:    ev.TeacherID.String(),
+			Metadata:    Metadata{"phone_masked": ev.PhoneMasked},
 		}, true
 	case invitations.MemberJoined:
 		// The service event, not the middleware, carries this action: the

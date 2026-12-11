@@ -18,6 +18,10 @@ type Report struct {
 	Contacts    ReportEntity `json:"contacts"`
 	Students    ReportEntity `json:"students"`
 	Enrollments ReportEntity `json:"enrollments"`
+	// Placeholders lists the teacher phones this run turns into placeholder
+	// accounts: no password, no sign-in, holding the file's classes until the
+	// owner invites the phone. Unmasked — the operator typed them.
+	Placeholders []string `json:"placeholders"`
 }
 
 // ErrorsPayload is the details half of a 422: the full list of row defects,

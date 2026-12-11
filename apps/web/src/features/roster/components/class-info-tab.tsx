@@ -87,7 +87,7 @@ export function ClassInfoTab({
       <ClassTeamSection klass={klass} isOwner={isOwner} />
       {isOwner ? <ClassStaffSection classId={klass.id} /> : null}
       {center && "members" in center ? (
-        <TeacherHandoffCard klass={klass} members={center.members} />
+        <TeacherHandoffCard klass={klass} members={center.members} staff={staff.data} />
       ) : null}
 
       <SectionCard title="Nhân viên phụ trách">

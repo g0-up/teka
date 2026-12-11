@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/validation"
@@ -30,6 +31,19 @@ func (r *fakeRepository) GetByPhone(_ context.Context, phone string) (*Profile, 
 		}
 	}
 	return nil, ErrNotFound
+}
+
+func (r *fakeRepository) ExistingPhones(_ context.Context, phones []string) ([]string, error) {
+	var held []string
+	for _, phone := range phones {
+		for _, p := range r.profiles {
+			if p.Account.Phone == phone {
+				held = append(held, phone)
+				break
+			}
+		}
+	}
+	return held, nil
 }
 
 func (r *fakeRepository) GetByID(_ context.Context, id uuid.UUID) (*Profile, error) {
@@ -72,7 +86,7 @@ func (r *fakeRepository) TouchLastLogin(_ context.Context, id uuid.UUID, at time
 
 func (r *fakeRepository) SetStatus(_ context.Context, id uuid.UUID, status string) error {
 	p, ok := r.profiles[id]
-	if !ok {
+	if !ok || p.Account.Status == StatusPlaceholder {
 		return ErrNotFound
 	}
 	p.Account.Status = status
@@ -93,7 +107,21 @@ func (r *fakeRepository) SetPasswordHashForRecovery(_ context.Context, id uuid.U
 	if !ok {
 		return ErrNotFound
 	}
+	if p.Account.Status == StatusPlaceholder {
+		return ErrPlaceholder
+	}
 	p.Account.PasswordHash = &passwordHash
+	return nil
+}
+
+func (r *fakeRepository) ActivatePlaceholder(_ context.Context, id, centerID uuid.UUID, fullName, passwordHash string, _ time.Time) error {
+	p, ok := r.profiles[id]
+	if !ok || p.Account.Status != StatusPlaceholder || p.Teacher.CenterID != centerID {
+		return ErrNotFound
+	}
+	p.Account.PasswordHash = &passwordHash
+	p.Account.Status = StatusActive
+	p.Teacher.FullName = fullName
 	return nil
 }
 
@@ -348,4 +376,55 @@ func TestUpdateProfileUnknownTeacher(t *testing.T) {
 	if apperror.From(err).Code != apperror.CodeNotFound {
 		t.Fatalf("unknown teacher must be NOT_FOUND, got %v", err)
 	}
+}
+
+func TestCreatePlaceholderHasNoCredentialAndAMaskedName(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	centerID := uuid.New()
+
+	accountID, err := svc.CreatePlaceholder(context.Background(), centerID, "0901234567")
+	require.NoError(t, err)
+
+	p := repo.profiles[accountID]
+	require.Equal(t, StatusPlaceholder, p.Account.Status)
+	require.Nil(t, p.Account.PasswordHash)
+	require.Equal(t, "+84901234567", p.Account.Phone)
+	require.Equal(t, "GV chưa kích hoạt ···567", p.Teacher.FullName)
+	require.Equal(t, centerID, p.Teacher.CenterID)
+	require.Equal(t, DefaultTimezone, p.Teacher.Timezone)
+
+	_, err = svc.CreatePlaceholder(context.Background(), centerID, "+84901234567")
+	require.ErrorIs(t, err, ErrDuplicatePhone, "the global phone index reserves a placeholder's phone")
+}
+
+func TestActivatePlaceholderOnlyInItsOwnCenter(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	centerID := uuid.New()
+	accountID, err := svc.CreatePlaceholder(context.Background(), centerID, "0901234567")
+	require.NoError(t, err)
+
+	err = svc.ActivatePlaceholder(context.Background(), accountID, uuid.New(), "Cô Lan", "secret-pass")
+	require.ErrorIs(t, err, ErrNotFound, "another center cannot claim the placeholder")
+
+	require.NoError(t, svc.ActivatePlaceholder(context.Background(), accountID, centerID, "Cô Lan", "secret-pass"))
+	p := repo.profiles[accountID]
+	require.Equal(t, StatusActive, p.Account.Status)
+	require.Equal(t, "Cô Lan", p.Teacher.FullName)
+	require.NotNil(t, p.Account.PasswordHash)
+
+	err = svc.ActivatePlaceholder(context.Background(), accountID, centerID, "Cô Lan", "secret-pass")
+	require.ErrorIs(t, err, ErrNotFound, "an activated account is no longer a placeholder")
+}
+
+func TestPlaceholderRefusesRecoveryAndStatusChanges(t *testing.T) {
+	repo := newFakeRepository()
+	svc := NewService(repo)
+	accountID, err := svc.CreatePlaceholder(context.Background(), uuid.New(), "0901234567")
+	require.NoError(t, err)
+
+	require.ErrorIs(t, svc.SetPasswordForRecovery(context.Background(), accountID, "secret-pass"), ErrPlaceholder)
+	require.Error(t, svc.Disable(context.Background(), accountID))
+	require.Equal(t, StatusPlaceholder, repo.profiles[accountID].Account.Status)
 }

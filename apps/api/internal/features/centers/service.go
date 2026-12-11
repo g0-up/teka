@@ -213,49 +213,63 @@ func (s *Service) WasEverMember(ctx context.Context, teacherID, centerID uuid.UU
 	return ok, nil
 }
 
-// MemberIDsByPhone returns this center's phone -> teacher_id directory, keyed
-// by the E.164 storage form. It exists for bulk flows that name teachers by
-// phone rather than by id — chiefly the roster import, where the workbook
-// carries phone numbers an operator typed.
+// PhoneEntry is how one teacher phone relates to the caller's center.
+type PhoneEntry struct {
+	TeacherID uuid.UUID
+	Kind      string
+}
+
+// phoneKindRank orders kinds for a duplicate phone: the live account a
+// workbook row should land on wins over a history row.
+var phoneKindRank = map[string]int{PhoneKindActive: 3, PhoneKindPlaceholder: 2, PhoneKindFormer: 1}
+
+// TeacherPhones returns this center's phone directory, keyed by the E.164
+// storage form: active members, this center's placeholders, and former
+// members. It exists for bulk flows that name teachers by phone rather than
+// by id — chiefly the roster import, where the workbook carries phone numbers
+// an operator typed.
 //
 // The scope parameter is the authorization check itself: there is no way to
 // ask for another center's directory, so no separate "is this teacher mine?"
-// test exists that a caller could forget. Callers must not report the
-// difference between "not a member here" and "no such account" — that
-// distinction is an account-enumeration oracle. Removed teachers are absent by
-// construction, because ListMembers joins user_accounts on status = active.
+// test exists that a caller could forget. Another center's placeholder is
+// absent by construction: it never had a stint here.
 //
 // This runs on a process-lifetime service that also backs middleware
 // ResolveScope on every authenticated request, so it stays a query per call.
 // Never memoize the result on the service: a cached per-center map here would
 // be a cross-tenant leak with a very quiet diff.
-func (s *Service) MemberIDsByPhone(ctx context.Context, scope authctx.Scope) (map[string]uuid.UUID, error) {
-	rows, err := s.repo.ListMembers(ctx, scope.CenterID)
+func (s *Service) TeacherPhones(ctx context.Context, scope authctx.Scope) (map[string]PhoneEntry, error) {
+	rows, err := s.repo.PhoneDirectory(ctx, scope.CenterID)
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
-	out := make(map[string]uuid.UUID, len(rows))
+	out := make(map[string]PhoneEntry, len(rows))
 	for _, r := range rows {
 		phone := validation.NormalizePhone(r.Phone)
-		if prev, dup := out[phone]; dup && prev != r.ID {
-			// uq_users_phone should make this unreachable. If it ever happens,
-			// keeping the last row would anchor imported data on an arbitrary
-			// one of two teachers, so fail rather than guess.
-			return nil, apperror.Internal(fmt.Errorf(
-				"centers: two active members of center %s share phone %s", scope.CenterID, phone))
+		entry := PhoneEntry{TeacherID: r.TeacherID, Kind: r.Kind}
+		if prev, dup := out[phone]; dup && prev.TeacherID != r.TeacherID {
+			// uq_users_phone should make this unreachable. If it happens, keep
+			// the live account so imported data lands on a teacher who can
+			// work it, and leave a trace instead of failing the whole import.
+			logger.FromContext(ctx).Warn("two teacher accounts share a phone in one center",
+				"center_id", scope.CenterID, "first", prev.TeacherID, "second", r.TeacherID)
+			if phoneKindRank[entry.Kind] <= phoneKindRank[prev.Kind] {
+				continue
+			}
 		}
-		out[phone] = r.ID
+		out[phone] = entry
 	}
 	return out, nil
 }
 
 // IsActiveMember reports whether teacherID is a live, active member of the
 // caller's own center. It is the target check the class-handoff feature
-// consumes: as with MemberIDsByPhone the scope is the authorization boundary
+// consumes: as with TeacherPhones the scope is the authorization boundary
 // itself — there is no way to ask about another center, so a caller cannot
 // probe membership outside its own tenant, and callers must not distinguish
 // "not a member here" from "no such account". A removed (disabled) or
-// soft-deleted teacher is not a member, matching the live-roster rule
+// soft-deleted teacher is not a member, nor is a placeholder account an
+// import created before anyone activated it, matching the live-roster rule
 // ListMembers/GetTeacherInCenter apply.
 func (s *Service) IsActiveMember(ctx context.Context, scope authctx.Scope, teacherID uuid.UUID) (bool, error) {
 	_, err := s.repo.GetTeacherInCenter(ctx, scope.CenterID, teacherID)

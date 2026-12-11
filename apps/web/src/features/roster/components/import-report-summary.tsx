@@ -1,15 +1,46 @@
 import { HvCard } from "@/components/hv";
+import { formatPhoneLocal } from "@/lib/utils/format";
 
 import type { ImportReport, ImportReportEntity } from "../schemas/import-schemas";
 
 /** Row order follows the order the import creates them, so the counts read top-down. */
-const ENTITY_LABELS: { key: keyof Omit<ImportReport, "committed">; label: string }[] = [
+const ENTITY_LABELS: {
+  key: keyof Omit<ImportReport, "committed" | "placeholders">;
+  label: string;
+}[] = [
   { key: "classes", label: "Lớp" },
   { key: "schedules", label: "Buổi học trong tuần" },
   { key: "contacts", label: "Phụ huynh" },
   { key: "students", label: "Học sinh" },
   { key: "enrollments", label: "Ghi danh" },
 ];
+
+/**
+ * Teachers named by a phone nobody had registered become accounts awaiting
+ * activation: their classes import now, but they cannot sign in until the
+ * owner invites the same phone from Thành viên.
+ */
+function PlaceholderNotice({ phones, committed }: { phones: string[]; committed: boolean }) {
+  return (
+    <div className="mt-3 rounded-[var(--radius-lg)] bg-sun-100 p-3 text-[length:var(--text-xs)] text-ink-700">
+      <p className="font-bold text-ink-900">
+        {committed
+          ? `Đã tạo ${phones.length} giáo viên chưa kích hoạt`
+          : `Sẽ tạo ${phones.length} giáo viên chưa kích hoạt`}
+      </p>
+      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+        {phones.map((phone) => (
+          <li key={phone} className="font-mono">
+            {formatPhoneLocal(phone)}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-ink-500">
+        Mời các số này trong mục Thành viên để giáo viên đăng nhập.
+      </p>
+    </div>
+  );
+}
 
 function EntityRow({ label, entity }: { label: string; entity: ImportReportEntity }) {
   return (
@@ -66,6 +97,9 @@ export function ImportReportSummary({ report }: { report: ImportReport }) {
           <EntityRow key={key} label={label} entity={report[key]} />
         ))}
       </div>
+      {report.placeholders.length > 0 ? (
+        <PlaceholderNotice phones={report.placeholders} committed={report.committed} />
+      ) : null}
     </HvCard>
   );
 }

@@ -96,6 +96,29 @@ func TestAcceptPublishesMemberJoinedForReactivation(t *testing.T) {
 	require.Equal(t, invID, e.InvitationID)
 }
 
+func TestAcceptPublishesMemberJoinedForPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	rec := &busRecorder{}
+	repo := newFakeRepository()
+	onboarder := newFakeOnboarder()
+	centerID, accountID := id.New(), id.New()
+	phone := "+84901234567"
+	onboarder.byPhone[phone] = teachers.Account{ID: accountID, Phone: phone, Status: teachers.StatusPlaceholder}
+	onboarder.placeholderOf[accountID] = centerID
+	svc := newAcceptTestService(repo, onboarder, &fakeOpener{})
+	svc.bus = rec.bus()
+	plaintext, _ := mintInvitation(t, repo, centerID, phone, StatusPending, time.Now().Add(time.Hour))
+
+	err := svc.Accept(context.Background(), AcceptRequest{Token: plaintext, FullName: "Nguyễn Văn A", Password: "matkhau123"}, testClientMeta)
+	require.NoError(t, err)
+
+	require.Len(t, rec.events, 1)
+	e := rec.events[0].(MemberJoined)
+	require.Equal(t, accountID, e.UserID, "the joined account is the placeholder itself")
+	require.Equal(t, centerID, e.CenterID)
+}
+
 // TestRejectedAcceptPublishesNothing proves rejection branches stay silent —
 // nothing joined, nothing to audit here (the failed HTTP request itself is a
 // different concern).

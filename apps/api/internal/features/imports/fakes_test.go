@@ -11,6 +11,7 @@ import (
 	"teka/apps/api/internal/features/contacts"
 	"teka/apps/api/internal/features/enrollments"
 	"teka/apps/api/internal/features/students"
+	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classcode"
 )
@@ -25,6 +26,10 @@ type fakeRoster struct {
 	contactRows  []*contacts.Contact
 	studentRows  []*students.Student
 	enrollRows   []*enrollments.Enrollment
+	// placeholders are the placeholder accounts created, in order; registered
+	// marks phones some account already holds, as RegisteredPhones sees them.
+	placeholders []fakePlaceholder
+	registered   map[string]bool
 
 	// calls records write calls in order, so a test can assert that a failure
 	// stopped the sequence instead of merely changing its result.
@@ -43,7 +48,13 @@ type fakeSchedule struct {
 }
 
 func newFakeRoster() *fakeRoster {
-	return &fakeRoster{failOn: map[string]error{}}
+	return &fakeRoster{failOn: map[string]error{}, registered: map[string]bool{}}
+}
+
+type fakePlaceholder struct {
+	id       uuid.UUID
+	centerID uuid.UUID
+	phone    string
 }
 
 // record logs a write and returns the configured failure for it, if any.
@@ -54,7 +65,7 @@ func (f *fakeRoster) record(name string) error {
 
 // snapshot/restore give rollbackTxManager the same all-or-nothing guarantee a
 // real transaction gives: rows only ever append, so lengths are enough.
-type rosterSnapshot struct{ classes, schedules, contacts, students, enrolls int }
+type rosterSnapshot struct{ classes, schedules, contacts, students, enrolls, placeholders int }
 
 func (f *fakeRoster) snapshot() rosterSnapshot {
 	return rosterSnapshot{
@@ -63,6 +74,8 @@ func (f *fakeRoster) snapshot() rosterSnapshot {
 		contacts:  len(f.contactRows),
 		students:  len(f.studentRows),
 		enrolls:   len(f.enrollRows),
+
+		placeholders: len(f.placeholders),
 	}
 }
 
@@ -72,6 +85,33 @@ func (f *fakeRoster) restore(s rosterSnapshot) {
 	f.contactRows = f.contactRows[:s.contacts]
 	f.studentRows = f.studentRows[:s.students]
 	f.enrollRows = f.enrollRows[:s.enrolls]
+	f.placeholders = f.placeholders[:s.placeholders]
+}
+
+// --- PlaceholderAccounts ---
+
+func (f *fakeRoster) RegisteredPhones(_ context.Context, phones []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, p := range phones {
+		if f.registered[p] {
+			out[p] = true
+		}
+	}
+	return out, nil
+}
+
+// CreatePlaceholder fails with ErrDuplicatePhone for a registered phone,
+// which is how a test stages an account appearing between resolve and apply.
+func (f *fakeRoster) CreatePlaceholder(_ context.Context, centerID uuid.UUID, phone string) (uuid.UUID, error) {
+	if err := f.record("teachers.CreatePlaceholder"); err != nil {
+		return uuid.Nil, err
+	}
+	if f.registered[phone] {
+		return uuid.Nil, teachers.ErrDuplicatePhone
+	}
+	row := fakePlaceholder{id: uuid.New(), centerID: centerID, phone: phone}
+	f.placeholders = append(f.placeholders, row)
+	return row.id, nil
 }
 
 // --- ClassWriter ---
@@ -335,8 +375,8 @@ func (l *fakeLocker) SetStatementTimeout(_ context.Context) error {
 // newTestService wires the imports service over the in-memory store.
 func newTestService(dir MemberDirectory, store *fakeRoster) (*Service, *fakeLocker) {
 	locker := &fakeLocker{locked: true}
-	return NewService(dir, store, contactWriter{store}, studentWriter{store},
-		enrollmentWriter{store}, locker, rollbackTxManager{store: store}), locker
+	return NewService(dir, store, store, contactWriter{store}, studentWriter{store},
+		enrollmentWriter{store}, locker, rollbackTxManager{store: store}, nil), locker
 }
 
 // errWriter is the failure a test injects into a writer.

@@ -164,3 +164,20 @@ func TestResetPasswordWorksOnDisabledAccountWithoutReactivatingIt(t *testing.T) 
 	_, err = e.authSvc.Login(ctx, auth.LoginRequest{Phone: member.Phone, Password: "recovered-password-1"}, auth.ClientMeta{})
 	require.Error(t, err, "login must stay blocked for a disabled account even with the right password")
 }
+
+// A placeholder (a roster-imported teacher not yet invited) has no password
+// to recover: activation goes through its center's invitation instead.
+func TestResetPasswordRefusesAPlaceholder(t *testing.T) {
+	t.Parallel()
+	e := newCLIEnv(t)
+	ctx := context.Background()
+	member, _ := testutil.Teacher(t, e.db, testutil.WithStatus(teachers.StatusPlaceholder))
+	require.NoError(t, e.db.Exec("UPDATE user_accounts SET password_hash = NULL WHERE id = ?", member.ID).Error)
+
+	_, err := resetPassword(ctx, e.tx, e.teachersSvc, e.authSvc, member.Phone, "recovered-password-1")
+	require.ErrorContains(t, err, "not activated")
+
+	var hash *string
+	require.NoError(t, e.db.Raw("SELECT password_hash FROM user_accounts WHERE id = ?", member.ID).Scan(&hash).Error)
+	require.Nil(t, hash)
+}

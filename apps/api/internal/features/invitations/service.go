@@ -66,6 +66,11 @@ type AccountOnboarder interface {
 	// FindByPhone reports the account for a phone, or teachers.ErrNotFound
 	// (the raw sentinel, not an apperror) for the expected new-phone case.
 	FindByPhone(ctx context.Context, phone string) (teachers.Account, error)
+	// ActivatePlaceholder claims a placeholder account in place: password,
+	// name and status change, while its id, membership and class stints stay.
+	// Returns teachers.ErrNotFound unless the account is still a placeholder
+	// of centerID with a live membership there.
+	ActivatePlaceholder(ctx context.Context, accountID, centerID uuid.UUID, fullName, password string) error
 }
 
 // MembershipOpener is the slice of center membership Accept consumes
@@ -293,9 +298,11 @@ func (s *Service) Preview(ctx context.Context, req PreviewRequest) (*PreviewResp
 // Accept redeems a pending invitation: a phone with no account creates one
 // (AccountOnboarder.CreateInCenter); a disabled account that was ever a
 // member of the inviting center (MembershipOpener.WasEverMember) reactivates
-// into it instead. Every other outcome — bad/used/expired/revoked token, an
-// active account, or a disabled account that never belonged to this center —
-// collapses to the same byte-identical errAcceptRejected: the caller can
+// into it instead; a placeholder account the inviting center's roster import
+// created is activated in place (AccountOnboarder.ActivatePlaceholder).
+// Every other outcome — bad/used/expired/revoked token, an active account, a
+// disabled account that never belonged to this center, or another center's
+// placeholder — collapses to the same byte-identical errAcceptRejected: the caller can
 // never distinguish "no such token" from "right token, wrong account state".
 // The whole flow runs in one WithinTx with a SELECT ... FOR UPDATE lock on
 // the invitation row, so two concurrent accepts of the same token serialize
@@ -338,10 +345,23 @@ func (s *Service) Accept(ctx context.Context, req AcceptRequest, meta ClientMeta
 			return apperror.Internal(err)
 		case acct.Status == teachers.StatusActive:
 			return errAcceptRejected
-		default:
-			// Neither active nor "no account" — a disabled account is the
-			// only remaining status, and reactivation is gated on real prior
-			// membership in this exact center, not on the token alone.
+		case acct.Status == teachers.StatusPlaceholder:
+			// The placeholder already holds the membership and its classes'
+			// stints, so OpenMembership — which would end those stints — is
+			// deliberately not called. The repository guards the center and
+			// the live membership in the same statement: another center's
+			// placeholder is rejected, the accepted cost of reserving a phone
+			// for the center that imported it.
+			if aerr := s.onboarder.ActivatePlaceholder(ctx, acct.ID, inv.CenterID, req.FullName, req.Password); aerr != nil {
+				if errors.Is(aerr, teachers.ErrNotFound) {
+					return errAcceptRejected
+				}
+				return aerr
+			}
+			joined.UserID = acct.ID
+		case acct.Status == teachers.StatusDisabled:
+			// Reactivation is gated on real prior membership in this exact
+			// center, not on the token alone.
 			ok, werr := s.opener.WasEverMember(ctx, acct.ID, inv.CenterID)
 			if werr != nil {
 				return apperror.Internal(werr)
@@ -363,6 +383,8 @@ func (s *Service) Accept(ctx context.Context, req AcceptRequest, meta ClientMeta
 				return serr
 			}
 			joined.UserID = acct.ID
+		default:
+			return errAcceptRejected
 		}
 
 		if merr := s.repo.MarkAccepted(ctx, inv.ID, s.now()); merr != nil {
