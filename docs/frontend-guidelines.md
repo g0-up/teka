@@ -148,9 +148,11 @@ feature-specific composition stays in the feature folder.
 Font sizes and radii come from the tokens in `src/styles/tokens/`
 (`typography.css`, `effects.css`), written as
 `text-[length:var(--text-…)]` and `rounded-[var(--radius-…)]`. ESLint
-(`scaleGuard` in `eslint.config.js`) rejects a literal `text-[Npx]` or
-`rounded-[Npx]` under `src/features` and `src/components/hv`; pick the
-nearest step instead of a new px value.
+(`scaleGuard` in `eslint.config.js`) rejects a literal size or radius in
+px, rem or em (`text-[13px]`, `text-[length:14px]`, `rounded-tl-[6px]`)
+under `src/features`, `src/components/hv` and `src/components/shared`; pick
+the nearest step instead of a new value. Titles are the exception: any card
+or section title takes `--text-md`, even one that used to be 19px.
 
 | Token | Size | Use |
 |---|---|---|
@@ -174,6 +176,12 @@ nearest step instead of a new px value.
 
 `components/ui/` is generated shadcn code and keeps its own literals;
 `textareaClassName` copies `Input`'s type size for the same reason.
+
+Tailwind's own `text-xs` … `text-5xl` read the same variables, and the
+project's `:root` values win over Tailwind's defaults: `text-xs` renders 13px,
+`text-sm` 15px. Tailwind's `rounded-*` do not (`@theme inline` bakes in
+`calc(var(--radius) * …)`, so `rounded-xl` is 28px, not `--radius-xl`). Use
+the token form above so the size reads from the table.
 
 ## Color and contrast
 

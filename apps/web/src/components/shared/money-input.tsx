@@ -15,7 +15,7 @@ export interface MoneyInputProps extends Omit<
 }
 
 const stepButtonClassName =
-  "flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-line-200 bg-white font-display text-[18px] font-bold text-ink-500 hover:bg-cream-100 disabled:cursor-not-allowed disabled:opacity-50";
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-line-200 bg-white font-display text-[length:var(--text-md)] font-bold text-ink-500 hover:bg-cream-100 disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * Plain integer đồng input (`docs/schema_design.sql:24` — BIGINT, never a
@@ -92,7 +92,7 @@ export function MoneyInput({
           </button>
         </div>
       )}
-      <p className="mt-1 text-[13px] text-ink-500">{formatMoney(value)}</p>
+      <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">{formatMoney(value)}</p>
     </div>
   );
 }
