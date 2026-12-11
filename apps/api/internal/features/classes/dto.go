@@ -168,6 +168,10 @@ type ClassResponse struct {
 	// rows that endpoint lists. Like MyStaffRoles it is filled only by the
 	// readable GET paths; every other producer leaves it 0.
 	StudentCount int `json:"student_count"`
+	// TeacherPlaceholder is true while the class's teacher is an account the
+	// roster import created and nobody has activated: it cannot sign in, so
+	// the owner opens its billing periods. Filled only by GET /classes/{id}.
+	TeacherPlaceholder bool `json:"teacher_placeholder"`
 	// Course is the attached course, null when the class has none.
 	Course *CourseRefResponse `json:"course"`
 	// ParentClassID and LineageNote describe the class's place in its

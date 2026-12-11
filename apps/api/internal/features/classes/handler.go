@@ -318,8 +318,14 @@ func (h *Handler) get(c *gin.Context) {
 		response.Err(c, err)
 		return
 	}
+	placeholder, err := h.svc.TeacherAwaitsActivation(c.Request.Context(), sc, class.TeacherID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
 	resp := FromModelWithRoles(class, roles)
 	resp.StudentCount = int(counts[classID])
+	resp.TeacherPlaceholder = placeholder
 	response.OK(c, http.StatusOK, resp)
 }
 

@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classscope"
 	"teka/apps/api/internal/shared/likeq"
@@ -108,6 +109,11 @@ type Repository interface {
 	// class ids in one grouped query, keyed by class id (absent key = 0),
 	// narrowed to the enrollments the caller could list.
 	CountActiveEnrollmentsByClass(ctx context.Context, sc authctx.Scope, classIDs []uuid.UUID) (map[uuid.UUID]int64, error)
+	// TeacherAwaitsActivation reports whether teacherID is an account of the
+	// caller's center that the roster import created and nobody has
+	// activated yet, with a live membership: the same targets billing lets
+	// the owner open a period for. Any other account, in any center, is false.
+	TeacherAwaitsActivation(ctx context.Context, sc authctx.Scope, teacherID uuid.UUID) (bool, error)
 	// CountReadableByPhase buckets every class the caller can read (the same
 	// port ListReadable uses) by its phase on today, in one query.
 	// recruitingOnly narrows the counted rows to those open for recruitment.
@@ -708,6 +714,19 @@ func (r *gormRepository) CountOpenEnrollments(ctx context.Context, sc authctx.Sc
 		Where("center_id = ? AND class_id = ? AND ended_on IS NULL AND deleted_at IS NULL", sc.CenterID, classID).
 		Count(&n).Error
 	return n, err
+}
+
+func (r *gormRepository) TeacherAwaitsActivation(ctx context.Context, sc authctx.Scope, teacherID uuid.UUID) (bool, error) {
+	var found bool
+	err := database.FromContext(ctx, r.db).Raw(`
+		SELECT EXISTS (
+			SELECT 1 FROM teachers t
+			JOIN user_accounts ua ON ua.id = t.id AND ua.deleted_at IS NULL AND ua.status = @placeholder
+			JOIN center_members cm ON cm.teacher_id = t.id AND cm.center_id = @cid AND cm.left_at IS NULL
+			WHERE t.id = @tid AND t.center_id = @cid AND t.deleted_at IS NULL)`,
+		map[string]any{"placeholder": teachers.StatusPlaceholder, "tid": teacherID, "cid": sc.CenterID},
+	).Scan(&found).Error
+	return found, err
 }
 
 // CountActiveEnrollmentsByClass applies CountOpenEnrollments' predicate

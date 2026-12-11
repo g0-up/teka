@@ -15,6 +15,7 @@ export function makeImportReport(overrides: Partial<ImportReport> = {}): ImportR
     contacts: empty,
     students: empty,
     enrollments: empty,
+    contacts_without_phone: 0,
     placeholders: [],
     ...overrides,
   };

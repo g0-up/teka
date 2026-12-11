@@ -90,6 +90,7 @@ export const classToan6A: Class = {
   created_at: "2026-01-01T08:00:00Z",
   my_staff_roles: [],
   student_count: 0,
+  teacher_placeholder: false,
   code: "TOAN6A",
   tags: [],
   recruiting: false,

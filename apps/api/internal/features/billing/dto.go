@@ -11,10 +11,14 @@ import (
 const dateLayout = "2006-01-02"
 
 // EnsurePeriodRequest opens (or fetches, if it already exists) a billing
-// period for one calendar month.
+// period for one calendar month. TeacherID is omitted to open the caller's
+// own period; the center owner sets it to open one for a teacher awaiting
+// activation, whose classes would otherwise stay unbilled until the invite
+// is accepted.
 type EnsurePeriodRequest struct {
-	Year  int `json:"year" binding:"required,min=2020,max=2100"`
-	Month int `json:"month" binding:"required,min=1,max=12"`
+	Year      int        `json:"year" binding:"required,min=2020,max=2100"`
+	Month     int        `json:"month" binding:"required,min=1,max=12"`
+	TeacherID *uuid.UUID `json:"teacher_id,omitempty"`
 }
 
 // PeriodResponse is the public billing_periods shape. TeacherID/TeacherName

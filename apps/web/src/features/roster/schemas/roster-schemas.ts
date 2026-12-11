@@ -224,6 +224,12 @@ export const classSchema = z.object({
   my_staff_roles: z.array(z.string()).default([]),
   /** Open enrollments on the class — what `GET /enrollments?active=true` lists. */
   student_count: z.number().int().nonnegative().default(0),
+  /**
+   * The teacher is an account the roster import created that nobody has
+   * activated yet: it cannot sign in, so the owner opens its billing periods.
+   * Only `GET /classes/:id` fills it; list rows always read false.
+   */
+  teacher_placeholder: z.boolean().default(false),
   // Catalog fields. They default rather than require so a cached or older
   // response that predates them still parses.
   /** Display code (mã lớp), unique per center among live classes. */

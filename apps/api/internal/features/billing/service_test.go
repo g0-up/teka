@@ -21,10 +21,17 @@ import (
 type fakeRepository struct {
 	periods   map[uuid.UUID]Period
 	timezones map[uuid.UUID]string
+	// placeholders maps a teacher awaiting activation to the center whose
+	// live membership it holds.
+	placeholders map[uuid.UUID]uuid.UUID
 }
 
 func newFakeRepository() *fakeRepository {
-	return &fakeRepository{periods: map[uuid.UUID]Period{}, timezones: map[uuid.UUID]string{}}
+	return &fakeRepository{
+		periods:      map[uuid.UUID]Period{},
+		timezones:    map[uuid.UUID]string{},
+		placeholders: map[uuid.UUID]uuid.UUID{},
+	}
 }
 
 func (f *fakeRepository) setTimezone(teacherID uuid.UUID, tz string) {
@@ -103,6 +110,11 @@ func (f *fakeRepository) ListPeriodsClassRead(_ context.Context, _ authctx.Scope
 
 func (f *fakeRepository) TallyAttendance(_ context.Context, _ authctx.Anchor, _, _ time.Time) ([]AttendanceTally, error) {
 	return nil, nil
+}
+
+func (f *fakeRepository) IsCenterPlaceholder(_ context.Context, sc authctx.Scope, teacherID uuid.UUID) (bool, error) {
+	center, ok := f.placeholders[teacherID]
+	return ok && center == sc.CenterID, nil
 }
 
 func (f *fakeRepository) TeacherTimezone(_ context.Context, teacherID uuid.UUID) (string, error) {
@@ -330,6 +342,97 @@ func TestEnsurePeriodMissingTeacherIsNotFound(t *testing.T) {
 	_, err := svc.EnsurePeriod(ctx, scopeFor(id.New()), 2026, 1)
 	if apperror.From(err).Code != apperror.CodeNotFound {
 		t.Fatalf("missing teacher must be 404, got %v", err)
+	}
+}
+
+// ownerScopeFor is scopeFor for the center owner, the only caller whose
+// writes reach the whole center.
+func ownerScopeFor(teacherID uuid.UUID) authctx.Scope {
+	sc := scopeFor(teacherID)
+	sc.IsOwner = true
+	return sc
+}
+
+func TestEnsurePeriodForOpensAPlaceholdersPeriod(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	owner := ownerScopeFor(id.New())
+	placeholder := id.New()
+	repo.placeholders[placeholder] = owner.CenterID
+	repo.setTimezone(placeholder, "Asia/Ho_Chi_Minh")
+
+	first, err := svc.EnsurePeriodFor(ctx, owner, placeholder, 2026, 3)
+	if err != nil {
+		t.Fatalf("owner opening a placeholder's period: %v", err)
+	}
+	if first.TeacherID != placeholder || first.CenterID != owner.CenterID {
+		t.Fatalf("the period must belong to the placeholder in the owner's center, got teacher %s center %s", first.TeacherID, first.CenterID)
+	}
+	second, err := svc.EnsurePeriodFor(ctx, owner, placeholder, 2026, 3)
+	if err != nil {
+		t.Fatalf("second ensure: %v", err)
+	}
+	if first.ID != second.ID || len(repo.periods) != 1 {
+		t.Fatalf("opening the same month twice must return one period, got %s and %s (%d rows)", first.ID, second.ID, len(repo.periods))
+	}
+}
+
+func TestEnsurePeriodForSelfNeedsNoOwnership(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	teacher := id.New()
+	repo.setTimezone(teacher, "Asia/Ho_Chi_Minh")
+
+	period, err := svc.EnsurePeriodFor(ctx, scopeFor(teacher), teacher, 2026, 3)
+	if err != nil {
+		t.Fatalf("naming oneself must behave like EnsurePeriod: %v", err)
+	}
+	if period.TeacherID != teacher {
+		t.Fatalf("period teacher = %s, want the caller %s", period.TeacherID, teacher)
+	}
+}
+
+func TestEnsurePeriodForAnotherTeacherNeedsTheOwner(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	member := scopeFor(id.New())
+	placeholder := id.New()
+	repo.placeholders[placeholder] = member.CenterID
+	repo.setTimezone(placeholder, "Asia/Ho_Chi_Minh")
+
+	_, err := svc.EnsurePeriodFor(ctx, member, placeholder, 2026, 3)
+	if apperror.From(err).Code != apperror.CodeForbidden {
+		t.Fatalf("a member opening another teacher's period must be 403, got %v", err)
+	}
+	if len(repo.periods) != 0 {
+		t.Fatalf("a refused request must create nothing, got %d periods", len(repo.periods))
+	}
+}
+
+func TestEnsurePeriodForRefusesAnyoneButACenterPlaceholder(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	owner := ownerScopeFor(id.New())
+	otherCenters := id.New()
+	repo.placeholders[otherCenters] = id.New()
+	active := id.New()
+	for _, target := range []uuid.UUID{active, otherCenters, id.New()} {
+		repo.setTimezone(target, "Asia/Ho_Chi_Minh")
+		_, err := svc.EnsurePeriodFor(ctx, owner, target, 2026, 3)
+		if apperror.From(err).Code != apperror.CodeNotFound {
+			t.Fatalf("target %s must be 404, got %v", target, err)
+		}
+	}
+	if len(repo.periods) != 0 {
+		t.Fatalf("a refused request must create nothing, got %d periods", len(repo.periods))
+	}
+}
+
+func TestEnsurePeriodForRejectsAnOutOfRangeMonth(t *testing.T) {
+	svc, _ := newTestService()
+	_, err := svc.EnsurePeriodFor(context.Background(), ownerScopeFor(id.New()), id.New(), 2026, 13)
+	if apperror.From(err).Code != apperror.CodeValidation {
+		t.Fatalf("month 13 must be a validation error, got %v", err)
 	}
 }
 

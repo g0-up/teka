@@ -595,7 +595,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Idempotent create-or-get: calling this twice for the same (teacher, year, month) returns the same period id rather than a 409.",
+                "description": "Idempotent create-or-get: calling this twice for the same (teacher, year, month) returns the same period id rather than a 409. teacher_id lets the center owner open the period of a teacher awaiting activation in the center; any other teacher_id but the caller's is 403 for a non-owner and 404 for the owner.",
                 "consumes": [
                     "application/json"
                 ],
@@ -638,6 +638,42 @@
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "teacher_id names another teacher and the caller is not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "teacher_id is not a teacher awaiting activation in the center",
                         "schema": {
                             "allOf": [
                                 {
@@ -22002,6 +22038,9 @@
                     "maximum": 12,
                     "minimum": 1
                 },
+                "teacher_id": {
+                    "type": "string"
+                },
                 "year": {
                     "type": "integer",
                     "maximum": 2100,
@@ -22838,6 +22877,10 @@
                 },
                 "teacher_id": {
                     "type": "string"
+                },
+                "teacher_placeholder": {
+                    "description": "TeacherPlaceholder is true while the class's teacher is an account the\nroster import created and nobody has activated: it cannot sign in, so\nthe owner opens its billing periods. Filled only by GET /classes/{id}.",
+                    "type": "boolean"
                 }
             }
         },

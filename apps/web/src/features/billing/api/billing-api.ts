@@ -33,6 +33,21 @@ export async function getCurrentPeriod(): Promise<Period> {
   return parseData(periodSchema, res.data);
 }
 
+/**
+ * The owner opens this month's period for a teacher who cannot sign in yet (a
+ * roster-import placeholder). Same idempotent ensure as `getCurrentPeriod`;
+ * the server answers 404 for any teacher that is not such a placeholder.
+ */
+export async function openPeriodFor(teacherId: string): Promise<Period> {
+  const now = new Date();
+  const res = await apiClient.post<unknown>("/billing-periods", {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    teacher_id: teacherId,
+  });
+  return parseData(periodSchema, res.data);
+}
+
 export async function getPeriod(periodId: string): Promise<Period> {
   const res = await apiClient.get<unknown>(`/billing-periods/${periodId}`);
   return parseData(periodSchema, res.data);

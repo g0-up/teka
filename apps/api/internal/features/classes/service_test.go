@@ -52,6 +52,7 @@ type fakeRepository struct {
 	staff           map[uuid.UUID][]uuid.UUID // classID -> active class_staff teacher ids
 	members         []fakeMember              // center directory rows, for ActiveMemberDirectory
 	beforeLock      func()                    // runs as a class lock is granted: a write committed while it waited
+	placeholders    map[uuid.UUID]bool        // teachers awaiting activation in the caller's center
 }
 
 // addStaff registers classID's active class_staff teacher ids, for
@@ -496,6 +497,10 @@ func (f *fakeRepository) ReassignTeacher(_ context.Context, sc authctx.Scope, cl
 
 func (f *fakeRepository) CountOpenEnrollments(_ context.Context, _ authctx.Scope, classID uuid.UUID) (int64, error) {
 	return f.openEnrollments[classID], nil
+}
+
+func (f *fakeRepository) TeacherAwaitsActivation(_ context.Context, _ authctx.Scope, teacherID uuid.UUID) (bool, error) {
+	return f.placeholders[teacherID], nil
 }
 
 func (f *fakeRepository) CountActiveEnrollmentsByClass(_ context.Context, _ authctx.Scope, classIDs []uuid.UUID) (map[uuid.UUID]int64, error) {

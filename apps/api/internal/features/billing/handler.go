@@ -55,13 +55,15 @@ func pathID(c *gin.Context, param, resource string) (uuid.UUID, bool) {
 // ensurePeriod creates or fetches a billing period for one calendar month.
 //
 //	@Summary		Ensure billing period
-//	@Description	Idempotent create-or-get: calling this twice for the same (teacher, year, month) returns the same period id rather than a 409.
+//	@Description	Idempotent create-or-get: calling this twice for the same (teacher, year, month) returns the same period id rather than a 409. teacher_id lets the center owner open the period of a teacher awaiting activation in the center; any other teacher_id but the caller's is 403 for a non-owner and 404 for the owner.
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json
 //	@Param			request	body		EnsurePeriodRequest	true	"year and month"
 //	@Success		201		{object}	response.Envelope{data=PeriodResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"teacher_id names another teacher and the caller is not the center owner"
+//	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}	"teacher_id is not a teacher awaiting activation in the center"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
 //	@Security		BearerAuth
 //	@Router			/billing-periods [post]
@@ -75,7 +77,13 @@ func (h *Handler) ensurePeriod(c *gin.Context) {
 		response.Err(c, validation.BindError(err))
 		return
 	}
-	period, err := h.svc.EnsurePeriod(c.Request.Context(), sc, req.Year, req.Month)
+	var period *Period
+	var err error
+	if req.TeacherID != nil {
+		period, err = h.svc.EnsurePeriodFor(c.Request.Context(), sc, *req.TeacherID, req.Year, req.Month)
+	} else {
+		period, err = h.svc.EnsurePeriod(c.Request.Context(), sc, req.Year, req.Month)
+	}
 	if err != nil {
 		response.Err(c, err)
 		return

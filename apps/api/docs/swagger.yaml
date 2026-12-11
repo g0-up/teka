@@ -218,6 +218,8 @@ definitions:
         maximum: 12
         minimum: 1
         type: integer
+      teacher_id:
+        type: string
       year:
         maximum: 2100
         minimum: 2020
@@ -829,6 +831,12 @@ definitions:
         type: array
       teacher_id:
         type: string
+      teacher_placeholder:
+        description: |-
+          TeacherPlaceholder is true while the class's teacher is an account the
+          roster import created and nobody has activated: it cannot sign in, so
+          the owner opens its billing periods. Filled only by GET /classes/{id}.
+        type: boolean
     type: object
   classes.ClassStatsResponse:
     properties:
@@ -3769,7 +3777,10 @@ paths:
       consumes:
       - application/json
       description: 'Idempotent create-or-get: calling this twice for the same (teacher,
-        year, month) returns the same period id rather than a 409.'
+        year, month) returns the same period id rather than a 409. teacher_id lets
+        the center owner open the period of a teacher awaiting activation in the center;
+        any other teacher_id but the caller''s is 403 for a non-owner and 404 for
+        the owner.'
       parameters:
       - description: year and month
         in: body
@@ -3791,6 +3802,25 @@ paths:
               type: object
         "401":
           description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: teacher_id names another teacher and the caller is not the
+            center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: teacher_id is not a teacher awaiting activation in the center
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'

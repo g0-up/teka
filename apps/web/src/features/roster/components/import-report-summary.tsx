@@ -18,7 +18,8 @@ const ENTITY_LABELS: {
 /**
  * Teachers named by a phone nobody had registered become accounts awaiting
  * activation: their classes import now, but they cannot sign in until the
- * owner invites the same phone from Thành viên.
+ * owner invites the same phone from Thành viên. Until then their classes only
+ * bill if the owner opens the period from the class page.
  */
 function PlaceholderNotice({ phones, committed }: { phones: string[]; committed: boolean }) {
   return (
@@ -37,6 +38,10 @@ function PlaceholderNotice({ phones, committed }: { phones: string[]; committed:
       </ul>
       <p className="mt-1 text-ink-500">
         Mời các số này trong mục Thành viên để giáo viên đăng nhập.
+      </p>
+      <p className="mt-1 text-ink-500">
+        Lớp của giáo viên chưa kích hoạt được tính học phí khi giáo viên nhận lời mời, hoặc khi chủ
+        trung tâm bấm “Mở kỳ học phí tháng này” ở trang chi tiết lớp.
       </p>
     </div>
   );

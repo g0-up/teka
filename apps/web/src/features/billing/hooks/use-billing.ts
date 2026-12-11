@@ -8,6 +8,7 @@ import {
   getPeriod,
   getPeriods,
   getReview,
+  openPeriodFor,
 } from "../api/billing-api";
 import type { AdjustmentInput, Period } from "../schemas/billing-schemas";
 
@@ -34,6 +35,21 @@ export function useCurrentPeriod() {
     queryKey: billingKeys.currentPeriod(),
     queryFn: getCurrentPeriod,
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+/**
+ * Opens this month's period for a placeholder teacher. The result seeds the
+ * detail cache so the review page it leads to renders without a refetch.
+ */
+export function useOpenPeriodFor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (teacherId: string) => openPeriodFor(teacherId),
+    onSuccess: (period) => {
+      queryClient.setQueryData(billingKeys.periodDetail(period.id), period);
+      void queryClient.invalidateQueries({ queryKey: billingKeys.periodsList() });
+    },
   });
 }
 

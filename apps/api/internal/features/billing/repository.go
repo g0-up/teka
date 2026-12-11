@@ -12,6 +12,7 @@ import (
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/attendance"
 	"teka/apps/api/internal/features/billing/invoicestatus"
+	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classscope"
 	"teka/apps/api/internal/shared/pagination"
@@ -132,6 +133,10 @@ type Repository interface {
 	// is a direct FK lookup on an id the caller already resolved (self, or a
 	// period/session owner), not a tenancy-filtered query.
 	TeacherTimezone(ctx context.Context, teacherID uuid.UUID) (string, error)
+	// IsCenterPlaceholder reports whether teacherID is an account awaiting
+	// activation that belongs to the caller's center and still holds a live
+	// membership stint there. Any other account, in any center, is false.
+	IsCenterPlaceholder(ctx context.Context, sc authctx.Scope, teacherID uuid.UUID) (bool, error)
 	// AdjustmentTotals sums invoice_adjustments.amount (deleted_at IS NULL)
 	// per invoice for every invoice in periodID, keyed by invoice_id. An
 	// invoice absent from the result has no adjustments.
@@ -630,6 +635,19 @@ func (r *gormRepository) TeacherTimezone(ctx context.Context, teacherID uuid.UUI
 		return "", ErrTeacherNotFound
 	}
 	return timezones[0], nil
+}
+
+func (r *gormRepository) IsCenterPlaceholder(ctx context.Context, sc authctx.Scope, teacherID uuid.UUID) (bool, error) {
+	var found bool
+	err := database.FromContext(ctx, r.db).Raw(`
+		SELECT EXISTS (
+			SELECT 1 FROM teachers t
+			JOIN user_accounts ua ON ua.id = t.id AND ua.deleted_at IS NULL AND ua.status = @placeholder
+			JOIN center_members cm ON cm.teacher_id = t.id AND cm.center_id = @cid AND cm.left_at IS NULL
+			WHERE t.id = @tid AND t.center_id = @cid AND t.deleted_at IS NULL)`,
+		map[string]any{"tid": teacherID, "cid": sc.CenterID, "placeholder": teachers.StatusPlaceholder},
+	).Scan(&found).Error
+	return found, err
 }
 
 // priorDebtsQuery resolves the current period (cur) under the
