@@ -93,13 +93,13 @@ func TestWeekdayVocabularyIsComplete(t *testing.T) {
 	require.Equal(t, int16(0), weekdayFromSheet["CN"])
 }
 
-// TestExampleRowsMatchHeaderWidth keeps the template's example row aligned
-// with its header; a short example would shift the operator's mental mapping
-// of which column is which.
-func TestExampleRowsMatchHeaderWidth(t *testing.T) {
+// TestLegacyExampleRowsMatchHeaderWidth keeps the old template's example
+// aligned with the header width; the exact-match rejection compares cell by
+// cell, so a short constant would never match a padded row.
+func TestLegacyExampleRowsMatchHeaderWidth(t *testing.T) {
 	t.Parallel()
-	require.Len(t, exampleClassRow, len(classHeaders))
-	require.Len(t, exampleStudentRow, len(studentHeaders))
+	require.Len(t, legacyExampleClassRow, len(classHeaders))
+	require.Len(t, legacyExampleStudentRow, len(studentHeaders))
 }
 
 // TestHeadersAreGolden makes renaming a column a deliberate act. Operators

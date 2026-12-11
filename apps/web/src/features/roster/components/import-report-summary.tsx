@@ -46,8 +46,7 @@ export function ImportReportSummary({ report }: { report: ImportReport }) {
   if (isEmptyReport(report)) {
     return (
       <HvCard variant="flat" className="text-[length:var(--text-xs)] text-coral-600">
-        File không có dòng dữ liệu nào — nhập từ dòng 3 trở đi (dòng 2 là dòng ví dụ, hệ thống bỏ
-        qua).
+        File không có dòng dữ liệu nào — nhập từ dòng 2 trở đi, ngay dưới dòng tiêu đề.
       </HvCard>
     );
   }

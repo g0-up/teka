@@ -132,11 +132,11 @@ func workbook(t *testing.T, classRows, studentRows [][]string) []byte {
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
 
-	// Row 1 is the header and row 2 the example, so data starts at row 3.
+	// Row 1 is the header, so data starts at row 2.
 	write := func(sheet string, rows [][]string) {
 		for i, row := range rows {
 			for c, v := range row {
-				cell, err := excelize.CoordinatesToCellName(c+1, i+3)
+				cell, err := excelize.CoordinatesToCellName(c+1, i+2)
 				require.NoError(t, err)
 				require.NoError(t, f.SetCellStr(sheet, cell, v))
 			}

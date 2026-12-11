@@ -226,10 +226,9 @@ func TestInvalidRowsReturn422WithDetails(t *testing.T) {
 	bad := buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{"", "0912345678", "31/02/2025", "150.000", "8", "18:00", "", ""},
 		},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	})
 	rec, env := upload(t, r, mintToken(t, ownerID), bad, "true")
 

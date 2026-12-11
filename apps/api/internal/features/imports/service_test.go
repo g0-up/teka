@@ -247,14 +247,13 @@ func TestImportRequiresImportsRunPermission(t *testing.T) {
 	require.Empty(t, f.locker.centers, "the gate runs before any work")
 }
 
-// emptyWorkbook has both sheets with their header and example rows but no data
-// rows below them — the shape of an untouched template, or of data mistakenly
-// typed onto the example row (row 2), which the parser skips by position.
+// emptyWorkbook has both sheets with their header row and no data below it —
+// the shape of an untouched template.
 func emptyWorkbook(t *testing.T) []byte {
 	t.Helper()
 	return buildWorkbook(t, map[string][][]string{
-		SheetClasses:  {classHeaders, exampleClassRow},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetClasses:  {classHeaders},
+		SheetStudents: {studentHeaders},
 	})
 }
 
@@ -286,15 +285,13 @@ func workbookWithClassPrice(t *testing.T, price string) []byte {
 	return buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{"Toán 9A", "0912345678", "01/09/2025", price, "2", "18:00", "90", ""},
 			{"Toán 9A", "0912345678", "01/09/2025", price, "5", "18:00", "90", ""},
 			{"Văn 8", "0987654321", "15/09/2025", "120000", "CN", "08:30", "120", ""},
 		},
 		SheetStudents: {
 			studentHeaders,
-			exampleStudentRow,
-			{"Phạm Gia An", "Phạm Văn Hùng", "0901234567", "Toán 9A", "0912345678", "", ""},
+			{"Phạm Gia An", "Phạm Văn Hùng", "0901234567", "Toán 9A", "+84912345678", "", ""},
 			{"Phạm Gia Bảo", "Phạm Văn Hùng", "0901234567", "Văn 8", "0987654321", "", ""},
 			{"Lê Thu Hà", "Lê Thị Mai", "0977888999", "Toán 9A", "0912345678", "05/10/2025", "Hà nhỏ"},
 		},
@@ -309,13 +306,11 @@ func siblingWorkbook(t *testing.T) []byte {
 	return buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{"Toán 6A", namPhone, "01/09/2025", "150000", "2", "18:00", "90", ""},
 			{"Lý 11", namPhone, "01/09/2025", "200000", "5", "19:30", "90", ""},
 		},
 		SheetStudents: {
 			studentHeaders,
-			exampleStudentRow,
 			{"Trần Gia Bảo", "Trần Văn Hùng", "0912000111", "Toán 6A", namPhone, "", ""},
 			{"Trần Gia Hân", "Trần Văn Hùng", "0912000111", "Toán 6A", namPhone, "", ""},
 			{"Trần Gia Bảo", "Trần Văn Hùng", "0912000111", "Lý 11", namPhone, "", ""},

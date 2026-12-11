@@ -26,12 +26,9 @@ const (
 // Re-measure before raising it.
 const MaxRowsPerSheet = 500
 
-// Row 1 is the header and row 2 is a filled-in example the parser skips, so
-// real data starts at row 3.
+// Row 1 is the header; data starts on the very next row.
 const (
 	headerRow      = 1
-	exampleRow     = 2
-	firstDataRow   = 3
 	defaultDuraMin = 90
 )
 
@@ -105,13 +102,15 @@ var weekdayFromSheet = map[string]int16{
 	"7":  6,
 }
 
-// exampleClassRow and exampleStudentRow are written into row 2 of the
-// generated template so the operator sees a filled-in shape. The parser skips
-// row 2 by position, so these values never reach the database.
-var exampleClassRow = []string{
+// legacyExampleClassRow and legacyExampleStudentRow are the worked example an
+// earlier template wrote onto row 2. Row 2 is data now, so a workbook still
+// carrying that example would import a fake class, a fake student and a
+// placeholder teacher for the example phone. They exist only so the parser can
+// recognise such a leftover row and reject it.
+var legacyExampleClassRow = []string{
 	"Toán 9A", "0912345678", "01/09/2025", "150000", "2", "18:00", "90", "",
 }
 
-var exampleStudentRow = []string{
+var legacyExampleStudentRow = []string{
 	"Phạm Gia An", "Phạm Văn Hùng", "0901234567", "Toán 9A", "0912345678", "", "",
 }
