@@ -204,3 +204,93 @@ test.describe("wide tables on a phone", () => {
     }
   });
 });
+
+/**
+ * Computed colors of the page root and every control, in document order. A
+ * `dark:` variant or a UA control color that followed the OS scheme would
+ * change one of them, which checking only the `dark` class would miss.
+ */
+async function controlColors(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("html, body, input, textarea, select, button, a, label")].map(
+      (element) => {
+        const style = getComputedStyle(element);
+        return [
+          element.tagName,
+          style.backgroundColor,
+          style.color,
+          style.borderTopColor,
+          style.colorScheme,
+        ].join(" ");
+      },
+    ),
+  );
+}
+
+/**
+ * Loaded CSS that follows the OS scheme. Tailwind's `dark:` falls back to
+ * `prefers-color-scheme: dark` without the class-based `@custom-variant`, and
+ * the generated ui components use it only on hover, focus and checked states,
+ * which a resting-color comparison never sees.
+ */
+async function osDarkStyleRules(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      [...document.styleSheets]
+        .flatMap((sheet) => {
+          try {
+            return [...sheet.cssRules].map((rule) => rule.cssText);
+          } catch {
+            return []; // cross-origin sheet: not ours, unreadable
+          }
+        })
+        .join("\n")
+        .match(/prefers-color-scheme:\s*dark/g)?.length ?? 0,
+  );
+}
+
+test.describe("an OS set to dark mode", () => {
+  const darkRoutes = [
+    { name: "login", path: "/login", auth: "public" },
+    { name: "home", path: "/", auth: "owner" },
+  ] as const;
+
+  for (const route of darkRoutes) {
+    test(`${route.name} keeps the light theme`, async ({ browser, ownerContext }) => {
+      const lightContext =
+        route.auth === "owner" ? ownerContext : await browser.newContext({ colorScheme: "light" });
+      const darkContext = await browser.newContext({ colorScheme: "dark" });
+      try {
+        const light = await lightContext.newPage();
+        await light.setViewportSize(VIEWPORTS.desktop);
+        await light.goto(route.path);
+        await light.waitForLoadState("networkidle");
+        const lightColors = await controlColors(light);
+        await light.close();
+
+        const dark = await darkContext.newPage();
+        await dark.setViewportSize(VIEWPORTS.desktop);
+        if (route.auth === "owner") await loginAsOwner(dark);
+        await dark.goto(route.path);
+        await dark.waitForLoadState("networkidle");
+
+        expect(
+          await dark.evaluate(() => document.documentElement.classList.contains("dark")),
+          "dark class on <html>",
+        ).toBe(false);
+        expect(await controlColors(dark), "computed control colors").toEqual(lightColors);
+        expect(await osDarkStyleRules(dark), "CSS rules keyed on prefers-color-scheme: dark").toBe(
+          0,
+        );
+
+        const results = await new AxeBuilder({ page: dark })
+          .withRules(["color-contrast"])
+          .analyze();
+        expect(results.violations.map((violation) => violation.id)).toEqual([]);
+      } finally {
+        await darkContext.close();
+        if (lightContext !== ownerContext) await lightContext.close();
+      }
+    });
+  }
+});
