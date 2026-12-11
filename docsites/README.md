@@ -26,8 +26,13 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 
 ## Bố cục chung
 
-- **Thanh bên trái:** chứa logo, thẻ tài khoản (tên và vai trò, ví dụ "Chủ trung tâm") và menu chia theo nhóm.
-  - Bấm vào thẻ tài khoản để mở **Hồ sơ giáo viên**.
+![Bố cục chung: thanh bên trái và thanh trên cùng](images/dashboard.png)
+
+- **Thanh bên trái:** chứa logo, thẻ trung tâm (tên trung tâm và vai trò của bạn, ví dụ "Chủ trung tâm") và menu chia theo nhóm.
+- **Thanh trên cùng:** luôn nằm ở đầu trang khi bạn cuộn.
+  - Bên trái là vị trí hiện tại dạng "Nhóm / Mục", ví dụ "Lớp học / Học sinh". Trên điện thoại, chỗ này là logo Teka.
+  - Bên phải là **chip kỳ hiện tại**, ví dụ "Tháng 12/2026 · Đang mở". Nếu vai trò của bạn được xem học phí, bấm chip để mở trang **Chốt sổ** của kỳ đó.
+  - Ngoài cùng bên phải là **nút tài khoản** (chữ cái đầu, tên và vai trò). Bấm vào để mở menu tài khoản. Menu ghi tên, số điện thoại, vai trò và tên trung tâm, kèm hai mục **Hồ sơ giáo viên** và **Đăng xuất**.
 - **Vùng nội dung bên phải:** gồm tiêu đề trang và một dòng mô tả ngắn. Các nút thao tác chính (ví dụ "+ Thêm học sinh") nằm ở góc phải phía trên.
 - **Menu theo quyền:** menu chỉ hiện những mục mà vai trò của bạn được phép xem. Giáo viên, học vụ hay trợ giảng có thể thấy ít mục hơn chủ trung tâm (xem [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò)).
 
@@ -52,6 +57,8 @@ Nếu quên mật khẩu, bấm liên kết **Quên mật khẩu?** ngay dưới
 ## Hồ sơ giáo viên
 
 ![Hồ sơ giáo viên](images/profile.png)
+
+Mở menu tài khoản ở góc phải thanh trên cùng, chọn **Hồ sơ giáo viên**.
 
 Tên hiển thị trong hồ sơ xuất hiện ở chân tin nhắn học phí gửi phụ huynh. Bấm **Lưu hồ sơ** sau khi sửa. Không có trang công khai nào cho phụ huynh.
 

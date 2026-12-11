@@ -15,7 +15,7 @@ Các câu hỏi được nhóm theo chủ đề. Mỗi câu trả lời có liê
 
 ### Làm sao đổi mật khẩu ban đầu?
 
-Teka chưa có chức năng đổi mật khẩu trong ứng dụng. Hãy đăng xuất, bấm **Quên mật khẩu?** ở màn hình đăng nhập rồi nhập số điện thoại của bạn. Teka gửi liên kết đặt lại mật khẩu qua Zalo của số đó. Xem [Quên mật khẩu](README.md#quên-mật-khẩu).
+Teka chưa có chức năng đổi mật khẩu trong ứng dụng. Hãy đăng xuất (menu tài khoản ở góc phải thanh trên cùng → **Đăng xuất**), bấm **Quên mật khẩu?** ở màn hình đăng nhập rồi nhập số điện thoại của bạn. Teka gửi liên kết đặt lại mật khẩu qua Zalo của số đó. Xem [Quên mật khẩu](README.md#quên-mật-khẩu).
 
 ### Tôi có đổi được số điện thoại đăng nhập không?
 

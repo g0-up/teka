@@ -30,7 +30,7 @@ Trang này dành cho **chủ trung tâm vừa nhận tài khoản** từ đội 
 2. Ô **Số điện thoại**: nhập số đội Teka đã gửi.
 3. Ô **Mật khẩu**: nhập mật khẩu ban đầu.
 4. Bấm **Đăng nhập**. Teka mở trang **Tổng quan**.
-5. Nhìn thẻ tài khoản ở góc trên thanh bên trái. Thẻ phải ghi tên trung tâm và vai trò **Chủ trung tâm**.
+5. Nhìn thẻ trung tâm ngay dưới logo trên thanh bên trái. Thẻ phải ghi tên trung tâm và vai trò **Chủ trung tâm**. Nút tài khoản ở góc phải thanh trên cùng cũng ghi tên và vai trò của bạn.
 
 > Muốn đổi mật khẩu ban đầu? Xem [Câu hỏi thường gặp](07-cau-hoi-thuong-gap.md#làm-sao-đổi-mật-khẩu-ban-đầu).
 
@@ -42,7 +42,7 @@ Teka gửi thông báo học phí cho phụ huynh từ chính tài khoản Zalo 
 
 **Sửa tên hiển thị**
 
-1. Bấm vào **tên của bạn** ở cuối thanh bên trái (dòng "Hồ sơ giáo viên") để mở trang Hồ sơ.
+1. Bấm nút tài khoản ở góc phải thanh trên cùng, chọn **Hồ sơ giáo viên**.
 2. Ô **Tên hiển thị**: nhập tên bạn muốn phụ huynh nhìn thấy, ví dụ "Cô Lan – Trung tâm Ánh Dương".
 3. Xem khung **Xem trước – chân tin nhắn Zalo** ở bên phải. Đây là dòng chữ ký gắn vào cuối mỗi tin nhắn học phí.
 4. Kéo xuống cuối, bấm **Lưu hồ sơ**.
@@ -62,7 +62,7 @@ Kết nối Zalo cần cho ba việc: gửi thông báo học phí và nhắc n�
 
 ## Bước 3: Đặt tên trung tâm
 
-Tên trung tâm hiện ở thẻ tài khoản và trên trang nhận lời mời mà giáo viên mở ở bước 4.
+Tên trung tâm hiện ở thẻ trung tâm trên thanh bên trái, trong menu tài khoản và trên trang nhận lời mời mà giáo viên mở ở bước 4.
 
 ![Hộp thoại đổi tên trung tâm](images/ob-center-rename.png)
 
