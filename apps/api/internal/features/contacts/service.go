@@ -30,20 +30,20 @@ func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
 }
 
-// create inserts a contact anchored on a, with a normalised E.164 phone.
-// Duplicate phones are detected by the partial unique index, never by a
-// pre-check SELECT. It is the shared core behind Create and CreateAnchored:
-// Create anchors on the caller's own rows after an ownership gate, while
-// CreateAnchored anchors on a proven OwnerAnchor — the roster import's write
-// path — with no gate of its own, since minting that anchor already proved
-// the caller may write there.
-func (s *Service) create(ctx context.Context, a authctx.Anchor, req CreateRequest) (*Row, error) {
+// create inserts a contact anchored on a. phone is already normalised E.164,
+// or nil for a parent with no phone. Duplicate phones are detected by the
+// partial unique index, never by a pre-check SELECT. It is the shared core
+// behind Create and CreateAnchored: Create anchors on the caller's own rows
+// after an ownership gate, while CreateAnchored anchors on a proven
+// OwnerAnchor — the roster import's write path — with no gate of its own,
+// since minting that anchor already proved the caller may write there.
+func (s *Service) create(ctx context.Context, a authctx.Anchor, fullName string, phone *string) (*Row, error) {
 	c := &Contact{
 		ID:        id.New(),
 		TeacherID: a.TeacherID,
 		CenterID:  a.CenterID,
-		FullName:  req.FullName,
-		Phone:     validation.NormalizePhone(req.Phone),
+		FullName:  fullName,
+		Phone:     phone,
 	}
 	if err := s.repo.Create(ctx, c); err != nil {
 		return nil, translate(err)
@@ -58,15 +58,27 @@ func (s *Service) Create(ctx context.Context, sc authctx.Scope, req CreateReques
 	if !sc.IsOwner {
 		return nil, apperror.Forbidden("chỉ chủ trung tâm quản lý danh bạ phụ huynh")
 	}
-	return s.create(ctx, sc.Self(), req)
+	return s.create(ctx, sc.Self(), req.FullName, normalizedPhone(req.Phone))
 }
 
 // CreateAnchored inserts a contact on a proven owner anchor. It exists for
 // the roster import: a member running an import writes contacts onto the
 // center owner, never onto themselves, and the OwnerAnchor — mintable only by
 // centers.Service.ResolveOwnerAnchor — is the proof that anchor is correct.
-func (s *Service) CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, req CreateRequest) (*Row, error) {
-	return s.create(ctx, a.Anchor, req)
+// It is also the only path that creates a contact without a phone: a blank
+// phone creates one with a NULL phone, where the HTTP request requires one.
+func (s *Service) CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, fullName, phone string) (*Row, error) {
+	return s.create(ctx, a.Anchor, fullName, normalizedPhone(phone))
+}
+
+// normalizedPhone is the stored form of a phone typed by a person: E.164, or
+// nil when blank, since the column holds NULL rather than "" for no phone.
+func normalizedPhone(raw string) *string {
+	p := validation.NormalizePhone(raw)
+	if p == "" {
+		return nil
+	}
+	return &p
 }
 
 // Get returns one contact with its live-student count.
@@ -96,7 +108,7 @@ func (s *Service) Update(ctx context.Context, sc authctx.Scope, contactID uuid.U
 	}
 	c := row.Contact
 	c.FullName = req.FullName
-	c.Phone = validation.NormalizePhone(req.Phone)
+	c.Phone = normalizedPhone(req.Phone)
 	if err := s.repo.Update(ctx, &c); err != nil {
 		return nil, translate(err)
 	}

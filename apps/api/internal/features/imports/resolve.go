@@ -272,9 +272,12 @@ func findSlot(slots []slot, weekday int16, startTime string) *slot {
 
 // studentKey is the identity a re-import must recognise: the same child, of
 // the same parent, in the same class. The note is what separates twins.
+// contactName only separates rows with no phone: rows sharing a phone already
+// share a parent name, or failed the name-conflict check before keying.
 type studentKey struct {
 	class        classKey
 	contactPhone string
+	contactName  string
 	studentName  string
 	displayNote  string
 }
@@ -308,16 +311,25 @@ func resolveStudents(rows []StudentRow, dir teacherDirectory, classes map[classK
 
 		// One phone is one parent — center-wide, since contacts anchor on the
 		// owner and dedupe by phone alone. Two spellings of the name anywhere
-		// in the file means it is ambiguous about who owns the number.
-		if prev, dup := contactNames[r.ContactPhone]; dup && prev.name != r.ContactName {
-			errs = append(errs, rowErr(SheetStudents, r.Line, studentHeaders[colContactName],
-				CodeContactNameConflct, "số %s đã ghi tên phụ huynh là %q ở dòng %d",
-				r.ContactPhone, prev.name, prev.line))
-			continue
+		// in the file means it is ambiguous about who owns the number. A row
+		// with no phone has no number to own: each such row is its own parent.
+		if r.ContactPhone != "" {
+			if prev, dup := contactNames[r.ContactPhone]; dup && prev.name != r.ContactName {
+				errs = append(errs, rowErr(SheetStudents, r.Line, studentHeaders[colContactName],
+					CodeContactNameConflct, "số %s đã ghi tên phụ huynh là %q ở dòng %d",
+					r.ContactPhone, prev.name, prev.line))
+				continue
+			}
+			contactNames[r.ContactPhone] = nameAt{name: r.ContactName, line: r.Line}
 		}
-		contactNames[r.ContactPhone] = nameAt{name: r.ContactName, line: r.Line}
 
-		sk := studentKey{class: key, contactPhone: r.ContactPhone, studentName: r.StudentName, displayNote: r.DisplayNote}
+		sk := studentKey{
+			class:        key,
+			contactPhone: r.ContactPhone,
+			contactName:  r.ContactName,
+			studentName:  r.StudentName,
+			displayNote:  r.DisplayNote,
+		}
 		if prevLine, dup := seen[sk]; dup {
 			// Indistinguishable from the same child listed twice. Twins need a
 			// Ghi chú phân biệt, otherwise a re-import cannot tell one row

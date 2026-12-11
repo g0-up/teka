@@ -99,7 +99,7 @@ func TestImportCommitCreatesEveryEntity(t *testing.T) {
 	}
 	var hung int
 	for _, c := range f.store.contactRows {
-		if c.Phone == "+84901234567" {
+		if c.Phone != nil && *c.Phone == "+84901234567" {
 			hung++
 		}
 	}
@@ -472,4 +472,115 @@ func TestImportPublishesPlaceholdersOnlyOnCommit(t *testing.T) {
 	require.Equal(t, f.scope.CenterID, got[0].CenterID)
 	require.Equal(t, f.scope.TeacherID, got[0].ActorID)
 	require.Equal(t, "+84******321", got[0].PhoneMasked)
+}
+
+// phonelessWorkbook has no parent phone at all: siblings under one parent
+// name, and two families whose parents share a name in two classes.
+func phonelessWorkbook(t *testing.T) []byte {
+	t.Helper()
+	return buildWorkbook(t, map[string][][]string{
+		SheetClasses: {
+			classHeaders,
+			{"Toán 6A", namPhone, "01/09/2025", "150000", "2", "18:00", "90", ""},
+			{"Lý 11", namPhone, "01/09/2025", "200000", "5", "19:30", "90", ""},
+		},
+		SheetStudents: {
+			studentHeaders,
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", ""},
+			{"Trần Gia Hân", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", ""},
+			{"Lê Minh", "Nguyễn Thị Lan", "", "Toán 6A", namPhone, "", ""},
+			{"Đỗ Khoa", "Nguyễn Thị Lan", "", "Lý 11", namPhone, "", ""},
+		},
+	})
+}
+
+func TestImportGivesEveryPhonelessRowItsOwnParent(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture()
+
+	rep, err := f.importFile(phonelessWorkbook(t), false)
+	require.NoError(t, err)
+	require.Equal(t, ReportEntity{Created: 4}, rep.Contacts, "parents without a phone are never merged, siblings included")
+	require.Equal(t, 4, rep.ContactsWithoutPhone)
+	require.Equal(t, ReportEntity{Created: 4}, rep.Students)
+	require.Equal(t, ReportEntity{Created: 4}, rep.Enrollments)
+	for _, c := range f.store.contactRows {
+		require.Nil(t, c.Phone)
+	}
+}
+
+func TestImportPhonelessDryRunMatchesTheCommit(t *testing.T) {
+	t.Parallel()
+	dry := newImportFixture()
+	dryRep, err := dry.importFile(phonelessWorkbook(t), true)
+	require.NoError(t, err)
+	require.Empty(t, dry.store.contactRows)
+
+	wet := newImportFixture()
+	wetRep, err := wet.importFile(phonelessWorkbook(t), false)
+	require.NoError(t, err)
+
+	dryRep.Committed = true
+	require.Equal(t, wetRep, dryRep)
+}
+
+func TestImportPhonelessReimportCreatesNothing(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture()
+	_, err := f.importFile(phonelessWorkbook(t), false)
+	require.NoError(t, err)
+
+	// The owner later records one parent's phone; the class, names and note
+	// still identify that child.
+	phone := "+84912000222"
+	f.store.contactRows[0].Phone = &phone
+
+	for _, dryRun := range []bool{true, false} {
+		rep, err := f.importFile(phonelessWorkbook(t), dryRun)
+		require.NoError(t, err)
+		require.Equal(t, ReportEntity{Reused: 4}, rep.Contacts)
+		require.Zero(t, rep.ContactsWithoutPhone)
+		require.Equal(t, ReportEntity{Reused: 4}, rep.Students)
+		require.Equal(t, ReportEntity{Reused: 4}, rep.Enrollments)
+	}
+	require.Len(t, f.store.contactRows, 4)
+	require.Len(t, f.store.studentRows, 4)
+}
+
+func TestImportPhonelessRowMatchingTwoStudentsIsAmbiguous(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture()
+	b := buildWorkbook(t, map[string][][]string{
+		SheetClasses: {
+			classHeaders,
+			{"Toán 6A", namPhone, "01/09/2025", "150000", "2", "18:00", "90", ""},
+		},
+		SheetStudents: {
+			studentHeaders,
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", "anh"},
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", "em"},
+		},
+	})
+	_, err := f.importFile(b, false)
+	require.NoError(t, err)
+	// Both children lose their note in the app: the class now holds two
+	// students the file can no longer tell apart.
+	for _, s := range f.store.studentRows {
+		s.DisplayNote = nil
+	}
+	single := buildWorkbook(t, map[string][][]string{
+		SheetClasses: {
+			classHeaders,
+			{"Toán 6A", namPhone, "01/09/2025", "150000", "2", "18:00", "90", ""},
+		},
+		SheetStudents: {
+			studentHeaders,
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", ""},
+		},
+	})
+	for _, dryRun := range []bool{true, false} {
+		_, err := f.importFile(single, dryRun)
+		require.Equal(t, []string{CodeAmbiguousStudent}, rowErrorCodes(t, err))
+	}
+	require.Len(t, f.store.studentRows, 2, "nothing is written")
 }

@@ -23481,6 +23481,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "phone": {
+                    "description": "Phone is null for a parent imported without one.",
                     "type": "string"
                 },
                 "student_count": {
@@ -23938,6 +23939,10 @@ const docTemplate = `{
                 },
                 "contacts": {
                     "$ref": "#/definitions/imports.ReportEntity"
+                },
+                "contacts_without_phone": {
+                    "description": "ContactsWithoutPhone is how many of Contacts.Created have no phone: a\nblank \"SĐT phụ huynh\" cell. Each such row gets its own contact, so\nsiblings get one fee statement each until the owner moves them under\none contact.",
+                    "type": "integer"
                 },
                 "enrollments": {
                     "$ref": "#/definitions/imports.ReportEntity"

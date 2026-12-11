@@ -259,8 +259,8 @@ func TestGenerateCreatesOneStatementPerTargetContact(t *testing.T) {
 	contactA, contactB := id.New(), id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
 	repo.targets[periodID] = []TargetContact{
-		{ContactID: contactA, FullName: "Chị Hoa", Phone: "+84912345678"},
-		{ContactID: contactB, FullName: "Anh Tuấn", Phone: "+84912345679"},
+		{ContactID: contactA, FullName: "Chị Hoa", Phone: new("+84912345678")},
+		{ContactID: contactB, FullName: "Anh Tuấn", Phone: new("+84912345679")},
 	}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactA: 500_000, contactB: 750_000}
 	svc := NewService(repo, noopTx{})
@@ -295,7 +295,7 @@ func TestGenerateTwiceRefreshesTotalDueKeepsToken(t *testing.T) {
 	teacherID, centerID, periodID := id.New(), id.New(), id.New()
 	contactID := id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
-	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: new("+84912345678")}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
 	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
@@ -333,7 +333,7 @@ func TestGenerateSkipsRevokedStatementWithoutResurrectingIt(t *testing.T) {
 	teacherID, centerID, periodID := id.New(), id.New(), id.New()
 	contactID := id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
-	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: new("+84912345678")}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
 	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
@@ -377,11 +377,11 @@ func TestGenerateAddsFamiliesWhoOnlyOweOnEarlierPeriods(t *testing.T) {
 	teacherID, centerID, periodID := id.New(), id.New(), id.New()
 	billed, debtor, creditor := id.New(), id.New(), id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
-	repo.targets[periodID] = []TargetContact{{ContactID: billed, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.targets[periodID] = []TargetContact{{ContactID: billed, FullName: "Chị Hoa", Phone: new("+84912345678")}}
 	repo.totals[periodID] = map[uuid.UUID]int64{billed: 400_000}
 	repo.prior[periodID] = map[uuid.UUID]PriorDebt{
 		billed:   {TargetContact: TargetContact{ContactID: billed, FullName: "Chị Hoa"}, Amount: 250_000},
-		debtor:   {TargetContact: TargetContact{ContactID: debtor, FullName: "Anh Tuấn", Phone: "+84912345679"}, Amount: 100_000},
+		debtor:   {TargetContact: TargetContact{ContactID: debtor, FullName: "Anh Tuấn", Phone: new("+84912345679")}, Amount: 100_000},
 		creditor: {TargetContact: TargetContact{ContactID: creditor, FullName: "Chị Mai"}, Amount: -50_000},
 	}
 	svc := NewService(repo, noopTx{})
@@ -410,7 +410,7 @@ func TestGenerateSnapshotNeverGoesBelowZero(t *testing.T) {
 	repo := newFakeRepository()
 	teacherID, centerID, periodID, contactID := id.New(), id.New(), id.New(), id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
-	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: new("+84912345678")}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 100_000}
 	repo.prior[periodID] = map[uuid.UUID]PriorDebt{
 		contactID: {TargetContact: TargetContact{ContactID: contactID, FullName: "Chị Hoa"}, Amount: -300_000},
@@ -482,7 +482,7 @@ func TestRevokeIsIdempotent(t *testing.T) {
 	repo := newFakeRepository()
 	teacherID, centerID, periodID, contactID := id.New(), id.New(), id.New(), id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
-	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: new("+84912345678")}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
 	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
@@ -506,7 +506,7 @@ func TestRevokeOtherTeachersStatementIsNotFound(t *testing.T) {
 	repo := newFakeRepository()
 	teacherID, centerID, periodID, contactID := id.New(), id.New(), id.New(), id.New()
 	repo.setPeriod(periodID, periodStatusClosed, teacherID)
-	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: "+84912345678"}}
+	repo.targets[periodID] = []TargetContact{{ContactID: contactID, FullName: "Chị Hoa", Phone: new("+84912345678")}}
 	repo.totals[periodID] = map[uuid.UUID]int64{contactID: 500_000}
 	svc := NewService(repo, noopTx{})
 	sc := authctx.Scope{TeacherID: teacherID, CenterID: centerID}
@@ -538,7 +538,7 @@ func TestToResponseURLIsAlwaysEmpty(t *testing.T) {
 
 func TestToResponseMasksPhoneWithoutContactsViewAll(t *testing.T) {
 	svc := NewService(newFakeRepository(), noopTx{})
-	row := Row{Statement: Statement{ID: id.New(), TotalDue: 500_000}, ContactPhone: "+84900000000"}
+	row := Row{Statement: Statement{ID: id.New(), TotalDue: 500_000}, ContactPhone: new("+84900000000")}
 
 	resp := svc.ToResponse(authctx.Scope{}, row)
 	if resp.Phone != nil {

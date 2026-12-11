@@ -151,7 +151,8 @@ function ImportFlow() {
           Lop là một buổi trong tuần — lớp học nhiều buổi thì lặp lại tên lớp và SĐT giáo viên trên
           nhiều dòng. Cột <strong>SĐT giáo viên</strong> để trống thì lớp thuộc về chủ trung tâm; số
           chưa có tài khoản sẽ thành giáo viên chưa kích hoạt — mời số đó trong mục Thành viên để họ
-          đăng nhập. Cột <strong>SĐT phụ huynh</strong> có thể để trống.
+          đăng nhập. Cột <strong>SĐT phụ huynh</strong> có thể để trống — mỗi dòng như vậy là một
+          phụ huynh riêng, kể cả khi trùng tên.
         </p>
         <HvButton
           variant="secondary"

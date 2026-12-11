@@ -84,7 +84,7 @@ func (r *gormRepository) PeriodExists(ctx context.Context, sc authctx.Scope, per
 type contactScanRow struct {
 	ContactID    uuid.UUID
 	FullName     string
-	Phone        string
+	Phone        *string // nil for a contact imported without a phone
 	DeletedAt    *time.Time
 	StudentCount int64
 	TotalDue     int64
@@ -169,11 +169,10 @@ func (r *gormRepository) ContactBalances(ctx context.Context, sc authctx.Scope, 
 		if invoices == nil {
 			invoices = []ContactChildInvoiceRow{}
 		}
-		phone := sr.Phone
 		rows[i] = ContactBalanceRow{
 			ContactID:       sr.ContactID,
 			FullName:        sr.FullName,
-			Phone:           &phone,
+			Phone:           sr.Phone,
 			ContactArchived: sr.DeletedAt != nil,
 			StudentCount:    sr.StudentCount,
 			TotalDue:        sr.TotalDue,

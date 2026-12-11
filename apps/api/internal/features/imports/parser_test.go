@@ -295,3 +295,25 @@ func TestBuildTemplateRoundTrips(t *testing.T) {
 		require.Empty(t, v, "row 2 of %s is the first data row and starts empty", sheet)
 	}
 }
+
+func TestParseWorkbookAcceptsBlankParentPhone(t *testing.T) {
+	t.Parallel()
+	b := buildWorkbook(t, map[string][][]string{
+		SheetClasses: {
+			classHeaders,
+			{"Toán 6A", namPhone, "01/09/2025", "150000", "2", "18:00", "90", ""},
+		},
+		SheetStudents: {
+			studentHeaders,
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", ""},
+			{"Trần Gia Hân", "", "", "Toán 6A", namPhone, "", ""},
+		},
+	})
+	wb, rowErrs, err := ParseWorkbook(b)
+	require.NoError(t, err)
+	require.Len(t, wb.Students, 1)
+	require.Empty(t, wb.Students[0].ContactPhone, "a blank parent phone stays blank")
+	require.Len(t, rowErrs, 1, "the parent name is still required")
+	require.Equal(t, CodeMissingRequired, rowErrs[0].Code)
+	require.Equal(t, studentHeaders[colContactName], rowErrs[0].Column)
+}

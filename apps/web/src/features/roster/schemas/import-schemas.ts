@@ -18,6 +18,8 @@ export type ImportReportEntity = z.infer<typeof importReportEntitySchema>;
  * resolution and the same existence lookups as the real pass. `placeholders`
  * lists the E.164 teacher phones this run registers (or, on a check, would
  * register) as accounts awaiting activation; each signs in once invited.
+ * `contacts_without_phone` is how many of `contacts.created` had a blank
+ * parent phone: each such row is its own contact, never merged by name.
  */
 export const importReportSchema = z.object({
   committed: z.boolean(),
@@ -26,6 +28,7 @@ export const importReportSchema = z.object({
   contacts: importReportEntitySchema,
   students: importReportEntitySchema,
   enrollments: importReportEntitySchema,
+  contacts_without_phone: z.number().int().default(0),
   placeholders: z.array(z.string()).default([]),
 });
 

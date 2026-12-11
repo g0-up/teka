@@ -74,7 +74,7 @@ func TestContactAccessAcrossRoles(t *testing.T) {
 	require.EqualValues(t, 1, total)
 	row, err := svc.Get(ctx, scViewer, contact.ID)
 	require.NoError(t, err)
-	require.Equal(t, "+84911222333", row.Phone, "a reachable contact row carries its phone")
+	require.Equal(t, new("+84911222333"), row.Phone, "a reachable contact row carries its phone")
 
 	total, err = reads(scHocVu)
 	require.Equal(t, 404, apperror.From(err).Status, "an active hoc_vu stint no longer reaches contacts")

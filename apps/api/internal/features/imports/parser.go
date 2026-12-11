@@ -43,7 +43,7 @@ type StudentRow struct {
 	Line         int
 	StudentName  string
 	ContactName  string
-	ContactPhone string // E.164
+	ContactPhone string // E.164, or "" when the parent has no phone
 	ClassName    string
 	TeacherPhone string // E.164, empty when the cell was blank (means: the owner)
 	StartedOn    *time.Time
@@ -394,13 +394,10 @@ func coerceStudentRow(raw rawRow) (StudentRow, []RowError) {
 		}
 	}
 
-	if _, e := required(SheetStudents, raw.line, hdr(colContactPhone), trimCell(at(colContactPhone))); e != nil {
-		add(e)
-	} else if p, e := parsePhone(SheetStudents, raw.line, hdr(colContactPhone), at(colContactPhone)); e != nil {
-		add(e)
-	} else {
-		row.ContactPhone = p
-	}
+	// A blank parent phone is allowed: the parent is created without one.
+	cp, e := parsePhone(SheetStudents, raw.line, hdr(colContactPhone), at(colContactPhone))
+	add(e)
+	row.ContactPhone = cp
 
 	tp, e := parsePhone(SheetStudents, raw.line, hdr(colStudentTeacherPhone), at(colStudentTeacherPhone))
 	add(e)

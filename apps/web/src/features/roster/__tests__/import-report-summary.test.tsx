@@ -14,6 +14,7 @@ function report(overrides: Partial<ImportReport> = {}): ImportReport {
     contacts: ZERO,
     students: ZERO,
     enrollments: ZERO,
+    contacts_without_phone: 0,
     placeholders: [],
     ...overrides,
   };
@@ -49,6 +50,20 @@ describe("ImportReportSummary", () => {
     expect(screen.getByText("Đã tạo 1 giáo viên chưa kích hoạt")).toBeInTheDocument();
     expect(screen.getByText("0900000101")).toBeInTheDocument();
     expect(screen.getByText(/mời các số này trong mục thành viên/i)).toBeInTheDocument();
+  });
+
+  it("counts the parents a check would create without a phone", () => {
+    render(
+      <ImportReportSummary
+        report={report({ contacts: { created: 3, reused: 0 }, contacts_without_phone: 2 })}
+      />,
+    );
+    expect(screen.getByText("2 phụ huynh sẽ được tạo chưa có số điện thoại")).toBeInTheDocument();
+  });
+
+  it("shows no phone notice when every parent row had a phone", () => {
+    render(<ImportReportSummary report={report({ contacts: { created: 1, reused: 0 } })} />);
+    expect(screen.queryByText(/chưa có số điện thoại/i)).not.toBeInTheDocument();
   });
 
   it("shows no activation notice when every teacher already has an account", () => {

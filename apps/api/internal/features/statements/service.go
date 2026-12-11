@@ -371,7 +371,7 @@ func (s *Service) ToResponse(sc authctx.Scope, row Row) StatementResponse {
 		LastViewedAt:  row.LastViewedAt,
 	}
 	if sc.PhoneVisible() {
-		resp.Phone = &row.ContactPhone
+		resp.Phone = row.ContactPhone
 	}
 	return resp
 }

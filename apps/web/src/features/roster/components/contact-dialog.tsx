@@ -30,7 +30,9 @@ export function ContactDialog({ open, onOpenChange, contact, onSuccess }: Contac
   const isEdit = Boolean(contact);
   const form = useForm<ContactInput>({
     resolver: zodResolver(contactInputSchema),
-    defaultValues: contact ? { full_name: contact.full_name, phone: contact.phone } : emptyValues,
+    defaultValues: contact
+      ? { full_name: contact.full_name, phone: contact.phone ?? "" }
+      : emptyValues,
   });
   const createMutation = useCreateContact();
   const updateMutation = useUpdateContact(contact?.id ?? "");
@@ -40,7 +42,9 @@ export function ContactDialog({ open, onOpenChange, contact, onSuccess }: Contac
 
   useEffect(() => {
     if (open) {
-      form.reset(contact ? { full_name: contact.full_name, phone: contact.phone } : emptyValues);
+      form.reset(
+        contact ? { full_name: contact.full_name, phone: contact.phone ?? "" } : emptyValues,
+      );
     }
     // form is stable from react-hook-form and not a meaningful dependency here.
     // eslint-disable-next-line react-hooks/exhaustive-deps

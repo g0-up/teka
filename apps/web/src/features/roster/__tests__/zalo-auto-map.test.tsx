@@ -199,6 +199,24 @@ describe("auto-map review dialog", () => {
     expect(calls.phones).toEqual([[contactTwoChildren.phone]]);
   });
 
+  it("leaves a parent imported without a phone out of the lookup", async () => {
+    getRosterStore().contacts.push({
+      id: "40000000-0000-4000-8000-000000000004",
+      full_name: "Phụ huynh không số",
+      phone: null,
+      student_count: 1,
+      created_at: "2026-01-01T08:00:00Z",
+    });
+    const calls = mockZaloMatch({ [contactTwoChildren.phone]: foundNotFriendRow });
+    const user = userEvent.setup();
+    renderContacts();
+    const dialog = await openAutoMap(user);
+
+    await within(dialog).findByText("Phạm Văn Hùng");
+    expect(calls.phones).toEqual([[contactSingleChild.phone, contactTwoChildren.phone]]);
+    expect(within(dialog).queryByText("Phụ huynh không số")).not.toBeInTheDocument();
+  });
+
   it("says so when every contact is already mapped", async () => {
     for (const contact of getRosterStore().contacts) {
       contact.zalo_user_id = `zl-user-${contact.id.slice(-2)}`;

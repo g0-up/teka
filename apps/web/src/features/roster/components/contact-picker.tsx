@@ -69,7 +69,7 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
           <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
             {selected.full_name}
           </p>
-          <p className="text-[length:var(--text-xs)] text-ink-500">{selected.phone}</p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">{selected.phone ?? "—"}</p>
         </div>
         <button
           type="button"
@@ -114,7 +114,7 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
             className="flex w-full items-center justify-between px-3 py-2 text-left text-[length:var(--text-body-sm)] hover:bg-cream-100"
           >
             <span className="font-bold text-ink-900">{contact.full_name}</span>
-            <span className="text-ink-500">{contact.phone}</span>
+            <span className="text-ink-500">{contact.phone ?? "—"}</span>
           </button>
         ))}
         <button

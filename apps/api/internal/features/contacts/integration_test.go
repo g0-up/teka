@@ -224,7 +224,7 @@ func TestContactsViewAllWidensReadsNotWrites(t *testing.T) {
 	got, err := svc.Get(ctx, scMember, row.ID)
 	require.NoError(t, err, "contacts.view_all must widen contact reads")
 	require.Equal(t, row.ID, got.ID)
-	require.Equal(t, "+84912345678", got.Phone,
+	require.Equal(t, new("+84912345678"), got.Phone,
 		"reach and phone visibility are one predicate — a reachable contact keeps its phone")
 
 	rows, total, err := svc.List(ctx, scMember, contacts.ListFilter{}, listParams(t, ""))
@@ -266,9 +266,9 @@ func TestUpdateRenormalisesPhoneAndDetectsCollision(t *testing.T) {
 
 	updated, err := svc.Update(ctx, sc, moved.ID, contacts.UpdateRequest{FullName: "Anh Tuấn", Phone: "0399999999"})
 	require.NoError(t, err)
-	require.Equal(t, "+84399999999", updated.Phone)
+	require.Equal(t, new("+84399999999"), updated.Phone)
 
-	_, err = svc.Update(ctx, sc, moved.ID, contacts.UpdateRequest{FullName: "Anh Tuấn", Phone: kept.Phone})
+	_, err = svc.Update(ctx, sc, moved.ID, contacts.UpdateRequest{FullName: "Anh Tuấn", Phone: *kept.Phone})
 	require.Equal(t, apperror.CodeConflict, apperror.From(err).Code)
 }
 

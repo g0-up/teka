@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): thirty-six steps now
-	// that the additive 000008-000040 sit on top of the migrations this
+	// Roll back through 000005 (zalo_personal_mapping): thirty-seven steps
+	// now that the additive 000008-000041 sit on top of the migrations this
 	// test predates.
-	require.NoError(t, database.MigrateDown(m, 36))
+	require.NoError(t, database.MigrateDown(m, 37))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -3795,4 +3795,48 @@ func TestPlaceholderAccountsRoundTrip(t *testing.T) {
 		"the restored CHECK no longer accepts placeholder")
 
 	require.NoError(t, m.Migrate(40), "re-applying after a down must find the restored CHECK")
+}
+
+// A contact may have no phone. Phoneless contacts are NULL, never an empty
+// string, so the per-center unique phone index never makes two of them
+// collide; and the rollback refuses to run while one exists rather than
+// invent a phone.
+func TestContactsPhoneOptionalRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(41))
+
+	db := openDB(t, url)
+	f := seedNotificationParents(t, db, "+84900004101")
+
+	insertContact := func(phone any) (uuid.UUID, error) {
+		id := uuid.New()
+		return id, db.Exec(
+			`INSERT INTO contacts (id, teacher_id, center_id, full_name, phone) VALUES (?, ?, ?, 'Phụ huynh', ?)`,
+			id, f.teacherID, f.centerID, phone).Error
+	}
+	first, err := insertContact(nil)
+	require.NoError(t, err)
+	second, err := insertContact(nil)
+	require.NoError(t, err, "two phoneless contacts in one center do not collide")
+
+	_, err = insertContact("")
+	require.ErrorContains(t, err, "chk_contacts_phone_not_empty", "an empty phone is not a missing phone")
+
+	require.ErrorContains(t, m.Migrate(40), "2 contact(s) have no phone")
+	// The refused down ran in one implicit transaction, so the schema is
+	// still 41; only migrate's bookkeeping is dirty, as an operator would
+	// find it.
+	require.NoError(t, m.Force(41))
+
+	require.NoError(t, db.Exec(`UPDATE contacts SET phone = '+84900004102' WHERE id = ?`, first).Error)
+	require.NoError(t, db.Exec(`DELETE FROM contacts WHERE id = ?`, second).Error)
+	require.NoError(t, m.Migrate(40))
+
+	_, err = insertContact(nil)
+	require.Error(t, err, "the restored column is NOT NULL again")
 }

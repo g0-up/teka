@@ -30,9 +30,10 @@ type ZaloMappingRequest struct {
 
 // ContactResponse is the public contact shape.
 type ContactResponse struct {
-	ID           uuid.UUID `json:"id"`
-	FullName     string    `json:"full_name"`
-	Phone        string    `json:"phone"`
+	ID       uuid.UUID `json:"id"`
+	FullName string    `json:"full_name"`
+	// Phone is null for a parent imported without one.
+	Phone        *string   `json:"phone"`
 	StudentCount int64     `json:"student_count"`
 	ZaloUserID   string    `json:"zalo_user_id,omitempty"`
 	ZaloName     string    `json:"zalo_name,omitempty"`

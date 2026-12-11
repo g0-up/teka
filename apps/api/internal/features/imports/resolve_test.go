@@ -309,3 +309,36 @@ func TestResolveRejectsEnrollmentBeforeClassStart(t *testing.T) {
 	require.Len(t, plan.students, 1)
 	require.Equal(t, onTime, plan.students[0].startedOn)
 }
+
+func TestResolvePhonelessParentsNeverConflictOnName(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	row := func(line int, student, parent string) StudentRow {
+		return StudentRow{Line: line, StudentName: student, ContactName: parent, ClassName: "Toán 6A", TeacherPhone: namPhone}
+	}
+	plan, errs := f.resolve(&ParsedWorkbook{
+		Classes: []ClassRow{classRowFor(t, 3, "Toán 6A", namPhone)},
+		Students: []StudentRow{
+			row(3, "Trần Gia Bảo", "Trần Văn Hùng"),
+			row(4, "Lê Gia Bảo", "Lê Thị Mai"),
+			row(5, "Trần Gia Bảo", "Trần Thị Hoa"),
+		},
+	})
+	require.Empty(t, errs, "with no phone there is no number two names could fight over")
+	require.Len(t, plan.students, 3, "the parent name separates two children who share a name")
+}
+
+func TestResolveRejectsRepeatedPhonelessRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	row := StudentRow{StudentName: "Trần Gia Bảo", ContactName: "Trần Văn Hùng", ClassName: "Toán 6A", TeacherPhone: namPhone}
+	first, second := row, row
+	first.Line, second.Line = 3, 4
+	_, errs := f.resolve(&ParsedWorkbook{
+		Classes:  []ClassRow{classRowFor(t, 3, "Toán 6A", namPhone)},
+		Students: []StudentRow{first, second},
+	})
+	require.Len(t, errs, 1)
+	require.Equal(t, CodeAmbiguousStudent, errs[0].Code)
+	require.Equal(t, 4, errs[0].Line)
+}

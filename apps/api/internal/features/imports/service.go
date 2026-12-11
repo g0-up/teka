@@ -72,17 +72,20 @@ type ClassWriter interface {
 
 // ContactWriter creates parent contacts and resolves them by phone. The
 // dedupe read is center-wide under the importing caller's own Scope; the
-// write anchors on the proven owner.
+// write anchors on the proven owner. A blank phone creates a contact with no
+// phone, and is never looked up.
 type ContactWriter interface {
 	FindIDByPhone(ctx context.Context, sc authctx.Scope, phone string) (uuid.UUID, bool, error)
-	CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, req contacts.CreateRequest) (*contacts.Row, error)
+	CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, fullName, phone string) (*contacts.Row, error)
 }
 
-// StudentWriter creates students and resolves them by contact, name and note.
-// Same split as ContactWriter: center-wide dedupe read under the caller's own
-// Scope, write anchored on the proven owner.
+// StudentWriter creates students and resolves them by contact, name and note,
+// or — for a row with no parent phone — by class, names and note. Same split
+// as ContactWriter: center-wide dedupe read under the caller's own Scope,
+// write anchored on the proven owner.
 type StudentWriter interface {
 	FindIDByName(ctx context.Context, sc authctx.Scope, contactID uuid.UUID, fullName string, note *string) (uuid.UUID, bool, error)
+	FindInClassByNames(ctx context.Context, sc authctx.Scope, classID uuid.UUID, fullName string, note *string, contactName string) ([]students.ClassMatch, error)
 	CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, req students.CreateRequest) (*students.Row, error)
 }
 

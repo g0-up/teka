@@ -201,12 +201,18 @@ function ContactDetailContent() {
         }}
         title={contact.full_name}
         description={
-          <a
-            href={`tel:${contact.phone}`}
-            className="inline-block text-[length:var(--text-body-sm)] font-bold text-mint-600 underline-offset-4 hover:underline"
-          >
-            {formatPhoneLocal(contact.phone)}
-          </a>
+          contact.phone ? (
+            <a
+              href={`tel:${contact.phone}`}
+              className="inline-block text-[length:var(--text-body-sm)] font-bold text-mint-600 underline-offset-4 hover:underline"
+            >
+              {formatPhoneLocal(contact.phone)}
+            </a>
+          ) : (
+            <span className="text-[length:var(--text-body-sm)] text-ink-500">
+              Chưa có số điện thoại
+            </span>
+          )
         }
         actions={
           isOwner ? (

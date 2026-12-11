@@ -16,13 +16,21 @@ import { listContacts, setContactZaloMapping } from "../api/contacts-api";
 import { contactsKeys } from "../hooks/roster-keys";
 import type { Contact } from "../schemas/roster-schemas";
 
+/** A contact the phone-keyed Zalo lookup can match at all. */
+type PhonedContact = Contact & { phone: string };
+
+function hasPhone(contact: Contact): contact is PhonedContact {
+  return contact.phone !== null;
+}
+
 /**
  * Pages through the contact list collecting unmapped contacts, stopping once
  * the server-side match cap is exceeded (the caller reports the cut) or the
- * pages run out. per_page 100 is the contacts endpoint's maximum.
+ * pages run out. per_page 100 is the contacts endpoint's maximum. A parent
+ * imported without a phone has nothing to look up, so it never enters the scan.
  */
-async function collectUnmappedContacts(): Promise<{ contacts: Contact[]; capped: boolean }> {
-  const unmapped: Contact[] = [];
+async function collectUnmappedContacts(): Promise<{ contacts: PhonedContact[]; capped: boolean }> {
+  const unmapped: PhonedContact[] = [];
   // The list is name-sorted with no tiebreaker, so a row can straddle a page
   // boundary and arrive twice; the id set keeps each contact in the scan once.
   const seen = new Set<string>();
@@ -30,7 +38,7 @@ async function collectUnmappedContacts(): Promise<{ contacts: Contact[]; capped:
   for (;;) {
     const res = await listContacts({ page, per_page: 100 });
     for (const contact of res.items) {
-      if (!contact.zalo_user_id && !seen.has(contact.id)) {
+      if (!contact.zalo_user_id && hasPhone(contact) && !seen.has(contact.id)) {
         seen.add(contact.id);
         unmapped.push(contact);
       }
@@ -47,7 +55,7 @@ async function collectUnmappedContacts(): Promise<{ contacts: Contact[]; capped:
 }
 
 interface MatchedRow {
-  contact: Contact;
+  contact: PhonedContact;
   row: ZaloFriendMatch;
 }
 
@@ -68,7 +76,7 @@ function Avatar({ row }: { row: ZaloFriendMatch }) {
   );
 }
 
-function ContactIdentity({ contact }: { contact: Contact }) {
+function ContactIdentity({ contact }: { contact: PhonedContact }) {
   return (
     <span className="min-w-0 flex-1">
       <span className="block truncate text-[length:var(--text-body-sm)] font-bold text-ink-900">
@@ -170,7 +178,7 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
     const byPhone = new Map(match.data.map((row) => [row.phone, row]));
     const matched: MatchedRow[] = [];
     const notFriend: MatchedRow[] = [];
-    const notFound: Contact[] = [];
+    const notFound: PhonedContact[] = [];
     for (const contact of contactsData.contacts) {
       const row = byPhone.get(contact.phone);
       if (row?.matched && row.user_id) {

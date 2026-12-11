@@ -5,7 +5,7 @@ import type { ImportReport, ImportReportEntity } from "../schemas/import-schemas
 
 /** Row order follows the order the import creates them, so the counts read top-down. */
 const ENTITY_LABELS: {
-  key: keyof Omit<ImportReport, "committed" | "placeholders">;
+  key: keyof Omit<ImportReport, "committed" | "placeholders" | "contacts_without_phone">;
   label: string;
 }[] = [
   { key: "classes", label: "Lớp" },
@@ -37,6 +37,28 @@ function PlaceholderNotice({ phones, committed }: { phones: string[]; committed:
       </ul>
       <p className="mt-1 text-ink-500">
         Mời các số này trong mục Thành viên để giáo viên đăng nhập.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A blank parent phone imports as its own contact: two siblings under one
+ * parent name become two parents, billed apart, until the owner adds a phone
+ * and merges them by hand.
+ */
+function PhonelessContactsNotice({ count, committed }: { count: number; committed: boolean }) {
+  return (
+    <div className="mt-3 rounded-[var(--radius-lg)] bg-cream-100 p-3 text-[length:var(--text-xs)] text-ink-700">
+      <p className="font-bold text-ink-900">
+        {committed
+          ? `${count} phụ huynh được tạo chưa có số điện thoại`
+          : `${count} phụ huynh sẽ được tạo chưa có số điện thoại`}
+      </p>
+      <p className="mt-1 text-ink-500">
+        Mỗi dòng không có SĐT phụ huynh là một phụ huynh riêng, kể cả khi trùng tên. Thêm số điện
+        thoại trong mục Người liên hệ để nhắn tin cho phụ huynh; anh chị em muốn chung một phiếu học
+        phí thì sửa học sinh, chọn cùng một người liên hệ.
       </p>
     </div>
   );
@@ -97,6 +119,12 @@ export function ImportReportSummary({ report }: { report: ImportReport }) {
           <EntityRow key={key} label={label} entity={report[key]} />
         ))}
       </div>
+      {report.contacts_without_phone > 0 ? (
+        <PhonelessContactsNotice
+          count={report.contacts_without_phone}
+          committed={report.committed}
+        />
+      ) : null}
       {report.placeholders.length > 0 ? (
         <PlaceholderNotice phones={report.placeholders} committed={report.committed} />
       ) : null}

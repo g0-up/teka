@@ -422,7 +422,7 @@ func TestReportsSendImpliedKeysParity(t *testing.T) {
 	contactPath := "/api/v1/contacts/" + ownerContact.ID.String()
 	for _, tok := range []string{tokA, tokB} {
 		body := e.get(t, contactPath, tok).Body.String()
-		require.Contains(t, body, ownerContact.Phone, "contacts.view_all (direct or implied) must widen contact reads")
+		require.Contains(t, body, *ownerContact.Phone, "contacts.view_all (direct or implied) must widen contact reads")
 	}
 	require.Equal(t, http.StatusNotFound, e.get(t, contactPath, tokC).Code,
 		"a baseline member must not see another teacher's contact")

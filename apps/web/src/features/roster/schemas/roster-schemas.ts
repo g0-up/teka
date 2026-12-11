@@ -16,11 +16,12 @@ const phoneField = z
  * `contacts.ContactResponse` (`apps/api/internal/features/contacts/dto.go`).
  * The Zalo fields are `omitempty` server-side: an unmapped contact has no key
  * at all rather than `null`, hence `.optional()` and not `.nullable()`.
+ * `phone` is `null` for a parent imported from a roster without a phone.
  */
 export const contactSchema = z.object({
   id: z.string(),
   full_name: z.string(),
-  phone: z.string(),
+  phone: z.string().nullable(),
   student_count: z.number().int(),
   created_at: z.string(),
   zalo_user_id: z.string().optional(),
