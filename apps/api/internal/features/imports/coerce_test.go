@@ -20,7 +20,13 @@ func TestParseMoney(t *testing.T) {
 		{" 150000 ", 150000, true},
 		{" 150000 ", 150000, true},
 		{"0", 0, true},
+		// A float-typed cell read raw: what the user sees is still 75000.
+		{"75000.0", 75000, true},
+		{"75000.00", 75000, true},
 		{"150.000", 0, false},
+		{"75000.5", 0, false},
+		{"75000.", 0, false},
+		{".0", 0, false},
 		{"150,000", 0, false},
 		{"150k", 0, false},
 		{"1.5e5", 0, false},
@@ -79,7 +85,10 @@ func TestParseWeekday(t *testing.T) {
 		require.Nil(t, rerr, "input %q", in)
 		require.Equal(t, want, got, "input %q", in)
 	}
-	for _, in := range []string{"8", "1", "0", "", "Thứ 2", "Chủ nhật"} {
+	got, rerr := parseWeekday(SheetClasses, 3, "Thứ", "3.0")
+	require.Nil(t, rerr, "a float-typed weekday cell")
+	require.Equal(t, int16(2), got)
+	for _, in := range []string{"8", "1", "0", "", "Thứ 2", "Chủ nhật", "3.5", "8.0"} {
 		_, rerr := parseWeekday(SheetClasses, 3, "Thứ", in)
 		require.NotNil(t, rerr, "input %q should be rejected", in)
 	}
@@ -131,7 +140,11 @@ func TestParseDuration(t *testing.T) {
 	require.Nil(t, rerr)
 	require.Equal(t, int16(120), got)
 
-	for _, in := range []string{"0", "-30", "90.5", "1441", "hai tiếng"} {
+	got, rerr = parseDuration(SheetClasses, 3, "Thời lượng", "90.0")
+	require.Nil(t, rerr, "a float-typed duration cell")
+	require.Equal(t, int16(90), got)
+
+	for _, in := range []string{"0", "-30", "90.5", "1441", "hai tiếng", "0.0", "1441.0"} {
 		_, rerr := parseDuration(SheetClasses, 3, "Thời lượng", in)
 		require.NotNil(t, rerr, "input %q should be rejected", in)
 	}

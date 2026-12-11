@@ -82,6 +82,38 @@ func TestThousandsSeparatorCellIsAccepted(t *testing.T) {
 	require.Equal(t, int64(150000), wb.Classes[0].UnitPrice)
 }
 
+// TestFloatTypedNumberCellsAreAccepted covers a workbook re-saved by Google
+// Sheets, which stores whole numbers as floats. Read raw, the price the user
+// sees as 75000 arrives as "75000.0", and the weekday and duration cells the
+// same way.
+func TestFloatTypedNumberCellsAreAccepted(t *testing.T) {
+	t.Parallel()
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	newSheets(t, f)
+	writeRows(t, f, SheetClasses, [][]string{classHeaders,
+		{"Toan 9A", "0912345678", "01/09/2025", "", "", "18:00", "", ""}})
+	writeRows(t, f, SheetStudents, [][]string{studentHeaders})
+
+	require.NoError(t, f.SetCellFloat(SheetClasses, "D2", 75000, 1, 64))
+	require.NoError(t, f.SetCellFloat(SheetClasses, "E2", 3, 1, 64))
+	require.NoError(t, f.SetCellFloat(SheetClasses, "G2", 90, 1, 64))
+	raw, err := f.GetCellValue(SheetClasses, "D2", excelize.Options{RawCellValue: true})
+	require.NoError(t, err)
+	require.Equal(t, "75000.0", raw, "the fixture must reproduce the float-typed raw value")
+
+	buf, err := f.WriteToBuffer()
+	require.NoError(t, err)
+
+	wb, rowErrs, err := ParseWorkbook(buf.Bytes())
+	require.NoError(t, err)
+	require.Empty(t, rowErrs)
+	require.Len(t, wb.Classes, 1)
+	require.Equal(t, int64(75000), wb.Classes[0].UnitPrice)
+	require.Equal(t, int16(2), wb.Classes[0].Weekday)
+	require.Equal(t, int16(90), wb.Classes[0].DurationMin)
+}
+
 func TestEmptySheetIsRejected(t *testing.T) {
 	t.Parallel()
 	// An empty sheet never enters the row loop, so without an explicit check

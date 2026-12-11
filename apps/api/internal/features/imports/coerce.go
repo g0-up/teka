@@ -34,6 +34,7 @@ var (
 	vnPhonePattern = regexp.MustCompile(`^(0|\+84)(3|5|7|8|9)\d{8}$`)
 	hhmmPattern    = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 	digitsOnly     = regexp.MustCompile(`^\d+$`)
+	integralFloat  = regexp.MustCompile(`^(\d+)\.0{1,2}$`)
 	looseTime      = regexp.MustCompile(`^(\d{1,2}):(\d{2})$`)
 	phoneNoise     = strings.NewReplacer(" ", "", " ", "", ".", "", "-", "", "(", "", ")", "")
 )
@@ -84,6 +85,18 @@ func capped(sheet string, line int, column, value string, limit int) (string, *R
 	return value, nil
 }
 
+// integralCell returns the integer form of a raw numeric cell that a
+// spreadsheet stored as a float. Cells are read raw, and Google Sheets or a
+// re-save can store the 75000 a user sees as "75000.0". Only one or two zero
+// decimals are stripped: a thousands group always has three digits, so
+// "150.000" stays ambiguous and is still rejected by the caller.
+func integralCell(v string) string {
+	if m := integralFloat.FindStringSubmatch(v); m != nil {
+		return m[1]
+	}
+	return v
+}
+
 // required rejects an empty cell.
 func required(sheet string, line int, column, value string) (string, *RowError) {
 	if value == "" {
@@ -114,7 +127,7 @@ func parsePhone(sheet string, line int, column, raw string) (string, *RowError) 
 // spelling is rejected rather than guessed: "150.000" is 150000 in Vietnam and
 // 150.0 elsewhere, and picking one silently would misprice a class.
 func parseMoney(sheet string, line int, column, raw string) (int64, *RowError) {
-	v := strings.ReplaceAll(trimCell(raw), " ", "")
+	v := integralCell(strings.ReplaceAll(trimCell(raw), " ", ""))
 	if !digitsOnly.MatchString(v) {
 		e := rowErr(sheet, line, column, CodeBadFormat,
 			"phải là số nguyên đồng, không dấu chấm/phẩy và không hậu tố (ví dụ 150000)")
@@ -161,6 +174,7 @@ func parseSheetDate(sheet string, line int, column, raw string) (time.Time, *Row
 // than a typo. The window spans roughly 1990-2090, which covers every date a
 // tuition roster can legitimately carry.
 func isExcelDateSerial(v string) bool {
+	v = integralCell(v)
 	if !digitsOnly.MatchString(v) {
 		return false
 	}
@@ -182,7 +196,7 @@ func parseOptionalDate(sheet string, line int, column, raw string) (*time.Time, 
 
 // parseWeekday maps the sheet's day vocabulary onto time.Weekday.
 func parseWeekday(sheet string, line int, column, raw string) (int16, *RowError) {
-	v := strings.ToUpper(trimCell(raw))
+	v := strings.ToUpper(integralCell(trimCell(raw)))
 	wd, ok := weekdayFromSheet[v]
 	if !ok {
 		e := rowErr(sheet, line, column, CodeBadFormat, "thứ phải là 2, 3, 4, 5, 6, 7 hoặc CN — mỗi dòng là một buổi; lớp học nhiều buổi thì tách thành nhiều dòng")
@@ -209,7 +223,7 @@ func parseStartTime(sheet string, line int, column, raw string) (string, *RowErr
 // parseDuration reads the lesson length in minutes; a blank cell means the
 // 90-minute default the class_schedules column also defaults to.
 func parseDuration(sheet string, line int, column, raw string) (int16, *RowError) {
-	v := trimCell(raw)
+	v := integralCell(trimCell(raw))
 	if v == "" {
 		return defaultDuraMin, nil
 	}
