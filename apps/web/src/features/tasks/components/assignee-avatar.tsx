@@ -4,7 +4,7 @@ export type AssigneeAvatarSize = "md" | "sm" | "xs";
 
 export interface AssigneeAvatarProps {
   name: string;
-  /** 28px default; "sm" (26px) sits in a card header, "xs" (20px) in a filter chip. */
+  /** 28px default; "sm" (26px) sits in a card header, "xs" (20px) in a filter chip and shows one initial. */
   size?: AssigneeAvatarSize;
   /** Hide from assistive tech when the name is already spelled out next to it (filter chips). */
   decorative?: boolean;
@@ -66,7 +66,7 @@ export function AssigneeAvatar({
         className,
       )}
     >
-      {initialsOf(name)}
+      {size === "xs" ? initialsOf(name).charAt(0) : initialsOf(name)}
     </span>
   );
 }
