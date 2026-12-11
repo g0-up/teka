@@ -33,6 +33,7 @@ describe("ThemeProvider", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
     document.documentElement.classList.remove("dark", "light");
@@ -75,6 +76,5 @@ describe("ThemeProvider", () => {
     );
 
     expect(document.documentElement).not.toHaveClass("dark");
-    vi.restoreAllMocks();
   });
 });

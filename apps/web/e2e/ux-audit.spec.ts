@@ -206,25 +206,29 @@ test.describe("wide tables on a phone", () => {
 });
 
 /**
- * Computed colors of the page root and every control, in document order. A
+ * Distinct computed colors of the page root and every control, sorted. A
  * `dark:` variant or a UA control color that followed the OS scheme would
- * change one of them, which checking only the `dark` class would miss.
+ * change one of them, which checking only the `dark` class would miss. A set
+ * keeps the check stable when the two sessions render a different number of
+ * controls, such as a toast that only one of them shows.
  */
 async function controlColors(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll("html, body, input, textarea, select, button, a, label")].map(
-      (element) => {
-        const style = getComputedStyle(element);
-        return [
-          element.tagName,
-          style.backgroundColor,
-          style.color,
-          style.borderTopColor,
-          style.colorScheme,
-        ].join(" ");
-      },
-    ),
-  );
+  return page
+    .evaluate(() =>
+      [...document.querySelectorAll("html, body, input, textarea, select, button, a, label")].map(
+        (element) => {
+          const style = getComputedStyle(element);
+          return [
+            element.tagName,
+            style.backgroundColor,
+            style.color,
+            style.borderTopColor,
+            style.colorScheme,
+          ].join(" ");
+        },
+      ),
+    )
+    .then((colors) => [...new Set(colors)].sort());
 }
 
 /**
