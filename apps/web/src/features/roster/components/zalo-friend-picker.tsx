@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvModal } from "@/components/hv";
+import { HvModal, HvStateBlock } from "@/components/hv";
 import { Input } from "@/components/ui/input";
 import { useZaloFriends, type ZaloFriend } from "@/features/zalo";
 import { ApiError } from "@/lib/api/errors";
@@ -71,7 +71,7 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
   let body: ReactNode;
   if (sessionGone) {
     body = (
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Phiên Zalo không còn hiệu lực.{" "}
         <Link to="/profile" className="font-bold text-mint-600 underline-offset-4 hover:underline">
           Quét lại mã
@@ -80,12 +80,12 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
     );
   } else if (isError) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-ink-500">Không tải được danh sách bạn bè.</p>
-        <HvButton size="sm" variant="ghost" onClick={() => void refetch()}>
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được danh sách bạn bè."
+        onRetry={() => void refetch()}
+      />
     );
   } else {
     body = (
@@ -106,15 +106,17 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
           className="mt-2 max-h-64 overflow-y-auto rounded-[var(--radius-md)] border border-line-200"
         >
           {isPending ? (
-            <p className="p-3 text-[13px] text-ink-500">Đang tải danh sách bạn bè…</p>
+            <HvStateBlock state="loading" compact title="Đang tải danh sách bạn bè…" />
           ) : null}
           {!isPending && foldedFriends.length === 0 ? (
-            <p className="p-3 text-[13px] text-ink-500">
-              Tài khoản Zalo của bạn chưa có bạn bè nào.
-            </p>
+            <HvStateBlock
+              state="empty"
+              compact
+              title="Tài khoản Zalo của bạn chưa có bạn bè nào."
+            />
           ) : null}
           {!isPending && foldedFriends.length > 0 && matches.length === 0 ? (
-            <p className="p-3 text-[13px] text-ink-500">Không tìm thấy bạn nào.</p>
+            <HvStateBlock state="empty" compact title="Không tìm thấy bạn nào." />
           ) : null}
           {visible.map(({ friend }) => (
             <button
@@ -124,7 +126,7 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
               aria-selected={false}
               disabled={mapping.isPending}
               onClick={() => handlePick(friend)}
-              className="flex w-full items-center gap-3 px-3 py-2 text-left text-[14px] hover:bg-cream-100 disabled:opacity-60"
+              className="flex w-full items-center gap-3 px-3 py-2 text-left text-[length:var(--text-body-sm)] hover:bg-cream-100 disabled:opacity-60"
             >
               {friend.avatar ? (
                 <img
@@ -134,7 +136,7 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
                   className="h-8 w-8 rounded-full object-cover"
                 />
               ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-mint-50 font-display text-[13px] font-bold text-mint-600">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-mint-50 font-display text-[length:var(--text-xs)] font-bold text-mint-600">
                   {friend.display_name.charAt(0)}
                 </span>
               )}
@@ -142,12 +144,14 @@ export function ZaloFriendPicker({ open, onOpenChange, contactId }: ZaloFriendPi
             </button>
           ))}
           {matches.length > FRIEND_RENDER_CAP ? (
-            <p className="border-t border-line-200 p-3 text-[13px] text-ink-500">
+            <p className="border-t border-line-200 p-3 text-[length:var(--text-xs)] text-ink-500">
               Đang hiển thị {FRIEND_RENDER_CAP} bạn đầu tiên. Gõ tên để thu hẹp.
             </p>
           ) : null}
         </div>
-        {mapError ? <p className="mt-2 text-[13px] text-coral-600">{mapError}</p> : null}
+        {mapError ? (
+          <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{mapError}</p>
+        ) : null}
       </div>
     );
   }

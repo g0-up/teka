@@ -1,6 +1,7 @@
 import type { AttendanceResponse } from "@/features/attendance";
 import type { Enrollment } from "@/features/roster";
 import type { Session } from "@/features/sessions";
+import { localIsoDate, localTodayIso } from "@/lib/utils";
 
 import { SESSION_COST_VND, type TeachingState } from "./teaching-store";
 
@@ -248,27 +249,11 @@ export interface MonthWindow {
   label: string;
 }
 
-function localIso(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-    date.getDate(),
-  ).padStart(2, "0")}`;
-}
-
-export function todayIso(): string {
-  return localIso(new Date());
-}
-
 const MONTH_PARAM = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 /** `?month=` → a valid "YYYY-MM", falling back to `today`'s month. */
-export function parseMonthParam(raw: string | null | undefined, today = todayIso()): string {
+export function parseMonthParam(raw: string | null | undefined, today = localTodayIso()): string {
   return raw && MONTH_PARAM.test(raw) ? raw : today.slice(0, 7);
-}
-
-/** "YYYY-MM" moved by `delta` months, crossing years. */
-export function shiftMonth(month: string, delta: number): string {
-  const [year = 0, monthNumber = 1] = month.split("-").map(Number);
-  return localIso(new Date(year, monthNumber - 1 + delta, 1)).slice(0, 7);
 }
 
 /**
@@ -276,10 +261,10 @@ export function shiftMonth(month: string, delta: number): string {
  * table never lists a planned session that has not happened yet; any other
  * month spans its full length.
  */
-export function monthWindow(month: string, today = todayIso()): MonthWindow {
+export function monthWindow(month: string, today = localTodayIso()): MonthWindow {
   const [year = 0, monthNumber = 1] = month.split("-").map(Number);
-  const from = localIso(new Date(year, monthNumber - 1, 1));
-  const last = localIso(new Date(year, monthNumber, 0));
+  const from = localIsoDate(new Date(year, monthNumber - 1, 1));
+  const last = localIsoDate(new Date(year, monthNumber, 0));
   const isCurrent = today.slice(0, 7) === month;
   return {
     month,

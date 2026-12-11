@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,6 +17,17 @@ import {
   resetCollectionsStore,
   seedOldRunFailure,
 } from "./collections-handlers";
+
+/**
+ * Filled (`primary`/`secondary`) `HvButton`s inside one action area. A
+ * `Link` styled with `hvButtonVariants` carries no `data-hv-variant`, so it is
+ * deliberately not counted.
+ */
+function filledButtons(area: HTMLElement): Element[] {
+  return Array.from(
+    area.querySelectorAll('[data-hv-variant="primary"], [data-hv-variant="secondary"]'),
+  );
+}
 
 function renderNotificationsPage() {
   signInAs(testPrimaryTeacher);
@@ -95,6 +106,32 @@ describe("NotificationsPage", () => {
   });
 });
 
+describe("NotificationsPage action hierarchy", () => {
+  it("keeps at most one filled button in each action area, before and after generating", async () => {
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    // Empty state: the generate button is the panel's only filled action.
+    await screen.findByText("Chưa có thông báo nào cho kỳ này.");
+    const panel = screen.getByRole("tabpanel");
+    expect(filledButtons(panel).map((button) => button.textContent)).toEqual([
+      "Tạo thông báo học phí",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Tạo thông báo học phí" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Sao chép" })).toHaveLength(4),
+    );
+
+    const summary = screen.getByRole("button", { name: "Sao chép tất cả chưa gửi" }).parentElement!;
+    expect(filledButtons(summary).length).toBeLessThanOrEqual(1);
+    for (const copy of screen.getAllByRole("button", { name: "Sao chép" })) {
+      const card = copy.parentElement!;
+      expect(filledButtons(card).map((button) => button.textContent)).toEqual(["Đã gửi"]);
+    }
+  });
+});
+
 describe("NotificationsPage member gating (D8)", () => {
   it("renders a read-only ledger without send affordances for a plain member", async () => {
     server.use(
@@ -119,6 +156,48 @@ describe("NotificationsPage member gating (D8)", () => {
       screen.queryByRole("button", { name: "Sao chép tất cả chưa gửi" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("offers a member without reports.send no button that could start a send", async () => {
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: [] })),
+      ),
+    );
+    seedOldRunFailure("Phiên Zalo đã hết hạn");
+    renderNotificationsPage();
+
+    expect(await screen.findByText(contactUnderpaid.full_name)).toBeInTheDocument();
+    // Only the purpose tabs stay interactive: no generate, copy, mark-sent,
+    // resume or send button of any variant.
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry when the read-only ledger cannot load", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh" })),
+      ),
+      http.get(`${API_URL}/billing-periods/:id/notifications`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được thông báo của kỳ này");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Chưa có thông báo nào cho kỳ này.")).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 
   it("keeps the full send UI for a member holding reports.send", async () => {
@@ -213,5 +292,34 @@ describe("NotificationsPage personal send conflicts", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Không kiểm tra được danh sách bạn bè Zalo/)).not.toBeInTheDocument();
+  });
+
+  it("exposes the purpose switch as a keyboard tablist whose selected tab controls a rendered panel", async () => {
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    await screen.findByText("Chưa có thông báo nào cho kỳ này.");
+    const tablist = screen.getByRole("tablist", { name: "Loại thông báo" });
+    const statements = within(tablist).getByRole("tab", { name: "Thông báo học phí" });
+    const reminder = within(tablist).getByRole("tab", { name: "Nhắc nợ" });
+    expect(statements).toHaveAttribute("aria-selected", "true");
+    expect(reminder).toHaveAttribute("aria-selected", "false");
+
+    const panel = screen.getByRole("tabpanel", { name: "Thông báo học phí" });
+    expect(statements).toHaveAttribute("aria-controls", panel.id);
+
+    statements.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(reminder).toHaveAttribute("aria-selected", "true");
+    expect(reminder).toHaveFocus();
+    expect(await screen.findByRole("button", { name: "Tạo nhắc nợ" })).toBeInTheDocument();
+    const reminderPanel = screen.getByRole("tabpanel", { name: "Nhắc nợ" });
+    expect(document.getElementById(reminder.getAttribute("aria-controls") ?? "")).toBe(
+      reminderPanel,
+    );
+
+    await user.keyboard("{ArrowLeft}");
+    expect(statements).toHaveAttribute("aria-selected", "true");
+    expect(statements).toHaveFocus();
   });
 });

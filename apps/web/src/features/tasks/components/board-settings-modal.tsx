@@ -109,7 +109,7 @@ function ColumnRow({
   };
 
   return (
-    <div className="flex flex-col gap-1 rounded-[14px] border border-line-200 bg-white p-2.5">
+    <div className="flex flex-col gap-1 rounded-[var(--radius-sm)] border border-line-200 bg-white p-2.5">
       <div className="flex items-center gap-2">
         <GripVertical aria-hidden className="size-4 shrink-0 text-ink-300" />
         <div className="min-w-0 flex-1">
@@ -161,9 +161,11 @@ function ColumnRow({
           <HvIcon name="trash" className="size-4" />
         </button>
       </div>
-      {nameError ? <p className="pl-6 text-[12px] text-coral-600">{nameError}</p> : null}
+      {nameError ? (
+        <p className="pl-6 text-[length:var(--text-2xs)] text-coral-600">{nameError}</p>
+      ) : null}
       <div className="flex items-center justify-between gap-2 pl-6">
-        <p className="text-[11.5px] text-ink-500">{taskCount} việc</p>
+        <p className="text-[length:var(--text-2xs)] text-ink-500">{taskCount} việc</p>
         <ColumnColorPicker
           value={column.color}
           aria-label={`Màu cột ${column.name}`}
@@ -255,7 +257,7 @@ export function BoardSettingsModal({
         size="lg"
       >
         <div className="flex flex-col gap-3">
-          <p className="text-[12.5px] text-ink-500">
+          <p className="text-[length:var(--text-2xs)] text-ink-500">
             {sorted.length}/{MAX_COLUMNS} cột
           </p>
           {sorted.map((column, index) => (
@@ -302,7 +304,9 @@ export function BoardSettingsModal({
               disabled={sorted.length >= MAX_COLUMNS}
               onValueChange={setNewColor}
             />
-            {newNameError ? <p className="text-[12px] text-coral-600">{newNameError}</p> : null}
+            {newNameError ? (
+              <p className="text-[length:var(--text-2xs)] text-coral-600">{newNameError}</p>
+            ) : null}
           </div>
         </div>
       </HvModal>

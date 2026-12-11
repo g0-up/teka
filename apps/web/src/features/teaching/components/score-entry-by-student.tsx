@@ -3,11 +3,9 @@ import * as React from "react";
 import {
   HvButton,
   HvIcon,
-  HvScoreInput,
   HvStateBlock,
   StatPill,
   type HvScoreInputDirection,
-  type ParsedScore,
 } from "@/components/hv";
 import type { AttendanceRow } from "@/features/attendance";
 import { cn } from "@/lib/utils";
@@ -22,6 +20,7 @@ import {
 } from "../hooks/use-row-cells";
 import { isGradable, useScoreDraft } from "../hooks/use-score-draft";
 import { cellKey } from "../lib/score-entry-summary";
+import { ScoreInputCell, type ScoreInputCellHandlers } from "./score-input-cell";
 import { ScoreEntryFooter } from "./score-entry-footer";
 import { ScoreTableModal } from "./score-table-modal";
 
@@ -40,12 +39,14 @@ export interface ScoreEntryByStudentProps {
   rosterRows: readonly AttendanceRow[];
   rosterPending: boolean;
   rosterError: boolean;
+  /** Re-runs the roster query after a load error. */
+  onRosterRetry: () => void;
   sessionLabel: string;
   /** Fires with the unsaved cell count whenever it changes. */
   onDirtyChange?: (dirtyCount: number, invalidCount: number) => void;
 }
 
-interface StudentRowProps {
+interface StudentRowProps extends ScoreInputCellHandlers {
   studentId: string;
   name: string;
   displayNote: string | null;
@@ -56,10 +57,6 @@ interface StudentRowProps {
   scored: number;
   average: number | null;
   onToggle: (studentId: string) => void;
-  onRawChange: (key: string, raw: string) => void;
-  onCommit: (key: string, parsed: ParsedScore) => void;
-  onNavigate: (key: string, direction: HvScoreInputDirection) => void;
-  registerInput: (key: string, element: HTMLInputElement | null) => void;
 }
 
 /**
@@ -93,15 +90,17 @@ const StudentRow = React.memo(function StudentRow({
         className="flex min-h-14 w-full items-center gap-2.5 rounded-[var(--radius-md)] px-3 text-left transition-colors hover:bg-cream-100 focus-visible:ring-4 focus-visible:outline-none"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-bold text-ink-900">{name}</span>
+          <span className="block truncate text-[length:var(--text-xs)] font-bold text-ink-900">
+            {name}
+          </span>
           {displayNote || late ? (
-            <span className="block truncate text-[12px] text-ink-500">
+            <span className="block truncate text-[length:var(--text-2xs)] text-ink-500">
               {[displayNote, late ? "Đi muộn" : null].filter(Boolean).join(" · ")}
             </span>
           ) : null}
         </span>
         {average !== null ? <StatPill kind="star" value={formatAverage(average)} /> : null}
-        <span className="text-[12.5px] font-bold text-ink-500 tabular-nums">
+        <span className="text-[length:var(--text-2xs)] font-bold text-ink-500 tabular-nums">
           {scored}/{cells.length}
         </span>
         <HvIcon
@@ -119,19 +118,17 @@ const StudentRow = React.memo(function StudentRow({
         >
           {cells.map((cell) => (
             <div key={cell.key} className="flex flex-col gap-1">
-              <span className="truncate text-[12px] font-bold text-ink-500">
+              <span className="truncate text-[length:var(--text-2xs)] font-bold text-ink-500">
                 {cell.componentName}
               </span>
               {editable ? (
-                <HvScoreInput
-                  ref={(element) => registerInput(cell.key, element)}
-                  size="sm"
-                  aria-label={`Điểm ${cell.componentName} ${name}`}
-                  value={cell.raw}
-                  state={cell.state}
-                  onChange={(raw) => onRawChange(cell.key, raw)}
-                  onCommit={(parsed) => onCommit(cell.key, parsed)}
-                  onNavigate={(direction) => onNavigate(cell.key, direction)}
+                <ScoreInputCell
+                  cell={cell}
+                  studentName={name}
+                  onRawChange={onRawChange}
+                  onCommit={onCommit}
+                  onNavigate={onNavigate}
+                  registerInput={registerInput}
                 />
               ) : (
                 <span className="flex min-h-11 items-center justify-center rounded-[var(--radius-md)] bg-cream-200 text-[length:var(--text-md)] font-semibold text-ink-700 tabular-nums">
@@ -162,6 +159,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
       rosterRows,
       rosterPending,
       rosterError,
+      onRosterRetry,
       sessionLabel,
       onDirtyChange,
     },
@@ -248,7 +246,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
     return (
       <div className="flex flex-col">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <p className="text-[12px] text-ink-500">{intro}</p>
+          <p className="text-[length:var(--text-2xs)] text-ink-500">{intro}</p>
           {held && canWrite && components.length > 0 ? (
             <HvButton
               type="button"
@@ -264,7 +262,12 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
         {rosterPending || draft.isLoading ? (
           <HvStateBlock state="loading" compact title="Đang tải điểm thành phần…" />
         ) : rosterError || draft.isError ? (
-          <HvStateBlock state="error" compact title="Không tải được điểm thành phần." />
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được điểm thành phần."
+            onRetry={rosterError ? onRosterRetry : draft.reload}
+          />
         ) : (
           <div className="flex max-h-[min(60dvh,520px)] flex-col overflow-y-auto">
             <ul aria-label="Học sinh" className="flex flex-col gap-1.5">
@@ -294,7 +297,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
             </ul>
             {absentRows.length > 0 ? (
               <details className="mt-2">
-                <summary className="flex min-h-11 cursor-pointer items-center rounded-[var(--radius-md)] px-3 text-[13px] font-bold text-ink-500 hover:bg-cream-100">
+                <summary className="flex min-h-11 cursor-pointer items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-xs)] font-bold text-ink-500 hover:bg-cream-100">
                   Vắng ({absentRows.length})
                 </summary>
                 <ul className="flex flex-col gap-1 px-3 pb-2">
@@ -307,12 +310,12 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
                         key={row.student_id}
                         className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5"
                       >
-                        <span className="text-[13.5px] font-bold text-ink-700">
+                        <span className="text-[length:var(--text-xs)] font-bold text-ink-700">
                           {row.student_name}
                         </span>
                         <span
                           className={cn(
-                            "rounded-full px-2.5 py-[3px] text-[12px] font-extrabold",
+                            "rounded-full px-2.5 py-[3px] text-[length:var(--text-2xs)] font-extrabold",
                             row.status === "excused"
                               ? "bg-sky-50 text-sky-600"
                               : "bg-coral-100 text-coral-600",
@@ -321,7 +324,7 @@ export const ScoreEntryByStudent = React.forwardRef<ScoreEntryHandle, ScoreEntry
                           {row.status === "excused" ? "Có phép" : "Vắng"}
                         </span>
                         {stored.length > 0 ? (
-                          <span className="basis-full text-[12.5px] text-ink-500 tabular-nums">
+                          <span className="basis-full text-[length:var(--text-2xs)] text-ink-500 tabular-nums">
                             {stored
                               .map((c) => `${c.componentName} ${formatScore(c.value)}`)
                               .join(" · ")}

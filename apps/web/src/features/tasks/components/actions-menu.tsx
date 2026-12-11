@@ -21,7 +21,7 @@ export interface ActionsMenuProps {
 }
 
 const itemClassName =
-  "min-h-10 gap-2 rounded-[9px] px-2.5 font-body text-[13.5px] font-bold text-ink-700 focus:bg-cream-100 focus:text-ink-900";
+  "min-h-10 gap-2 rounded-[var(--radius-xs)] px-2.5 font-body text-[length:var(--text-xs)] font-bold text-ink-700 focus:bg-cream-100 focus:text-ink-900";
 
 /**
  * The pointer-free way to change column (drag-and-drop and the lib's `[`/`]`
@@ -63,11 +63,11 @@ export function ActionsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="min-w-[180px] rounded-[14px] border-[1.5px] border-line-200 p-1.5 shadow-lg"
+        className="min-w-[180px] rounded-[var(--radius-sm)] border-[1.5px] border-line-200 p-1.5 shadow-lg"
       >
         {targets.length > 0 ? (
           <>
-            <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 font-display text-[11px] font-extrabold uppercase tracking-[0.06em] text-ink-500">
+            <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 font-display text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.06em] text-ink-500">
               Chuyển tới
             </DropdownMenuLabel>
             {targets.map((column) => (

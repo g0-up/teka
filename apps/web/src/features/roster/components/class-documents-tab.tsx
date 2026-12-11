@@ -27,7 +27,7 @@ export function ClassDocumentsTab({ klass }: ClassDocumentsTabProps) {
     <div className="flex flex-col gap-3">
       {program.data ? (
         <div className="flex items-center justify-end gap-2">
-          <span id={switchLabelId} className="text-[13px] font-bold text-ink-700">
+          <span id={switchLabelId} className="text-[length:var(--text-xs)] font-bold text-ink-700">
             Hiện tất cả
           </span>
           <button
@@ -65,13 +65,16 @@ export function ClassDocumentsTab({ klass }: ClassDocumentsTabProps) {
                 ? lesson.materials
                 : lesson.materials.filter((material) => material.shared_with_students);
               return materials.length === 0 ? (
-                <p className="text-[13px] text-ink-500">
+                <p className="text-[length:var(--text-xs)] text-ink-500">
                   {showAll ? "Chưa gắn tài liệu" : "Chưa có tài liệu chia sẻ với học sinh"}
                 </p>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {materials.map((material) => (
-                    <li key={material.id} className="flex flex-wrap items-center gap-2 text-[14px]">
+                    <li
+                      key={material.id}
+                      className="flex flex-wrap items-center gap-2 text-[length:var(--text-body-sm)]"
+                    >
                       {material.url ? (
                         <a
                           href={material.url}
@@ -84,7 +87,7 @@ export function ClassDocumentsTab({ klass }: ClassDocumentsTabProps) {
                       ) : (
                         <span className="font-bold text-ink-900">{material.title}</span>
                       )}
-                      <span className="text-[13px] text-ink-500">
+                      <span className="text-[length:var(--text-xs)] text-ink-500">
                         {materialKindLabel[material.kind]}
                       </span>
                       {showAll && material.shared_with_students ? (

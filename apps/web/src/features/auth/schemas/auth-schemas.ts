@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-/**
- * Matches the API's `vnPhonePattern`
- * (`apps/api/internal/shared/validation/validation.go`) exactly — a local
- * `0…` or E.164 `+84…` prefix followed by a mobile carrier digit
- * (3/5/7/8/9) and 8 more digits. Kept in lockstep with the server so the
- * client never accepts a number the API would reject.
- */
-const vnPhonePattern = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
+import { vnPhonePattern } from "@/lib/forms/zod-helpers";
 
 /** Normalizes a local `0…` Vietnamese number to the E.164 form the API stores and expects on the wire. */
 export function normalizePhone(phone: string): string {

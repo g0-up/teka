@@ -52,13 +52,13 @@ export function ScheduleRowsEditor({
         return (
           <li
             key={index}
-            className="rounded-[16px] border-2 border-line-100 bg-cream-50 p-3"
+            className="rounded-[var(--radius-md)] border-2 border-line-100 bg-cream-50 p-3"
             data-invalid={error ? true : undefined}
           >
             <div className="flex flex-wrap items-center gap-2.5">
               <span
                 aria-hidden
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[12.5px] font-extrabold text-sky-600"
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[length:var(--text-2xs)] font-extrabold text-sky-600"
               >
                 {number}
               </span>
@@ -98,14 +98,14 @@ export function ScheduleRowsEditor({
                     })
                   }
                 />
-                <span className="text-[13px] font-bold text-ink-500">phút</span>
+                <span className="text-[length:var(--text-xs)] font-bold text-ink-500">phút</span>
               </div>
-              <span className="min-w-0 flex-1 text-[13px] font-bold text-ink-500">
+              <span className="min-w-0 flex-1 text-[length:var(--text-xs)] font-bold text-ink-500">
                 {scheduleRowSummary(row)}
               </span>
               <button
                 type="button"
-                aria-label={`Xóa lịch ${number}`}
+                aria-label={`Xoá lịch ${number}`}
                 onClick={() => onChange(value.filter((_, at) => at !== index))}
                 className="inline-flex size-9 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-coral-100 hover:text-coral-500"
               >
@@ -116,7 +116,7 @@ export function ScheduleRowsEditor({
               <p
                 id={errorId}
                 role="alert"
-                className="mt-1.5 text-[12.5px] font-bold text-coral-500"
+                className="mt-1.5 text-[length:var(--text-2xs)] font-bold text-coral-600"
               >
                 {error.message}
               </p>

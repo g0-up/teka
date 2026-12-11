@@ -44,8 +44,10 @@ export function ContactCollectionRow({
           className="flex flex-1 items-center gap-3 text-left"
         >
           <div>
-            <p className="font-display text-[15px] font-bold text-ink-900">{row.full_name}</p>
-            <p className="text-[13px] text-ink-500">
+            <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+              {row.full_name}
+            </p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">
               {row.student_count} con
               {row.phone ? ` · ${formatPhoneLocal(row.phone)}` : ""}
             </p>
@@ -53,7 +55,7 @@ export function ContactCollectionRow({
         </button>
         <StatusPill status={row.payment_status} />
       </div>
-      <div className="flex flex-wrap items-center gap-4 text-[14px]">
+      <div className="flex flex-wrap items-center gap-4 text-[length:var(--text-body-sm)]">
         <span className="text-ink-500">
           Phải thu{" "}
           <strong className="font-display text-ink-900">{formatMoney(row.total_due)}</strong>
@@ -70,7 +72,10 @@ export function ContactCollectionRow({
       {expanded ? (
         <div className="flex flex-col gap-2 border-t border-line-200 pt-3">
           {row.invoices.map((invoice) => (
-            <div key={invoice.invoice_id} className="flex items-center justify-between text-[13px]">
+            <div
+              key={invoice.invoice_id}
+              className="flex items-center justify-between text-[length:var(--text-xs)]"
+            >
               <span className="text-ink-700">{invoice.student_name}</span>
               <span className="text-ink-500">
                 {formatMoney(invoice.paid_amount)} / {formatMoney(invoice.total_due)}

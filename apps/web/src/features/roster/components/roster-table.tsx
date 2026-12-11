@@ -1,19 +1,13 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvCard, HvTableScroll } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { cn, formatPhoneLocal } from "@/lib/utils";
 
 import type { Student } from "../schemas/roster-schemas";
 
-/**
- * Prototype header band — cream-200 background, 12px/800 ink-500 uppercase.
- * Sticky against the card's inner scroll container so the header stays
- * pinned while rows scroll beneath it.
- */
-const tableHeadCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-
-const tableCellClassName = "border-t border-line-100 px-[18px] py-[11px]";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 interface RosterTableProps {
   /**
@@ -49,12 +43,14 @@ export function RosterTable({
   onEdit,
   onAnonymize,
 }: RosterTableProps) {
+  // Detail pages return here with the list's filters intact.
+  const backState = useBackState();
   const isUnenrolled = variant === "unenrolled";
   const showEnrollmentColumns = variant !== "all";
 
   function contactName(student: Student, className: string) {
     return canOpenContact ? (
-      <Link to={`/contacts/${student.contact_id}`} className={className}>
+      <Link to={`/contacts/${student.contact_id}`} state={backState} className={className}>
         {student.contact_name}
       </Link>
     ) : (
@@ -90,7 +86,8 @@ export function RosterTable({
             <div className="flex items-center justify-between">
               <Link
                 to={`/students/${student.id}`}
-                className="font-display text-[15px] font-bold text-ink-900"
+                state={backState}
+                className="font-display text-[length:var(--text-sm)] font-bold text-ink-900"
               >
                 {student.full_name}
               </Link>
@@ -99,11 +96,11 @@ export function RosterTable({
               ) : null}
             </div>
             {isUnenrolled ? <HvBadge variant="warning">Chưa vào lớp nào</HvBadge> : null}
-            {contactName(student, "text-[13px] text-ink-500")}
+            {contactName(student, "text-[length:var(--text-xs)] text-ink-500")}
             {student.contact_phone ? (
               <a
                 href={`tel:${student.contact_phone}`}
-                className="inline-flex min-h-6 items-center self-start text-[13px] text-mint-600"
+                className="inline-flex min-h-6 items-center self-start text-[length:var(--text-xs)] text-mint-600"
               >
                 {formatPhoneLocal(student.contact_phone)}
               </a>
@@ -118,9 +115,9 @@ export function RosterTable({
           header row sticky inside it, so long rosters scroll within the
           card while the document keeps its own scroll for the rest of the
           page and the footer. */}
-      <div className="hidden flex-col overflow-hidden rounded-[20px] bg-white shadow-soft-md sm:flex">
+      <HvCard padding="none" className="hidden flex-col sm:flex">
         <HvTableScroll aria-label="Bảng danh sách học sinh" className="max-h-[62vh] overflow-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+          <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
             {/* Prototype grid 2fr 2fr 1.1fr 1fr 1.6fr as column ratios; the
                 center-wide list drops the two enrollment columns. */}
             {showEnrollmentColumns ? (
@@ -140,15 +137,15 @@ export function RosterTable({
             )}
             <thead>
               <tr>
-                <th className={tableHeadCellClassName}>Học sinh</th>
-                <th className={tableHeadCellClassName}>Người liên hệ</th>
+                <th className={headCell}>Học sinh</th>
+                <th className={headCell}>Người liên hệ</th>
                 {showEnrollmentColumns ? (
                   <>
-                    <th className={tableHeadCellClassName}>Nhập học</th>
-                    <th className={tableHeadCellClassName}>Buổi T{monthNumber}</th>
+                    <th className={headCell}>Nhập học</th>
+                    <th className={headCell}>Buổi T{monthNumber}</th>
                   </>
                 ) : null}
-                <th className={tableHeadCellClassName}>
+                <th className={headCell}>
                   {/* Visually empty per the prototype, but the cells hold the
                       display-note badge too, so the accessible name must
                       cover both. */}
@@ -159,20 +156,21 @@ export function RosterTable({
             <tbody>
               {students.map((student) => (
                 <tr key={student.id}>
-                  <td className={tableCellClassName}>
+                  <td className={bodyCell}>
                     <Link
                       to={`/students/${student.id}`}
+                      state={backState}
                       className="font-extrabold text-ink-900 hover:text-mint-600"
                     >
                       {student.full_name}
                     </Link>
                   </td>
-                  <td className={tableCellClassName}>
+                  <td className={bodyCell}>
                     {contactName(student, "block font-bold hover:text-mint-600")}
                     {student.contact_phone ? (
                       <a
                         href={`tel:${student.contact_phone}`}
-                        className="inline-flex min-h-6 items-center text-[12.5px] text-ink-500 hover:text-mint-600"
+                        className="inline-flex min-h-6 items-center text-[length:var(--text-2xs)] text-ink-500 hover:text-mint-600"
                       >
                         {formatPhoneLocal(student.contact_phone)}
                       </a>
@@ -180,15 +178,13 @@ export function RosterTable({
                   </td>
                   {showEnrollmentColumns ? (
                     <>
-                      <td className={cn(tableCellClassName, "text-ink-500")}>
+                      <td className={cn(bodyCell, "text-ink-500")}>
                         {enrollmentStartLabel(student.id)}
                       </td>
-                      <td className={cn(tableCellClassName, "font-bold")}>
-                        {monthSessionCount(student.id)}
-                      </td>
+                      <td className={cn(bodyCell, "font-bold")}>{monthSessionCount(student.id)}</td>
                     </>
                   ) : null}
-                  <td className={tableCellClassName}>
+                  <td className={bodyCell}>
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       {student.display_note ? (
                         <HvBadge variant="info">{student.display_note}</HvBadge>
@@ -206,7 +202,7 @@ export function RosterTable({
             </tbody>
           </table>
         </HvTableScroll>
-      </div>
+      </HvCard>
     </>
   );
 }

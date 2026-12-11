@@ -197,6 +197,23 @@ describe("Zalo card on the contact detail page", () => {
     });
   });
 
+  it("closes the unlink confirmation on Esc without unmapping", async () => {
+    mockZaloStatus({ linked: true, status: "linked", display_name: "Cô Lan" });
+    mapStoredContact(friendMeLan);
+    const user = userEvent.setup();
+    renderContactDetail();
+
+    await user.click(await screen.findByRole("button", { name: "Bỏ liên kết" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Huỷ" })).toBeEnabled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(
+      getRosterStore().contacts.find((item) => item.id === contactSingleChild.id)?.zalo_user_id,
+    ).toBe(friendMeLan.user_id);
+  });
+
   it("surfaces a failed unmap instead of failing silently", async () => {
     mockZaloStatus({ linked: true, status: "linked", display_name: "Cô Lan" });
     mapStoredContact(friendMeLan);
@@ -239,7 +256,7 @@ describe("Zalo card on the contact detail page", () => {
     const user = userEvent.setup();
     renderContactDetail();
 
-    await screen.findByText("Không tải được trạng thái Zalo.");
+    await screen.findByText("Không tải được trạng thái Zalo");
     expect(screen.queryByRole("link", { name: "Kết nối Zalo trước" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Thử lại" }));

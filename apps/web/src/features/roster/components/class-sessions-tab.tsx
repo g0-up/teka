@@ -3,22 +3,23 @@ import { Link } from "react-router";
 
 import {
   HvBadge,
-  type HvBadgeVariant,
+  HvCard,
   HvNotice,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
+  type HvBadgeVariant,
 } from "@/components/hv";
 import { listClassSessions, sessionsKeys, type Session } from "@/features/sessions";
-import { cn } from "@/lib/utils";
+import { addDaysIso, cn } from "@/lib/utils";
 
 import { useClassProgram, useClassProgramLessons } from "../hooks/use-class-program";
-import { addDays, isScheduledSession, OPEN_ENDED_HORIZON_DAYS } from "../lib/class-sessions";
+import { isScheduledSession, OPEN_ENDED_HORIZON_DAYS } from "../lib/class-sessions";
 import { formatFullDate, formatWeekday } from "../lib/roster-format";
 import type { Class } from "../schemas/roster-schemas";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px]";
+const headCell = hvTableClasses.headCell({ sticky: true });
+const bodyCell = hvTableClasses.cell();
 
 const statusLabel: Record<Session["status"], string> = {
   planned: "Sắp diễn ra",
@@ -50,7 +51,7 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
   const lessons = useClassProgramLessons(klass.id, Boolean(program.data));
   const window = {
     from: klass.start_date,
-    to: klass.end_date ?? addDays(today, OPEN_ENDED_HORIZON_DAYS),
+    to: klass.end_date ?? addDaysIso(today, OPEN_ENDED_HORIZON_DAYS),
     readonly: true,
   };
   const result = useQuery({
@@ -92,19 +93,19 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-[16px] font-bold text-ink-900">
+        <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
           Buổi học ({sessions.length})
         </h2>
         <div className="flex flex-wrap items-center gap-3">
           <Link
             to={`/classbook?class_id=${klass.id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Sổ đầu bài
           </Link>
           <Link
             to={`/sessions?class_id=${klass.id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Điểm danh
           </Link>
@@ -122,62 +123,64 @@ export function ClassSessionsTab({ klass, today }: ClassSessionsTabProps) {
       {isPending ? (
         <HvStateBlock state="loading" title="Đang tải buổi học" />
       ) : isError ? (
-        <HvStateBlock state="error" title="Không tải được buổi học" />
+        <HvStateBlock
+          state="error"
+          title="Không tải được buổi học"
+          description="Kiểm tra kết nối rồi thử lại."
+          onRetry={() => void result.refetch()}
+        />
       ) : sessions.length === 0 ? (
         <HvStateBlock
           state="empty"
           title="Chưa có buổi học. Áp dụng chương trình mẫu để sinh danh sách buổi theo lịch hàng tuần."
         />
       ) : (
-        <HvTableScroll
-          aria-label="Bảng buổi học của lớp"
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-        >
-          <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
-            <thead>
-              <tr>
-                <th className={headCellClassName}>Ngày</th>
-                <th className={headCellClassName}>Giờ</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>Học viên</th>
-                <th className={headCellClassName}>Buổi mẫu</th>
-                <th className={headCellClassName}>Nguồn</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((session) => {
-                const weekday = new Date(`${session.session_date}T00:00:00Z`).getUTCDay();
-                return (
-                  <tr key={session.id}>
-                    <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                      {formatWeekday(weekday)} · {formatFullDate(session.session_date)}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {session.start_time ?? "—"}
-                    </td>
-                    <td className={cellClassName}>
-                      <HvBadge variant={statusVariant[session.status]} size="sm" dot>
-                        {statusLabel[session.status]}
-                      </HvBadge>
-                      {session.cancel_reason ? (
-                        <span className="ml-2 text-[13px] text-ink-500">
-                          {session.cancel_reason}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>{session.student_count}</td>
-                    <td className={cn(cellClassName, "text-ink-700")}>
-                      {lessonTitleBySession.get(session.id) ?? "—"}
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {isScheduledSession(session, klass.schedules) ? "Lịch tuần" : "Thêm tay"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </HvTableScroll>
+        <HvCard variant="flat" padding="none">
+          <HvTableScroll aria-label="Bảng buổi học của lớp">
+            <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
+              <thead>
+                <tr>
+                  <th className={headCell}>Ngày</th>
+                  <th className={headCell}>Giờ</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>Học viên</th>
+                  <th className={headCell}>Buổi mẫu</th>
+                  <th className={headCell}>Nguồn</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((session) => {
+                  const weekday = new Date(`${session.session_date}T00:00:00Z`).getUTCDay();
+                  return (
+                    <tr key={session.id}>
+                      <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                        {formatWeekday(weekday)} · {formatFullDate(session.session_date)}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>{session.start_time ?? "—"}</td>
+                      <td className={bodyCell}>
+                        <HvBadge variant={statusVariant[session.status]} size="sm" dot>
+                          {statusLabel[session.status]}
+                        </HvBadge>
+                        {session.cancel_reason ? (
+                          <span className="ml-2 text-[length:var(--text-xs)] text-ink-500">
+                            {session.cancel_reason}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>{session.student_count}</td>
+                      <td className={cn(bodyCell, "text-ink-700")}>
+                        {lessonTitleBySession.get(session.id) ?? "—"}
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>
+                        {isScheduledSession(session, klass.schedules) ? "Lịch tuần" : "Thêm tay"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
     </div>
   );

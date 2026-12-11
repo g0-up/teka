@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { blankToNull, optionalText } from "@/lib/forms/zod-helpers";
+
 /**
  * Upper bound on lessons in one template version. Mirrors the API's
  * `teaching.MaxCurriculumLessons` (100): a class program can only apply a
@@ -121,8 +123,6 @@ export interface LessonInput {
 /** Stricter than `classcode.Valid` (`apps/api/internal/shared/classcode`): the server also allows a leading `-`; both upper-case before checking. */
 const templateCodePattern = /^[A-Z0-9][A-Z0-9-]*$/;
 
-export const optionalText = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký tự`);
-
 /** Form state for the template dialog; empty optional fields travel as `null` (see `toTemplateInput`). */
 export const templateFormSchema = z.object({
   code: z
@@ -143,10 +143,6 @@ export const templateFormSchema = z.object({
 });
 export type TemplateFormInput = z.input<typeof templateFormSchema>;
 export type TemplateFormValues = z.output<typeof templateFormSchema>;
-
-function blankToNull(value: string): string | null {
-  return value === "" ? null : value;
-}
 
 export function toTemplateInput(values: TemplateFormValues): TemplateInput {
   return {

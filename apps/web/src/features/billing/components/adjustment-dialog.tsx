@@ -5,8 +5,9 @@ import { useForm, useWatch } from "react-hook-form";
 import { HvButton, HvModal } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { cn, formatMoney } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
 
 import { useCreateAdjustment } from "../hooks/use-billing";
 import {
@@ -14,17 +15,6 @@ import {
   type AdjustmentInput,
   type ReviewRow,
 } from "../schemas/billing-schemas";
-
-/**
- * No shared `Textarea` primitive exists yet (`apps/web/src/components/ui`
- * only has single-line `Input`), so the reason field reuses `Input`'s token
- * classes on a raw `<textarea>`, following `CancelSessionDialog`'s pattern.
- */
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
 
 export interface AdjustmentDialogProps {
   open: boolean;
@@ -108,7 +98,7 @@ export function AdjustmentDialog({
       {row ? (
         <form id="adjustment-dialog-form" onSubmit={(event) => void onSubmit(event)} noValidate>
           <FieldGroup>
-            <p className="text-[13px] text-ink-500">{row.student_name}</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">{row.student_name}</p>
             <Field data-invalid={Boolean(errors.amount)}>
               <FieldLabel htmlFor="adjustment-amount">Số tiền điều chỉnh (đồng)</FieldLabel>
               <Input
@@ -131,7 +121,7 @@ export function AdjustmentDialog({
               />
               <FieldError errors={[errors.reason]} />
             </Field>
-            <p className="text-[14px] text-ink-700">
+            <p className="text-[length:var(--text-body-sm)] text-ink-700">
               Tổng mới: <span className="font-display font-bold">{formatMoney(newTotal)}</span>
             </p>
             <FieldError errors={[errors.root]} />

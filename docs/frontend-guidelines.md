@@ -63,16 +63,37 @@ lint exceptions for that folder live in `eslint.config.js`.
 `components/hv/` is the app's design system, exported from its `index.ts`.
 Feature UI reaches for these before raw shadcn or one-off markup:
 
-- Layout and feedback: `HvCard`, `HvModal` (`size` md/lg/xl; every size is a
+- Page header: `HvPageHeader` renders the page's single `h1` (`level` "page"
+  26px for top-level routes, "detail" 22px for a record page) with optional
+  `description`, inline `meta` badges, an `actions` slot that wraps under the
+  title, and a `back` link. The back link returns to `location.state.from`
+  when the opening link passed an in-app path there (so list filters
+  survive), otherwise to `back.to`; omit `back.to` when the user cannot open
+  the parent page.
+- Layout and feedback: `HvCard` (`as` picks the element, e.g. `section` or
+  `li`; `padding="none"` for an edge-to-edge table: it clips with
+  `overflow-clip`, never `overflow-hidden`, so a `sticky` bar inside keeps
+  sticking, and adds `min-w-0` so a wide table scrolls inside the card instead
+  of stretching a flex parent), `HvModal` (`size` md/lg/xl; every size is a
   bottom sheet below `sm`; `stickyFooter` opts md/lg into the same fixed
   header/footer + scrolling body layout "xl" always uses, for a form whose
   footer must stay reachable while the body grows, e.g. the task detail
-  modal), `HvConfirmDialog` for single-action confirmations,
+  modal), `HvConfirmDialog` for single-action confirmations (`pending`
+  locks both actions and dismissal; `confirmDisabled` blocks only confirm),
   `HvNotice` (`tone` info/warning/danger; danger defaults to `role="alert"`),
   `HvStateBlock` for the loading/empty/error trio instead of hand-written
-  "Đang tải…" text, `hvToast` for transient results.
-- Controls: `HvButton` (all sizes keep a 44px hit area), `HvSegmented`
-  (segmented radio group, or `variant="tabs"` with real tab semantics),
+  "Đang tải…" text (load errors pass `onRetry` for the standard "Thử lại"
+  button instead of building one in `action`), `hvToast` for transient results.
+- Controls: `HvButton` (`sm` and up keep a 44px hit area; `xs` is 32px and
+  only for actions inside table rows or dense lists, usually with
+  `variant="outline"`, the unfilled bordered action, or `"danger-outline"`
+  for a destructive row action; keep at most one filled button per area; the
+  rendered variant is exposed as `data-hv-variant`, which a `Link` styled with
+  `hvButtonVariants` does not carry), `HvSegmented`
+  (segmented radio group, or `variant="tabs"` with real tab semantics, paired
+  with one `HvTabPanel` sharing its `idBase` so `aria-controls` points at a
+  real panel), `HvChip` (a toggle pill, or a radio item inside a
+  `role="radiogroup"`),
   `HvScoreInput` + `parseScoreInput` for score cells (`type="text"
 inputmode="decimal"`, accepts "7,5", exposes `data-state`
   idle/dirty/saved/invalid), `HvSelect` (the select-style dropdown: a `combobox`
@@ -80,10 +101,14 @@ inputmode="decimal"`, accepts "7,5", exposes `data-state`
   sheet below, a filter box once the list passes `searchThreshold`; read the
   value from the trigger text or `data-value`, width comes from the consumer's
   `className`), `HvBadge`, `HvIcon`.
+- Choosing a picker: a short fixed set of options (status, view mode, period)
+  uses `HvSegmented`; a list that comes from data and can grow (classes,
+  students, courses) uses `HvSelect`, for classes through
+  `ClassPickerSelect`.
 - `hvButtonVariants` (from `components/hv/hv-button-variants.ts`, re-exported
   by the index): the button classes as a function. A `<Link>` that must look
   like a button uses `className={hvButtonVariants({ variant, size })}` instead
-  of copying class strings, so it keeps the same colors, 44px hit area, and
+  of copying class strings, so it keeps the same colors, hit area, and
   contrast guarantees as `HvButton`.
 - `HvTableScroll`: every table (or any row that can outgrow a phone) sits
   inside one. It is the horizontal scroll box (`role="region"`, required
@@ -92,9 +117,71 @@ inputmode="decimal"`, accepts "7,5", exposes `data-state`
   positioned nodes escape to the page and widen it at 320–375px. Empty states
   render `HvStateBlock` in place of the table, not inside a wide one.
   `HvSegmented` scrolls its own options instead of wrapping for the same reason.
+- `hvTableClasses.headCell({ density, sticky })` / `.cell({ density })`: the
+  shared cell classes for those raw tables. `density` "comfortable" (18px cell
+  padding, the default) or "compact" (tight columns, outer edges padded);
+  `sticky` pins the header row in a height-capped scroll box.
 
 New shared primitives belong here, with a test under `components/hv/__tests__`;
 feature-specific composition stays in the feature folder.
+
+**Shared helpers** outside the kit, reached for before writing another copy:
+
+- `apiErrorMessage(error, fallback)` (`lib/api/errors.ts`): the server's
+  wording for a failed mutation (toast, form error), `fallback` otherwise.
+- `localTodayIso` / `localIsoDate` (`lib/utils/dates.ts`): today and a `Date`
+  on the user's local calendar; never `toISOString()` for "today", which is the
+  UTC day. Only arithmetic on DATE strings (`addDaysIso`, `shiftMonth`) runs
+  in UTC.
+- `lib/forms/zod-helpers.ts`: `vnPhonePattern`, `optionalText`,
+  `blankToNull` for form schemas.
+- `MoneyInput` (`components/shared/money-input.tsx`): whole-đồng input with
+  thousands separators and a `formatMoney` preview; prices render through
+  `formatMoney` ("150.000 ₫").
+- `FormDialogFooter` (`components/shared/form-dialog-footer.tsx`): the
+  cancel/submit footer of a create-or-edit dialog.
+- `textareaClassName` (`lib/forms/textarea-class.ts`): the multi-line twin of
+  `Input`.
+
+## Type and radius scale
+
+Font sizes and radii come from the tokens in `src/styles/tokens/`
+(`typography.css`, `effects.css`), written as
+`text-[length:var(--text-…)]` and `rounded-[var(--radius-…)]`. ESLint
+(`scaleGuard` in `eslint.config.js`) rejects a literal size or radius in
+px, rem or em (`text-[13px]`, `text-[length:14px]`, `rounded-tl-[6px]`)
+under `src/features`, `src/components/hv` and `src/components/shared`; pick
+the nearest step instead of a new value. Titles are the exception: any card
+or section title takes `--text-md`, even one that used to be 19px.
+
+| Token | Size | Use |
+|---|---|---|
+| `--text-2xs` | 12px | Captions, chip and table-header labels |
+| `--text-xs` | 13px | Secondary text, meta lines, small controls |
+| `--text-body-sm` | 14px | Body text in tables, cards and controls |
+| `--text-sm` | 15px | Body text in dialogs and forms |
+| `--text-md` | 17px | Card and section titles |
+| `--text-lg` / `--text-xl` | 20 / 24px | Larger headings |
+| `--text-h1-detail` / `--text-h1-page` | 22 / 26px | `HvPageHeader` levels |
+| `--text-display-sm` / `--text-display-md` | 22 / 26px | Money totals, dashboard figures |
+
+| Token | Radius | Use |
+|---|---|---|
+| `--radius-xs` | 8px | `xs` buttons, `kbd`, tight inner boxes |
+| `--radius-sm` | 12px | List rows, menu options, inner panels |
+| `--radius-control` | 14px | Text fields and select triggers (matches `Input`) |
+| `--radius-md` | 16px | Buttons, popovers |
+| `--radius-lg` / `--radius-xl` | 20 / 24px | Cards and modals |
+| `--radius-pill` | 999px | Pills and avatars |
+
+`components/ui/` is generated shadcn code and keeps its own literals;
+`textareaClassName` copies `Input`'s type size for the same reason.
+
+Tailwind's own `text-xs` … `text-5xl` read the same variables, and the
+project's `:root` values win over Tailwind's defaults: `text-xs` renders 13px,
+`text-sm` 15px. Tailwind's `rounded-*` do not (`@theme inline` bakes in
+`calc(var(--radius) * …)`, so `rounded-xl` is 28px, not `--radius-xl`). Use
+the token form above so the size reads from the table.
 
 ## Color and contrast
 
@@ -106,7 +193,8 @@ Tokens live in `src/styles/tokens/colors.css`. Text must reach WCAG AA
 | `ink-900` / `--text-on-brand` | `mint-400` · `sky-300` · `coral-400` · `sun-400` | 6.1 · 6.67 · 4.84 · 7.99 | Text on brand pastel fills (buttons, chips, avatars) |
 | `ink-900` | `cream-100` | 11.52 | Headings |
 | `ink-500` | `white` · `cream-100` · `cream-200` · `cream-300` | 5.69 · 5.3 · 4.95 · 4.57 | Secondary text, table headers, neutral chips |
-| `mint-600` (#24775c) | `cream-100` · `white` | 5.06 · 5.43 | Links and accented text |
+| `ink-700` | `white` · `cream-100` · `cream-200` | 10.76 · 10.02 · 9.36 | Body text, `outline` button labels |
+| `mint-600` (#24775c) | `cream-100` · `white` · `cream-200` | 5.06 · 5.43 · 4.72 | Links and accented text, `outline` button hover |
 | `coral-600` | `coral-100` | 5.04 | Danger text on danger-soft panels |
 | `sun-600` (#8f6000) | `sun-100` · `white` | 4.99 · 5.47 | Warning text and chips |
 | `sky-500` (#29739a) | `sky-50` · `white` | 4.72 · 5.23 | Info text and chips |
@@ -123,8 +211,9 @@ Rules:
 - A link styled as a button takes `hvButtonVariants(...)` (see hv kit) rather
   than hand-copied classes.
 - `src/styles/tokens/__tests__/contrast.test.ts` locks these pairs and every
-  `HvButton` variant against the real `colors.css`. Adding a token or a new
-  text/surface pairing means adding the pair there first.
+  `HvButton` variant (resting and hover text, on every surface an unfilled
+  variant sits on) against the real `colors.css`. Adding a token, a button
+  variant, or a new text/surface pairing means adding the pair there first.
 
 ## Server/client state split
 
@@ -153,6 +242,11 @@ interceptors attach the bearer token, run a single-flight refresh on 401, and
 normalize every failure to `ApiError { code, message, status, fields }` —
 `NETWORK_ERROR` with `status: null` when the server is unreachable. UI code
 matches on `error.code`; it never inspects raw axios errors.
+
+Load-error states show fixed Vietnamese copy chosen by `error.status` /
+`error.code` (a 404 gets its own not-found text), never the API's `message`;
+only mutation feedback may show the server's wording, through
+`apiErrorMessage`.
 
 Environment access goes through `lib/config/env.ts` (zod-validated,
 fail-fast). `VITE_*` variables are embedded in the bundle and must never hold
@@ -219,8 +313,9 @@ field-level API validation errors from `ApiError.fields`.
 ## Accessibility baseline
 
 Radix primitives for interactive components, `eslint-plugin-jsx-a11y` in CI,
-a skip link in the root layout, `aria-label` on icon-only buttons, and both
-color schemes (class-based dark mode via the theme provider).
+a skip link in the root layout, and `aria-label` on icon-only buttons. Light
+theme only: the theme provider pins `light` and the app declares
+`color-scheme: light`, so an OS set to dark still gets the light kit.
 
 **Page structure.** Every route renders exactly one `h1`; layouts and cards
 never add their own. Every route declares its tab title next to its
@@ -342,6 +437,13 @@ target-size):
 - Does a screen show one primary action, or a wall of same-colored buttons?
 - Is there a new public surface that needs `X-Robots-Tag`, or an HTML
   response served outside nginx?
+- Is "Huỷ" / "Xoá" spelled that way (not "Hủy" / "Xóa")?
+- Is there at most one filled button per area, with permission gates
+  unchanged?
+- Does a load error offer "Thử lại" (except a 404)?
+- Does a back link keep the list's filters and respect the user's
+  permissions?
+- Are font sizes and radii tokens, not literal px?
 
 ## Verification
 

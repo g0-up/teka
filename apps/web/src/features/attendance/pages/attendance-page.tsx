@@ -7,7 +7,7 @@ import {
   type BlockerFunction,
 } from "react-router";
 
-import { HvButton, HvModal, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import { useSession } from "@/features/sessions";
@@ -77,12 +77,12 @@ function PanelHeader({
   subtitle?: string;
 }) {
   return (
-    <div className="rounded-t-[28px] bg-mint-400 px-5 py-4 text-on-brand">
-      <p className="font-display text-[19px] font-bold">
+    <div className="rounded-t-[var(--radius-xl)] bg-mint-400 px-5 py-4 text-on-brand">
+      <p className="font-display text-[length:var(--text-md)] font-bold">
         {session.class_name} — {formatSessionDate(session.session_date)}
         {session.start_time ? ` · ${session.start_time}` : ""}
       </p>
-      {subtitle ? <p className="text-[13px] opacity-90">{subtitle}</p> : null}
+      {subtitle ? <p className="text-[length:var(--text-xs)] opacity-90">{subtitle}</p> : null}
     </div>
   );
 }
@@ -101,11 +101,17 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   // Back on the list, the class choice and class filters from the query string survive.
   const location = useLocation();
 
-  const { data: session, isPending: sessionPending, isError: sessionError } = useSession(sessionId);
+  const {
+    data: session,
+    isPending: sessionPending,
+    isError: sessionError,
+    refetch: refetchSession,
+  } = useSession(sessionId);
   const {
     data: roster,
     isPending: rosterPending,
     isError: rosterError,
+    refetch: refetchRoster,
   } = useSessionRoster(sessionId);
   const { data: period } = usePeriodForDate(session?.session_date);
   const saveMutation = useSaveAttendance(sessionId ?? "");
@@ -242,28 +248,36 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   }
 
   if (sessionPending || rosterPending) {
-    return <p className="p-4 text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải buổi học…" />;
   }
 
   if (sessionError || rosterError || !session || !roster) {
     return (
-      <p className="p-4 text-[14px] font-semibold text-coral-600">Không tải được buổi học này.</p>
+      <HvStateBlock
+        state="error"
+        title="Không tải được buổi học này"
+        description="Kiểm tra kết nối rồi thử lại."
+        onRetry={() => {
+          if (sessionError) void refetchSession();
+          if (rosterError) void refetchRoster();
+        }}
+      />
     );
   }
 
   if (session.status === "cancelled") {
     return (
-      <div className="flex flex-col rounded-[28px] bg-white shadow-soft-lg">
+      <HvCard padding="none" className="flex flex-col">
         <PanelHeader session={session} />
-        <div className="flex flex-col items-center gap-1 px-5 py-[26px] text-center text-[14.5px] text-ink-500">
-          <span aria-hidden className="text-[30px]">
+        <div className="flex flex-col items-center gap-1 px-5 py-[26px] text-center text-[length:var(--text-body-sm)] text-ink-500">
+          <span aria-hidden className="text-[length:var(--text-2xl)]">
             🚫
           </span>
           <p className="font-bold text-ink-900">Buổi học đã huỷ</p>
           {session.cancel_reason ? <p>{session.cancel_reason}</p> : null}
           <p className="mt-1 font-bold text-mint-600">Không tính tiền cho học sinh nào.</p>
         </div>
-      </div>
+      </HvCard>
     );
   }
 
@@ -272,7 +286,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   const confirmed = Boolean(session.attendance_confirmed_at);
 
   return (
-    <div className="flex flex-col rounded-[28px] bg-white shadow-soft-lg">
+    <HvCard padding="none" className="flex flex-col">
       <PanelHeader
         session={session}
         subtitle={
@@ -285,7 +299,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
       <div className="flex items-center gap-[10px] border-b border-line-100 px-4 py-3">
         <StatusCountChips counts={counts} />
         {confirmed ? (
-          <span className="ml-auto shrink-0 text-[12.5px] text-ink-500">
+          <span className="ml-auto shrink-0 text-[length:var(--text-2xs)] text-ink-500">
             Sửa được cả buổi đã qua
           </span>
         ) : null}
@@ -376,11 +390,11 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
           </>
         }
       >
-        <p className="text-[14px] text-ink-600">
+        <p className="text-[length:var(--text-body-sm)] text-ink-600">
           Điểm danh chưa được lưu. Nếu rời khỏi trang bây giờ, các thay đổi sẽ mất.
         </p>
       </HvModal>
-    </div>
+    </HvCard>
   );
 }
 

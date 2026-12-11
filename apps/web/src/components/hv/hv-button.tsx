@@ -16,7 +16,9 @@ export interface HvButtonProps extends Omit<
    * Button height/padding/type scale. Defaults to "md".
    *
    * "sm" (44px) is DS-sanctioned only for dense secondary actions — prefer
-   * "md" (56px) or "lg" (64px) for primary, kid-facing touch targets.
+   * "md" (56px) or "lg" (64px) for primary, kid-facing touch targets. "xs"
+   * (32px) is the one size below 44px, reserved for actions inside table
+   * rows or dense lists where a 44px target breaks the layout.
    */
   size?: HvButtonSize;
   /** Expands the button to fill its container's width. */
@@ -49,6 +51,9 @@ export const HvButton = React.forwardRef<HTMLButtonElement, HvButtonProps>(
         type={type}
         className={cn(hvButtonVariants({ variant, size, block }), className)}
         {...rest}
+        // After the spread so a caller cannot relabel the variant. Distinct
+        // from shadcn's `data-variant`, so queries never match both kits.
+        data-hv-variant={variant}
       >
         {icon ? <span className={iconSlotClassName}>{icon}</span> : null}
         {children}

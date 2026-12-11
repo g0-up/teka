@@ -2,11 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import { HvButton, HvCard } from "@/components/hv";
+import { HvButton } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 
+import { AuthCard } from "../components/auth-card";
 import { useLogin } from "../hooks/use-auth";
 import { loginSchema, type LoginInput } from "../schemas/auth-schemas";
 
@@ -36,19 +37,26 @@ export function LoginPage() {
   const { errors } = form.formState;
 
   return (
-    <HvCard variant="raised" padding="lg" className="mx-auto w-full max-w-[var(--w-phone)]">
+    <AuthCard>
       <div className="mb-6 flex flex-col items-center text-center">
         <img src="/app-icon-1024.svg" alt="" width={56} height={56} className="size-14" />
-        <h1 className="mt-3 font-display text-[22px] font-extrabold text-ink-900">Teka</h1>
-        <p className="mt-1 text-[13px] text-ink-500">
+        <h1 className="mt-3 font-display text-[length:var(--text-h1-detail)] font-extrabold text-ink-900">
+          Teka
+        </h1>
+        <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
           Quản lý lớp, điểm danh và thu tiền trong một nơi
         </p>
-        <p className="mt-3 text-[14px] font-bold text-ink-700">Đăng nhập để tiếp tục</p>
+        <p className="mt-3 text-[length:var(--text-body-sm)] font-bold text-ink-700">
+          Đăng nhập để tiếp tục
+        </p>
       </div>
       <form onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
           <Field data-invalid={Boolean(errors.phone)}>
-            <FieldLabel htmlFor="phone" className="font-display text-[14px] font-bold text-ink-700">
+            <FieldLabel
+              htmlFor="phone"
+              className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-700"
+            >
               Số điện thoại
             </FieldLabel>
             <Input
@@ -61,12 +69,15 @@ export function LoginPage() {
               aria-invalid={Boolean(errors.phone)}
               {...form.register("phone")}
             />
-            <FieldError className="text-[14px] text-coral-600" errors={[errors.phone]} />
+            <FieldError
+              className="text-[length:var(--text-body-sm)] text-coral-600"
+              errors={[errors.phone]}
+            />
           </Field>
           <Field data-invalid={Boolean(errors.password)}>
             <FieldLabel
               htmlFor="password"
-              className="font-display text-[14px] font-bold text-ink-700"
+              className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-700"
             >
               Mật khẩu
             </FieldLabel>
@@ -78,9 +89,15 @@ export function LoginPage() {
               aria-invalid={Boolean(errors.password)}
               {...form.register("password")}
             />
-            <FieldError className="text-[14px] text-coral-600" errors={[errors.password]} />
+            <FieldError
+              className="text-[length:var(--text-body-sm)] text-coral-600"
+              errors={[errors.password]}
+            />
           </Field>
-          <FieldError className="text-[14px] text-coral-600" errors={[errors.root]} />
+          <FieldError
+            className="text-[length:var(--text-body-sm)] text-coral-600"
+            errors={[errors.root]}
+          />
         </FieldGroup>
         <div className="mt-6 flex flex-col gap-3">
           <HvButton
@@ -92,7 +109,7 @@ export function LoginPage() {
           >
             {loginMutation.isPending ? "Đang đăng nhập…" : "Đăng nhập"}
           </HvButton>
-          <p className="text-center text-[13px] text-ink-500">
+          <p className="text-center text-[length:var(--text-xs)] text-ink-500">
             <Link
               to="/forgot-password"
               className="font-bold text-mint-600 underline-offset-4 hover:underline"
@@ -102,6 +119,6 @@ export function LoginPage() {
           </p>
         </div>
       </form>
-    </HvCard>
+    </AuthCard>
   );
 }

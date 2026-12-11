@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { HvBadge, HvCard } from "@/components/hv";
+import { HvBadge, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 
 import { useReportPeriods } from "../hooks/use-reports";
 import type { ReportPeriod } from "../schemas/reports-schemas";
@@ -41,37 +41,42 @@ function groupByTeacher(periods: ReportPeriod[]): TeacherGroup[] {
  * close/payment/roster affordances for the secretary.
  */
 export function SendReportsPage() {
-  const { data, isPending, isError } = useReportPeriods();
+  const { data, isPending, isError, refetch } = useReportPeriods();
 
   return (
     <div>
-      <h1 className="font-display text-[26px] font-extrabold text-ink-900">Gửi thông báo</h1>
-      <p className="mt-1 text-[14px] text-ink-500">
-        Chọn kỳ của một giáo viên để gửi thông báo học phí hoặc nhắc nợ cho phụ huynh.
-      </p>
+      <HvPageHeader
+        title="Gửi thông báo"
+        description="Chọn kỳ của một giáo viên để gửi thông báo học phí hoặc nhắc nợ cho phụ huynh."
+      />
 
       <div className="mt-[18px] flex flex-col gap-4">
         {isPending ? (
-          <p className="text-[14px] text-ink-500">Đang tải…</p>
+          <HvStateBlock state="loading" title="Đang tải danh sách kỳ học phí…" />
         ) : isError ? (
-          <p className="text-[14px] text-ink-500">Không tải được danh sách kỳ học phí.</p>
+          <HvStateBlock
+            state="error"
+            title="Không tải được danh sách kỳ học phí"
+            description="Kiểm tra kết nối rồi thử lại."
+            onRetry={() => void refetch()}
+          />
         ) : (data?.items.length ?? 0) === 0 ? (
-          <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-            Chưa có kỳ học phí nào trong trung tâm.
-          </HvCard>
+          <HvStateBlock state="empty" title="Chưa có kỳ học phí nào trong trung tâm." />
         ) : (
           groupByTeacher(data?.items ?? []).map((group) => (
             <HvCard key={group.teacherId}>
-              <p className="font-display text-[16px] font-bold text-ink-900">{group.teacherName}</p>
+              <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+                {group.teacherName}
+              </p>
               <ul className="mt-2 flex flex-col divide-y divide-line-200">
                 {group.periods.map((period) => (
                   <li key={period.id}>
                     <Link
                       to={`/notifications/${period.id}`}
                       aria-label={`Gửi thông báo tháng ${period.month}/${period.year} của ${group.teacherName}`}
-                      className="flex items-center justify-between gap-3 rounded-[10px] px-2 py-3 transition-colors hover:bg-cream-100"
+                      className="flex items-center justify-between gap-3 rounded-[var(--radius-xs)] px-2 py-3 transition-colors hover:bg-cream-100"
                     >
-                      <span className="font-display text-[14px] font-bold text-ink-900">
+                      <span className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
                         Tháng {period.month}/{period.year}
                       </span>
                       <span className="flex items-center gap-2">

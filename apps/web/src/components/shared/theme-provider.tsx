@@ -1,53 +1,34 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
-import {
-  ThemeContext,
-  type Theme,
-  type ThemeContextValue,
-} from "@/components/shared/theme-context";
+import { ThemeContext, type ThemeContextValue } from "@/components/shared/theme-context";
 
-const STORAGE_KEY = "teka-theme";
+/** Key an older build used to store a dark/light/system preference. */
+const LEGACY_STORAGE_KEY = "teka-theme";
 
-function systemTheme(): "dark" | "light" {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
+const LIGHT_THEME: ThemeContextValue = {
+  theme: "light",
+  resolvedTheme: "light",
+  setTheme: () => undefined,
+};
 
-// localStorage can throw (privacy modes, blocked storage); a theme preference
-// is never worth crashing over, and this provider sits above the ErrorBoundary.
-function readStoredTheme(): Theme {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === "dark" || stored === "light" || stored === "system" ? stored : "system";
-  } catch {
-    return "system";
-  }
-}
-
+/**
+ * Pins the light theme. A `dark` class on <html> would switch shadcn's `dark:`
+ * variants and tokens on while the hv kit stays light, so it is removed along
+ * with the stale preference an older build saved.
+ */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(readStoredTheme);
-  const resolvedTheme = theme === "system" ? systemTheme() : theme;
-
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove("light", "dark");
-    root.classList.add(resolvedTheme);
-  }, [resolvedTheme]);
+    root.classList.remove("dark");
+    root.classList.add("light");
+    // localStorage can throw (privacy modes, blocked storage); this provider
+    // sits above the ErrorBoundary, so a cleanup failure must not crash.
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // Nothing to clean up.
+    }
+  }, []);
 
-  const value = useMemo<ThemeContextValue>(
-    () => ({
-      theme,
-      resolvedTheme,
-      setTheme: (next) => {
-        try {
-          localStorage.setItem(STORAGE_KEY, next);
-        } catch {
-          // Preference just won't survive a reload.
-        }
-        setThemeState(next);
-      },
-    }),
-    [theme, resolvedTheme],
-  );
-
-  return <ThemeContext value={value}>{children}</ThemeContext>;
+  return <ThemeContext value={LIGHT_THEME}>{children}</ThemeContext>;
 }

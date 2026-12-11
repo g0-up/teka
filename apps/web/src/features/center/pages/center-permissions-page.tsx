@@ -1,6 +1,6 @@
 import { Navigate } from "react-router";
 
-import { HvCard } from "@/components/hv";
+import { HvCard, HvPageHeader } from "@/components/hv";
 import { useCenterContext } from "../hooks/use-center-context";
 
 import { PermissionMatrix } from "../components/permission-matrix";
@@ -22,11 +22,10 @@ export function CenterPermissionsPage() {
 
   return (
     <div>
-      <h1 className="font-display text-[26px] font-extrabold text-ink-900">Phân quyền vai trò</h1>
-      <p className="mt-1 text-[14px] text-ink-500">
-        Quyền của mỗi vai trò áp dụng cho mọi thành viên giữ vai trò đó. Cấp hoặc chặn riêng từng
-        người bằng nút "Phân quyền" ở danh sách giáo viên trong Cài đặt trung tâm.
-      </p>
+      <HvPageHeader
+        title="Phân quyền vai trò"
+        description='Quyền của mỗi vai trò áp dụng cho mọi thành viên giữ vai trò đó. Cấp hoặc chặn riêng từng người bằng nút "Phân quyền" ở danh sách giáo viên trong Cài đặt trung tâm.'
+      />
       <div className="mt-[18px]">
         <HvCard>
           <PermissionMatrix />

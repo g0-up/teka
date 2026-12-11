@@ -3,11 +3,11 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal } from "@/components/hv";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 
 import { ContactPicker } from "./contact-picker";
+import { PersonFields } from "./person-fields";
 import { useCreateStudent, useUpdateStudent } from "../hooks/use-students";
 import { studentInputSchema, type Student, type StudentInput } from "../schemas/roster-schemas";
 
@@ -112,13 +112,13 @@ export function StudentDialog({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form="student-dialog-form" disabled={mutation.isPending}>
             {mutation.isPending
               ? "Đang lưu…"
               : isEdit
-                ? "Lưu"
+                ? "Lưu thay đổi"
                 : isWizard
                   ? "Tiếp tục: Ghi danh →"
                   : "Thêm học sinh"}
@@ -128,28 +128,14 @@ export function StudentDialog({
     >
       <form id="student-dialog-form" onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
-          <Field data-invalid={Boolean(errors.full_name)}>
-            <FieldLabel htmlFor="student-full-name">Họ và tên</FieldLabel>
-            <Input
-              id="student-full-name"
-              autoComplete="name"
-              aria-invalid={Boolean(errors.full_name)}
-              {...form.register("full_name")}
-            />
-            <FieldError errors={[errors.full_name]} />
-          </Field>
-          <Field data-invalid={Boolean(errors.display_note)}>
-            <FieldLabel htmlFor="student-display-note">Ghi chú phân biệt</FieldLabel>
-            <Input
-              id="student-display-note"
-              aria-invalid={Boolean(errors.display_note)}
-              {...form.register("display_note")}
-            />
-            <FieldDescription>
-              Dùng khi hai anh em cùng lớp trùng tên, ví dụ: An lớp 9A
-            </FieldDescription>
-            <FieldError errors={[errors.display_note]} />
-          </Field>
+          <PersonFields
+            idPrefix="student"
+            fullName={{ registration: form.register("full_name"), error: errors.full_name }}
+            displayNote={{
+              registration: form.register("display_note"),
+              error: errors.display_note,
+            }}
+          />
           <Field data-invalid={Boolean(errors.contact_id)}>
             <FieldLabel htmlFor="student-contact">Người liên hệ</FieldLabel>
             <ContactPicker
@@ -162,7 +148,7 @@ export function StudentDialog({
             />
             <FieldError errors={[errors.contact_id]} />
           </Field>
-          <p className="text-[12px] text-ink-500">
+          <p className="text-[length:var(--text-2xs)] text-ink-500">
             Không thu thập tuổi, trường, địa chỉ hay bất kỳ dữ liệu nào khác của trẻ.
           </p>
           <FieldError errors={[errors.root]} />

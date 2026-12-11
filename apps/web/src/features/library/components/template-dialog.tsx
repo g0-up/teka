@@ -90,10 +90,10 @@ export function TemplateDialog(props: TemplateDialogProps) {
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu" : "Tạo"}
+            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo"}
           </HvButton>
         </>
       }

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { blankToNull, optionalText } from "@/lib/forms/zod-helpers";
+
 /**
  * Wire shapes of `apps/api/internal/features/courses/dto.go`. Optional
  * columns are pointers server-side and serialize as `null`, never omitted.
@@ -72,8 +74,6 @@ export interface TuitionPackInput {
 /** Shared by course and learning path codes: upper-case letters, digits and dashes. */
 export const courseCodePattern = /^[A-Z0-9][A-Z0-9-]*$/;
 
-const optionalText = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký tự`);
-
 /**
  * A blank optional whole-number input means "not set"; otherwise it must be
  * an integer inside the API's bounds.
@@ -125,10 +125,6 @@ export const courseFormSchema = z
   });
 export type CourseFormInput = z.input<typeof courseFormSchema>;
 export type CourseFormValues = z.output<typeof courseFormSchema>;
-
-function blankToNull(value: string): string | null {
-  return value === "" ? null : value;
-}
 
 export function toCourseInput(values: CourseFormValues): CourseInput {
   return {

@@ -1,12 +1,11 @@
 import { Link } from "react-router";
 
-import { HvBadge, ProgressBar } from "@/components/hv";
-import { Spinner } from "@/components/shared/spinner";
+import { HvBadge, HvStateBlock, ProgressBar } from "@/components/hv";
 import { useCurrentPeriod } from "@/features/billing";
 import { formatScheduleSummary, useClassesList, type Class } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import type { Session } from "@/features/sessions";
-import { cn, formatMoney } from "@/lib/utils";
+import { cn, formatMoney, localTodayIso } from "@/lib/utils";
 
 import { useClassPeriodSessions, useClassStudentCounts } from "../hooks/use-dashboard";
 
@@ -54,18 +53,20 @@ function ClassOverviewCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="font-display text-[18px] font-bold text-ink-900">{cls.name}</p>
+        <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+          {cls.name}
+        </p>
         {sessions != null && !sessionsFailed ? (
           <HvBadge size="sm" variant={isNew ? "info" : isFull ? "success" : "danger"}>
             {isNew ? "Lớp mới" : isFull ? "Đủ điểm danh" : `Thiếu ${countable.length - confirmed}`}
           </HvBadge>
         ) : null}
       </div>
-      <p className="mt-[2px] text-[13px] text-ink-500">
-        {formatScheduleSummary(cls.schedules, new Date().toISOString().slice(0, 10))} ·{" "}
+      <p className="mt-[2px] text-[length:var(--text-xs)] text-ink-500">
+        {formatScheduleSummary(cls.schedules, localTodayIso())} ·{" "}
         {formatMoney(cls.default_unit_price)}/buổi
       </p>
-      <div className="mt-3 flex gap-[14px] text-[13.5px] text-ink-700">
+      <div className="mt-3 flex gap-[14px] text-[length:var(--text-xs)] text-ink-700">
         <p>
           <b className="font-bold text-ink-900">{studentCount ?? "…"}</b> học sinh
         </p>
@@ -98,6 +99,7 @@ export function ClassOverviewCards({ className }: { className?: string }) {
     data: classesPage,
     isPending,
     isError,
+    refetch,
   } = useClassesList({ status: "active", per_page: 100 });
   const classes = classesPage?.items ?? [];
   const sessionQueries = useClassPeriodSessions(classes, period);
@@ -105,22 +107,30 @@ export function ClassOverviewCards({ className }: { className?: string }) {
 
   return (
     <section className={className}>
-      <h2 className="font-display text-[19px] font-bold text-ink-900">Lớp của bạn</h2>
+      <h2 className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+        Lớp của bạn
+      </h2>
       {isPending ? (
-        <div className="mt-3 flex justify-center py-6">
-          <Spinner className="size-5" />
-        </div>
+        <HvStateBlock state="loading" title="Đang tải danh sách lớp…" className="mt-3" />
       ) : isError ? (
-        <p className="mt-3 text-[14px] font-semibold text-coral-600">
-          Không tải được danh sách lớp
-        </p>
+        <HvStateBlock
+          state="error"
+          title="Không tải được danh sách lớp"
+          description="Kiểm tra kết nối rồi thử lại."
+          className="mt-3"
+          onRetry={() => void refetch()}
+        />
       ) : classes.length === 0 ? (
-        <p className="mt-3 text-[14px] text-ink-500">
-          {/* The hint sends the owner to the class catalog to create the first class. */}
-          {isOwner
-            ? 'Chưa có lớp nào — tạo lớp đầu tiên ở mục "Danh mục lớp".'
-            : "Chưa có lớp nào."}
-        </p>
+        // The hint sends the owner to the class catalog to create the first class.
+        <HvStateBlock
+          state="empty"
+          className="mt-3"
+          title={
+            isOwner
+              ? 'Chưa có lớp nào — tạo lớp đầu tiên ở mục "Danh mục lớp".'
+              : "Chưa có lớp nào."
+          }
+        />
       ) : (
         <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[14px]">
           {classes.map((cls, index) => (

@@ -9,7 +9,7 @@ const toneClasses: Record<SessionChipTone, string> = {
   muted: "bg-cream-200 text-ink-500",
 };
 
-/** The ledger's small state pill — "Đã có", "3/12", "Buổi hủy"… */
+/** The ledger's small state pill — "Đã có", "3/12", "Buổi huỷ"… */
 export function SessionStatusChip({
   tone,
   children,
@@ -22,7 +22,7 @@ export function SessionStatusChip({
   return (
     <span
       className={cn(
-        "inline-flex whitespace-nowrap rounded-full px-[10px] py-1 text-[12px] font-extrabold tabular-nums",
+        "inline-flex whitespace-nowrap rounded-full px-[10px] py-1 text-[length:var(--text-2xs)] font-extrabold tabular-nums",
         toneClasses[tone],
         className,
       )}

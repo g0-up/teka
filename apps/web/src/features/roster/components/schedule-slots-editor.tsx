@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Input } from "@/components/ui/input";
@@ -23,8 +24,8 @@ export interface ScheduleSlotsEditorProps {
 /**
  * The khung-giờ list shared by class create and edit dialogs
  * (prototype `modalClass.slots`): each card pairs one
- * start time with the weekdays it repeats on; "+ Thêm khung giờ khác"
- * appends the starter slot and "Xóa" only renders while another slot
+ * start time with the weekdays it repeats on; "Thêm khung giờ khác"
+ * appends the starter slot and "Xoá" only renders while another slot
  * remains, so a class can never edit its way to zero khung giờ.
  */
 export function ScheduleSlotsEditor({
@@ -53,17 +54,17 @@ export function ScheduleSlotsEditor({
         {value.map((slot, index) => (
           <div
             key={index}
-            className="rounded-[16px] border-[1.5px] border-line-200 bg-cream-100 px-3 py-2.5"
+            className="rounded-[var(--radius-md)] border-[1.5px] border-line-200 bg-cream-100 px-3 py-2.5"
           >
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-[11.5px] font-extrabold tracking-[0.3px] text-ink-500">
+              <span className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.3px] text-ink-500">
                 KHUNG GIỜ {index + 1}
               </span>
               <Input
                 id={`${idPrefix}-slot-time-${index + 1}`}
                 aria-label={`Giờ học khung ${index + 1}`}
                 type="time"
-                className="w-auto py-1.5 text-[13.5px]"
+                className="w-auto py-1.5 text-[length:var(--text-xs)]"
                 aria-invalid={Boolean(slotErrors?.[index]?.time)}
                 value={slot.start_time}
                 onChange={(event) => updateSlot(index, { start_time: event.target.value })}
@@ -71,8 +72,8 @@ export function ScheduleSlotsEditor({
               <span
                 className={
                   slot.days.length
-                    ? "text-[12px] font-extrabold text-mint-600"
-                    : "text-[12px] font-bold text-ink-500"
+                    ? "text-[length:var(--text-2xs)] font-extrabold text-mint-600"
+                    : "text-[length:var(--text-2xs)] font-bold text-ink-500"
                 }
               >
                 {slot.days.length ? `${slot.days.length} buổi/tuần` : "Chưa chọn ngày"}
@@ -81,9 +82,9 @@ export function ScheduleSlotsEditor({
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((_, i) => i !== index))}
-                  className="ml-auto px-1.5 py-1 text-[12.5px] font-extrabold text-coral-400 hover:text-coral-600"
+                  className="ml-auto px-1.5 py-1 text-[length:var(--text-2xs)] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
                 >
-                  Xóa
+                  Xoá
                 </button>
               ) : null}
             </div>
@@ -105,9 +106,10 @@ export function ScheduleSlotsEditor({
       <button
         type="button"
         onClick={() => onChange([...value, emptySlot()])}
-        className="w-full rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-[12.5px] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
+        className="flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border-2 border-dashed border-line-300 px-3.5 py-2 text-[length:var(--text-2xs)] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
       >
-        + Thêm khung giờ khác
+        <PlusIcon aria-hidden="true" className="size-4" />
+        Thêm khung giờ khác
       </button>
     </div>
   );

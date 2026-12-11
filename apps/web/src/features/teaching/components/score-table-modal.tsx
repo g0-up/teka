@@ -1,12 +1,6 @@
 import * as React from "react";
 
-import {
-  HvButton,
-  HvModal,
-  HvScoreInput,
-  type HvScoreInputDirection,
-  type ParsedScore,
-} from "@/components/hv";
+import { HvButton, HvModal, type HvScoreInputDirection, hvTableClasses } from "@/components/hv";
 import type { AttendanceRow } from "@/features/attendance";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +13,7 @@ import {
 } from "../hooks/use-row-cells";
 import type { ScoreDraft } from "../hooks/use-score-draft";
 import { cellKey } from "../lib/score-entry-summary";
+import { ScoreInputCell, type ScoreInputCellHandlers } from "./score-input-cell";
 import { ScoreEntryFooter } from "./score-entry-footer";
 
 export interface ScoreTableModalProps {
@@ -32,27 +27,22 @@ export interface ScoreTableModalProps {
 
 const NAME_COLUMN = "w-[180px] min-w-[180px]";
 const SCORE_COLUMN = "w-[72px] min-w-[72px]";
+/** The shared sticky header band; its opaque fill keeps scrolled rows from bleeding through. */
+const HEADER_CELL = hvTableClasses.headCell({ density: "compact", sticky: true });
 /**
- * Header band shared with the roster table: cream-200, 12px extrabold
- * uppercase ink-500. Sticky cells need an opaque background so rows scrolling
- * underneath never bleed through.
+ * Body cells carry the hairline themselves: `border-separate` keeps sticky
+ * cells crisp but drops `<tr>` borders. Score inputs set the row height, so
+ * the cell keeps a short vertical padding.
  */
-const HEADER_CELL =
-  "sticky top-0 z-10 bg-cream-200 px-2 py-2.5 text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-/** Body cells carry the hairline themselves: `border-separate` keeps sticky cells crisp but drops `<tr>` borders. */
-const BODY_CELL = "border-b border-line-100 py-1.5";
+const BODY_CELL = cn(hvTableClasses.cell({ density: "compact" }), "py-1.5");
 
-interface TableRowProps {
+interface TableRowProps extends ScoreInputCellHandlers {
   studentId: string;
   name: string;
   displayNote: string | null;
   late: boolean;
   cells: RowCell[];
   average: number | null;
-  onRawChange: (key: string, raw: string) => void;
-  onCommit: (key: string, parsed: ParsedScore) => void;
-  onNavigate: (key: string, direction: HvScoreInputDirection) => void;
-  registerInput: (key: string, element: HTMLInputElement | null) => void;
 }
 
 /** One gradable student. Memoised like the panel row: typing re-renders one `<tr>`. */
@@ -71,37 +61,33 @@ const TableRow = React.memo(function TableRow({
     <tr>
       <th
         scope="row"
-        className={cn(
-          "sticky left-0 z-10 bg-white px-2 text-left font-normal",
-          BODY_CELL,
-          NAME_COLUMN,
-        )}
+        className={cn("sticky left-0 z-10 bg-white text-left font-normal", BODY_CELL, NAME_COLUMN)}
       >
-        <span className="block truncate text-[13.5px] font-extrabold text-ink-900">{name}</span>
+        <span className="block truncate text-[length:var(--text-xs)] font-extrabold text-ink-900">
+          {name}
+        </span>
         {displayNote || late ? (
-          <span className="block truncate text-[12px] text-ink-500">
+          <span className="block truncate text-[length:var(--text-2xs)] text-ink-500">
             {[displayNote, late ? "Đi muộn" : null].filter(Boolean).join(" · ")}
           </span>
         ) : null}
       </th>
       {cells.map((cell) => (
-        <td key={cell.key} className={cn("px-1", BODY_CELL, SCORE_COLUMN)}>
-          <HvScoreInput
-            ref={(element) => registerInput(cell.key, element)}
-            size="sm"
-            aria-label={`Điểm ${cell.componentName} ${name}`}
-            value={cell.raw}
-            state={cell.state}
-            onChange={(raw) => onRawChange(cell.key, raw)}
-            onCommit={(parsed) => onCommit(cell.key, parsed)}
-            onNavigate={(direction) => onNavigate(cell.key, direction)}
+        <td key={cell.key} className={cn(BODY_CELL, SCORE_COLUMN)}>
+          <ScoreInputCell
+            cell={cell}
+            studentName={name}
+            onRawChange={onRawChange}
+            onCommit={onCommit}
+            onNavigate={onNavigate}
+            registerInput={registerInput}
           />
         </td>
       ))}
       <td
         className={cn(
-          "px-1.5 text-center text-[13.5px] font-extrabold text-ink-700 tabular-nums",
           BODY_CELL,
+          "text-center text-[length:var(--text-xs)] font-extrabold text-ink-700 tabular-nums",
           SCORE_COLUMN,
         )}
       >
@@ -177,7 +163,7 @@ export function ScoreTableModal({
         />
       }
     >
-      <table className="w-full border-separate border-spacing-0 text-[13px]">
+      <table className="w-full border-separate border-spacing-0 text-[length:var(--text-xs)]">
         <thead>
           <tr>
             <th scope="col" className={cn(HEADER_CELL, "left-0 z-20 text-left", NAME_COLUMN)}>
@@ -189,7 +175,7 @@ export function ScoreTableModal({
                 scope="col"
                 aria-label={component.name}
                 title={component.name}
-                className={cn(HEADER_CELL, "text-center", SCORE_COLUMN)}
+                className={cn(HEADER_CELL, "whitespace-normal text-center", SCORE_COLUMN)}
               >
                 <span className="line-clamp-2 break-words">{component.name}</span>
               </th>
@@ -222,7 +208,7 @@ export function ScoreTableModal({
             <tr>
               <td
                 colSpan={components.length + 2}
-                className="sticky left-0 bg-cream-50 px-2 py-2.5 text-[12.5px] text-ink-500"
+                className="sticky left-0 bg-cream-50 px-2 py-2.5 text-[length:var(--text-2xs)] text-ink-500"
               >
                 <span className="font-extrabold">Vắng ({absentRows.length}):</span>{" "}
                 {absentRows.map((row) => row.student_name).join(", ")}

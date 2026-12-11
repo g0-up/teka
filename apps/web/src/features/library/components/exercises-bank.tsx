@@ -1,52 +1,29 @@
-import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
-import {
-  HvBadge,
-  HvButton,
-  HvConfirmDialog,
-  HvSegmented,
-  HvStateBlock,
-  HvTableScroll,
-  hvToast,
-} from "@/components/hv";
-import type { HvSegmentedOption } from "@/components/hv";
-import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { HvBadge, HvConfirmDialog, hvTableClasses, hvToast } from "@/components/hv";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
+import { useBankFilters } from "../hooks/use-bank-filters";
 import { useDeleteExercise, useExercisesList, useSetExerciseStatus } from "../hooks/use-library";
-import { useSearch } from "../hooks/use-search";
+import { usageLabel } from "../lib/library-labels";
 import type { Exercise } from "../schemas/library-schemas";
 import { CopyCodeButton } from "./copy-code-button";
 import { ExerciseDialog } from "./exercise-dialog";
+import { BankRowActions, ResourceBank } from "./resource-bank";
 
-const headCellClassName =
-  "sticky top-0 z-10 bg-cream-200 px-[18px] py-[10px] text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "border-t border-line-100 px-[18px] py-[11px] align-middle";
+const bodyCell = hvTableClasses.cell();
 
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
+const columns = ["Mã", "Bài tập", "Kỹ năng", "Cấp độ", "Dùng trong", "Trạng thái"] as const;
 
-/** "12 buổi · 3 CT mẫu" or "—" when nothing references the item yet. */
-function usageLabel(row: { lesson_count: number; template_count: number }): string {
-  return row.lesson_count === 0 ? "—" : `${row.lesson_count} buổi · ${row.template_count} CT mẫu`;
-}
-
-type StatusFilter = "all" | "active" | "inactive";
-
-const statusFilterOptions: HvSegmentedOption<StatusFilter>[] = [
-  { value: "all", label: "Tất cả" },
-  { value: "active", label: "Hoạt động" },
-  { value: "inactive", label: "Ngừng" },
-];
-
-function toActiveParam(filter: StatusFilter): boolean | undefined {
-  if (filter === "all") return undefined;
-  return filter === "active";
-}
+const copy = {
+  noun: "bài tập",
+  searchPlaceholder: "Tìm tên hoặc mã bài tập…",
+  addLabel: "Soạn bài tập",
+  emptyCreateHint: "Soạn bài tập đầu tiên bằng nút Soạn bài tập.",
+  tableLabel: "Bảng ngân hàng bài tập",
+};
 
 /**
  * The center's exercise bank, same shape as the material bank. Reads an
@@ -55,20 +32,13 @@ function toActiveParam(filter: StatusFilter): boolean | undefined {
  */
 export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
   const [searchParams] = useSearchParams();
-  const search = useSearch(searchParams.get("q") ?? "");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const list = useExercisesList({
-    q: search.q || undefined,
-    active: toActiveParam(statusFilter),
-    per_page: 100,
-    sort: "title",
-  });
+  const filters = useBankFilters(searchParams.get("q") ?? "");
+  const list = useExercisesList({ ...filters.params, per_page: 100, sort: "title" });
   const remove = useDeleteExercise();
   const setStatus = useSetExerciseStatus();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Exercise | null>(null);
   const [deleting, setDeleting] = useState<Exercise | null>(null);
-  const rows = list.data?.items ?? [];
 
   function toggleStatus(exercise: Exercise) {
     setStatus.mutate(
@@ -76,150 +46,55 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
       {
         onSuccess: () => hvToast(exercise.active ? "Đã ngừng bài tập" : "Đã kích hoạt bài tập"),
         onError: (error) =>
-          hvToast(apiMessage(error, "Không đổi được trạng thái bài tập."), { variant: "danger" }),
+          hvToast(apiErrorMessage(error, "Không đổi được trạng thái bài tập."), {
+            variant: "danger",
+          }),
       },
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <SearchIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-500"
-          />
-          <Input
-            type="search"
-            aria-label="Tìm bài tập"
-            placeholder="Tìm tên hoặc mã bài tập…"
-            value={search.query}
-            onChange={(event) => search.setQuery(event.target.value)}
-            className="pl-9"
-          />
-        </div>
-        <HvSegmented
-          aria-label="Lọc trạng thái bài tập"
-          options={statusFilterOptions}
-          value={statusFilter}
-          onValueChange={setStatusFilter}
-        />
-        {canEdit ? (
-          <HvButton size="sm" onClick={() => setCreating(true)}>
-            + Soạn bài tập
-          </HvButton>
-        ) : null}
-      </div>
-
-      {list.isPending ? (
-        <HvStateBlock state="loading" title="Đang tải bài tập" />
-      ) : list.isError ? (
-        <HvStateBlock
-          state="error"
-          title="Không tải được bài tập"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
-        />
-      ) : rows.length === 0 ? (
-        <HvStateBlock
-          state="empty"
-          title={search.q ? "Không có bài tập nào khớp từ khoá." : "Chưa có bài tập nào."}
-          description={
-            search.q
-              ? "Đổi từ khoá hoặc xoá ô tìm."
-              : canEdit
-                ? "Soạn bài tập đầu tiên bằng nút + Soạn bài tập."
-                : "Người có quyền soạn sẽ thêm bài tập tại đây."
-          }
-        />
-      ) : (
-        <HvTableScroll
-          aria-label="Bảng ngân hàng bài tập"
-          className="rounded-[var(--radius-lg)] border border-line-200 bg-white"
-        >
-          <table className="w-full min-w-[860px] border-collapse text-left text-[14px]">
-            <thead>
-              <tr>
-                <th className={headCellClassName}>Mã</th>
-                <th className={headCellClassName}>Bài tập</th>
-                <th className={headCellClassName}>Kỹ năng</th>
-                <th className={headCellClassName}>Cấp độ</th>
-                <th className={headCellClassName}>Dùng trong</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                {canEdit ? (
-                  <th className={headCellClassName}>
-                    <span className="sr-only">Thao tác</span>
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((exercise) => (
-                <tr key={exercise.id} className="transition-colors hover:bg-cream-100">
-                  <td className={cellClassName}>
-                    <CopyCodeButton code={exercise.code} />
-                  </td>
-                  <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                    {exercise.title}
-                    <TagsRow tags={exercise.tags} />
-                  </td>
-                  <td className={cn(cellClassName, "text-ink-700")}>{exercise.skill ?? "—"}</td>
-                  <td className={cn(cellClassName, "text-ink-700")}>{exercise.level ?? "—"}</td>
-                  <td className={cn(cellClassName, "text-ink-500")}>{usageLabel(exercise)}</td>
-                  <td className={cellClassName}>
-                    <HvBadge variant={exercise.active ? "success" : "neutral"} size="sm" dot>
-                      {exercise.active ? "Hoạt động" : "Ngừng"}
-                    </HvBadge>
-                  </td>
-                  {canEdit ? (
-                    <td className={cn(cellClassName, "whitespace-nowrap text-right")}>
-                      <div className="inline-flex items-center gap-1">
-                        <HvButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Sửa ${exercise.title}`}
-                          onClick={() => setEditing(exercise)}
-                        >
-                          Sửa
-                        </HvButton>
-                        <HvButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`${exercise.active ? "Ngừng" : "Kích hoạt"} ${exercise.title}`}
-                          disabled={setStatus.isPending}
-                          onClick={() => toggleStatus(exercise)}
-                        >
-                          {exercise.active ? "Ngừng" : "Kích hoạt"}
-                        </HvButton>
-                        <HvButton
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Xoá ${exercise.title}`}
-                          disabled={exercise.lesson_count > 0}
-                          title={
-                            exercise.lesson_count > 0
-                              ? "Bài tập đang gắn vào buổi học mẫu, ngừng hoạt động thay vì xoá."
-                              : undefined
-                          }
-                          onClick={() => setDeleting(exercise)}
-                        >
-                          Xoá
-                        </HvButton>
-                      </div>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </HvTableScroll>
-      )}
+    <>
+      <ResourceBank
+        copy={copy}
+        columns={columns}
+        filters={filters}
+        list={list}
+        canEdit={canEdit}
+        onAdd={() => setCreating(true)}
+      >
+        {(rows) =>
+          rows.map((exercise) => (
+            <tr key={exercise.id} className="transition-colors hover:bg-cream-100">
+              <td className={bodyCell}>
+                <CopyCodeButton code={exercise.code} />
+              </td>
+              <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                {exercise.title}
+                <TagsRow tags={exercise.tags} />
+              </td>
+              <td className={cn(bodyCell, "text-ink-700")}>{exercise.skill ?? "—"}</td>
+              <td className={cn(bodyCell, "text-ink-700")}>{exercise.level ?? "—"}</td>
+              <td className={cn(bodyCell, "text-ink-500")}>{usageLabel(exercise)}</td>
+              <td className={bodyCell}>
+                <HvBadge variant={exercise.active ? "success" : "neutral"} size="sm" dot>
+                  {exercise.active ? "Hoạt động" : "Ngừng"}
+                </HvBadge>
+              </td>
+              {canEdit ? (
+                <BankRowActions
+                  item={exercise}
+                  inUseHint="Bài tập đang gắn vào buổi học mẫu, ngừng hoạt động thay vì xoá."
+                  statusPending={setStatus.isPending}
+                  onEdit={() => setEditing(exercise)}
+                  onToggleStatus={() => toggleStatus(exercise)}
+                  onDelete={() => setDeleting(exercise)}
+                />
+              ) : null}
+            </tr>
+          ))
+        }
+      </ResourceBank>
 
       {canEdit ? (
         <>
@@ -227,7 +102,7 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
             mode="create"
             open={creating}
             onOpenChange={setCreating}
-            onCreated={(exercise) => hvToast(`Đã thêm ${exercise.code} vào ngân hàng`)}
+            onCreated={(exercise) => hvToast(`Đã tạo bài tập ${exercise.code}`)}
           />
           {editing ? (
             <ExerciseDialog
@@ -237,12 +112,12 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
               onOpenChange={(open) => {
                 if (!open) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu bài tập")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
               onDeleted={(exercise) => hvToast(`Đã xoá ${exercise.code}`)}
             />
           ) : null}
           <HvConfirmDialog
-            open={deleting != null}
+            open={deleting !== null}
             onOpenChange={(open) => {
               if (!open) setDeleting(null);
             }}
@@ -260,18 +135,22 @@ export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
                 },
                 onError: (error) => {
                   setDeleting(null);
-                  hvToast(apiMessage(error, "Không xoá được bài tập."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được bài tập."), { variant: "danger" });
                 },
               });
             }}
           />
         </>
       ) : null}
-    </div>
+    </>
   );
 }
 
 function TagsRow({ tags }: { tags: string[] }) {
   if (tags.length === 0) return null;
-  return <p className="mt-0.5 text-[13px] font-medium text-ink-500">{tags.join(", ")}</p>;
+  return (
+    <p className="mt-0.5 text-[length:var(--text-xs)] font-medium text-ink-500">
+      {tags.join(", ")}
+    </p>
+  );
 }

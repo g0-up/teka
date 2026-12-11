@@ -81,12 +81,16 @@ export function deriveScheduleSlots(schedules: Schedule[], today: string): Sched
     .map(([start_time, days]) => ({ start_time, days }));
 }
 
+/** Sort key for a weekday (0 = Chủ nhật): Sunday last, the way a Vietnamese timetable reads. */
+export function mondayFirst(weekday: number): number {
+  return weekday === 0 ? 7 : weekday;
+}
+
 /**
  * The class's active rows as the wizard edits them — one row per schedule,
  * Monday first, then by start time.
  */
 export function activeScheduleRows(schedules: Schedule[], today: string): ScheduleRowInput[] {
-  const mondayFirst = (weekday: number) => (weekday === 0 ? 7 : weekday);
   return activeSchedules(schedules, today)
     .map((schedule) => ({
       weekday: schedule.weekday,

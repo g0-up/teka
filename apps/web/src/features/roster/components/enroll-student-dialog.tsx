@@ -1,16 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 
-import { HvButton, HvModal, HvSelect, type HvSelectOption, hvToast } from "@/components/hv";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/utils";
+import { HvButton, HvModal, HvSelect, type HvSelectOption } from "@/components/hv";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { useClassesList } from "../hooks/use-classes";
-import { useCreateEnrollment } from "../hooks/use-enrollments";
+import { useEnrollSubmit } from "../hooks/use-enroll-submit";
 import { useStudent } from "../hooks/use-students";
 import { formatScheduleSummary } from "../lib/roster-format";
-import { enrollmentCreateInputSchema } from "../schemas/roster-schemas";
 import type { Class, Enrollment, Student } from "../schemas/roster-schemas";
+import { EnrollmentFields } from "./enrollment-fields";
 
 interface EnrollStudentDialogProps {
   open: boolean;
@@ -27,23 +26,23 @@ interface EnrollStudentDialogProps {
   onSuccess?: (enrollment: Enrollment) => void;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /** The known student being enrolled, echoed back so the teacher can't mix children up. */
 function StudentChip({ student }: { student: Student }) {
   return (
-    <div className="flex items-center gap-3 rounded-[16px] bg-cream-100 p-3">
+    <div className="flex items-center gap-3 rounded-[var(--radius-md)] bg-cream-100 p-3">
       <span
         aria-hidden
-        className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-sky-50 font-display text-[15px] font-bold text-sky-500"
+        className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-sky-50 font-display text-[length:var(--text-sm)] font-bold text-sky-500"
       >
         {student.full_name.charAt(0)}
       </span>
       <span className="min-w-0">
-        <span className="block truncate font-display text-[14px] font-bold text-ink-900">
+        <span className="block truncate font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
           {student.full_name}
         </span>
-        <span className="block truncate text-[12.5px] text-ink-500">{student.contact_name}</span>
+        <span className="block truncate text-[length:var(--text-2xs)] text-ink-500">
+          {student.contact_name}
+        </span>
       </span>
     </div>
   );
@@ -57,9 +56,12 @@ function StudentChip({ student }: { student: Student }) {
  */
 export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
   const { open, onOpenChange, studentId, stepBadge, onLater, onSuccess } = props;
-  const [startedOn, setStartedOn] = useState(today());
   const [pickedClass, setPickedClass] = useState<Class | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+  const enroll = useEnrollSubmit({
+    missingPickError: "Chọn một lớp",
+    onClose: () => handleOpenChange(false),
+    onSuccess,
+  });
 
   /**
    * Clears the form as it closes (any path: Cancel, Esc, overlay click, or a
@@ -69,9 +71,8 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
    */
   function handleOpenChange(next: boolean) {
     if (!next) {
-      setStartedOn(today());
+      enroll.reset();
       setPickedClass(undefined);
-      setError(null);
     }
     onOpenChange(next);
   }
@@ -82,43 +83,17 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
   const classSelectOptions: HvSelectOption[] = classOptions.map((klass) => ({
     value: klass.id,
     label: klass.name,
-    meta: `${formatScheduleSummary(klass.schedules, today())} · ${formatMoney(klass.default_unit_price)}/buổi`,
+    meta: `${formatScheduleSummary(klass.schedules, localTodayIso())} · ${formatMoney(klass.default_unit_price)}/buổi`,
   }));
 
-  const createMutation = useCreateEnrollment();
-
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    if (!pickedClass) {
-      setError("Chọn một lớp");
-      return;
-    }
-    const parsed = enrollmentCreateInputSchema.safeParse({
-      student_id: studentId,
-      class_id: pickedClass.id,
-      started_on: startedOn,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
-      return;
-    }
-    const className = pickedClass.name;
-    const studentName = fixedStudent.data?.full_name;
-    createMutation.mutate(parsed.data, {
-      onSuccess: (enrollment) => {
-        handleOpenChange(false);
-        hvToast(
-          `Đã ghi danh ${studentName ?? "học sinh"} vào ${className} — tính tiền từ buổi có mặt đầu tiên`,
-          { variant: "success" },
-        );
-        onSuccess?.(enrollment);
-      },
-      onError: (err) => {
-        setError(err instanceof Error ? err.message : "Không thể ghi danh");
-      },
-    });
-  }
+  const enrollPick = pickedClass
+    ? {
+        studentId,
+        studentName: fixedStudent.data?.full_name,
+        classId: pickedClass.id,
+        className: pickedClass.name,
+      }
+    : undefined;
 
   return (
     <HvModal
@@ -154,13 +129,17 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
               Huỷ
             </HvButton>
           )}
-          <HvButton type="submit" form="enroll-student-form" disabled={createMutation.isPending}>
-            {createMutation.isPending ? "Đang lưu…" : "Ghi danh vào lớp"}
+          <HvButton type="submit" form="enroll-student-form" disabled={enroll.isPending}>
+            {enroll.isPending ? "Đang lưu…" : "Ghi danh vào lớp"}
           </HvButton>
         </>
       }
     >
-      <form id="enroll-student-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="enroll-student-form"
+        onSubmit={(event) => enroll.submit(event, enrollPick)}
+        noValidate
+      >
         <FieldGroup>
           {fixedStudent.data ? <StudentChip student={fixedStudent.data} /> : null}
           <Field>
@@ -178,29 +157,13 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
               }
             />
           </Field>
-          <Field>
-            <FieldLabel htmlFor="enroll-started-on">Ngày bắt đầu</FieldLabel>
-            <Input
-              id="enroll-started-on"
-              type="date"
-              value={startedOn}
-              onChange={(event) => setStartedOn(event.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="enroll-unit-price">Đơn giá / buổi</FieldLabel>
-            <div
-              id="enroll-unit-price"
-              className="rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[15px] font-bold text-ink-700"
-            >
-              {pickedClass ? `${formatMoney(pickedClass.default_unit_price)}/buổi` : "—"}
-            </div>
-          </Field>
-          <p className="text-[12.5px] text-ink-500">
-            Đơn giá kế thừa từ lớp, lưu ở lượt ghi danh này. Chỉ tính tiền từ buổi có mặt đầu tiên —
-            kỳ đã chốt không đổi.
-          </p>
-          {error ? <FieldError>{error}</FieldError> : null}
+          <EnrollmentFields
+            startedOnId="enroll-started-on"
+            startedOn={enroll.startedOn}
+            onStartedOnChange={enroll.setStartedOn}
+            unitPrice={pickedClass?.default_unit_price}
+            error={enroll.error}
+          />
         </FieldGroup>
       </form>
     </HvModal>

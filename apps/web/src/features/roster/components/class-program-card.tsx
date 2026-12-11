@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvButton, HvConfirmDialog, HvNotice, HvSelect, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  HvConfirmDialog,
+  HvNotice,
+  HvSelect,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { useTemplatesList, useVersions, versionLabel } from "@/features/library";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 
 import {
   useApplyClassProgram,
@@ -30,10 +37,6 @@ interface DiffersPrompt {
   templateVersionId: string;
   currentCount: string;
   templateCount: string;
-}
-
-function programErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
 }
 
 /**
@@ -68,7 +71,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
             });
             return;
           }
-          hvToast(programErrorMessage(error, "Không áp dụng được chương trình. Thử lại sau."), {
+          hvToast(apiErrorMessage(error, "Không áp dụng được chương trình. Thử lại sau."), {
             variant: "danger",
           });
         },
@@ -84,7 +87,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
       },
       onError: (error) => {
         setConfirmRemove(false);
-        hvToast(programErrorMessage(error, "Không gỡ được chương trình. Thử lại sau."), {
+        hvToast(apiErrorMessage(error, "Không gỡ được chương trình. Thử lại sau."), {
           variant: "danger",
         });
       },
@@ -98,20 +101,25 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
   return (
     <SectionCard title="Chương trình học">
       {program.isPending ? (
-        <p className="text-[13px] text-ink-500">Đang tải…</p>
+        <HvStateBlock state="loading" compact title="Đang tải chương trình của lớp…" />
       ) : program.isError ? (
-        <p className="text-[13px] text-coral-600">Không tải được chương trình của lớp.</p>
+        <HvStateBlock
+          state="error"
+          compact
+          title="Không tải được chương trình của lớp"
+          onRetry={() => void program.refetch()}
+        />
       ) : (
         <div className="flex flex-col gap-3">
           {program.data ? (
             <div className="flex flex-col gap-1">
-              <p className="flex flex-wrap items-center gap-2 text-[14px] font-bold text-ink-900">
+              <p className="flex flex-wrap items-center gap-2 text-[length:var(--text-body-sm)] font-bold text-ink-900">
                 <span>
                   {program.data.template_name} · v{program.data.version_no} ·{" "}
                   {program.data.lesson_count} buổi
                 </span>
                 {program.data.version_status === "archived" ? (
-                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[12px] font-bold text-ink-600">
+                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[length:var(--text-2xs)] font-bold text-ink-600">
                     Đã lưu trữ
                   </span>
                 ) : null}
@@ -119,7 +127,7 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
               {canReadLibrary ? (
                 <Link
                   to={`/library/templates/${program.data.template_id}`}
-                  className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+                  className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
                 >
                   Mở chương trình mẫu
                 </Link>
@@ -132,7 +140,9 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
               ) : null}
             </div>
           ) : (
-            <p className="text-[13px] text-ink-500">Lớp chưa áp dụng chương trình mẫu.</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">
+              Lớp chưa áp dụng chương trình mẫu.
+            </p>
           )}
 
           {isOwner && !picking ? (

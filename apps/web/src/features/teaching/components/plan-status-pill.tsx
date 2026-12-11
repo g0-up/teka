@@ -22,7 +22,7 @@ export function PlanStatusPill({
   return (
     <span
       className={cn(
-        "whitespace-nowrap rounded-full px-[10px] py-1 text-[12px] font-extrabold",
+        "whitespace-nowrap rounded-full px-[10px] py-1 text-[length:var(--text-2xs)] font-extrabold",
         planStatusClasses[status],
         className,
       )}

@@ -89,14 +89,14 @@ describe("ClassListPage", () => {
 
   it("renders the header, then the table with schedule, tags, phase and dates", async () => {
     renderPage();
-    expect(screen.getByRole("heading", { name: "Danh mục lớp" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Danh mục lớp" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tải lại" })).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveAttribute(
       "placeholder",
       "Tìm kiếm theo tên, mã lớp học",
     );
     // The create action waits for /centers/me: it needs classes.create.
-    expect(await screen.findByRole("button", { name: "+ Lớp học" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Lớp học" })).toBeInTheDocument();
 
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
@@ -304,11 +304,11 @@ describe("ClassListPage", () => {
     expect(seen.length).toBe(before + 1);
   });
 
-  it("opens the create dialog from + Lớp học", async () => {
+  it("opens the create dialog from Lớp học", async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole("table");
-    await user.click(await screen.findByRole("button", { name: "+ Lớp học" }));
+    await user.click(await screen.findByRole("button", { name: "Lớp học" }));
     expect(await screen.findByRole("dialog", { name: "Tạo lớp mới" })).toBeInTheDocument();
   });
 
@@ -316,7 +316,7 @@ describe("ClassListPage", () => {
     const user = userEvent.setup();
     const { router } = renderPage("/classes?q=toan&create=1");
     expect(await screen.findByRole("dialog", { name: "Tạo lớp mới" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await user.click(screen.getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(router.state.location.search).not.toContain("create"));
     expect(router.state.location.search).toContain("q=toan");
     expect(screen.queryByRole("dialog", { name: "Tạo lớp mới" })).not.toBeInTheDocument();
@@ -336,7 +336,7 @@ describe("ClassListPage", () => {
     expect(screen.queryByRole("dialog", { name: "Tạo lớp mới" })).not.toBeInTheDocument();
   });
 
-  it("hides + Lớp học from a member without classes.create", async () => {
+  it("hides Lớp học from a member without classes.create", async () => {
     server.use(
       http.get(`${API_URL}/centers/me`, () =>
         HttpResponse.json(
@@ -347,7 +347,7 @@ describe("ClassListPage", () => {
     const { queryClient } = renderPage();
     await screen.findByRole("table");
     await waitFor(() => expect(queryClient.getQueryState(centerKeys.me)?.status).toBe("success"));
-    expect(screen.queryByRole("button", { name: "+ Lớp học" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lớp học" })).not.toBeInTheDocument();
   });
 
   it("follows the URL when the search is cleared from outside instead of re-arming the old value", async () => {

@@ -76,7 +76,7 @@ export function ClassFilterBar({ q, weekday, shift, onChange }: ClassFilterBarPr
         placeholder="Tìm kiếm theo tên, mã lớp học"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 px-3.5 text-[13.5px] sm:min-w-[220px]"
+        className="min-h-11 min-w-0 flex-1 px-3.5 text-[length:var(--text-xs)] sm:min-w-[220px]"
       />
     </div>
   );

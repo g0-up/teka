@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
@@ -62,7 +62,7 @@ describe("AuditPage", () => {
     // Appended, not replaced.
     expect(screen.getByText("class.create")).toBeInTheDocument();
     // Deleted teacher renders the placeholder, not an empty cell.
-    expect(screen.getByText("(đã xóa)")).toBeInTheDocument();
+    expect(screen.getByText("(đã xoá)")).toBeInTheDocument();
     // 4xx warning and 5xx danger badges.
     expect(screen.getByText("403")).toHaveClass("text-sun-600");
     expect(screen.getByText("500")).toHaveClass("text-coral-600");
@@ -184,9 +184,9 @@ describe("AuditPage", () => {
     );
     await user.click(screen.getByRole("button", { name: "Tải thêm" }));
 
-    expect(
-      await screen.findByText("Không tải được nhật ký hoạt động. Thử lại sau."),
-    ).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được nhật ký hoạt động");
+    expect(within(alert).getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
     // A transient failure must not blank the trail already on screen.
     expect(screen.getByText("class.create")).toBeInTheDocument();
     expect(screen.getByText("auth.login")).toBeInTheDocument();
@@ -217,5 +217,53 @@ describe("AuditPage", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(await screen.findByText("Trang tổng quan")).toBeInTheDocument();
     expect(auditRequests).toHaveLength(0);
+  });
+});
+
+describe("AuditPage load states", () => {
+  it("shows a loading state while the first page loads", async () => {
+    server.use(
+      http.get(`${API_URL}/audit-logs`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok({ items: [], next_cursor: "" }));
+      }),
+    );
+    renderAuditPage();
+
+    expect(await screen.findByText("Đang tải nhật ký hoạt động…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state when nothing has been recorded", async () => {
+    server.use(
+      http.get(`${API_URL}/audit-logs`, () =>
+        HttpResponse.json(ok({ items: [], next_cursor: "" })),
+      ),
+    );
+    renderAuditPage();
+
+    expect(await screen.findByText("Chưa có hoạt động nào được ghi nhận.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry that refetches when the first page fails", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/audit-logs`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAuditPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được nhật ký hoạt động");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });

@@ -3,11 +3,12 @@ import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal, HvSelect } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
+import { localTodayIso } from "@/lib/utils";
 
-import { MoneyInput } from "./money-input";
 import { ClassEditWizard } from "./class-edit-wizard";
 import { ScheduleSlotsEditor } from "./schedule-slots-editor";
 import { useCreateClass, useCourseOptions } from "../hooks/use-classes";
@@ -22,12 +23,10 @@ export type ClassDialogProps =
   | { mode?: "create"; open: boolean; onOpenChange: (open: boolean) => void }
   | { mode: "edit"; classId: string; open: boolean; onOpenChange: (open: boolean) => void };
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 function toCreateDefaults(): ClassDialogInput {
   return {
     name: "",
-    start_date: today(),
+    start_date: localTodayIso(),
     end_date: "",
     default_unit_price: 0,
     slots: [emptySlot()],
@@ -112,7 +111,7 @@ function CreateClassForm({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton
             type="submit"
@@ -167,7 +166,7 @@ function CreateClassForm({
             <div className="flex items-baseline gap-2">
               <FieldLabel>Lịch học trong tuần</FieldLabel>
               {weeklySessionCount(slots) > 0 ? (
-                <span className="text-[12.5px] font-bold text-ink-500">
+                <span className="text-[length:var(--text-2xs)] font-bold text-ink-500">
                   · {weeklySessionCount(slots)} buổi/tuần
                 </span>
               ) : null}
@@ -187,9 +186,10 @@ function CreateClassForm({
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field data-invalid={Boolean(errors.default_unit_price)}>
-              <FieldLabel htmlFor="class-unit-price">Đơn giá / buổi (đ)</FieldLabel>
+              <FieldLabel htmlFor="class-unit-price">Học phí / buổi</FieldLabel>
               <MoneyInput
                 id="class-unit-price"
+                step={5000}
                 aria-invalid={Boolean(errors.default_unit_price)}
                 value={createForm.watch("default_unit_price")}
                 onChange={(value) =>
@@ -235,8 +235,8 @@ function CreateClassForm({
               <FieldError errors={[errors.end_date]} />
             </Field>
           </div>
-          <p className="text-[12px] text-ink-500">
-            Đơn giá lưu ở từng lượt ghi danh (mặc định kế thừa đơn giá lớp).
+          <p className="text-[length:var(--text-2xs)] text-ink-500">
+            Học phí lưu ở từng lượt ghi danh (mặc định kế thừa học phí lớp).
           </p>
           <FieldError errors={[errors.root]} />
         </FieldGroup>

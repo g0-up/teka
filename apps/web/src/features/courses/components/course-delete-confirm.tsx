@@ -1,5 +1,5 @@
 import { HvConfirmDialog, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useDeleteCourse } from "../hooks/use-courses";
 import type { Course } from "../schemas/courses-schemas";
@@ -40,7 +40,7 @@ export function CourseDeleteConfirm({
           },
           onError: (error) => {
             onOpenChange(false);
-            hvToast(error instanceof ApiError ? error.message : "Không xoá được khóa học.", {
+            hvToast(apiErrorMessage(error, "Không xoá được khóa học."), {
               variant: "danger",
             });
           },

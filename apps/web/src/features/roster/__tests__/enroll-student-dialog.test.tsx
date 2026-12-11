@@ -1,14 +1,22 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { http } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
+import { localTodayIso } from "@/lib/utils";
+import { API_URL } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 import { mockViewport } from "@/test/viewport";
 
 import { EnrollStudentDialog } from "../components/enroll-student-dialog";
-import { resetRosterStore, rosterHandlers, studentOnlyChild } from "./roster-handlers";
+import {
+  classWithSchedule,
+  resetRosterStore,
+  rosterHandlers,
+  studentOnlyChild,
+} from "./roster-handlers";
 
 beforeEach(() => {
   mockViewport(1024);
@@ -18,10 +26,23 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   useAuthStore.getState().clearSession();
 });
 
 describe("EnrollStudentDialog", () => {
+  it("defaults the start date to the local day in the early morning, while the UTC day lags behind", async () => {
+    // Only Date is faked so msw keeps its real timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T06:30:00+07:00"));
+    renderWithProviders(
+      <EnrollStudentDialog open onOpenChange={() => undefined} studentId={studentOnlyChild.id} />,
+    );
+
+    expect(await screen.findByText(studentOnlyChild.full_name)).toBeInTheDocument();
+    expect(screen.getByLabelText("Ngày bắt đầu")).toHaveValue("2026-12-01");
+  });
+
   it("enrolls a fixed student through the class picker with the inherited price", async () => {
     const user = userEvent.setup();
     renderWithProviders(
@@ -56,5 +77,41 @@ describe("EnrollStudentDialog", () => {
         ),
       ),
     ).toBeInTheDocument();
+  });
+
+  it("sends only student, class and start date, and offers no field to type a price", async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${API_URL}/enrollments`, async ({ request }) => {
+        bodies.push(await request.clone().json());
+      }),
+    );
+    renderWithProviders(
+      <EnrollStudentDialog open onOpenChange={() => undefined} studentId={studentOnlyChild.id} />,
+    );
+
+    expect(await screen.findByText(studentOnlyChild.full_name)).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ghi danh vào lớp" }));
+    expect(await screen.findByText("Chọn một lớp")).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    await user.click(screen.getByRole("combobox", { name: "Lớp" }));
+    await user.click(await screen.findByRole("option", { name: /Toán 6A/ }));
+    // The only textbox-like control is the start date; nothing accepts a price.
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Học phí/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ghi danh vào lớp" }));
+    await screen.findByText(/Đã ghi danh/);
+    expect(bodies).toEqual([
+      {
+        student_id: studentOnlyChild.id,
+        class_id: classWithSchedule.id,
+        started_on: localTodayIso(),
+      },
+    ]);
   });
 });

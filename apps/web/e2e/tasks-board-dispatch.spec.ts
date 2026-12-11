@@ -190,7 +190,8 @@ test("board filter bar dispatches: status/teacher chips, quick-done, collapse, c
   await expect(column(page, "Đang làm")).toBeVisible();
 
   // 7. Column color change in "Cấu hình" re-tints the column body.
-  const todoOuter = todo.locator("xpath=..");
+  // The listbox sits inside the column's drop area, which sits inside the tinted column.
+  const todoOuter = todo.locator("xpath=../..");
   await expect(todoOuter).not.toHaveClass(/bg-sun-100/);
   await page.getByRole("button", { name: "Cấu hình cột" }).click();
   const settings = page.getByRole("dialog", { name: "Cấu hình cột bảng công việc" });

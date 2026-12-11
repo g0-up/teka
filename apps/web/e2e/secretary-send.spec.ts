@@ -54,7 +54,7 @@ async function setSendReportsGrant(page: Page, granted: boolean) {
     await reportsSend.click();
     // The option list portals to `body`, outside the dialog's DOM subtree.
     await page.getByRole("option", { name: OVERRIDE_MODE_LABELS[target], exact: true }).click();
-    await dialog.getByRole("button", { name: "Lưu" }).click();
+    await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
     await expect(page.getByText("Đã lưu phân quyền")).toBeVisible();
   }
   await expect(dialog).toBeHidden();
@@ -199,6 +199,6 @@ test("plain teacher keeps a read-only ledger and no send entry points (D8)", asy
   // Collections for the same period: payment collection stays his work,
   // reminder sends do not exist for him.
   await page.goto(`/collections/${periodId}`);
-  await expect(page.getByRole("tab", { name: "Theo phụ huynh" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Theo phụ huynh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nhắc nợ" })).toHaveCount(0);
 });

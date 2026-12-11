@@ -1,10 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvConfirmDialog,
+  HvPageHeader,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
 import { useCenterContext } from "@/features/center";
+import { ApiError } from "@/lib/api/errors";
 import { formatPhoneLocal } from "@/lib/utils";
 
 import { ContactDialog } from "../components/contact-dialog";
@@ -29,21 +37,21 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
 
   let body: ReactNode;
   if (isPending) {
-    body = <p className="text-[13px] text-ink-500">Đang tải…</p>;
+    body = <HvStateBlock state="loading" compact title="Đang tải trạng thái Zalo…" />;
   } else if (isError) {
     // An unreadable status must not be drawn as "not connected": a linked
     // teacher would be sent to the profile page to link a second time.
     body = (
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-ink-500">Không tải được trạng thái Zalo.</p>
-        <HvButton variant="ghost" size="sm" onClick={() => void refetch()}>
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được trạng thái Zalo"
+        onRetry={() => void refetch()}
+      />
     );
   } else if (!status?.linked) {
     body = (
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Chưa kết nối Zalo để gửi thông báo học phí.{" "}
         <Link to="/profile" className="font-bold text-mint-600 underline-offset-4 hover:underline">
           Kết nối Zalo trước
@@ -52,7 +60,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
     );
   } else if (status.status === "expired") {
     body = (
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Phiên Zalo đã hết hạn.{" "}
         <Link to="/profile" className="font-bold text-mint-600 underline-offset-4 hover:underline">
           Quét lại mã
@@ -73,7 +81,7 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
   } else {
     body = (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
         <HvButton size="sm" onClick={() => setPickerOpen(true)}>
           Chọn bạn Zalo
         </HvButton>
@@ -83,19 +91,20 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
 
   return (
     <HvCard className="flex flex-col gap-2">
-      <h2 className="font-display text-[16px] font-bold text-ink-900">Zalo</h2>
+      <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">Zalo</h2>
       {body}
       {/* Mounted only while open so a closed picker keeps no stale query/mutation state. */}
       {pickerOpen ? (
         <ZaloFriendPicker open={pickerOpen} onOpenChange={setPickerOpen} contactId={contact.id} />
       ) : null}
-      <ConfirmDialog
+      <HvConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Bỏ liên kết Zalo?"
         description={`Thông báo học phí sẽ không gửi được cho ${contact.full_name} qua Zalo nữa.`}
-        confirmLabel="Bỏ liên kết"
-        destructive
+        confirmLabel={clearMapping.isPending ? "Đang xử lý…" : "Bỏ liên kết"}
+        cancelLabel="Huỷ"
+        tone="danger"
         pending={clearMapping.isPending}
         onConfirm={() =>
           clearMapping.mutate(undefined, {
@@ -115,13 +124,13 @@ function ContactZaloCard({ contact }: { contact: Contact }) {
 function ContactZaloReadOnlyCard({ contact }: { contact: Contact }) {
   return (
     <HvCard className="flex flex-col gap-2">
-      <h2 className="font-display text-[16px] font-bold text-ink-900">Zalo</h2>
+      <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">Zalo</h2>
       {contact.zalo_name ? (
         <HvBadge variant="success" dot className="self-start">
           {contact.zalo_name}
         </HvBadge>
       ) : (
-        <p className="text-[13px] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
+        <p className="text-[length:var(--text-xs)] text-ink-500">Chưa liên kết bạn Zalo nào.</p>
       )}
     </HvCard>
   );
@@ -146,9 +155,9 @@ export function ContactDetailPage() {
 /** Contact header (tap-to-call) plus the list of children linked to it. */
 function ContactDetailContent() {
   const { id } = useParams<{ id: string }>();
-  const { data: contact, isPending } = useContact(id);
-  const { data: studentsPage } = useStudentsList({ contact_id: id, per_page: 50 });
-  const students = studentsPage?.items ?? [];
+  const { data: contact, isPending, isError, error, refetch } = useContact(id);
+  const studentsQuery = useStudentsList({ contact_id: id, per_page: 50 });
+  const students = studentsQuery.data?.items ?? [];
   const [editOpen, setEditOpen] = useState(false);
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   // Contact and student records are owner-managed; a reader who is not the
@@ -156,33 +165,57 @@ function ContactDetailContent() {
   // reports.send, the same gate the API applies.
   const { isOwner, has } = useCenterContext();
   const canMapZalo = has("reports.send");
+  // The contacts tab lives on the student list, which needs students.list on
+  // top of the contacts.view_all this page already holds.
+  const canOpenContactList = has("students.list");
 
   if (isPending) {
-    return <p className="text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải người liên hệ…" />;
   }
 
-  if (!contact) {
-    return <p className="text-[13px] text-ink-500">Không tìm thấy người liên hệ.</p>;
+  // Only a 404 (or an empty success) means the contact is gone; any other
+  // failure is a load error the user can retry, not a missing record.
+  const notFound = isError ? error instanceof ApiError && error.status === 404 : !contact;
+  if (notFound) {
+    return <HvStateBlock state="empty" title="Không tìm thấy người liên hệ." />;
+  }
+
+  if (isError || !contact) {
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được người liên hệ"
+        description="Kiểm tra kết nối rồi thử lại."
+        onRetry={() => void refetch()}
+      />
+    );
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <HvCard className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[22px] font-bold text-ink-900">{contact.full_name}</h1>
+      <HvPageHeader
+        level="detail"
+        back={{
+          to: canOpenContactList ? "/students?tab=contacts" : undefined,
+          label: "Quay lại trang học sinh",
+        }}
+        title={contact.full_name}
+        description={
           <a
             href={`tel:${contact.phone}`}
-            className="mt-1 inline-block text-[14px] font-bold text-mint-600 underline-offset-4 hover:underline"
+            className="inline-block text-[length:var(--text-body-sm)] font-bold text-mint-600 underline-offset-4 hover:underline"
           >
             {formatPhoneLocal(contact.phone)}
           </a>
-        </div>
-        {isOwner ? (
-          <HvButton variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
-            Sửa
-          </HvButton>
-        ) : null}
-      </HvCard>
+        }
+        actions={
+          isOwner ? (
+            <HvButton variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
+              Sửa
+            </HvButton>
+          ) : undefined
+        }
+      />
 
       {canMapZalo ? (
         <ContactZaloCard contact={contact} />
@@ -191,7 +224,9 @@ function ContactDetailContent() {
       )}
 
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-[16px] font-bold text-ink-900">Học sinh</h2>
+        <h2 className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+          Học sinh
+        </h2>
         {isOwner ? (
           <HvButton size="sm" onClick={() => setAddStudentOpen(true)}>
             Thêm học sinh
@@ -199,19 +234,31 @@ function ContactDetailContent() {
         ) : null}
       </div>
       <div className="flex flex-col gap-2">
-        {students.map((student) => (
-          <Link key={student.id} to={`/students/${student.id}`}>
-            <HvCard variant="flat" interactive className="flex items-center justify-between">
-              <p className="font-display text-[15px] font-bold text-ink-900">{student.full_name}</p>
-              {student.display_note ? (
-                <HvBadge variant="info">{student.display_note}</HvBadge>
-              ) : null}
-            </HvCard>
-          </Link>
-        ))}
-        {students.length === 0 ? (
-          <p className="text-[13px] text-ink-500">Người liên hệ này chưa có học sinh nào.</p>
-        ) : null}
+        {studentsQuery.isPending ? (
+          <HvStateBlock state="loading" compact title="Đang tải học sinh…" />
+        ) : studentsQuery.isError ? (
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được học sinh của người liên hệ"
+            onRetry={() => void studentsQuery.refetch()}
+          />
+        ) : students.length === 0 ? (
+          <HvStateBlock state="empty" compact title="Người liên hệ này chưa có học sinh nào." />
+        ) : (
+          students.map((student) => (
+            <Link key={student.id} to={`/students/${student.id}`}>
+              <HvCard variant="flat" interactive className="flex items-center justify-between">
+                <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+                  {student.full_name}
+                </p>
+                {student.display_note ? (
+                  <HvBadge variant="info">{student.display_note}</HvBadge>
+                ) : null}
+              </HvCard>
+            </Link>
+          ))
+        )}
       </div>
 
       <ContactDialog open={editOpen} onOpenChange={setEditOpen} contact={contact} />

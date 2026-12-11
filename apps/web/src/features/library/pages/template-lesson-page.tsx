@@ -1,12 +1,14 @@
-import { ArrowLeftIcon } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
 import {
   HvBadge,
+  HvButton,
   HvNotice,
+  HvPageHeader,
   HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   type HvSegmentedOption,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
@@ -59,15 +61,33 @@ export function TemplateLessonPage() {
         state="error"
         title={notFound ? "Không tìm thấy buổi học mẫu" : "Không tải được buổi học"}
         description={
-          notFound ? "Buổi học có thể đã bị xoá hoặc đường dẫn không đúng." : "Thử tải lại trang."
+          notFound
+            ? "Buổi học có thể đã bị xoá hoặc đường dẫn không đúng."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to={`/library/templates/${id}`}
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về chương trình mẫu
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (template.isError) void template.refetch();
+                  if (versions.isError) void versions.refetch();
+                  if (lesson.isError) void lesson.refetch();
+                }}
+              >
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to={`/library/templates/${id}`}
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
+            >
+              Về chương trình mẫu
+            </Link>
+          </div>
         }
       />
     );
@@ -101,23 +121,16 @@ function LessonView({ template, version, lesson }: LessonViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to={`/library/templates/${template.id}`}
-          className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          {template.name}
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">
-            Buổi {lesson.position} · {lesson.title}
-          </h1>
+      <HvPageHeader
+        level="detail"
+        back={{ to: `/library/templates/${template.id}`, label: `Quay lại ${template.name}` }}
+        title={`Buổi ${lesson.position} · ${lesson.title}`}
+        meta={
           <HvBadge variant={versionStatusVariant[version.status]} dot>
             {versionLabel(version)}
           </HvBadge>
-        </div>
-      </div>
+        }
+      />
 
       {!editable ? (
         <HvNotice tone="info">
@@ -138,12 +151,7 @@ function LessonView({ template, version, lesson }: LessonViewProps) {
         onValueChange={selectTab}
       />
 
-      <div
-        role="tabpanel"
-        id={`${TAB_ID_BASE}-panel-${tab}`}
-        aria-labelledby={`${TAB_ID_BASE}-tab-${tab}`}
-        className="flex flex-col gap-4"
-      >
+      <HvTabPanel idBase={TAB_ID_BASE} value={tab} className="flex flex-col gap-4">
         {tab === "info" ? (
           <>
             <LessonInfoCard lesson={lesson} templateId={template.id} editable={editable} />
@@ -157,7 +165,7 @@ function LessonView({ template, version, lesson }: LessonViewProps) {
             editable={editable}
           />
         )}
-      </div>
+      </HvTabPanel>
     </div>
   );
 }

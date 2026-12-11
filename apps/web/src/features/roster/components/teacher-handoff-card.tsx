@@ -3,7 +3,7 @@ import { useState } from "react";
 import { HvButton, HvCard, HvSelect, hvToast } from "@/components/hv";
 import { Field, FieldLabel } from "@/components/ui/field";
 import type { CenterMember } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useReassignTeacher } from "../hooks/use-classes";
 import type { Class } from "../schemas/roster-schemas";
@@ -16,12 +16,9 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
 
   const currentTeacher = members.find((member) => member.id === klass.teacher_id);
   const targets = members.filter((member) => member.id !== klass.teacher_id);
-  const errorMessage =
-    reassign.error instanceof ApiError
-      ? reassign.error.message
-      : reassign.error
-        ? "Không bàn giao được lớp. Thử lại sau."
-        : null;
+  const errorMessage = reassign.error
+    ? apiErrorMessage(reassign.error, "Không bàn giao được lớp. Thử lại sau.")
+    : null;
 
   function handleTargetChange(next: string) {
     if (next === targetId) return;
@@ -44,17 +41,19 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
 
   return (
     <HvCard id="teacher-handoff">
-      <p className="font-display text-[16px] font-bold text-ink-900">Giáo viên phụ trách</p>
-      <p className="mt-0.5 text-[13px] text-ink-500">
+      <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+        Giáo viên phụ trách
+      </p>
+      <p className="mt-0.5 text-[length:var(--text-xs)] text-ink-500">
         Giáo viên hiện tại:{" "}
         <span className="font-bold text-ink-700">
           {currentTeacher ? currentTeacher.full_name : "Không rõ"}
         </span>
         . Bàn giao sẽ chuyển lớp, lịch học và các buổi <em>đã lên lịch</em> từ hôm nay trở đi sang
-        giáo viên mới. Buổi đã dạy, đã hủy và học phí đã chốt vẫn giữ nguyên.
+        giáo viên mới. Buổi đã dạy, đã huỷ và học phí đã chốt vẫn giữ nguyên.
       </p>
       {targets.length === 0 ? (
-        <p className="mt-3 text-[13px] text-ink-500">
+        <p className="mt-3 text-[length:var(--text-xs)] text-ink-500">
           Chưa có giáo viên khác trong trung tâm để bàn giao.
         </p>
       ) : (
@@ -76,10 +75,12 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
               className="w-full"
             />
           </Field>
-          {errorMessage ? <p className="text-[13px] text-coral-600">{errorMessage}</p> : null}
+          {errorMessage ? (
+            <p className="text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+          ) : null}
           {arming ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] font-bold text-ink-700">
+              <span className="text-[length:var(--text-xs)] font-bold text-ink-700">
                 Bàn giao lớp cho{" "}
                 {targets.find((member) => member.id === targetId)?.full_name ?? "giáo viên này"}?
               </span>
@@ -92,7 +93,7 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
                 onClick={() => setArming(false)}
                 disabled={reassign.isPending}
               >
-                Hủy
+                Huỷ
               </HvButton>
             </div>
           ) : (

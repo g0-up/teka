@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pickClass } from "./helpers/class-picker.js";
 
 // Dev-only credentials created by the API seeder (`apps/api` seed command).
 // Cô Lan owns the center and teaches "Toán 8 - Tối Thứ Ba", staffed with
@@ -25,17 +26,14 @@ async function login(page: Page, user: { phone: string; password: string; name: 
 }
 
 /**
- * Resolves a class id by picking the class's tab on the students page's
- * by-class tab and reading the URL. That tab is readable by every class-staff
+ * Resolves a class id by picking the class in the students page's by-class
+ * tab and reading the URL. That tab is readable by every class-staff
  * role (students.list is a default key), so both the owner and Thầy Minh can
  * use it.
  */
 async function classIdFromStudentsPage(page: Page, className: string): Promise<string> {
   await page.goto("/students?tab=by-class");
-  await page
-    .getByRole("tablist", { name: "Lớp" })
-    .getByRole("tab", { name: new RegExp(className) })
-    .click();
+  await pickClass(page, className);
   await expect(page).toHaveURL(/class_id=/);
   const classId = new URL(page.url()).searchParams.get("class_id");
   expect(classId).toBeTruthy();
@@ -49,7 +47,7 @@ async function classIdFromStudentsPage(page: Page, className: string): Promise<s
  */
 async function openAttendanceSheet(page: Page, className: string) {
   await page.goto("/sessions");
-  await page.getByRole("tab", { name: className }).click();
+  await pickClass(page, className);
   // The trio picker (and the "Cần điểm danh" shortcut) reach past sessions
   // without date filtering — a past card's status mentions "điểm danh"
   // (confirmed or not), while upcoming reads "Sắp tới" and cancelled "Đã huỷ".

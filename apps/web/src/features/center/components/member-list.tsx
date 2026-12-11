@@ -28,7 +28,7 @@ export function MemberList({ members, canRemove, onRemove, onManagePermissions }
       {members.map((member) => (
         <li key={member.id} className="flex items-center gap-3 py-3">
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-[14px] font-extrabold text-ink-900">
+            <p className="flex items-center gap-2 text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
               <span className="truncate">{member.full_name}</span>
               {member.is_owner ? (
                 <HvBadge variant="success" size="sm">
@@ -36,7 +36,9 @@ export function MemberList({ members, canRemove, onRemove, onManagePermissions }
                 </HvBadge>
               ) : null}
             </p>
-            <p className="text-[12.5px] text-ink-500">{formatPhoneLocal(member.phone)}</p>
+            <p className="text-[length:var(--text-2xs)] text-ink-500">
+              {formatPhoneLocal(member.phone)}
+            </p>
           </div>
           {canRemove && !member.is_owner && onManagePermissions ? (
             <HvButton

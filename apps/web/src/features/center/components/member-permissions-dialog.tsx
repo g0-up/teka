@@ -6,6 +6,7 @@ import {
   HvModal,
   HvSelect,
   type HvSelectOption,
+  HvStateBlock,
   hvToast,
 } from "@/components/hv";
 
@@ -55,7 +56,7 @@ export function MemberPermissionsDialog({
   onOpenChange,
   teacherId,
 }: MemberPermissionsDialogProps) {
-  const { data } = useCenterPermissions();
+  const { data, isError, refetch } = useCenterPermissions();
   const assignRole = useAssignMemberRole();
   const replaceOverrides = useReplaceMemberOverrides();
 
@@ -68,9 +69,23 @@ export function MemberPermissionsDialog({
     // the "Phân quyền" click never becomes a silent no-op.
     return (
       <HvModal open={open} onOpenChange={onOpenChange} title="Phân quyền">
-        <p className="text-[13px] text-ink-500">
-          {data ? "Không tìm thấy thành viên trong dữ liệu phân quyền." : "Đang tải phân quyền…"}
-        </p>
+        {data ? (
+          <HvStateBlock
+            state="empty"
+            compact
+            title="Không tìm thấy thành viên trong dữ liệu phân quyền."
+          />
+        ) : isError ? (
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được phân quyền"
+            description="Kiểm tra kết nối rồi thử lại."
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <HvStateBlock state="loading" compact title="Đang tải phân quyền…" />
+        )}
       </HvModal>
     );
   }
@@ -156,13 +171,16 @@ export function MemberPermissionsDialog({
             disabled={!dirty || replaceOverrides.isPending}
             onClick={handleSave}
           >
-            {replaceOverrides.isPending ? "Đang lưu…" : "Lưu"}
+            {replaceOverrides.isPending ? "Đang lưu…" : "Lưu thay đổi"}
           </HvButton>
         </>
       }
     >
       <div className="flex flex-col gap-2">
-        <label htmlFor="member-role" className="text-[13px] font-bold text-ink-700">
+        <label
+          htmlFor="member-role"
+          className="text-[length:var(--text-xs)] font-bold text-ink-700"
+        >
           Vai trò
         </label>
         <HvSelect
@@ -180,14 +198,14 @@ export function MemberPermissionsDialog({
         />
       </div>
 
-      <p className="mt-3 text-[12.5px] text-ink-500">
+      <p className="mt-3 text-[length:var(--text-2xs)] text-ink-500">
         Chặn riêng luôn thắng: quyền bị chặn riêng sẽ không có hiệu lực kể cả khi vai trò hoặc cấp
         riêng có cấp quyền đó.
       </p>
 
       {groupCatalog(data.catalog).map((group) => (
         <div key={group.resource} className="mt-4">
-          <p className="text-[12.5px] font-bold text-ink-500">{group.label}</p>
+          <p className="text-[length:var(--text-2xs)] font-bold text-ink-500">{group.label}</p>
           <div className="flex flex-col divide-y divide-line-200">
             {group.entries.map((permission) => {
               const mode = draft[permission.key] ?? "inherit";
@@ -196,7 +214,9 @@ export function MemberPermissionsDialog({
               return (
                 <div key={permission.key} className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13.5px] text-ink-700">{permission.label}</p>
+                    <p className="truncate text-[length:var(--text-xs)] text-ink-700">
+                      {permission.label}
+                    </p>
                     {effective ? (
                       <HvBadge
                         variant={mode === "grant" ? "info" : "success"}

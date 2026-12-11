@@ -11,11 +11,12 @@ export interface SessionStatusInfo {
 /**
  * One source of truth for how a session's lifecycle reads across the trio
  * cards and the month calendar dots, so the two surfaces can never disagree:
- * coral = overdue, mint = confirmed, gray = upcoming, muted = cancelled.
+ * coral = overdue, mint = confirmed, gray = upcoming, muted dot = cancelled.
  */
 export function sessionStatusInfo(session: Session, today: string): SessionStatusInfo {
   if (session.status === "cancelled") {
-    return { text: "Đã huỷ", textClass: "text-ink-300", dotClass: "bg-line-200" };
+    // Readable label (AA on white); only the calendar dot is muted.
+    return { text: "Đã huỷ", textClass: "text-ink-500", dotClass: "bg-line-200" };
   }
   if (session.attendance_confirmed_at) {
     return { text: "Đã điểm danh", textClass: "text-mint-600", dotClass: "bg-mint-400" };

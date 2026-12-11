@@ -44,8 +44,10 @@ export function InviteSection() {
 
   return (
     <HvCard>
-      <p className="font-display text-[17px] font-bold text-ink-900">Mời giáo viên</p>
-      <p className="mt-0.5 mb-3 text-[12.5px] text-ink-500">
+      <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+        Mời giáo viên
+      </p>
+      <p className="mt-0.5 mb-3 text-[length:var(--text-2xs)] text-ink-500">
         Nhập số điện thoại giáo viên để gửi lời mời gia nhập trung tâm.
       </p>
       <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-3">

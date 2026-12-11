@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { HvButton, HvModal } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { localTodayIso } from "@/lib/utils";
 
 import { useEndEnrollment } from "../hooks/use-enrollments";
 import {
@@ -19,8 +20,6 @@ export interface EndEnrollmentDialogProps {
   onSuccess?: (enrollment: Enrollment) => void;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /**
  * `POST /enrollments/:id/end`. Fee calculation still runs through the last
  * attended session and any existing debt on the student is left untouched —
@@ -34,7 +33,7 @@ export function EndEnrollmentDialog({
 }: EndEnrollmentDialogProps) {
   const form = useForm<EndEnrollmentInput>({
     resolver: zodResolver(endEnrollmentInputSchema(enrollment.started_on)),
-    defaultValues: { ended_on: today() },
+    defaultValues: { ended_on: localTodayIso() },
   });
   const mutation = useEndEnrollment();
   const { errors } = form.formState;

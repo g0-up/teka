@@ -52,7 +52,7 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   await page.goto("/courses");
   await expect(page.getByRole("heading", { name: "Khóa học", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "+ Tạo khóa học" }).click();
+  await page.getByRole("button", { name: "Tạo khóa học", exact: true }).click();
   const createDialog = page.getByRole("dialog", { name: "Tạo khóa học" });
   await createDialog.getByLabel("Mã khóa học").fill(RUN_CODE.toLowerCase());
   await createDialog.getByLabel("Tên khóa học").fill(COURSE_NAME);
@@ -62,7 +62,7 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   await pickOption(page, "Trạng thái", "Đang hoạt động");
   await createDialog.getByLabel("Giá / buổi (đ)").fill("150000");
   await createDialog.getByLabel("Tổng số buổi").fill("24");
-  await createDialog.getByRole("button", { name: "Tạo mới" }).click();
+  await createDialog.getByRole("button", { name: "Tạo khóa học" }).click();
 
   // Creating lands on the detail page.
   await expect(page).toHaveURL(/\/courses\/[0-9a-f-]+$/);
@@ -72,22 +72,22 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   await expect(main.getByText(RUN_CODE, { exact: true })).toBeVisible();
   await expect(main.getByText("Đang hoạt động", { exact: true })).toBeVisible();
   const info = page.getByRole("tabpanel");
-  await expect(info.getByText("150.000đ")).toBeVisible();
+  await expect(info.getByText(/^150\.000\s₫$/)).toBeVisible();
 
   // Edit keeps everything else as stored.
   await page.getByRole("button", { name: "Sửa khóa" }).click();
   const editDialog = page.getByRole("dialog", { name: "Sửa khóa học" });
   await editDialog.getByLabel("Tên khóa học").fill(COURSE_NAME_EDITED);
   await editDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
-  await expect(page.getByText("Đã lưu khóa học")).toBeVisible();
+  await expect(page.getByText("Đã lưu thay đổi", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: COURSE_NAME_EDITED })).toBeVisible();
-  await expect(info.getByText("150.000đ")).toBeVisible();
+  await expect(info.getByText(/^150\.000\s₫$/)).toBeVisible();
 
   // The duration and price edit in place on Thông tin chung.
   await info.getByRole("button", { name: "Chỉnh sửa" }).click();
   await info.getByLabel("Thời lượng buổi (phút)").fill("90");
   await info.getByRole("button", { name: "Lưu thay đổi" }).click();
-  await expect(page.getByText("Đã lưu — áp dụng cho lớp mở mới")).toBeVisible();
+  await expect(page.getByText("Đã lưu thay đổi — áp dụng cho lớp mở mới")).toBeVisible();
   await expect(info.getByText("90 phút")).toBeVisible();
 
   // Tuition packs live in Thiết lập and save on every add.
@@ -96,7 +96,7 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   await page.getByRole("textbox", { name: "Tên gói" }).fill("Gói 12 buổi");
   await page.getByRole("spinbutton", { name: "Số buổi" }).fill("12");
   await page.getByRole("spinbutton", { name: "Giá gói" }).fill("1600000");
-  await page.getByRole("button", { name: "+ Thêm gói" }).click();
+  await page.getByRole("button", { name: "Thêm gói", exact: true }).click();
   await expect(page.getByText("Đã thêm gói")).toBeVisible();
   await page.reload();
   await expect(main.getByText("Gói 12 buổi", { exact: true })).toBeVisible();
@@ -105,11 +105,11 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
 
   // A class opened on the course inherits its unit price.
   await page.goto("/classes");
-  await page.getByRole("button", { name: "+ Lớp học" }).click();
+  await page.getByRole("button", { name: "Lớp học", exact: true }).click();
   const classDialog = page.getByRole("dialog");
   await classDialog.getByLabel("Tên lớp").fill(CLASS_NAME);
   await pickOption(page, "Khóa học", new RegExp(RUN_CODE));
-  await expect(classDialog.getByLabel("Đơn giá / buổi (đ)")).toHaveValue("150.000");
+  await expect(classDialog.getByLabel("Học phí / buổi")).toHaveValue("150.000");
   await classDialog.getByRole("button", { name: "T2" }).click();
   await classDialog.getByLabel("Giờ học khung 1").fill("18:00");
   await classDialog.getByLabel("Thời lượng (phút)").fill("90");

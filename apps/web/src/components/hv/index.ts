@@ -4,7 +4,10 @@ export { hvButtonVariants } from "./hv-button-variants";
 export type { HvButtonSize, HvButtonVariant } from "./hv-button-variants";
 
 export { HvCard } from "./hv-card";
-export type { HvCardPadding, HvCardProps, HvCardVariant } from "./hv-card";
+export type { HvCardElement, HvCardPadding, HvCardProps, HvCardVariant } from "./hv-card";
+
+export { HvPageHeader } from "./hv-page-header";
+export type { HvPageHeaderBack, HvPageHeaderLevel, HvPageHeaderProps } from "./hv-page-header";
 
 export { StatusPill } from "./status-pill";
 export type { StatusPillProps } from "./status-pill";
@@ -39,6 +42,9 @@ export type { HvStateBlockProps, HvStateBlockState } from "./hv-state-block";
 export { HvSegmented } from "./hv-segmented";
 export type { HvSegmentedOption, HvSegmentedProps, HvSegmentedVariant } from "./hv-segmented";
 
+export { HvTabPanel } from "./hv-tab-panel";
+export type { HvTabPanelProps } from "./hv-tab-panel";
+
 export { HvScoreInput, SCORE_INPUT_ERROR_TEXT } from "./hv-score-input";
 export type {
   HvScoreInputDirection,
@@ -71,3 +77,5 @@ export { HvSelect } from "./hv-select";
 export type { HvSelectOption, HvSelectProps } from "./hv-select";
 export { HvTableScroll } from "./hv-table-scroll";
 export type { HvTableScrollProps } from "./hv-table-scroll";
+export { hvTableClasses } from "./hv-table-classes";
+export type { HvTableDensity } from "./hv-table-classes";

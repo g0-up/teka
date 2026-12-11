@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { blankToNull, optionalText } from "@/lib/forms/zod-helpers";
+
 import { courseCodePattern, courseStatusSchema } from "./courses-schemas";
 
 export const pathStatusSchema = z.enum(["draft", "active", "archived"]);
@@ -64,10 +66,6 @@ export interface StageInput {
 
 // --- Forms ---
 
-function optionalText(max: number) {
-  return z.string().trim().max(max, `Tối đa ${max} ký tự`);
-}
-
 /** Path codes follow the course code rule: upper-case letters, digits and dashes. */
 export const pathFormSchema = z.object({
   code: z
@@ -94,10 +92,6 @@ export const stageFormSchema = z.object({
 });
 export type StageFormInput = z.input<typeof stageFormSchema>;
 export type StageFormValues = z.output<typeof stageFormSchema>;
-
-function blankToNull(value: string): string | null {
-  return value === "" ? null : value;
-}
 
 export function toPathInput(values: PathFormValues): PathInput {
   return {

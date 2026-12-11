@@ -1,7 +1,7 @@
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { useState } from "react";
 
-import { HvSegmented, HvSelect } from "@/components/hv";
+import { HvSegmented, HvSelect, HvStateBlock } from "@/components/hv";
 import type { ColumnId, TaskId, TaskPropsExtra } from "@/lib/kanban";
 
 import type { BoardDndHandle } from "../hooks/use-board-dnd";
@@ -59,14 +59,15 @@ export function BoardMobile({
   const active = sorted.find((column) => column.id === activeColumnId) ?? sorted[0];
 
   if (!active) {
-    return <p className="py-6 text-center text-[13px] text-ink-500">Chưa có cột nào.</p>;
+    return <HvStateBlock state="empty" title="Chưa có cột nào." />;
   }
 
   const { activeTask } = dnd;
+  const tabbed = sorted.length <= SEGMENTED_MAX_COLUMNS;
 
   return (
     <div className="flex flex-col gap-3">
-      {sorted.length <= SEGMENTED_MAX_COLUMNS ? (
+      {tabbed ? (
         <HvSegmented
           aria-label="Chọn cột"
           variant="tabs"
@@ -93,23 +94,31 @@ export function BoardMobile({
         />
       )}
       <DndContext {...dnd.contextProps}>
-        <TaskColumn
-          column={active}
-          tasks={tasksByColumn.get(active.id) ?? []}
-          columns={columns}
-          assigneeNameFor={assigneeNameFor}
-          canCreate={canCreate}
-          canMove={canMove}
-          isDropTarget={activeTask !== null && dnd.overColumnId === active.id}
-          reducedMotion={dnd.reducedMotion}
-          filtering={filtering}
-          onOpenTask={onOpenTask}
-          onCreateTask={onCreateTask}
-          onMoveTask={onMoveTask}
-          onQuickDone={onQuickDone}
-          getColumnProps={() => getColumnProps(active.id)}
-          getTaskProps={getTaskProps}
-        />
+        <div
+          {...(tabbed && {
+            role: "tabpanel",
+            id: `task-column-tab-panel-${active.id}`,
+            "aria-labelledby": `task-column-tab-tab-${active.id}`,
+          })}
+        >
+          <TaskColumn
+            column={active}
+            tasks={tasksByColumn.get(active.id) ?? []}
+            columns={columns}
+            assigneeNameFor={assigneeNameFor}
+            canCreate={canCreate}
+            canMove={canMove}
+            isDropTarget={activeTask !== null && dnd.overColumnId === active.id}
+            reducedMotion={dnd.reducedMotion}
+            filtering={filtering}
+            onOpenTask={onOpenTask}
+            onCreateTask={onCreateTask}
+            onMoveTask={onMoveTask}
+            onQuickDone={onQuickDone}
+            getColumnProps={() => getColumnProps(active.id)}
+            getTaskProps={getTaskProps}
+          />
+        </div>
         <DragOverlay dropAnimation={dnd.reducedMotion ? null : undefined}>
           {activeTask ? (
             <TaskCardPreview

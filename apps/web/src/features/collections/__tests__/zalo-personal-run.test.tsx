@@ -1,5 +1,5 @@
-import { http, HttpResponse } from "msw";
-import { screen, waitFor } from "@testing-library/react";
+import { delay, http, HttpResponse } from "msw";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -336,6 +336,33 @@ describe("NotificationsPage zalo_personal channel", () => {
     // while cancel remains available.
     expect(screen.getByRole("button", { name: "Gửi" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Huỷ" })).toBeEnabled();
+
+    // A blocked confirm is not a running request: Esc still dismisses the dialog.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("disables the send while the preview loads but keeps cancel and Esc working", async () => {
+    server.use(
+      linkedZaloHandler,
+      http.get(`${API_URL}/billing-periods/:id/notifications/preview`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok({}));
+      }),
+    );
+    const user = userEvent.setup();
+    renderNotificationsPage();
+
+    await screen.findByText("Chưa có thông báo nào cho kỳ này.");
+    await user.click(screen.getByRole("radio", { name: "Gửi qua Zalo (tự động)" }));
+    await user.click(screen.getByRole("button", { name: "Tạo thông báo học phí" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Gửi" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Huỷ" })).toBeEnabled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("still allows sending when the preview itself fails", async () => {

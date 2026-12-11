@@ -94,7 +94,7 @@ describe("CenterPage — owner", () => {
     const input = await screen.findByLabelText("Tên trung tâm");
     await user.clear(input);
     await user.type(input, "Trung Tâm Hoa Sen");
-    await user.click(screen.getByRole("button", { name: "Lưu" }));
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Đã đổi tên trung tâm")).toBeInTheDocument();
     expect(received).toEqual({ name: "Trung Tâm Hoa Sen" });
@@ -166,7 +166,7 @@ describe("CenterPage — owner", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Đổi tên trung tâm" }));
-    await user.click(screen.getByRole("button", { name: "Lưu" }));
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Không đổi được tên")).toBeInTheDocument();
     expect(screen.getByLabelText("Tên trung tâm")).toBeInTheDocument();
@@ -237,7 +237,7 @@ describe("CenterPage — owner", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Quyền Gửi báo cáo học phí" });
     await pickOption(user, within(dialog), "Quyền Gửi báo cáo học phí", "Cấp riêng");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Đã lưu phân quyền")).toBeInTheDocument();
     expect(targetId).toBe(memberA.id);
@@ -272,7 +272,7 @@ describe("CenterPage — owner", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Quyền Gửi báo cáo học phí" });
     await pickOption(user, within(dialog), "Quyền Gửi báo cáo học phí", "Theo vai trò");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Đã lưu phân quyền")).toBeInTheDocument();
     expect(received).toEqual({
@@ -300,7 +300,7 @@ describe("CenterPage — owner", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Quyền Gửi báo cáo học phí" });
     await pickOption(user, within(dialog), "Quyền Gửi báo cáo học phí", "Cấp riêng");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Có lỗi xảy ra, thử lại sau")).toBeInTheDocument();
   });
@@ -325,15 +325,25 @@ describe("CenterPage — regular member", () => {
 });
 
 describe("CenterPage — degraded states", () => {
-  it("shows the error state when the center cannot be loaded", async () => {
+  it("shows a static error with a retry that refetches when the center cannot be loaded", async () => {
+    let requests = 0;
     server.use(
-      http.get(`${API_URL}/centers/me`, () =>
-        HttpResponse.json(fail("INTERNAL_ERROR", "boom"), { status: 500 }),
-      ),
+      http.get(`${API_URL}/centers/me`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), { status: 500 });
+      }),
     );
+    const user = userEvent.setup();
     renderCenter();
 
-    expect(await screen.findByText("Không tải được thông tin trung tâm.")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được thông tin trung tâm");
+    // The API's own message never reaches the page; the copy is the web's.
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });
 

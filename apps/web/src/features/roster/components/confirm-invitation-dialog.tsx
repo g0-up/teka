@@ -1,11 +1,10 @@
-import { HvButton, HvModal, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { HvButton, HvModal, HvStateBlock, hvToast } from "@/components/hv";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useConfirmClassInvitation } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
+import { STAFF_ROLE_GIAO_VIEN } from "../lib/staff-labels";
 import type { ClassInvitation } from "../schemas/roster-schemas";
-
-const STAFF_ROLE_GIAO_VIEN = "giao_vien";
 
 /**
  * Owner's confirm step. A giao_vien invite is a handoff: the copy names
@@ -30,9 +29,7 @@ export function ConfirmInvitationDialog({
   // waits for the staff list and stays off when it cannot be loaded.
   const handoffUnknown = isHandoff && (staff.isPending || staff.isError);
   const errorMessage = confirm.error
-    ? confirm.error instanceof ApiError
-      ? confirm.error.message
-      : "Không phân công được. Thử lại sau."
+    ? apiErrorMessage(confirm.error, "Không phân công được. Thử lại sau.")
     : null;
 
   function handleConfirm() {
@@ -84,18 +81,14 @@ export function ConfirmInvitationDialog({
     >
       {isHandoff ? (
         staff.isPending ? (
-          <p className="text-ink-500">Đang tải giáo viên hiện tại…</p>
+          <HvStateBlock state="loading" compact title="Đang tải giáo viên hiện tại…" />
         ) : staff.isError ? (
-          <p className="text-coral-600">
-            Không tải được giáo viên hiện tại của lớp.{" "}
-            <button
-              type="button"
-              className="font-bold underline"
-              onClick={() => void staff.refetch()}
-            >
-              Thử lại
-            </button>
-          </p>
+          <HvStateBlock
+            state="error"
+            compact
+            title="Không tải được giáo viên hiện tại của lớp."
+            onRetry={() => void staff.refetch()}
+          />
         ) : current && current.teacher_id !== invitation.teacher_id ? (
           <p>
             <strong>{invitation.teacher_name}</strong> sẽ làm giáo viên chính thay{" "}
@@ -114,11 +107,13 @@ export function ConfirmInvitationDialog({
         </p>
       )}
       {invitation.status === "pending" ? (
-        <p className="mt-2 text-[13px] text-ink-500">
+        <p className="mt-2 text-[length:var(--text-xs)] text-ink-500">
           Người được mời chưa trả lời — phân công ngay sẽ bỏ qua bước chấp nhận.
         </p>
       ) : null}
-      {errorMessage ? <p className="mt-2 text-[13px] text-coral-600">{errorMessage}</p> : null}
+      {errorMessage ? (
+        <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+      ) : null}
     </HvModal>
   );
 }

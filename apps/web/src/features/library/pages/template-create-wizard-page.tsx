@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 
-import { HvButton, HvStateBlock } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
@@ -97,7 +97,7 @@ export function TemplateCreateWizardPage() {
         action={
           <Link
             to="/library"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
+            className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Về kho học liệu
           </Link>
@@ -140,17 +140,10 @@ export function TemplateCreateWizardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to="/library"
-          className="self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          ← Kho học liệu
-        </Link>
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">
-          Tạo chương trình mẫu
-        </h1>
-      </div>
+      <HvPageHeader
+        back={{ to: "/library", label: "Quay lại kho học liệu" }}
+        title="Tạo chương trình mẫu"
+      />
 
       <ol className="flex flex-wrap gap-2" aria-label="Các bước">
         {STEPS.map((label, index) => (
@@ -158,7 +151,7 @@ export function TemplateCreateWizardPage() {
             key={label}
             aria-current={index === step ? "step" : undefined}
             className={cn(
-              "rounded-full border px-3 py-1 font-display text-[12px] font-extrabold",
+              "rounded-full border px-3 py-1 font-display text-[length:var(--text-2xs)] font-extrabold",
               index === step
                 ? "border-mint-400 bg-mint-100 text-mint-700"
                 : index < step
@@ -171,14 +164,14 @@ export function TemplateCreateWizardPage() {
         ))}
       </ol>
 
-      <div className="rounded-[var(--radius-lg)] border border-line-200 bg-white p-4">
+      <HvCard variant="flat">
         {step === 0 ? (
           <form
             onSubmit={(event) => void submitTemplate(event)}
             noValidate
             className="flex flex-col gap-4"
           >
-            <h2 className="font-display text-[17px] font-extrabold text-ink-900">
+            <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
               Bước 1 · Thông tin chương trình
             </h2>
             <TemplateFields form={templateForm} idPrefix="wizard" />
@@ -192,10 +185,10 @@ export function TemplateCreateWizardPage() {
             noValidate
             className="flex flex-col gap-4"
           >
-            <h2 className="font-display text-[17px] font-extrabold text-ink-900">
+            <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
               Bước 2 · Số buổi học
             </h2>
-            <p className="text-[14px] text-ink-500">
+            <p className="text-[length:var(--text-body-sm)] text-ink-500">
               Bản nháp sẽ được tạo sẵn các buổi &ldquo;Buổi 1&rdquo;, &ldquo;Buổi 2&rdquo;… để bạn
               đặt tên và soạn nội dung sau.
             </p>
@@ -224,7 +217,7 @@ export function TemplateCreateWizardPage() {
           </form>
         ) : (
           <div className="flex flex-col gap-4">
-            <h2 className="font-display text-[17px] font-extrabold text-ink-900">
+            <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
               Bước 3 · Xác nhận
             </h2>
             {template ? <TemplateSummary template={template} lessonCount={lessonCount} /> : null}
@@ -239,7 +232,7 @@ export function TemplateCreateWizardPage() {
             </div>
           </div>
         )}
-      </div>
+      </HvCard>
     </div>
   );
 }
@@ -260,7 +253,7 @@ function TemplateSummary({
   ];
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid gap-x-6 gap-y-2 text-[14px] sm:grid-cols-[180px_1fr]">
+      <dl className="grid gap-x-6 gap-y-2 text-[length:var(--text-body-sm)] sm:grid-cols-[180px_1fr]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-ink-500">{label}</dt>
@@ -269,14 +262,14 @@ function TemplateSummary({
         ))}
       </dl>
       <div>
-        <p className="font-display text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+        <p className="font-display text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
           {lessonCount} buổi sẽ được tạo
         </p>
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {Array.from({ length: lessonCount }, (_, index) => (
             <li
               key={index}
-              className="rounded-full border border-line-200 bg-cream-100 px-2.5 py-0.5 text-[12px] font-bold text-ink-700"
+              className="rounded-full border border-line-200 bg-cream-100 px-2.5 py-0.5 text-[length:var(--text-2xs)] font-bold text-ink-700"
             >
               Buổi {index + 1}
             </li>

@@ -1,8 +1,9 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { HvButton, HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import {
   useCreateExerciseGroup,
@@ -10,10 +11,6 @@ import {
   useExerciseGroups,
 } from "../hooks/use-library";
 import type { ExerciseGroup, TemplateVersion } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 interface ExerciseGroupsTabProps {
   version: TemplateVersion;
@@ -37,10 +34,10 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
       {
         onSuccess: () => {
           setName("");
-          hvToast("Đã thêm nhóm bài tập");
+          hvToast("Đã tạo nhóm bài tập");
         },
         onError: (error) =>
-          hvToast(apiMessage(error, "Không thêm được nhóm bài tập."), { variant: "danger" }),
+          hvToast(apiErrorMessage(error, "Không thêm được nhóm bài tập."), { variant: "danger" }),
       },
     );
   }
@@ -53,31 +50,39 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
     remove.mutate(group.id, {
       onSuccess: () => hvToast("Đã xoá nhóm bài tập"),
       onError: (error) =>
-        hvToast(apiMessage(error, "Không xoá được nhóm bài tập."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không xoá được nhóm bài tập."), { variant: "danger" }),
     });
   }
 
   if (groups.isPending) return <HvStateBlock state="loading" title="Đang tải nhóm bài tập" />;
-  if (groups.isError) return <HvStateBlock state="error" title="Không tải được nhóm bài tập" />;
+  if (groups.isError) {
+    return (
+      <HvStateBlock
+        state="error"
+        title="Không tải được nhóm bài tập"
+        onRetry={() => void groups.refetch()}
+      />
+    );
+  }
 
   const rows = groups.data ?? [];
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Mỗi bài tập trong buổi mẫu gán vào một nhóm. Nhóm gắn theo phiên bản.
       </p>
       {rows.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có nhóm nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có nhóm nào." />
       ) : (
-        <ul className="flex flex-col rounded-[var(--radius-lg)] border border-line-200 bg-white">
+        <HvCard as="ul" variant="flat" padding="none" className="flex flex-col">
           {rows.map((group) => (
             <li
               key={group.id}
               className="flex items-center justify-between gap-2 border-t border-line-100 px-4 py-3 first:border-t-0"
             >
               <span className="font-bold text-ink-900">{group.name}</span>
-              <span className="text-[13px] text-ink-500">
+              <span className="text-[length:var(--text-xs)] text-ink-500">
                 Dùng trong {group.exercise_count} bài
               </span>
               {authoring ? (
@@ -93,7 +98,7 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
               ) : null}
             </li>
           ))}
-        </ul>
+        </HvCard>
       )}
       {authoring ? (
         <div className="flex gap-2">
@@ -110,7 +115,8 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
             }}
           />
           <HvButton type="button" size="sm" disabled={create.isPending} onClick={submit}>
-            + Thêm nhóm
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Thêm nhóm
           </HvButton>
         </div>
       ) : null}
@@ -133,7 +139,9 @@ export function ExerciseGroupsTab({ version, templateId, authoring }: ExerciseGr
             },
             onError: (error) => {
               setDeleting(null);
-              hvToast(apiMessage(error, "Không xoá được nhóm bài tập."), { variant: "danger" });
+              hvToast(apiErrorMessage(error, "Không xoá được nhóm bài tập."), {
+                variant: "danger",
+              });
             },
           });
         }}

@@ -29,11 +29,90 @@ export interface UxRoute {
   tabOf?: string;
 }
 
+/**
+ * Thrown by a path resolver when the seed has nothing to open (no student, no
+ * template lesson…). The audit skips that route with this message instead of
+ * failing on missing data or passing without checking anything.
+ */
+export class SeedDataMissing extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SeedDataMissing";
+  }
+}
+
+/** How long a resolver waits for the first row of a list before calling the seed empty. */
+const FIRST_ROW_TIMEOUT_MS = 10_000;
+
 /** `/billing` redirects to the current period; follow it instead of hardcoding an id. */
-async function currentBillingPath(page: Page): Promise<string> {
+async function currentBillingPeriodId(page: Page): Promise<string> {
   await page.goto("/billing");
   await expect(page).toHaveURL(/\/billing\/[^/]+$/);
-  return new URL(page.url()).pathname;
+  const periodId = new URL(page.url()).pathname.split("/").pop();
+  if (!periodId) throw new SeedDataMissing("no current billing period");
+  return periodId;
+}
+
+async function currentBillingPath(page: Page): Promise<string> {
+  return `/billing/${await currentBillingPeriodId(page)}`;
+}
+
+/**
+ * Opens the first visible link matching `selector` on the current page, the way a
+ * user picks the first row of a list, and returns the path it lands on.
+ */
+async function openFirstLink(
+  page: Page,
+  selector: string,
+  target: RegExp,
+  missing: string,
+): Promise<string> {
+  const link = page.locator(selector).filter({ visible: true }).first();
+  try {
+    await link.waitFor({ state: "visible", timeout: FIRST_ROW_TIMEOUT_MS });
+  } catch {
+    throw new SeedDataMissing(missing);
+  }
+  await link.click();
+  await expect(page).toHaveURL(target);
+  const url = new URL(page.url());
+  return `${url.pathname}${url.search}`;
+}
+
+async function firstStudentPath(page: Page): Promise<string> {
+  await page.goto("/students");
+  return openFirstLink(
+    page,
+    'a[href^="/students/"]:not([href^="/students/import"])',
+    /\/students\/[^/?]+$/,
+    "no student in the list at /students",
+  );
+}
+
+async function firstContactPath(page: Page): Promise<string> {
+  await page.goto("/students?tab=contacts");
+  return openFirstLink(
+    page,
+    'a[href^="/contacts/"]',
+    /\/contacts\/[^/?]+$/,
+    "no contact in the list at /students?tab=contacts",
+  );
+}
+
+async function firstTemplateLessonPath(page: Page): Promise<string> {
+  await page.goto("/library");
+  await openFirstLink(
+    page,
+    'a[href^="/library/templates/"]:not([href="/library/templates/new"])',
+    /\/library\/templates\/[^/?]+/,
+    "no lesson template at /library",
+  );
+  return openFirstLink(
+    page,
+    'a[href*="/lessons/"]',
+    /\/library\/templates\/[^/]+\/lessons\/[^/?]+$/,
+    "the first lesson template has no lesson",
+  );
 }
 
 export const UX_ROUTES: readonly UxRoute[] = [
@@ -49,8 +128,23 @@ export const UX_ROUTES: readonly UxRoute[] = [
   { name: "library-materials", path: "/library/materials", auth: "owner" },
   { name: "library-exercises", path: "/library/exercises", auth: "owner" },
   { name: "billing", path: currentBillingPath, auth: "owner" },
+  {
+    name: "collections",
+    path: async (page) => `/collections/${await currentBillingPeriodId(page)}`,
+    auth: "owner",
+  },
+  {
+    name: "notifications",
+    path: async (page) => `/notifications/${await currentBillingPeriodId(page)}`,
+    auth: "owner",
+    // The send step that "Gửi thông báo" opens, under the same tab title.
+    tabOf: "reports",
+  },
+  { name: "template-lesson", path: firstTemplateLessonPath, auth: "owner" },
   { name: "lesson-plans", path: "/lesson-plans", auth: "owner", narrow: true },
   { name: "students", path: "/students", auth: "owner" },
+  { name: "student-detail", path: firstStudentPath, auth: "owner" },
+  { name: "contact-detail", path: firstContactPath, auth: "owner" },
   { name: "center", path: "/center", auth: "owner" },
   { name: "center-permissions", path: "/center/permissions", auth: "owner" },
   { name: "audit", path: "/audit", auth: "owner" },

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { HvButton, hvButtonVariants, hvToast } from "@/components/hv";
+import { HvButton, hvButtonVariants, HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { formatMoney } from "@/lib/utils";
 
@@ -23,6 +23,17 @@ import type { ReviewRow } from "../schemas/billing-schemas";
  */
 const secondaryLinkButtonClassName = hvButtonVariants({ variant: "secondary", size: "sm" });
 
+function PeriodLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <HvStateBlock
+      state="error"
+      title="Không tải được kỳ thu học phí này"
+      description="Kiểm tra kết nối rồi thử lại."
+      onRetry={onRetry}
+    />
+  );
+}
+
 /**
  * The chốt sổ (close) screen (PRD R3, R4). Composes the period switcher,
  * totals header, blocking-sessions gate, the review table/cards, and the
@@ -33,13 +44,19 @@ export function BillingReviewPage() {
   const params = useParams<{ periodId: string }>();
   const periodId = params.periodId;
 
-  const { data: period, isPending: periodPending, isError: periodError } = usePeriod(periodId);
+  const {
+    data: period,
+    isPending: periodPending,
+    isError: periodError,
+    refetch: refetchPeriod,
+  } = usePeriod(periodId);
   // Review reads through draft (open) or preview (closed), so it must wait for
   // the period's status; until then the query is disabled and reports pending.
   const {
     data: review,
     isPending: reviewPending,
     isError: reviewError,
+    refetch: refetchReview,
   } = useReview(periodId, period?.status);
   const { data: blockingSessions } = useBlockingSessions(
     periodId,
@@ -63,23 +80,15 @@ export function BillingReviewPage() {
   // erroring the review query stays disabled (and thus perpetually "pending"),
   // which would otherwise trap the page on the loading state.
   if (periodError) {
-    return (
-      <p className="p-4 text-[14px] font-semibold text-coral-600">
-        Không tải được kỳ thu học phí này.
-      </p>
-    );
+    return <PeriodLoadError onRetry={() => void refetchPeriod()} />;
   }
 
   if (periodPending || reviewPending) {
-    return <p className="p-4 text-[13px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải kỳ thu học phí…" />;
   }
 
   if (reviewError || !period || !review) {
-    return (
-      <p className="p-4 text-[14px] font-semibold text-coral-600">
-        Không tải được kỳ thu học phí này.
-      </p>
-    );
+    return <PeriodLoadError onRetry={() => void refetchReview()} />;
   }
 
   const closed = period.status === "closed";
@@ -101,22 +110,16 @@ export function BillingReviewPage() {
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[18px] font-bold text-ink-900">
-            Chốt sổ tháng {period.month}/{period.year}
-          </h1>
-          <p className="text-[13px] text-ink-500">{closed ? "Kỳ đã khoá" : "Kỳ đang mở"}</p>
-        </div>
-        <PeriodSwitcher currentPeriodId={periodId} />
-      </div>
+      <HvPageHeader
+        title={`Chốt sổ tháng ${period.month}/${period.year}`}
+        description={closed ? "Kỳ đã khoá" : "Kỳ đang mở"}
+        actions={<PeriodSwitcher currentPeriodId={periodId} />}
+      />
 
       {blocked ? <BlockingSessionsPanel sessions={blockingSessions ?? []} /> : null}
 
       {review.invoices.length === 0 ? (
-        <p className="rounded-[var(--radius-xl)] bg-white p-8 text-center text-[14px] text-ink-500">
-          Kỳ này chưa có buổi học nào
-        </p>
+        <HvStateBlock state="empty" title="Kỳ này chưa có buổi học nào" />
       ) : (
         <>
           <div className="hidden sm:block">
@@ -131,22 +134,22 @@ export function BillingReviewPage() {
       <PriorOnlyList students={review.prior_only} />
 
       <div className="fixed inset-x-0 bottom-14 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-line-200 bg-white p-3 md:bottom-0">
-        <span className="text-[13px] text-ink-500">
+        <span className="text-[length:var(--text-xs)] text-ink-500">
           {review.totals.student_count} học sinh · {contactCount} phụ huynh
         </span>
         <div className="flex flex-col items-end">
-          <span className="font-display text-[22px] font-bold text-mint-600">
+          <span className="font-display text-[length:var(--text-display-sm)] font-bold text-mint-600">
             {formatMoney(review.totals.total_due)}
           </span>
           {review.totals.total_prior_outstanding !== 0 ? (
-            <span className="text-[12px] text-ink-500">
+            <span className="text-[length:var(--text-2xs)] text-ink-500">
               Nợ kỳ trước: <PriorOutstandingAmount amount={review.totals.total_prior_outstanding} />
             </span>
           ) : null}
         </div>
         {closed ? (
           <div className="flex items-center gap-2">
-            <span className="rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1.5 font-display text-[13px] font-bold text-mint-600">
+            <span className="rounded-[var(--radius-pill)] bg-mint-50 px-3 py-1.5 font-display text-[length:var(--text-xs)] font-bold text-mint-600">
               ✓ Đã chốt — kỳ đã khóa
             </span>
             {canRunSends ? (

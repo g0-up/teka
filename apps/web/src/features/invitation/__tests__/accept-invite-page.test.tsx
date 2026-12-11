@@ -1,7 +1,10 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { API_URL, fail } from "@/test/msw/handlers";
+import { server } from "@/test/msw/server";
 import { renderWithProviders } from "@/test/utils";
 
 import { AcceptInvitePage } from "../pages/accept-invite-page";
@@ -74,5 +77,49 @@ describe("AcceptInvitePage", () => {
         "Không thể tạo tài khoản. Liên kết có thể đã hết hạn hoặc đã được dùng.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("never shows the server's own error text, only the neutral sentence", async () => {
+    mockInvitePreview("good-token", {
+      center_name: "Trung Tâm Bình Minh",
+      phone_masked: "+84******567",
+    });
+    server.use(
+      http.post(`${API_URL}/invitations/accept`, () =>
+        HttpResponse.json(fail("BAD_REQUEST", "token expired"), { status: 400 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<AcceptInvitePage />, { route: "/invite/good-token", path: PATH });
+
+    await user.type(await screen.findByLabelText("Họ và tên"), "Cô Lan");
+    await user.type(screen.getByLabelText("Mật khẩu"), "long-enough-password");
+    await user.type(screen.getByLabelText("Xác nhận mật khẩu"), "long-enough-password");
+    await user.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+
+    expect(
+      await screen.findByText(
+        "Không thể tạo tài khoản. Liên kết có thể đã hết hạn hoặc đã được dùng.",
+      ),
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/token expired/i);
+  });
+
+  it("rejects a mismatched confirm password locally without calling the API", async () => {
+    mockInvitePreview("good-token", {
+      center_name: "Trung Tâm Bình Minh",
+      phone_masked: "+84******567",
+    });
+    const captured = mockAcceptInvite(true);
+    const user = userEvent.setup();
+    renderWithProviders(<AcceptInvitePage />, { route: "/invite/good-token", path: PATH });
+
+    await user.type(await screen.findByLabelText("Họ và tên"), "Cô Lan");
+    await user.type(screen.getByLabelText("Mật khẩu"), "long-enough-password");
+    await user.type(screen.getByLabelText("Xác nhận mật khẩu"), "different-password");
+    await user.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+
+    expect(await screen.findByText("Mật khẩu xác nhận không khớp")).toBeInTheDocument();
+    expect(captured.received).toEqual({});
   });
 });

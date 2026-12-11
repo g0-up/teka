@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
+import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
@@ -33,14 +34,6 @@ const memberCenterHandler = http.get(`${API_URL}/centers/me`, () =>
   HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: ["classes.read"] })),
 );
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
-
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 describe("ClassDetailPage", () => {
   beforeEach(() => {
     resetRosterStore();
@@ -54,10 +47,13 @@ describe("ClassDetailPage", () => {
 
   it("renders the header with code, phase chip, back link and edit button", async () => {
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Toán 6A" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Toán 6A" })).toBeInTheDocument();
     expect(screen.getByText("Mã lớp: TOAN6A")).toBeInTheDocument();
     expect(screen.getByText("Đang học")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Danh mục lớp" })).toHaveAttribute("href", "/classes");
+    expect(screen.getByRole("link", { name: "Quay lại danh mục lớp" })).toHaveAttribute(
+      "href",
+      "/classes",
+    );
     expect(screen.getByRole("button", { name: "Sửa lớp" })).toBeInTheDocument();
   });
 
@@ -68,7 +64,7 @@ describe("ClassDetailPage", () => {
     expect(await screen.findByRole("dialog", { name: "Sửa lớp học" })).toBeInTheDocument();
     expect(router.state.location.search).toContain("tab=students");
     expect(router.state.location.search).toContain("edit=1");
-    await user.click(screen.getByRole("button", { name: "Hủy" }));
+    await user.click(screen.getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(router.state.location.search).not.toContain("edit=1"));
     expect(router.state.location.search).toContain("tab=students");
   });
@@ -88,7 +84,7 @@ describe("ClassDetailPage", () => {
   it("ignores ?edit=1 for a caller without write permission", async () => {
     server.use(memberCenterHandler);
     renderPage(`/classes/${classWithSchedule.id}?edit=1`);
-    await screen.findByRole("heading", { name: "Toán 6A" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
     expect(screen.queryByRole("dialog", { name: "Sửa lớp học" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa lớp" })).not.toBeInTheDocument();
   });
@@ -100,7 +96,7 @@ describe("ClassDetailPage", () => {
       name: "Toán 6 nền tảng",
     };
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Toán 6A" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Toán 6A" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Khóa: TOAN-6 · Toán 6 nền tảng" })).toHaveAttribute(
       "href",
       "/courses/90000000-0000-4000-8000-000000000001",
@@ -115,7 +111,7 @@ describe("ClassDetailPage", () => {
       name: "Toán 6 nền tảng",
     };
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Toán 6A" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Toán 6A" })).toBeInTheDocument();
     expect(screen.getByText("Khóa: TOAN-6 · Toán 6 nền tảng")).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Khóa: TOAN-6 · Toán 6 nền tảng" }),
@@ -128,8 +124,37 @@ describe("ClassDetailPage", () => {
         HttpResponse.json(fail("NOT_FOUND", "class not found"), { status: 404 }),
       ),
     );
+    const user = userEvent.setup();
     renderPage("/classes/00000000-0000-4000-8000-000000000404");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Không tìm thấy lớp");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tìm thấy lớp");
+    expect(within(alert).queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+
+    await user.click(within(alert).getByRole("link", { name: "Về danh sách lớp học" }));
+    expect(await screen.findByText("class-list-stub")).toBeInTheDocument();
+  });
+
+  it("offers a retry that refetches when the class fails to load", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/classes/:id`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được lớp");
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 
   it("copies the class code to the clipboard and confirms with a toast", async () => {
@@ -137,7 +162,7 @@ describe("ClassDetailPage", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6A" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
 
     await user.click(screen.getByRole("button", { name: "Sao chép" }));
 
@@ -147,7 +172,7 @@ describe("ClassDetailPage", () => {
 
   it("opens on the Thông tin tab with every tab enabled", async () => {
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6A" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
     for (const name of ["Thông tin", "Học viên", "Buổi học", "Chat", "Bài tập", "Tài liệu"]) {
       expect(screen.getByRole("tab", { name })).toBeEnabled();
     }
@@ -157,7 +182,7 @@ describe("ClassDetailPage", () => {
   describe("Thông tin tab", () => {
     it("shows the weekly schedule, the ops card and the shortcut cards", async () => {
       renderPage();
-      await screen.findByRole("heading", { name: "Toán 6A" });
+      await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
 
       expect(screen.getByText("Lịch học hàng tuần")).toBeInTheDocument();
       expect(screen.getByText("Tối Thứ Ba")).toBeInTheDocument();
@@ -197,7 +222,7 @@ describe("ClassDetailPage", () => {
       const team = await screen.findByRole("region", { name: "Đội ngũ giảng dạy" });
       expect(await within(team).findByText("Cô Lan")).toBeInTheDocument();
       expect(within(team).getByText("Cô Hoa")).toBeInTheDocument();
-      expect(within(team).getByRole("button", { name: "+ Mời GV" })).toBeEnabled();
+      expect(within(team).getByRole("button", { name: "Mời GV" })).toBeEnabled();
 
       const contact = screen.getByRole("region", { name: "Nhân viên phụ trách" });
       expect(within(contact).getByText("Cô Hoa")).toBeInTheDocument();
@@ -227,7 +252,7 @@ describe("ClassDetailPage", () => {
           recruiting: true,
         });
       });
-      expect(await screen.findByText("Đã cập nhật lớp")).toBeInTheDocument();
+      expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     });
 
     it("saves an edited note and tags through the same partial update", async () => {
@@ -247,7 +272,7 @@ describe("ClassDetailPage", () => {
       await user.click(screen.getByRole("button", { name: "Sửa thông tin vận hành" }));
       await user.type(screen.getByLabelText("Ghi chú"), "Phòng 201");
       await user.type(screen.getByLabelText("Thêm thẻ"), "Nâng cao{enter}");
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
       await waitFor(() => {
         expect(body).toMatchObject({ note: "Phòng 201", tags: ["Toán", "Khối 6", "Nâng cao"] });
@@ -378,7 +403,7 @@ describe("ClassDetailPage", () => {
         ),
       ).toBeInTheDocument();
       expect(seen[0]!.get("from")).toBe("2026-01-05");
-      expect(seen[0]!.get("to")).toBe(addDays(todayIso(), 90));
+      expect(seen[0]!.get("to")).toBe(addDaysIso(localTodayIso(), 90));
       expect(seen[0]!.get("readonly")).toBe("true");
     });
 

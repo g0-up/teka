@@ -66,23 +66,64 @@ function utilityToken(utility: string): string {
   return UTILITY_TOKEN_OVERRIDES[utility] ?? utility;
 }
 
-/** The unprefixed (resting state) `bg-*` and `text-*` color utilities of a class list. */
-function restingColors(className: string): { bg: string; fg: string } {
-  const classes = className.split(/\s+/).filter((c) => !c.includes(":"));
+/** The `bg-*` and `text-*` color utilities of a class list for one state prefix ("" = resting). */
+function stateColors(className: string, prefix: "" | "hover:"): { bg?: string; fg?: string } {
+  const classes = className
+    .split(/\s+/)
+    .filter((c) => c.startsWith(prefix) && !c.slice(prefix.length).includes(":"))
+    .map((c) => c.slice(prefix.length));
   const bg = classes.find((c) => /^bg-[a-z]+(-\d+)?$/.test(c));
   const fg = classes.find((c) => /^text-(?:[a-z]+-\d+|white|on-brand)$/.test(c));
-  if (!bg || !fg) throw new Error(`no resting bg/text color in "${className}"`);
-  return { bg: utilityToken(bg.slice(3)), fg: utilityToken(fg.slice(5)) };
+  return {
+    bg: bg === undefined ? undefined : utilityToken(bg.slice(3)),
+    fg: fg === undefined ? undefined : utilityToken(fg.slice(5)),
+  };
 }
 
-const BUTTON_VARIANTS: HvButtonVariant[] = ["primary", "secondary", "reward", "danger", "ghost"];
+/**
+ * Surfaces a variant's label is checked on. A filled variant carries its own
+ * `bg-*` ("own"); a transparent one lists every surface it is placed on.
+ * Keyed by variant so a new variant without contrast coverage fails typecheck.
+ */
+const BUTTON_VARIANT_SURFACES: Record<HvButtonVariant, "own" | readonly string[]> = {
+  primary: "own",
+  secondary: "own",
+  reward: "own",
+  danger: "own",
+  ghost: "own",
+  // Table rows and dense lists: white cards, the cream page and sunken cards.
+  outline: ["white", "cream-50", "cream-100", "cream-200"],
+  // Same placements as outline; its hover fill is checked below as well.
+  "danger-outline": ["white", "cream-50", "cream-100", "cream-200", "coral-100"],
+};
+
+function isButtonVariant(value: string): value is HvButtonVariant {
+  return value in BUTTON_VARIANT_SURFACES;
+}
+
+const BUTTON_VARIANTS = Object.keys(BUTTON_VARIANT_SURFACES).filter(isButtonVariant);
+
+function expectAA(fg: string, bg: string) {
+  const ratio = contrastRatio(tokenHex(fg), tokenHex(bg));
+  expect(ratio, `${fg} on ${bg} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+}
 
 describe("HvButton variant contrast", () => {
-  it.each(BUTTON_VARIANTS)("%s text meets AA on its background", (variant) => {
+  it.each(BUTTON_VARIANTS)("%s text meets AA on every surface it sits on", (variant) => {
     render(createElement(HvButton, { variant }, "Nhãn"));
-    const { bg, fg } = restingColors(screen.getByRole("button").className);
-    const ratio = contrastRatio(tokenHex(fg), tokenHex(bg));
-    expect(ratio, `${fg} on ${bg} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+    const className = screen.getByRole("button").className;
+    const resting = stateColors(className, "");
+    const hover = stateColors(className, "hover:");
+    if (!resting.fg) throw new Error(`no resting text color in "${className}"`);
+
+    const surfaces = BUTTON_VARIANT_SURFACES[variant];
+    const backgrounds = surfaces === "own" ? [resting.bg] : surfaces;
+    for (const bg of backgrounds) {
+      if (!bg) throw new Error(`no resting background color in "${className}"`);
+      expectAA(resting.fg, bg);
+      // A hover text color must hold AA on the hover (or unchanged) background.
+      if (hover.fg) expectAA(hover.fg, hover.bg ?? bg);
+    }
   });
 });
 

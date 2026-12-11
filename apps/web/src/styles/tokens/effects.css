@@ -12,6 +12,7 @@
   --radius-xl: 24px;
   --radius-2xl: 32px;
   --radius-pill: 999px;
+  --radius-control: 14px; /* text fields and select triggers; matches the generated Input */
   --radius-blob: 46% 46% 48% 48% / 52% 52% 46% 46%; /* mascot/organic */
 
   /* ---- soft ambient shadows (cards, sheets) ---- */

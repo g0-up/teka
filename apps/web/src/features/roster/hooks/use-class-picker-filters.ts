@@ -37,8 +37,9 @@ export interface ClassPickerFilters extends ClassPickerFilterValues {
 }
 
 /**
- * URL-backed filters for a class pill picker (/sessions, the by-class tab of
- * /students). They narrow which pills render, never which class is selected.
+ * URL-backed filters for the class picker (/sessions, the by-class tab of
+ * /students). They narrow which classes the picker offers, never which class
+ * is selected.
  */
 export function useClassPickerFilters(): ClassPickerFilters {
   const [searchParams, setSearchParams] = useSearchParams();

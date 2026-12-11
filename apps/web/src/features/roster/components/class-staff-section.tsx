@@ -1,31 +1,28 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { HvBadge, HvButton, HvCard, HvModal, HvSelect, hvToast } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvModal,
+  HvSelect,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { useCenter, useCenterContext, type CenterMember } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/utils/format";
 
 import { useAssignClassStaff, useClassStaff, useRemoveClassStaff } from "../hooks/use-class-staff";
+import { ROLE_LABELS, STAFF_ROLE_GIAO_VIEN } from "../lib/staff-labels";
 import type { AssignableStaffRoleKey, ClassStaff } from "../schemas/roster-schemas";
 
-const STAFF_ROLE_GIAO_VIEN = "giao_vien";
 const ROLE_ORDER = [STAFF_ROLE_GIAO_VIEN, "hoc_vu", "tro_giang"] as const;
-const ROLE_LABELS: Record<(typeof ROLE_ORDER)[number], string> = {
-  giao_vien: "Giáo viên",
-  hoc_vu: "Học vụ",
-  tro_giang: "Trợ giảng",
-};
 const ASSIGNABLE_ROLES: readonly AssignableStaffRoleKey[] = ["hoc_vu", "tro_giang"];
 
 function isActive(staff: ClassStaff): boolean {
   return staff.ended_at === null;
-}
-
-function apiErrorMessage(error: unknown, fallback: string): string | null {
-  if (!error) {
-    return null;
-  }
-  return error instanceof ApiError ? error.message : fallback;
 }
 
 /**
@@ -38,7 +35,7 @@ function apiErrorMessage(error: unknown, fallback: string): string | null {
 export function ClassStaffSection({ classId }: { classId: string }) {
   const { isOwner } = useCenterContext();
   const { data: center } = useCenter();
-  const { data: staff, isPending, isError } = useClassStaff(classId, isOwner);
+  const { data: staff, isPending, isError, refetch } = useClassStaff(classId, isOwner);
 
   if (!isOwner) {
     return null;
@@ -48,11 +45,19 @@ export function ClassStaffSection({ classId }: { classId: string }) {
 
   return (
     <HvCard className="max-w-[640px]">
-      <p className="font-display text-[16px] font-bold text-ink-900">Nhân sự lớp</p>
+      <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+        Nhân sự lớp
+      </p>
       {isPending ? (
-        <p className="mt-2 text-[13px] text-ink-500">Đang tải…</p>
+        <HvStateBlock state="loading" compact title="Đang tải nhân sự lớp…" className="mt-2" />
       ) : isError || !staff ? (
-        <p className="mt-2 text-[13px] text-coral-600">Không tải được nhân sự lớp.</p>
+        <HvStateBlock
+          state="error"
+          compact
+          title="Không tải được nhân sự lớp"
+          className="mt-2"
+          onRetry={() => void refetch()}
+        />
       ) : (
         <ClassStaffBody classId={classId} staff={staff} members={members} />
       )}
@@ -95,16 +100,16 @@ function ClassStaffBody({
       ) : null}
 
       <div>
-        <p className="text-[13px] font-bold text-ink-700">
+        <p className="text-[length:var(--text-xs)] font-bold text-ink-700">
           {giaoVien?.role_label ?? ROLE_LABELS[STAFF_ROLE_GIAO_VIEN]}
         </p>
         <div className="mt-1 flex items-center justify-between gap-2">
-          <span className="text-[14px] text-ink-900">
+          <span className="text-[length:var(--text-body-sm)] text-ink-900">
             {giaoVien ? giaoVien.teacher_name : "Chưa gán"}
           </span>
           <a
             href="#teacher-handoff"
-            className="text-[13px] font-bold text-mint-600 hover:underline"
+            className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
             Bàn giao lớp
           </a>
@@ -155,7 +160,7 @@ function EndedStaffList({ classId, endedStaff }: { classId: string; endedStaff: 
         <ul className="mt-2 flex flex-col gap-1">
           {endedStaff.map((item) => (
             <li key={item.id} className="flex items-center justify-between gap-2">
-              <span className="text-[13px] text-ink-500">
+              <span className="text-[length:var(--text-xs)] text-ink-500">
                 {item.teacher_name} — {item.role_label} · kết thúc {formatDateTime(item.ended_at!)}
               </span>
               <HvButton size="sm" variant="ghost" onClick={() => setRevoking(item)}>
@@ -199,7 +204,9 @@ function StaffRoleGroup({
   const [pickedId, setPickedId] = useState("");
   const [removing, setRemoving] = useState<ClassStaff | null>(null);
   const assign = useAssignClassStaff(classId);
-  const errorMessage = apiErrorMessage(assign.error, "Không gán được nhân sự. Thử lại sau.");
+  const errorMessage = assign.error
+    ? apiErrorMessage(assign.error, "Không gán được nhân sự. Thử lại sau.")
+    : null;
 
   function handleAssign() {
     if (!pickedId) {
@@ -219,14 +226,18 @@ function StaffRoleGroup({
 
   return (
     <div>
-      <p className="text-[13px] font-bold text-ink-700">{roleLabel}</p>
+      <p className="text-[length:var(--text-xs)] font-bold text-ink-700">{roleLabel}</p>
       {activeStaff.length === 0 ? (
-        <p className="mt-1 text-[13px] text-ink-500">Chưa gán {roleLabel.toLowerCase()}</p>
+        <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
+          Chưa gán {roleLabel.toLowerCase()}
+        </p>
       ) : (
         <ul className="mt-1 flex flex-col gap-1">
           {activeStaff.map((item) => (
             <li key={item.id} className="flex items-center justify-between gap-2">
-              <span className="text-[14px] text-ink-900">{item.teacher_name}</span>
+              <span className="text-[length:var(--text-body-sm)] text-ink-900">
+                {item.teacher_name}
+              </span>
               <HvButton size="sm" variant="ghost" onClick={() => setRemoving(item)}>
                 Gỡ
               </HvButton>
@@ -274,11 +285,14 @@ function StaffRoleGroup({
           onClick={() => setAdding(true)}
           disabled={assignableMembers.length === 0}
         >
-          + Thêm {roleLabel.toLowerCase()}
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Thêm {roleLabel.toLowerCase()}
         </HvButton>
       )}
 
-      {errorMessage ? <p className="mt-1 text-[13px] text-coral-600">{errorMessage}</p> : null}
+      {errorMessage ? (
+        <p className="mt-1 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+      ) : null}
 
       {removing ? (
         <RemoveStaffDialog
@@ -320,7 +334,9 @@ function RemoveStaffDialog({
 }) {
   const [voidArmed, setVoidArmed] = useState(voidOnly);
   const remove = useRemoveClassStaff(classId);
-  const errorMessage = apiErrorMessage(remove.error, "Không gỡ được nhân sự. Thử lại sau.");
+  const errorMessage = remove.error
+    ? apiErrorMessage(remove.error, "Không gỡ được nhân sự. Thử lại sau.")
+    : null;
 
   function handleSoftClose() {
     remove.mutate(
@@ -416,7 +432,9 @@ function RemoveStaffDialog({
           liệu cũ của lớp. Nếu gán nhầm ngay từ đầu, chọn thu hồi.
         </p>
       )}
-      {errorMessage ? <p className="mt-2 text-[13px] text-coral-600">{errorMessage}</p> : null}
+      {errorMessage ? (
+        <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+      ) : null}
     </HvModal>
   );
 }

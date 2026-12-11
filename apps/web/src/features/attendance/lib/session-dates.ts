@@ -4,18 +4,8 @@ import type { Session } from "@/features/sessions";
  * Pure date helpers for the session picker and month calendar. Everything
  * works on `YYYY-MM-DD` / `YYYY-MM` strings in UTC — session dates are DATE
  * columns, not instants, so local-timezone Date math would shift days near
- * midnight.
+ * midnight. "Today" and generic day/month arithmetic live in `@/lib/utils`.
  */
-
-export function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-export function addDaysIso(iso: string, days: number): string {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 /** Stable chronological order: date, then start time, then id as tiebreak. */
 export function bySessionOrder(a: Session, b: Session): number {
@@ -51,11 +41,6 @@ export function resolveAnchor(
 
 export function monthOf(iso: string): string {
   return iso.slice(0, 7);
-}
-
-export function shiftMonth(month: string, delta: number): string {
-  const [year, monthNumber] = month.split("-").map(Number);
-  return new Date(Date.UTC(year!, monthNumber! - 1 + delta, 1)).toISOString().slice(0, 7);
 }
 
 /** First and last day of `month` (`YYYY-MM`) as ISO dates. */

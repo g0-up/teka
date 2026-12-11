@@ -10,25 +10,13 @@ import {
   collectionsSummarySchema,
   contactBalanceRowSchema,
   paymentResponseSchema,
-  periodSchema,
   type ClassCollectionRow,
   type CollectionsSummary,
   type ContactBalanceRow,
-  type Period,
   type PaymentResponse,
   type ReallocateInput,
   type RecordPaymentInput,
 } from "../schemas/collections-schemas";
-
-/**
- * `GET /billing-periods/:id` (`apps/api/internal/features/billing/handler.go`).
- * Duplicated here rather than imported from `features/billing` — see
- * `periodSchema`'s doc comment.
- */
-export async function getPeriod(periodId: string): Promise<Period> {
-  const res = await apiClient.get<unknown>(`/billing-periods/${periodId}`);
-  return parseData(periodSchema, res.data);
-}
 
 /**
  * `GET /billing-periods/:id/collections?view=contact` (default view) —

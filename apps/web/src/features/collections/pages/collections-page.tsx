@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { HvCard } from "@/components/hv";
-import { useClassesList } from "@/features/roster";
-import { cn, formatMoney } from "@/lib/utils";
+import {
+  HvCard,
+  HvPageHeader,
+  HvSegmented,
+  type HvSegmentedOption,
+  HvStateBlock,
+} from "@/components/hv";
+import { ClassPickerSelect, useClassesList } from "@/features/roster";
+import { formatMoney } from "@/lib/utils";
 
 import { ClassCollectionGroup } from "../components/class-collection-group";
 import { CollectionsViewToggle } from "../components/collections-view-toggle";
@@ -17,8 +23,11 @@ import {
 import type { ContactBalanceRow, PaymentStatus } from "../schemas/collections-schemas";
 import type { CollectionsView } from "../types/collections-types";
 
-const statusChips: { value: PaymentStatus | ""; label: string }[] = [
-  { value: "", label: "Tất cả" },
+/** "all" stands for no `?status=` filter; a radio value cannot be empty. */
+type StatusFilter = PaymentStatus | "all";
+
+const statusOptions: readonly HvSegmentedOption<StatusFilter>[] = [
+  { value: "all", label: "Tất cả" },
   { value: "unpaid", label: "Chưa đóng" },
   { value: "partial", label: "Đóng thiếu" },
   { value: "paid", label: "Đã đóng" },
@@ -50,23 +59,21 @@ export function CollectionsPage() {
 
   const { data: summary } = useCollectionsSummary(periodId);
   const { data: classesPage } = useClassesList({ status: "active" });
-  const classes = classesPage?.items ?? [];
 
-  const { data: contactRows, isPending: contactPending } = useContactCollectionsList(
-    view === "contact" ? periodId : undefined,
-    { status },
-  );
-  const { data: classRows, isPending: classPending } = useClassCollectionsList(
-    view === "class" ? periodId : undefined,
-    { class_id: classId, status },
-  );
+  const contactQuery = useContactCollectionsList(view === "contact" ? periodId : undefined, {
+    status,
+  });
+  const classQuery = useClassCollectionsList(view === "class" ? periodId : undefined, {
+    class_id: classId,
+    status,
+  });
 
   if (!periodId) {
     return null;
   }
 
-  const rows = contactRows?.items ?? [];
-  const rowsByClass = classRows?.items ?? [];
+  const rows = contactQuery.data?.items ?? [];
+  const rowsByClass = classQuery.data?.items ?? [];
   const percent =
     summary && summary.total_due > 0
       ? Math.round((summary.total_paid / summary.total_due) * 100)
@@ -74,26 +81,26 @@ export function CollectionsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-display text-[22px] font-bold text-ink-900">Thu tiền</h1>
+      <HvPageHeader title="Thu tiền" />
 
       {summary ? (
         <HvCard variant="flat" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-6">
             <div>
-              <p className="text-[13px] text-ink-500">Phải thu</p>
-              <p className="font-display text-[18px] font-bold text-ink-900">
+              <p className="text-[length:var(--text-xs)] text-ink-500">Phải thu</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
                 {formatMoney(summary.total_due)}
               </p>
             </div>
             <div>
-              <p className="text-[13px] text-ink-500">Đã thu</p>
-              <p className="font-display text-[18px] font-bold text-mint-600">
+              <p className="text-[length:var(--text-xs)] text-ink-500">Đã thu</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-mint-600">
                 {formatMoney(summary.total_paid)}
               </p>
             </div>
             <div>
-              <p className="text-[13px] text-ink-500">Còn lại</p>
-              <p className="font-display text-[18px] font-bold text-coral-600">
+              <p className="text-[length:var(--text-xs)] text-ink-500">Còn lại</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-coral-600">
                 {formatMoney(summary.total_outstanding)}
               </p>
             </div>
@@ -112,80 +119,65 @@ export function CollectionsPage() {
           value={view}
           onChange={(next) => setParam("view", next === "contact" ? "" : next)}
         />
-        <div className="flex flex-wrap gap-2">
-          {statusChips.map((chip) => (
-            <button
-              key={chip.value}
-              type="button"
-              onClick={() => setParam("status", chip.value)}
-              className={cn(
-                "min-h-9 rounded-[var(--radius-pill)] border px-4 font-display text-[13px] font-bold transition-colors",
-                status === chip.value || (!status && chip.value === "")
-                  ? "border-ink-900 bg-ink-900 text-white"
-                  : "border-line-200 bg-white text-ink-500 hover:bg-cream-100",
-              )}
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
+        {/* Exactly one status filter applies at a time, so it is a radio group. */}
+        <HvSegmented
+          aria-label="Lọc theo trạng thái"
+          options={statusOptions}
+          value={status ?? "all"}
+          onValueChange={(next) => setParam("status", next === "all" ? "" : next)}
+        />
       </div>
 
       {view === "class" ? (
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Lớp">
-          {classes.map((klass) => (
-            <button
-              key={klass.id}
-              type="button"
-              role="tab"
-              aria-selected={classId === klass.id}
-              onClick={() => setParam("class_id", klass.id)}
-              className={cn(
-                "min-h-9 rounded-[var(--radius-pill)] border px-4 font-display text-[13px] font-bold transition-colors",
-                classId === klass.id
-                  ? "border-mint-400 bg-mint-400 text-on-brand"
-                  : "border-line-200 bg-white text-ink-500 hover:bg-cream-100",
-              )}
-            >
-              {klass.name}
-            </button>
-          ))}
-        </div>
+        <ClassPickerSelect
+          classes={classesPage?.items ?? []}
+          selectedId={classId}
+          onSelect={(id) => setParam("class_id", id)}
+        />
       ) : null}
 
       {view === "contact" ? (
         <div className="flex flex-col gap-3">
-          {contactPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-          {!contactPending && rows.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Không có phụ huynh nào.
-            </HvCard>
-          ) : null}
-          {rows.map((row) => (
-            <ContactCollectionRow
-              key={row.contact_id}
-              row={row}
-              periodId={periodId}
-              onRecordPayment={setPayingContact}
+          {contactQuery.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải công nợ phụ huynh…" />
+          ) : contactQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được công nợ phụ huynh"
+              description="Kiểm tra kết nối rồi thử lại."
+              onRetry={() => void contactQuery.refetch()}
             />
-          ))}
+          ) : rows.length === 0 ? (
+            <HvStateBlock state="empty" title="Không có phụ huynh nào." />
+          ) : (
+            rows.map((row) => (
+              <ContactCollectionRow
+                key={row.contact_id}
+                row={row}
+                periodId={periodId}
+                onRecordPayment={setPayingContact}
+              />
+            ))
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           {!classId ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Chọn một lớp để xem.
-            </HvCard>
-          ) : null}
-          {classId && classPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-          {classId && !classPending && rowsByClass.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Lớp này chưa có buổi học nào trong kỳ.
-            </HvCard>
-          ) : null}
-          {classId && rowsByClass.length > 0 ? (
+            <HvStateBlock state="empty" title="Chọn một lớp để xem." />
+          ) : classQuery.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải công nợ của lớp…" />
+          ) : classQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được công nợ của lớp"
+              description="Kiểm tra kết nối rồi thử lại."
+              onRetry={() => void classQuery.refetch()}
+            />
+          ) : rowsByClass.length === 0 ? (
+            <HvStateBlock state="empty" title="Lớp này chưa có buổi học nào trong kỳ." />
+          ) : (
             <ClassCollectionGroup className={rowsByClass[0]!.class_name} rows={rowsByClass} />
-          ) : null}
+          )}
         </div>
       )}
 

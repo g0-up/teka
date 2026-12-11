@@ -8,7 +8,7 @@
 export function ClosedPeriodWarning() {
   return (
     <div
-      className="rounded-[var(--radius-lg)] bg-sun-100 p-3 text-[13px] font-semibold text-sun-600"
+      className="rounded-[var(--radius-lg)] bg-sun-100 p-3 text-[length:var(--text-xs)] font-semibold text-sun-600"
       role="alert"
     >
       Kỳ thu học phí của buổi này đã chốt sổ. Thay đổi điểm danh sẽ tạo một khoản điều chỉnh ở kỳ kế

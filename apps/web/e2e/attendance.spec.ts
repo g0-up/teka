@@ -99,6 +99,57 @@ test("moves between sessions with the trio arrows and the month calendar", async
   await expect(page).toHaveURL(/\/sessions\/.+\/attendance$/);
 });
 
+test("keeps the confirm bar above the phone bottom nav while the sheet scrolls", async ({
+  page,
+}) => {
+  await login(page);
+
+  // Read-only: it opens the upcoming session the cancel test below cancels,
+  // so it must run first. The short viewport makes even the seeded roster
+  // taller than the screen, so the bar can only be on screen by sticking.
+  await page.setViewportSize({ width: 375, height: 560 });
+  await page.goto("/sessions");
+  const upcoming = page.getByRole("link").filter({ hasText: "Sắp tới" }).first();
+  await expect(upcoming).toBeVisible();
+  await upcoming.click();
+  await expect(page).toHaveURL(/\/sessions\/.+\/attendance$/);
+
+  const rows = page.getByRole("radiogroup");
+  await expect(rows.first()).toBeVisible();
+  const bar = page.getByRole("button", { name: /XÁC NHẬN/ }).locator("..");
+  await expect(bar).toBeVisible();
+
+  const { scrollHeight, innerHeight } = await page.evaluate(() => ({
+    scrollHeight: document.documentElement.scrollHeight,
+    innerHeight: window.innerHeight,
+  }));
+  expect(scrollHeight, "the sheet must overflow the viewport").toBeGreaterThan(innerHeight);
+
+  // The bar sits above the 56px bottom nav (`bottom-14`), wherever the page is
+  // scrolled; the extra 1px absorbs subpixel rounding.
+  const navHeight = 56;
+  for (const fraction of [0, 0.5]) {
+    await page.evaluate((f) => {
+      window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) * f);
+    }, fraction);
+    const box = await bar.boundingBox();
+    expect(box, `confirm bar box at scroll ${fraction}`).not.toBeNull();
+    if (!box) return;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(innerHeight - navHeight + 1);
+  }
+
+  // At the top of the page the last row is still below the bar, so the bar
+  // is pinned rather than resting at the end of the card.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const lastRow = await rows.last().boundingBox();
+  const barBox = await bar.boundingBox();
+  expect(lastRow, "last roster row box").not.toBeNull();
+  expect(barBox, "confirm bar box at the top").not.toBeNull();
+  if (!lastRow || !barBox) return;
+  expect(lastRow.y + lastRow.height).toBeGreaterThan(barBox.y);
+});
+
 test("cancelling a session takes a reason and bills nobody", async ({ page }) => {
   await login(page);
 

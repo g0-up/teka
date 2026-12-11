@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { HvButton, HvModal, HvSelect, type HvSelectOption, hvToast } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { AllocationEditor, type AllocationLine } from "./allocation-editor";
-import { MoneyField } from "./money-field";
 import { useReallocatePayment, useRecordPayment } from "../hooks/use-collections";
 import {
   recordPaymentInputSchema,
@@ -36,16 +36,12 @@ const methodOptions: HvSelectOption[] = (Object.keys(methodLabels) as PaymentMet
   (method) => ({ value: method, label: methodLabels[method] }),
 );
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function toDefaultValues(contactId: string): RecordPaymentInput {
   return {
     contact_id: contactId,
     amount: 0,
     method: "cash",
-    received_on: today(),
+    received_on: localTodayIso(),
     reference_code: "",
     note: "",
   };
@@ -177,7 +173,7 @@ export function RecordPaymentDialog({
         }
       >
         <div className="flex flex-col gap-3">
-          <p className="text-[14px] text-ink-700">
+          <p className="text-[length:var(--text-body-sm)] text-ink-700">
             Đã ghi nhận <strong>{formatMoney(payment.amount)}</strong> từ {contactName}.
           </p>
           <AllocationEditor
@@ -210,10 +206,10 @@ export function RecordPaymentDialog({
     >
       <form id="record-payment-form" onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
-          <p className="text-[13px] text-ink-500">Từ {contactName}</p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">Từ {contactName}</p>
           <Field data-invalid={Boolean(errors.amount)}>
             <FieldLabel htmlFor="payment-amount">Số tiền</FieldLabel>
-            <MoneyField
+            <MoneyInput
               id="payment-amount"
               value={amount}
               onChange={(next) => form.setValue("amount", next, { shouldValidate: true })}

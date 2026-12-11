@@ -52,7 +52,9 @@ describe("ClassInvitationsPage as the invited member", () => {
   it("lists every invitation with class, role and status, answering only the pending one", async () => {
     renderWithProviders(<ClassInvitationsPage />);
 
-    expect(await screen.findByRole("heading", { name: "Lời mời nhận lớp" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lời mời nhận lớp" }),
+    ).toBeInTheDocument();
     const pending = await screen.findByRole("row", { name: /Cô Hương/ });
     expect(within(pending).getByText("Toán 6A")).toBeInTheDocument();
     expect(within(pending).getByText("Trợ giảng")).toBeInTheDocument();
@@ -150,7 +152,7 @@ describe("ClassInvitationsPage as the invited member", () => {
         .getAllByRole("radio")
         .map((chip) => chip.firstChild?.textContent),
     ).toEqual(["Tất cả", "Chờ xác nhận", "Đã nhận", "Từ chối"]);
-    expect(within(rowOf("Cô Hoa")).getByText("Đã hủy")).toBeInTheDocument();
+    expect(within(rowOf("Cô Hoa")).getByText("Đã huỷ")).toBeInTheDocument();
 
     await user.click(within(chips).getByRole("radio", { name: /Từ chối/ }));
     expect(await screen.findByText("Không có lời mời nào.")).toBeInTheDocument();
@@ -182,16 +184,16 @@ describe("ClassInvitationsPage as the owner", () => {
         ?.reminded_at,
     ).not.toBeNull();
 
-    await user.click(within(rowOf("Cô Hương")).getByRole("button", { name: "Hủy" }));
-    const dialog = await screen.findByRole("dialog", { name: /Hủy lời mời/ });
-    await user.click(within(dialog).getByRole("button", { name: "Hủy lời mời" }));
+    await user.click(within(rowOf("Cô Hương")).getByRole("button", { name: "Huỷ" }));
+    const dialog = await screen.findByRole("dialog", { name: /Huỷ lời mời/ });
+    await user.click(within(dialog).getByRole("button", { name: "Huỷ lời mời" }));
 
     await waitFor(() => {
-      expect(within(rowOf("Cô Hương")).getByText("Đã hủy")).toBeInTheDocument();
+      expect(within(rowOf("Cô Hương")).getByText("Đã huỷ")).toBeInTheDocument();
     });
   });
 
-  it("orders owner actions as in the prototype: nhận lớp, nhắc lại, hủy", async () => {
+  it("orders owner actions as in the prototype: nhận lớp, nhắc lại, huỷ", async () => {
     renderWithProviders(<ClassInvitationsPage />);
     const pending = await screen.findByRole("row", { name: /Cô Hương/ });
 
@@ -199,13 +201,13 @@ describe("ClassInvitationsPage as the owner", () => {
       within(pending)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Phân công", "Nhắc lại", "Hủy"]);
+    ).toEqual(["Phân công", "Nhắc lại", "Huỷ"]);
     // Once the invitee said yes there is nothing left to remind.
     expect(
       within(rowOf("Thầy Nam"))
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["GV nhận lớp", "Hủy"]);
+    ).toEqual(["GV nhận lớp", "Huỷ"]);
     // Finished rows carry no actions.
     expect(within(rowOf("Cô Hoa")).queryByRole("button")).not.toBeInTheDocument();
   });

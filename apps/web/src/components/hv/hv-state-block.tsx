@@ -3,18 +3,33 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { HvButton } from "./hv-button";
+
 export type HvStateBlockState = "loading" | "empty" | "error";
 
-export interface HvStateBlockProps {
+interface HvStateBlockBaseProps {
   state: HvStateBlockState;
   title: React.ReactNode;
   description?: React.ReactNode;
-  /** Optional call to action (usually an `HvButton`), rendered under the copy. */
-  action?: React.ReactNode;
   /** Tighter padding for inline use inside a panel or table cell. */
   compact?: boolean;
   className?: string;
 }
+
+/** A block takes either a custom `action` or the standard retry button, never both. */
+type HvStateBlockActionProps =
+  | {
+      /** Optional call to action (usually an `HvButton`), rendered under the copy. */
+      action?: React.ReactNode;
+      onRetry?: never;
+    }
+  | {
+      action?: never;
+      /** Renders the standard ghost "Thử lại" button in the action slot. */
+      onRetry?: () => void;
+    };
+
+export type HvStateBlockProps = HvStateBlockBaseProps & HvStateBlockActionProps;
 
 /**
  * Shared loading / empty / error block so every list and panel announces the
@@ -25,9 +40,18 @@ export function HvStateBlock({
   title,
   description,
   action,
+  onRetry,
   compact = false,
   className,
 }: HvStateBlockProps) {
+  const actionNode =
+    onRetry != null ? (
+      <HvButton type="button" size="sm" variant="ghost" onClick={onRetry}>
+        Thử lại
+      </HvButton>
+    ) : (
+      action
+    );
   const role = state === "loading" ? "status" : state === "error" ? "alert" : undefined;
 
   return (
@@ -61,7 +85,7 @@ export function HvStateBlock({
       {description != null ? (
         <p className="text-[length:var(--text-sm)] text-ink-500">{description}</p>
       ) : null}
-      {action != null ? <div className="mt-[var(--space-1)]">{action}</div> : null}
+      {actionNode != null ? <div className="mt-[var(--space-1)]">{actionNode}</div> : null}
     </div>
   );
 }

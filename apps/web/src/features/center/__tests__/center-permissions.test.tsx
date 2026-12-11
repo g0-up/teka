@@ -119,7 +119,7 @@ describe("PermissionMatrix on the owner permissions page", () => {
     );
     await user.click(screen.getByRole("checkbox", { name: "Xem dashboard trung tâm — Học vụ" }));
     // Save buttons follow role column order; only the dirty one is enabled.
-    const saveButtons = screen.getAllByRole("button", { name: "Lưu" });
+    const saveButtons = screen.getAllByRole("button", { name: "Lưu thay đổi" });
     expect(saveButtons[0]).toBeDisabled();
     const hocVuSave = saveButtons[1];
     if (!hocVuSave) {
@@ -162,6 +162,24 @@ describe("PermissionMatrix on the owner permissions page", () => {
     await user.click(screen.getByRole("tab", { name: "Quản trị" }));
     expect(screen.getByRole("heading", { name: "Nhật ký" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+  });
+
+  it("moves between resource tabs with the arrow keys, each tab naming its panel", async () => {
+    mockCenterMe(makeCenterMeOwner({ members: [ownerSelf()] }));
+    mockCenterPermissions(makeCenterPermissions());
+    renderPermissionsPage();
+    const user = userEvent.setup();
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(screen.getByRole("tabpanel", { name: tabs[0]!.textContent ?? "" })).toBeInTheDocument();
+    tabs[0]!.focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[1]).toHaveFocus();
+    expect(document.getElementById(tabs[1]!.getAttribute("aria-controls") ?? "")).toBe(
+      screen.getByRole("tabpanel"),
+    );
   });
 
   it("lists every task key under the Công việc tab and the directory key under Thành viên", async () => {
@@ -215,7 +233,7 @@ describe("PermissionMatrix on the owner permissions page", () => {
     await user.click(dirtyTab);
     expect(screen.getByRole("checkbox", { name: "Tạo lớp học — Học vụ" })).toBeChecked();
     // The dirty role's save button stays live across the round-trip.
-    expect(screen.getAllByRole("button", { name: "Lưu" })[1]).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Lưu thay đổi" })[1]).toBeEnabled();
   });
 
   it("asks for confirmation with the affected-member count before a high-risk save", async () => {
@@ -238,7 +256,7 @@ describe("PermissionMatrix on the owner permissions page", () => {
 
     await user.click(await screen.findByRole("tab", { name: "Học phí" }));
     await user.click(await screen.findByRole("checkbox", { name: "Chốt kỳ học phí — Học vụ" }));
-    const saveButtons = screen.getAllByRole("button", { name: "Lưu" });
+    const saveButtons = screen.getAllByRole("button", { name: "Lưu thay đổi" });
     const hocVuSave = saveButtons[1];
     if (!hocVuSave) {
       throw new Error("missing the Học vụ save button");
@@ -249,7 +267,7 @@ describe("PermissionMatrix on the owner permissions page", () => {
     const confirm = await screen.findByRole("dialog");
     expect(within(confirm).getByText(/Chốt kỳ học phí/)).toBeInTheDocument();
     expect(within(confirm).getByText(/1 thành viên/)).toBeInTheDocument();
-    await user.click(within(confirm).getByRole("button", { name: "Hủy" }));
+    await user.click(within(confirm).getByRole("button", { name: "Huỷ" }));
     expect(puts).toBe(0);
 
     await user.click(hocVuSave);
@@ -288,7 +306,7 @@ describe("PermissionMatrix on the owner permissions page", () => {
       name: "Xem nhật ký hoạt động — Học vụ",
     });
     await user.click(auditBox);
-    const hocVuSave = screen.getAllByRole("button", { name: "Lưu" })[1];
+    const hocVuSave = screen.getAllByRole("button", { name: "Lưu thay đổi" })[1];
     if (!hocVuSave) {
       throw new Error("missing the Học vụ save button");
     }
@@ -400,7 +418,7 @@ describe("MemberPermissionsDialog", () => {
 
     // Same mode as already shown: no draft is created, so nothing to save.
     await pickOption(user, within(dialog), "Quyền Xem nhật ký hoạt động", "Theo vai trò");
-    expect(within(dialog).getByRole("button", { name: "Lưu" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Lưu thay đổi" })).toBeDisabled();
   });
 
   it("shows the effective source per key and saves a deny of a role permission", async () => {
@@ -444,7 +462,7 @@ describe("MemberPermissionsDialog", () => {
 
     await pickOption(user, within(dialog), "Quyền Xem nhật ký hoạt động", "Chặn riêng");
     expect(within(dialog).getByText("Chặn riêng", { ignore: OUTSIDE_PICKERS })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Đã lưu phân quyền")).toBeInTheDocument();
     // Overrides carry the same CAS pair, from the member's own row.

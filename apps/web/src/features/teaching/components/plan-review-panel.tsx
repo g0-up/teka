@@ -1,7 +1,6 @@
 import { useState } from "react";
 
-import { hvButtonVariants } from "@/components/hv";
-import { cn } from "@/lib/utils";
+import { HvButton, HvCard } from "@/components/hv";
 
 import type { LessonPlan } from "../lib/teaching-store";
 import { PlanStatusPill } from "./plan-status-pill";
@@ -56,12 +55,12 @@ export function PlanReviewPanel({
   const hasComment = comment.trim().length > 0;
 
   return (
-    <section className="min-w-[min(340px,100%)] flex-1 overflow-hidden rounded-[24px] bg-white shadow-soft-lg">
+    <HvCard as="section" padding="none" className="min-w-[min(340px,100%)] flex-1">
       <div className="bg-sky-300 px-[18px] py-[14px] text-on-brand">
-        <h2 className="font-display text-[17px] font-bold">
+        <h2 className="font-display text-[length:var(--text-md)] font-bold">
           {classTitle} — {teacher}
         </h2>
-        <div className="text-[12.5px] opacity-95">
+        <div className="text-[length:var(--text-2xs)] opacity-95">
           {statusSubtitles[status] ?? "Giáo án buổi tới · đã nộp duyệt"}
         </div>
       </div>
@@ -69,39 +68,37 @@ export function PlanReviewPanel({
       <div className="px-[18px] pt-4 pb-[18px]">
         <div className="flex items-center gap-2">
           {lessonNumber ? (
-            <div className="text-[12px] font-extrabold tracking-[0.3px] text-ink-500">
+            <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.3px] text-ink-500">
               {lessonNumber}
             </div>
           ) : null}
           <PlanStatusPill status={status} />
         </div>
         {lessonTitle ? (
-          <div className="mt-1 font-display text-[16px] font-bold text-ink-900">{lessonTitle}</div>
+          <div className="mt-1 font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+            {lessonTitle}
+          </div>
         ) : null}
         {plan ? <PlanSummary plan={plan} /> : null}
         {plan?.submittedBy ? (
-          <div className="mt-2 text-[12px] font-bold text-sky-500">
+          <div className="mt-2 text-[length:var(--text-2xs)] font-bold text-sky-500">
             Soạn trực tiếp bởi {plan.submittedBy}
           </div>
         ) : null}
         {status === "redo" && plan?.redoNote ? (
-          <div className="mt-3 rounded-xl bg-coral-100 px-3 py-[9px] text-[13px] text-coral-600">
+          <div className="mt-3 rounded-xl bg-coral-100 px-3 py-[9px] text-[length:var(--text-xs)] text-coral-600">
             <b>Yêu cầu sửa:</b> {plan.redoNote}
           </div>
         ) : null}
 
         {notSubmitted ? (
           <>
-            <div className="mt-3.5 rounded-[14px] bg-cream-100 px-3.5 py-3 text-[13px] text-ink-500">
+            <div className="mt-3.5 rounded-[var(--radius-sm)] bg-cream-100 px-3.5 py-3 text-[length:var(--text-xs)] text-ink-500">
               Chưa có giáo án để duyệt — giáo viên nộp trong màn Sổ lớp.
             </div>
-            <button
-              type="button"
-              onClick={onRemind}
-              className="mt-2.5 w-full rounded-[16px] border-2 border-sky-300 bg-white px-4 py-[11px] text-[14px] font-extrabold text-sky-500 hover:bg-sky-50 focus-visible:ring-4 focus-visible:outline-none"
-            >
+            <HvButton variant="ghost" size="sm" block onClick={onRemind} className="mt-2.5">
               Nhắc giáo viên nộp qua Zalo
-            </button>
+            </HvButton>
           </>
         ) : null}
 
@@ -109,7 +106,7 @@ export function PlanReviewPanel({
           <>
             <label
               htmlFor="owner-review-comment"
-              className="mt-3.5 block text-[12px] font-extrabold tracking-[0.3px] text-ink-500"
+              className="mt-3.5 block text-[length:var(--text-2xs)] font-extrabold tracking-[0.3px] text-ink-500"
             >
               NHẬN XÉT CỦA CHỦ TRUNG TÂM
             </label>
@@ -119,27 +116,29 @@ export function PlanReviewPanel({
               value={comment}
               onChange={(event) => setComment(event.target.value)}
               placeholder="Góp ý về mục tiêu, thời lượng, độ khó…"
-              className="mt-1.5 w-full resize-y rounded-[14px] border-2 border-line-200 px-3 py-2.5 text-[13.5px] outline-none focus:border-mint-400"
+              className="mt-1.5 w-full resize-y rounded-[var(--radius-control)] border-2 border-line-200 px-3 py-2.5 text-[length:var(--text-xs)] outline-none focus:border-mint-400"
             />
             <div className="mt-3 flex gap-2.5">
-              <button
-                type="button"
+              <HvButton
+                variant="primary"
+                size="sm"
                 onClick={() => onApprove(comment.trim())}
-                className={cn(hvButtonVariants({ variant: "primary", size: "sm" }), "flex-1")}
+                className="flex-1"
               >
                 Duyệt giáo án
-              </button>
-              <button
-                type="button"
+              </HvButton>
+              <HvButton
+                variant="danger-outline"
+                size="sm"
                 disabled={!hasComment}
                 onClick={() => onRequestRedo(comment.trim())}
-                className="flex-1 rounded-[16px] border-2 border-coral-400 bg-white px-4 py-[11px] text-[14px] font-extrabold text-coral-600 hover:bg-coral-100 disabled:cursor-not-allowed disabled:border-line-200 disabled:text-ink-400"
+                className="flex-1"
               >
                 Yêu cầu sửa
-              </button>
+              </HvButton>
             </div>
             {!hasComment ? (
-              <p className="mt-1.5 text-[12px] text-ink-500">
+              <p className="mt-1.5 text-[length:var(--text-2xs)] text-ink-500">
                 Ghi rõ cần sửa gì để giáo viên biết đường sửa.
               </p>
             ) : null}
@@ -147,15 +146,11 @@ export function PlanReviewPanel({
         ) : null}
 
         {(status === "approved" || status === "redo") && canAct ? (
-          <button
-            type="button"
-            onClick={onReopen}
-            className="mt-3 p-0 text-[13px] font-extrabold text-sky-500 hover:text-sky-600"
-          >
+          <HvButton variant="ghost" size="sm" onClick={onReopen} className="mt-3">
             Mở lại để duyệt lại
-          </button>
+          </HvButton>
         ) : null}
       </div>
-    </section>
+    </HvCard>
   );
 }

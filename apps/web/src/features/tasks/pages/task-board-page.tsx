@@ -2,12 +2,13 @@ import { Columns2Icon } from "lucide-react";
 import { useState } from "react";
 import { Navigate } from "react-router";
 
-import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
 import { useAuthStore } from "@/features/auth/stores/auth-store";
 import { useCenterContext } from "@/features/center";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { ColumnId, DropTarget, TaskId } from "@/lib/kanban";
 import { useKanban } from "@/lib/kanban";
+import { localTodayIso } from "@/lib/utils";
 
 import type { GetBoardParams } from "../api/tasks-api";
 import { BoardDesktop } from "../components/board-desktop";
@@ -21,7 +22,6 @@ import { useMemberDirectory } from "../hooks/use-member-directory";
 import { useTaskBoard } from "../hooks/use-task-board";
 import { useTasksDataSource, type AppColumn, type AppTask } from "../hooks/use-tasks-data-source";
 import { isFiltering } from "../lib/board-filters";
-import { localIsoDate } from "../lib/due-state";
 import { kanbanErrorToastMessage } from "../lib/map-api-error";
 import type { BoardCounts } from "../schemas/task-schemas";
 
@@ -32,14 +32,14 @@ import type { BoardCounts } from "../schemas/task-schemas";
  * empty "0 quá hạn · 0 hôm nay" reads as noise, not reassurance — but the
  * leading "N việc" always shows, even at zero, so the line is never blank.
  */
-function BoardSummary({ counts, canViewAll }: { counts: BoardCounts; canViewAll: boolean }) {
+function boardSummary(counts: BoardCounts, canViewAll: boolean): string {
   if (canViewAll) {
-    return <p className="mt-1 text-[13px] text-ink-500">Toàn trung tâm · {counts.all} việc</p>;
+    return `Toàn trung tâm · ${counts.all} việc`;
   }
   const parts = [`${counts.all} việc`];
   if (counts.overdue > 0) parts.push(`${counts.overdue} quá hạn`);
   if (counts.today > 0) parts.push(`${counts.today} hôm nay`);
-  return <p className="mt-1 text-[13px] text-ink-500">{parts.join(" · ")}</p>;
+  return parts.join(" · ");
 }
 
 /** Vietnamese copy for the headless lib's `[`/`]` keyboard-move announcement (see `src/lib/kanban/README.md` "Locale"). */
@@ -76,7 +76,7 @@ export function TaskBoardPage() {
   const canDelete = has("tasks.delete");
   const canManageBoard = has("tasks.manage_board");
 
-  const today = localIsoDate(new Date());
+  const today = localTodayIso();
   const urlState = useBoardUrlState();
   // A teacher without `tasks.view_all` never sees the filter bar, so their
   // board query stays a plain `{ today }` — one cache entry, not one per
@@ -221,7 +221,12 @@ export function TaskBoardPage() {
   const boardContent = boardQuery.isPending ? (
     <HvStateBlock state="loading" title="Đang tải bảng công việc…" />
   ) : boardQuery.isError ? (
-    <HvStateBlock state="error" title="Không tải được bảng công việc" description="Thử lại sau." />
+    <HvStateBlock
+      state="error"
+      title="Không tải được bảng công việc"
+      description="Kiểm tra kết nối rồi thử lại."
+      onRetry={() => void boardQuery.refetch()}
+    />
   ) : !board || board.columns.length === 0 ? (
     <HvStateBlock
       state="empty"
@@ -268,18 +273,18 @@ export function TaskBoardPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[22px] font-extrabold text-ink-900">Công việc</h1>
-          {counts ? <BoardSummary counts={counts} canViewAll={canViewAll} /> : null}
-        </div>
-        {canManageBoard ? (
-          <HvButton type="button" variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
-            <Columns2Icon aria-hidden className="size-4" />
-            Cấu hình cột
-          </HvButton>
-        ) : null}
-      </div>
+      <HvPageHeader
+        title="Công việc"
+        description={counts ? boardSummary(counts, canViewAll) : undefined}
+        actions={
+          canManageBoard ? (
+            <HvButton type="button" variant="ghost" size="sm" onClick={() => setSettingsOpen(true)}>
+              <Columns2Icon aria-hidden className="size-4" />
+              Cấu hình cột
+            </HvButton>
+          ) : undefined
+        }
+      />
 
       {canViewAll && counts ? (
         <BoardFilterBar

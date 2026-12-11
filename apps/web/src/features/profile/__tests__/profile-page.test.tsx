@@ -55,9 +55,9 @@ describe("ProfilePage", () => {
     const nameInput = await screen.findByLabelText("Tên hiển thị");
     await user.clear(nameInput);
     await user.type(nameInput, "Cô Mai");
-    await user.click(screen.getByRole("button", { name: "Lưu hồ sơ" }));
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu hồ sơ")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     expect(received).toMatchObject({
       full_name: "Cô Mai",
       timezone: testPrimaryTeacher.timezone,
@@ -77,7 +77,7 @@ describe("ProfilePage", () => {
     const user = userEvent.setup();
 
     await user.clear(await screen.findByLabelText("Tên hiển thị"));
-    await user.click(screen.getByRole("button", { name: "Lưu hồ sơ" }));
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Vui lòng nhập tên hiển thị")).toBeInTheDocument();
     expect(putCalls).toBe(0);

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { HvChip } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import { assigneeChips, type AssigneeDirectoryEntry } from "../lib/board-filters";
@@ -24,28 +25,19 @@ interface FilterChipProps {
   children: string;
 }
 
-/** One `aria-pressed` toggle; the label and count are sibling text nodes so the accessible name reads "Quá hạn 3". */
+/** One `aria-pressed` toggle whose accessible name reads "Quá hạn 3". */
 function FilterChip({ pressed, warn = false, count, leading, onClick, children }: FilterChipProps) {
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
+    <HvChip
+      pressed={pressed}
+      count={count}
       onClick={onClick}
-      className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full border-[1.5px] border-line-200 bg-white px-3",
-        "font-body text-[13px] font-bold text-ink-500 transition-colors hover:border-line-300 hover:text-ink-900",
-        "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-mint-100",
-        pressed && "border-ink-900 bg-ink-900 text-white hover:border-ink-900 hover:text-white",
-        !pressed &&
-          warn &&
-          "border-coral-300 text-coral-600 hover:border-coral-300 hover:text-coral-600",
-      )}
+      className={cn(!pressed && warn && "border-coral-300 text-coral-600 hover:bg-coral-100")}
     >
       {leading}
       {children}
-      {/* Explicit space so the accessible name reads "Quá hạn 3", not "Quá hạn3"; the flex gap swallows it visually. */}{" "}
-      <span className="font-semibold tabular-nums">{count}</span>
-    </button>
+      {/* Explicit space so the name reads "Quá hạn 3", not "Quá hạn3"; the flex gap swallows it visually. */}{" "}
+    </HvChip>
   );
 }
 

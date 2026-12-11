@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { HvButton, HvModal, hvToast } from "@/components/hv";
@@ -43,7 +44,7 @@ export function CurriculumEditorModal({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={onCancel}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="button" onClick={save}>
             Lưu chương trình
@@ -55,7 +56,7 @@ export function CurriculumEditorModal({
         {rows.map((title, index) => (
           // Rows are positional (add/remove shifts them) — the index is the identity.
           <div key={index} className="flex items-center gap-2">
-            <span className="w-6 text-right text-[12px] font-extrabold text-ink-500">
+            <span className="w-6 text-right text-[length:var(--text-2xs)] font-extrabold text-ink-500">
               {String(index + 1).padStart(2, "0")}
             </span>
             <input
@@ -66,13 +67,13 @@ export function CurriculumEditorModal({
                   current.map((row, i) => (i === index ? event.target.value : row)),
                 )
               }
-              className="flex-1 rounded-xl border-2 border-line-200 px-2.5 py-[7px] text-[13.5px] outline-none focus:border-mint-400"
+              className="flex-1 rounded-xl border-2 border-line-200 px-2.5 py-[7px] text-[length:var(--text-xs)] outline-none focus:border-mint-400"
             />
             <button
               type="button"
-              aria-label={`Xóa bài ${index + 1}`}
+              aria-label={`Xoá bài ${index + 1}`}
               onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-              className="p-1 text-[13px] font-extrabold text-coral-400 hover:text-coral-600"
+              className="p-1 text-[length:var(--text-xs)] font-extrabold rounded-md text-coral-600 hover:bg-coral-100"
             >
               ✕
             </button>
@@ -81,9 +82,10 @@ export function CurriculumEditorModal({
         <button
           type="button"
           onClick={() => setRows((current) => [...current, "Bài mới — nhập tên bài"])}
-          className="rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-[12.5px] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
+          className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border-2 border-dashed border-line-300 px-3.5 py-2 text-[length:var(--text-2xs)] font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50"
         >
-          + Thêm bài
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Thêm bài
         </button>
       </div>
     </HvModal>

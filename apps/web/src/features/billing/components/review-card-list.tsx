@@ -22,8 +22,10 @@ export function ReviewCardList({ rows, closed, onAdjust }: ReviewCardListProps) 
         <HvCard key={row.student_id} variant="flat" padding="sm">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="font-display text-[15px] font-bold text-ink-900">{row.student_name}</p>
-              <p className="text-[12px] text-ink-500">{row.contact_name}</p>
+              <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+                {row.student_name}
+              </p>
+              <p className="text-[length:var(--text-2xs)] text-ink-500">{row.contact_name}</p>
             </div>
             <HvButton
               type="button"
@@ -43,23 +45,25 @@ export function ReviewCardList({ rows, closed, onAdjust }: ReviewCardListProps) 
                   key={line.enrollment_id}
                   className="flex items-center justify-between rounded-[var(--radius-md)] bg-mint-50 px-2.5 py-1.5"
                 >
-                  <span className="font-display text-[13px] font-bold text-mint-600">
+                  <span className="font-display text-[length:var(--text-xs)] font-bold text-mint-600">
                     {line.class_name}
                   </span>
-                  <span className="text-[12px] text-ink-500">
+                  <span className="text-[length:var(--text-2xs)] text-ink-500">
                     {line.billable_count} buổi · {line.absent_count} vắng
                   </span>
-                  <span className="text-[13px] font-semibold text-ink-700">
+                  <span className="text-[length:var(--text-xs)] font-semibold text-ink-700">
                     {formatMoney(line.amount)}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-[13px] text-ink-500">Kỳ này chưa có buổi học nào</p>
+            <p className="mt-3 text-[length:var(--text-xs)] text-ink-500">
+              Kỳ này chưa có buổi học nào
+            </p>
           )}
 
-          <div className="mt-3 flex flex-col gap-1 border-t border-line-100 pt-3 text-[13px]">
+          <div className="mt-3 flex flex-col gap-1 border-t border-line-100 pt-3 text-[length:var(--text-xs)]">
             <div className="flex justify-between">
               <span className="text-ink-500">Nợ kỳ trước</span>
               <PriorOutstandingAmount

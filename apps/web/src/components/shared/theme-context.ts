@@ -2,10 +2,14 @@ import { createContext, use } from "react";
 
 export type Theme = "dark" | "light" | "system";
 
+/**
+ * The app ships one light theme; the hv kit has no dark palette. The context
+ * keeps its shape so consumers (the toaster, test utils) need not change, but
+ * the theme is always "light" and `setTheme` is a no-op.
+ */
 export interface ThemeContextValue {
-  theme: Theme;
-  /** The theme actually applied after resolving "system". */
-  resolvedTheme: "dark" | "light";
+  theme: "light";
+  resolvedTheme: "light";
   setTheme: (theme: Theme) => void;
 }
 

@@ -77,10 +77,10 @@ export function StageDialog(props: StageDialogProps) {
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu" : "Thêm"}
+            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Thêm"}
           </HvButton>
         </>
       }

@@ -27,7 +27,7 @@ export const PRIORITY_VARIANTS: Record<TaskPriority, HvBadgeVariant> = {
 export function taskCardSurfaceClassName(task: AppTask): string {
   const done = task.completedAt !== null;
   return cn(
-    "relative rounded-[12px] bg-white pb-2.5 pl-[18px] pr-2.5 pt-3 shadow-xs",
+    "relative rounded-[var(--radius-sm)] bg-white pb-2.5 pl-[18px] pr-2.5 pt-3 shadow-xs",
     "transition-[transform,box-shadow] duration-[var(--dur-fast)] ease-[var(--ease-out)]",
     done && "opacity-[0.72]",
   );

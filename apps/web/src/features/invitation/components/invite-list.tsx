@@ -1,4 +1,4 @@
-import { HvButton, hvToast } from "@/components/hv";
+import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
 import { formatPhoneLocal } from "@/lib/utils";
 
 import { useInvites, useRevokeInvite } from "../hooks/use-invitation";
@@ -14,10 +14,12 @@ export function InviteList() {
   const revokeMutation = useRevokeInvite();
 
   if (isPending) {
-    return <p className="text-[13px] text-ink-500">Đang tải lời mời…</p>;
+    return <HvStateBlock state="loading" compact title="Đang tải lời mời…" />;
   }
   if (isError) {
-    return <p className="text-[13px] text-ink-500">Không tải được danh sách lời mời.</p>;
+    return (
+      <p className="text-[length:var(--text-xs)] text-ink-500">Không tải được danh sách lời mời.</p>
+    );
   }
 
   const pending = data.filter((invite) => invite.status === "pending");
@@ -32,18 +34,22 @@ export function InviteList() {
 
   return (
     <div>
-      <p className="font-display text-[15px] font-bold text-ink-900">Lời mời đang chờ</p>
+      <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
+        Lời mời đang chờ
+      </p>
       {pending.length === 0 ? (
-        <p className="mt-2 text-[13px] text-ink-500">Chưa có lời mời nào đang chờ.</p>
+        <p className="mt-2 text-[length:var(--text-xs)] text-ink-500">
+          Chưa có lời mời nào đang chờ.
+        </p>
       ) : (
         <ul className="mt-2 flex flex-col divide-y divide-line-200">
           {pending.map((invite) => (
             <li key={invite.id} className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-extrabold text-ink-900">
+                <p className="text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
                   {formatPhoneLocal(invite.phone)}
                 </p>
-                <p className="text-[12.5px] text-ink-500">
+                <p className="text-[length:var(--text-2xs)] text-ink-500">
                   Hết hạn {formatExpiresAt(invite.expires_at)}
                 </p>
               </div>

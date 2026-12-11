@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 
+import type { Period } from "@/features/billing";
 import type { Class } from "@/features/roster";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 
@@ -11,7 +12,6 @@ import type {
   ContactBalanceRow,
   NotificationRow,
   PaymentResponse,
-  Period,
 } from "../schemas/collections-schemas";
 
 export const fixturePeriod: Period = {

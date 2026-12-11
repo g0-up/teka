@@ -45,8 +45,8 @@ export interface HvSelectProps {
 const DEFAULT_SEARCH_THRESHOLD = 5;
 
 const triggerClassName = cn(
-  "inline-flex min-h-11 items-center justify-between gap-2.5 rounded-[14px]",
-  "border-2 border-line-200 bg-white pl-3.5 pr-2.5 text-[14.5px] font-extrabold text-ink-900",
+  "inline-flex min-h-11 items-center justify-between gap-2.5 rounded-[var(--radius-control)]",
+  "border-2 border-line-200 bg-white pl-3.5 pr-2.5 text-[length:var(--text-body-sm)] font-extrabold text-ink-900",
   "hover:border-mint-300 data-[state=open]:border-mint-400",
   "focus-visible:ring-4 focus-visible:outline-none",
   "disabled:cursor-not-allowed disabled:bg-cream-200 disabled:text-ink-300",
@@ -54,14 +54,14 @@ const triggerClassName = cn(
 );
 
 const optionClassName = cn(
-  "flex min-h-[42px] w-full items-center gap-2.5 rounded-[11px] px-3 text-left text-[14px] font-bold text-ink-700",
+  "flex min-h-[42px] w-full items-center gap-2.5 rounded-[var(--radius-sm)] px-3 text-left text-[length:var(--text-body-sm)] font-bold text-ink-700",
   "hover:bg-cream-100 focus-visible:bg-cream-100 focus-visible:outline-none",
   "aria-selected:bg-mint-50 aria-selected:text-mint-700",
   "aria-disabled:pointer-events-none aria-disabled:opacity-50",
 );
 
 const contentClassName = cn(
-  "z-50 w-max min-w-(--radix-popover-trigger-width) max-w-[320px] rounded-[16px]",
+  "z-50 w-max min-w-(--radix-popover-trigger-width) max-w-[320px] rounded-[var(--radius-md)]",
   "border-2 border-line-200 bg-white p-1.5 shadow-soft-lg",
   "max-h-(--radix-popover-content-available-height) overflow-y-auto",
   "origin-(--radix-popover-content-transform-origin)",
@@ -186,7 +186,7 @@ function OptionList({
   return (
     <div ref={ref}>
       {showSearch ? (
-        <div className="mx-0.5 mb-1.5 mt-0.5 flex min-h-[38px] items-center gap-2 rounded-[12px] border-2 border-line-200 bg-cream-50 px-2.5">
+        <div className="mx-0.5 mb-1.5 mt-0.5 flex min-h-[38px] items-center gap-2 rounded-[var(--radius-sm)] border-2 border-line-200 bg-cream-50 px-2.5">
           <Search className="size-3.5 shrink-0 text-ink-400" aria-hidden="true" />
           <input
             ref={searchRef}
@@ -196,12 +196,12 @@ function OptionList({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onSearchKeyDown}
-            className="w-full bg-transparent text-[13.5px] font-bold text-ink-700 outline-none placeholder:text-ink-400 focus:shadow-none [&::-webkit-search-cancel-button]:appearance-none"
+            className="w-full bg-transparent text-[length:var(--text-xs)] font-bold text-ink-700 outline-none placeholder:text-ink-400 focus:shadow-none [&::-webkit-search-cancel-button]:appearance-none"
           />
         </div>
       ) : null}
       {groupLabel ? (
-        <div className="px-3 pt-1.5 pb-0.5 text-[11px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+        <div className="px-3 pt-1.5 pb-0.5 text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
           {groupLabel}
         </div>
       ) : null}
@@ -235,7 +235,9 @@ function OptionList({
               />
               <span className="flex-1">{option.label}</span>
               {option.meta ? (
-                <span className="text-[12px] font-bold text-ink-500">{option.meta}</span>
+                <span className="text-[length:var(--text-2xs)] font-bold text-ink-500">
+                  {option.meta}
+                </span>
               ) : null}
             </button>
           );
@@ -243,7 +245,7 @@ function OptionList({
       </div>
       {emptyNote ? (
         <div className="px-3 py-2.5">
-          <p className="text-[13px] font-bold text-ink-500">{emptyNote}</p>
+          <p className="text-[length:var(--text-xs)] font-bold text-ink-500">{emptyNote}</p>
         </div>
       ) : null}
     </div>
@@ -319,7 +321,9 @@ export function HvSelect({
         {selected?.meta ? (
           <>
             {" "}
-            <span className="ml-0.5 text-[12.5px] font-bold text-ink-500">· {selected.meta}</span>
+            <span className="ml-0.5 text-[length:var(--text-2xs)] font-bold text-ink-500">
+              · {selected.meta}
+            </span>
           </>
         ) : null}
       </span>

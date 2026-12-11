@@ -1,13 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
-import { HvButton, HvModal, hvToast } from "@/components/hv";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { HvButton, HvModal, HvStateBlock } from "@/components/hv";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/utils";
 
-import { useCreateEnrollment, useEnrollableStudents } from "../hooks/use-enrollments";
-import { enrollmentCreateInputSchema } from "../schemas/roster-schemas";
+import { useEnrollSubmit } from "../hooks/use-enroll-submit";
+import { useEnrollableStudents } from "../hooks/use-enrollments";
 import type { Class, EnrollableStudent, Enrollment } from "../schemas/roster-schemas";
+import { EnrollmentFields } from "./enrollment-fields";
 
 interface EnrollExistingStudentDialogProps {
   open: boolean;
@@ -17,8 +17,6 @@ interface EnrollExistingStudentDialogProps {
   onSuccess?: (enrollment: Enrollment) => void;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /**
  * `POST /enrollments` for one known class picking an existing student —
  * `EnrollStudentDialog`'s mirror image, reached from the class tab on
@@ -27,13 +25,24 @@ const today = () => new Date().toISOString().slice(0, 10);
  * may not see contact data can still enroll a student the center already
  * has — instead of creating a duplicate through the add-student wizard.
  */
+const LISTBOX_ID = "enroll-existing-student-listbox";
+
+function optionId(studentId: string): string {
+  return `enroll-existing-student-option-${studentId}`;
+}
+
 export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogProps) {
   const { open, onOpenChange, klass, onSuccess } = props;
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [picked, setPicked] = useState<EnrollableStudent | undefined>(undefined);
-  const [startedOn, setStartedOn] = useState(today());
-  const [error, setError] = useState<string | null>(null);
+  const enroll = useEnrollSubmit({
+    missingPickError: "Chọn một học sinh",
+    onClose: () => handleOpenChange(false),
+    onSuccess,
+  });
+  /** Index of the option the keyboard (or focus) is on; -1 when none is. */
+  const [activeIndex, setActiveIndex] = useState(-1);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 300);
@@ -46,47 +55,57 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
       setQuery("");
       setDebouncedQuery("");
       setPicked(undefined);
-      setStartedOn(today());
-      setError(null);
+      setActiveIndex(-1);
+      enroll.reset();
     }
     onOpenChange(next);
   }
 
   const search = useEnrollableStudents(open ? klass.id : undefined, debouncedQuery);
   const students = search.data ?? [];
-  const createMutation = useCreateEnrollment();
+  // The listbox is only drawn while there are results to pick from, so that is
+  // what "expanded" means. A stale index from an older result set never points
+  // past the current one.
+  const expanded = students.length > 0;
+  const active = expanded && activeIndex < students.length ? students[activeIndex] : undefined;
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    if (!picked) {
-      setError("Chọn một học sinh");
-      return;
-    }
-    const parsed = enrollmentCreateInputSchema.safeParse({
-      student_id: picked.id,
-      class_id: klass.id,
-      started_on: startedOn,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
-      return;
-    }
-    const studentName = picked.full_name;
-    createMutation.mutate(parsed.data, {
-      onSuccess: (enrollment) => {
-        handleOpenChange(false);
-        hvToast(
-          `Đã ghi danh ${studentName} vào ${klass.name} — tính tiền từ buổi có mặt đầu tiên`,
-          { variant: "success" },
-        );
-        onSuccess?.(enrollment);
-      },
-      onError: (err) => {
-        setError(err instanceof Error ? err.message : "Không thể ghi danh");
-      },
-    });
+  function pick(student: EnrollableStudent) {
+    setPicked(student);
+    setActiveIndex(-1);
   }
+
+  function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!expanded) return;
+    const current = active ? activeIndex : -1;
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        setActiveIndex(current >= students.length - 1 ? 0 : current + 1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActiveIndex(current <= 0 ? students.length - 1 : current - 1);
+        break;
+      case "Enter":
+        // Without an active option, Enter keeps submitting the form.
+        if (active) {
+          event.preventDefault();
+          pick(active);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  const enrollPick = picked
+    ? {
+        studentId: picked.id,
+        studentName: picked.full_name,
+        classId: klass.id,
+        className: klass.name,
+      }
+    : undefined;
 
   return (
     <HvModal
@@ -98,29 +117,29 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
           <HvButton type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
             Huỷ
           </HvButton>
-          <HvButton
-            type="submit"
-            form="enroll-existing-student-form"
-            disabled={createMutation.isPending}
-          >
-            {createMutation.isPending ? "Đang lưu…" : "Ghi danh vào lớp"}
+          <HvButton type="submit" form="enroll-existing-student-form" disabled={enroll.isPending}>
+            {enroll.isPending ? "Đang lưu…" : "Ghi danh vào lớp"}
           </HvButton>
         </>
       }
     >
-      <form id="enroll-existing-student-form" onSubmit={handleSubmit} noValidate>
+      <form
+        id="enroll-existing-student-form"
+        onSubmit={(event) => enroll.submit(event, enrollPick)}
+        noValidate
+      >
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="enroll-existing-student">Học sinh</FieldLabel>
             {picked ? (
               <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-line-200 bg-cream-100 px-3 py-2">
-                <p className="font-display text-[14px] font-bold text-ink-900">
+                <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
                   {picked.full_name}
                 </p>
                 <button
                   type="button"
                   onClick={() => setPicked(undefined)}
-                  className="text-[13px] font-bold text-mint-600 hover:underline"
+                  className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
                 >
                   Đổi
                 </button>
@@ -130,70 +149,61 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
                 <Input
                   id="enroll-existing-student"
                   role="combobox"
-                  aria-expanded="true"
-                  aria-controls="enroll-existing-student-listbox"
+                  aria-autocomplete="list"
+                  aria-expanded={expanded}
+                  aria-controls={LISTBOX_ID}
+                  aria-activedescendant={active ? optionId(active.id) : undefined}
                   placeholder="Tìm theo tên học sinh"
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setActiveIndex(-1);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
                 />
-                <div
-                  id="enroll-existing-student-listbox"
-                  role="listbox"
-                  aria-label="Học sinh"
-                  className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200"
-                >
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200">
                   {debouncedQuery.trim().length < 2 ? (
-                    <p className="p-3 text-[13px] text-ink-500">
+                    <p className="p-3 text-[length:var(--text-xs)] text-ink-500">
                       Nhập ít nhất 2 ký tự để tìm theo tên.
                     </p>
                   ) : null}
                   {search.isFetching ? (
-                    <p className="p-3 text-[13px] text-ink-500">Đang tìm…</p>
+                    <HvStateBlock state="loading" compact title="Đang tìm…" />
                   ) : null}
                   {debouncedQuery.trim().length >= 2 &&
                   !search.isFetching &&
                   students.length === 0 ? (
-                    <p className="p-3 text-[13px] text-ink-500">Không tìm thấy học sinh.</p>
+                    <HvStateBlock state="empty" compact title="Không tìm thấy học sinh." />
                   ) : null}
-                  {students.map((student) => (
-                    <button
-                      key={student.id}
-                      type="button"
-                      role="option"
-                      aria-selected={false}
-                      onClick={() => setPicked(student)}
-                      className="w-full px-3 py-2 text-left text-[14px] font-bold text-ink-900 hover:bg-cream-100"
-                    >
-                      {student.full_name}
-                    </button>
-                  ))}
+                  {expanded ? (
+                    <div id={LISTBOX_ID} role="listbox" aria-label="Học sinh">
+                      {students.map((student, index) => (
+                        <button
+                          key={student.id}
+                          id={optionId(student.id)}
+                          type="button"
+                          role="option"
+                          aria-selected={student === active}
+                          onClick={() => pick(student)}
+                          onFocus={() => setActiveIndex(index)}
+                          className="w-full px-3 py-2 text-left text-[length:var(--text-body-sm)] font-bold text-ink-900 hover:bg-cream-100 aria-selected:bg-cream-100"
+                        >
+                          {student.full_name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               </>
             )}
           </Field>
-          <Field>
-            <FieldLabel htmlFor="enroll-existing-started-on">Ngày bắt đầu</FieldLabel>
-            <Input
-              id="enroll-existing-started-on"
-              type="date"
-              value={startedOn}
-              onChange={(event) => setStartedOn(event.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="enroll-existing-unit-price">Đơn giá / buổi</FieldLabel>
-            <div
-              id="enroll-existing-unit-price"
-              className="rounded-[14px] border-2 border-dashed border-line-200 bg-cream-50 px-3.5 py-2.5 font-display text-[15px] font-bold text-ink-700"
-            >
-              {formatMoney(klass.default_unit_price)}/buổi
-            </div>
-          </Field>
-          <p className="text-[12.5px] text-ink-500">
-            Đơn giá kế thừa từ lớp, lưu ở lượt ghi danh này. Chỉ tính tiền từ buổi có mặt đầu tiên —
-            kỳ đã chốt không đổi.
-          </p>
-          {error ? <FieldError>{error}</FieldError> : null}
+          <EnrollmentFields
+            startedOnId="enroll-existing-started-on"
+            startedOn={enroll.startedOn}
+            onStartedOnChange={enroll.setStartedOn}
+            unitPrice={klass.default_unit_price}
+            error={enroll.error}
+          />
         </FieldGroup>
       </form>
     </HvModal>

@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { HvTableScroll, ProgressBar } from "@/components/hv";
+import { HvCard, hvTableClasses, HvTableScroll, ProgressBar } from "@/components/hv";
 import { cn, formatSessionDate } from "@/lib/utils";
 
 import { formatLedgerScore, sessionWorkStatus, type SessionDerived } from "../lib/classbook-stats";
@@ -8,6 +8,9 @@ import { lessonPlanKey, type Curriculum, type TeachingState } from "../lib/teach
 import { vnd } from "../lib/vnd";
 import { PlanStatusPill } from "./plan-status-pill";
 import { SessionStatusChip } from "./session-status-chip";
+
+const headCell = hvTableClasses.headCell();
+const bodyCell = hvTableClasses.cell();
 
 interface SessionsTableProps {
   rows: SessionDerived[];
@@ -31,10 +34,7 @@ function expandRowId(sessionId: string): string {
 
 const COLUMN_COUNT = 8;
 
-const headClassName =
-  "px-3 py-3 text-left text-[11.5px] font-extrabold tracking-[0.3px] text-ink-500 whitespace-nowrap";
-const cellClassName = "px-3 py-[9px] align-middle text-[13.5px]";
-const muted = <span className="text-ink-300">·</span>;
+const muted = <span className="text-ink-500">·</span>;
 
 /**
  * The classbook ledger: one `<tr>` per session, the open session's detail
@@ -92,36 +92,36 @@ export function SessionsTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-[var(--radius-lg)] bg-white shadow-soft-md">
+    <HvCard padding="none">
       <HvTableScroll aria-label="Bảng buổi học">
-        <table className="w-full border-collapse sm:min-w-[960px]">
+        <table className="w-full border-collapse text-[length:var(--text-xs)] sm:min-w-[960px]">
           <thead>
-            <tr className="border-b-[1.5px] border-line-200">
-              <th scope="col" className={headClassName}>
+            <tr>
+              <th scope="col" className={headCell}>
                 BUỔI
               </th>
-              <th scope="col" className={cn(headClassName, "hidden sm:table-cell")}>
+              <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>
                 BÀI HỌC
               </th>
-              <th scope="col" className={cn(headClassName, "hidden sm:table-cell")}>
+              <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>
                 GIÁO ÁN
               </th>
-              <th scope="col" className={headClassName}>
+              <th scope="col" className={headCell}>
                 CÓ MẶT
               </th>
-              <th scope="col" className={cn(headClassName, "hidden text-right sm:table-cell")}>
+              <th scope="col" className={cn(headCell, "hidden text-right sm:table-cell")}>
                 ĐTB
               </th>
-              <th scope="col" className={cn(headClassName, "hidden text-right sm:table-cell")}>
+              <th scope="col" className={cn(headCell, "hidden text-right sm:table-cell")}>
                 DOANH THU
               </th>
-              <th scope="col" className={cn(headClassName, "hidden sm:table-cell")}>
+              <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>
                 NHẬN XÉT
               </th>
-              <th scope="col" className={cn(headClassName, "hidden sm:table-cell")}>
+              <th scope="col" className={cn(headCell, "hidden sm:table-cell")}>
                 CHẤM ĐIỂM
               </th>
-              <th scope="col" className={cn(headClassName, "sm:hidden")}>
+              <th scope="col" className={cn(headCell, "sm:hidden")}>
                 VIỆC
               </th>
             </tr>
@@ -161,7 +161,7 @@ export function SessionsTable({
                       cancelled && !selected && "text-ink-500",
                     )}
                   >
-                    <td className={cellClassName}>
+                    <td className={bodyCell}>
                       <button
                         type="button"
                         ref={(node) => {
@@ -177,7 +177,7 @@ export function SessionsTable({
                           event.stopPropagation();
                           onSelect(session.id);
                         }}
-                        className="-mx-1 flex min-h-8 flex-col rounded-[8px] px-1 text-left focus-visible:ring-4 focus-visible:outline-none"
+                        className="-mx-1 flex min-h-8 flex-col rounded-[var(--radius-xs)] px-1 text-left focus-visible:ring-4 focus-visible:outline-none"
                       >
                         <span
                           className={cn(
@@ -188,19 +188,21 @@ export function SessionsTable({
                           {dateLabel}
                         </span>
                         {selected ? (
-                          <span className="text-[11px] font-bold text-mint-600">đang mở</span>
+                          <span className="text-[length:var(--text-2xs)] font-bold text-mint-600">
+                            đang mở
+                          </span>
                         ) : lessonNumber !== null ? (
-                          <span className="text-[11px] text-ink-500 sm:hidden">
+                          <span className="text-[length:var(--text-2xs)] text-ink-500 sm:hidden">
                             Bài {lessonNumber}
                           </span>
                         ) : null}
                       </button>
                     </td>
 
-                    <td className={cn(cellClassName, "hidden max-w-[260px] sm:table-cell")}>
+                    <td className={cn(bodyCell, "hidden max-w-[260px] sm:table-cell")}>
                       {cancelled ? (
                         <span className="text-ink-500 italic">
-                          {session.cancel_reason?.trim() ? session.cancel_reason : "Buổi hủy"}
+                          {session.cancel_reason?.trim() ? session.cancel_reason : "Buổi huỷ"}
                         </span>
                       ) : lessonNumber === null ? (
                         muted
@@ -212,9 +214,9 @@ export function SessionsTable({
                       )}
                     </td>
 
-                    <td className={cn(cellClassName, "hidden sm:table-cell")}>
+                    <td className={cn(bodyCell, "hidden sm:table-cell")}>
                       {cancelled ? (
-                        <SessionStatusChip tone="coral">Buổi hủy</SessionStatusChip>
+                        <SessionStatusChip tone="coral">Buổi huỷ</SessionStatusChip>
                       ) : planStatus === null ? (
                         muted
                       ) : (
@@ -222,7 +224,7 @@ export function SessionsTable({
                       )}
                     </td>
 
-                    <td className={cn(cellClassName, "min-w-[96px] whitespace-nowrap")}>
+                    <td className={cn(bodyCell, "min-w-[96px] whitespace-nowrap")}>
                       {cancelled ? (
                         muted
                       ) : planned ? (
@@ -247,7 +249,7 @@ export function SessionsTable({
 
                     <td
                       className={cn(
-                        cellClassName,
+                        bodyCell,
                         "hidden text-right font-extrabold text-ink-700 tabular-nums sm:table-cell",
                       )}
                     >
@@ -256,7 +258,7 @@ export function SessionsTable({
 
                     <td
                       className={cn(
-                        cellClassName,
+                        bodyCell,
                         "hidden text-right font-extrabold tabular-nums sm:table-cell",
                         row.net !== null && row.net < 0 ? "text-coral-600" : "text-ink-900",
                       )}
@@ -264,7 +266,7 @@ export function SessionsTable({
                       {held && row.net !== null ? vnd(row.net) : muted}
                     </td>
 
-                    <td className={cn(cellClassName, "hidden sm:table-cell")}>
+                    <td className={cn(bodyCell, "hidden sm:table-cell")}>
                       {work.noteChip === "none" ? (
                         muted
                       ) : (
@@ -274,7 +276,7 @@ export function SessionsTable({
                       )}
                     </td>
 
-                    <td className={cn(cellClassName, "hidden sm:table-cell")}>
+                    <td className={cn(bodyCell, "hidden sm:table-cell")}>
                       {work.scoreChip === "none" ? (
                         muted
                       ) : (
@@ -284,9 +286,9 @@ export function SessionsTable({
                       )}
                     </td>
 
-                    <td className={cn(cellClassName, "sm:hidden")}>
+                    <td className={cn(bodyCell, "sm:hidden")}>
                       {cancelled ? (
-                        <SessionStatusChip tone="muted">Hủy</SessionStatusChip>
+                        <SessionStatusChip tone="muted">Huỷ</SessionStatusChip>
                       ) : planned ? (
                         muted
                       ) : work.noteChip === "missing" ? (
@@ -313,10 +315,10 @@ export function SessionsTable({
           </tbody>
         </table>
       </HvTableScroll>
-      <p className="px-4 py-[10px] text-[12px] text-ink-500">
+      <p className="px-4 py-[10px] text-[length:var(--text-2xs)] text-ink-500">
         Doanh thu buổi = học phí của học sinh có mặt − 300.000đ chi phí buổi (phòng + trợ giảng).
         Bấm vào buổi để mở nhận xét, giáo án &amp; điểm.
       </p>
-    </div>
+    </HvCard>
   );
 }

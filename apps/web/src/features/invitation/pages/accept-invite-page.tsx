@@ -2,9 +2,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 
-import { HvButton, HvCard, hvToast } from "@/components/hv";
+import { HvButton, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { AuthCard, PasswordFields } from "@/features/auth";
 import { ApiError } from "@/lib/api/errors";
 import { useNoIndex } from "@/lib/hooks/use-no-index";
 
@@ -61,16 +62,18 @@ export function AcceptInvitePage() {
     return <InviteError />;
   }
   if (isPending || !preview) {
-    return <p className="text-center text-[14px] text-ink-500">Đang tải…</p>;
+    return <HvStateBlock state="loading" title="Đang tải lời mời…" />;
   }
 
   return (
-    <HvCard variant="raised" padding="lg" className="mx-auto w-full max-w-[var(--w-phone)]">
+    <AuthCard>
       <div className="mb-6 text-center">
-        <h1 className="font-display text-[22px] font-extrabold text-ink-900">
+        <h1 className="font-display text-[length:var(--text-h1-detail)] font-extrabold text-ink-900">
           {preview.center_name}
         </h1>
-        <p className="mt-1 text-[13px] text-ink-500">Tạo tài khoản cho số {preview.phone_masked}</p>
+        <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
+          Tạo tài khoản cho số {preview.phone_masked}
+        </p>
       </div>
       <form onSubmit={(event) => void onSubmit(event)} noValidate>
         <FieldGroup>
@@ -84,28 +87,14 @@ export function AcceptInvitePage() {
             />
             <FieldError errors={[errors.full_name]} />
           </Field>
-          <Field data-invalid={Boolean(errors.password)}>
-            <FieldLabel htmlFor="password">Mật khẩu</FieldLabel>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              aria-invalid={Boolean(errors.password)}
-              {...form.register("password")}
-            />
-            <FieldError errors={[errors.password]} />
-          </Field>
-          <Field data-invalid={Boolean(errors.confirm_password)}>
-            <FieldLabel htmlFor="confirm_password">Xác nhận mật khẩu</FieldLabel>
-            <Input
-              id="confirm_password"
-              type="password"
-              autoComplete="new-password"
-              aria-invalid={Boolean(errors.confirm_password)}
-              {...form.register("confirm_password")}
-            />
-            <FieldError errors={[errors.confirm_password]} />
-          </Field>
+          <PasswordFields
+            passwordLabel="Mật khẩu"
+            password={{ registration: form.register("password"), error: errors.password }}
+            confirmPassword={{
+              registration: form.register("confirm_password"),
+              error: errors.confirm_password,
+            }}
+          />
           <FieldError errors={[errors.root]} />
         </FieldGroup>
         <div className="mt-6">
@@ -120,6 +109,6 @@ export function AcceptInvitePage() {
           </HvButton>
         </div>
       </form>
-    </HvCard>
+    </AuthCard>
   );
 }

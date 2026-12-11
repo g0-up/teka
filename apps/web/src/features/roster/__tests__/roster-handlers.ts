@@ -13,6 +13,7 @@ import {
   versionToan6Published,
 } from "@/features/library/__tests__/library-handlers";
 import type { Session } from "@/features/sessions";
+import { localTodayIso } from "@/lib/utils";
 import {
   API_URL,
   defaultMemberDirectory,
@@ -442,7 +443,7 @@ function minutesOf(time: string) {
  * has a still-active row on that weekday whose time range overlaps it.
  */
 function availabilityFor(slots: string[], excludeClassId: string | null) {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const wanted = slots.map((slot) => {
     const [weekday = "", time = "", duration = ""] = slot.split("-");
     const start = minutesOf(time);
@@ -453,7 +454,7 @@ function availabilityFor(slots: string[], excludeClassId: string | null) {
     (klass) =>
       klass.id !== excludeClassId &&
       klass.schedules.some((row) => {
-        if (row.effective_to !== null && row.effective_to < todayIso) return false;
+        if (row.effective_to !== null && row.effective_to < today) return false;
         const start = minutesOf(row.start_time);
         return wanted.some(
           (slot) =>
@@ -500,7 +501,7 @@ function orNull(value: string | null | undefined): string | null {
 /** Same empty-string-aware fallback as `orNull`, but to today's date instead of `null`. */
 function orToday(value: string | undefined): string {
   if (!value) {
-    return new Date().toISOString().slice(0, 10);
+    return localTodayIso();
   }
   return value;
 }
@@ -673,7 +674,7 @@ export const rosterHandlers = [
     student.full_name = "Học sinh đã ẩn danh";
     for (const enrollment of store.enrollments) {
       if (enrollment.student_id === student.id && !enrollment.ended_on) {
-        enrollment.ended_on = new Date().toISOString().slice(0, 10);
+        enrollment.ended_on = localTodayIso();
       }
     }
     return new HttpResponse(null, { status: 204 });
@@ -761,7 +762,7 @@ export const rosterHandlers = [
       note: orNull(body.note),
       // The fixture never dates a new class into the past, so it opens as
       // upcoming unless it starts today or earlier.
-      phase: body.start_date <= new Date().toISOString().slice(0, 10) ? "running" : "upcoming",
+      phase: body.start_date <= localTodayIso() ? "running" : "upcoming",
       // The API assigns a new class to the creating teacher; the fixture
       // roster runs under one owner, so a single stable id stands in.
       teacher_id: "73000000-0000-4000-8000-000000000001",
@@ -854,13 +855,13 @@ export const rosterHandlers = [
     const body = (await request.json()) as { teacher_id: string };
     // Mirror the server's future-planned-only move so the returned count is
     // realistic; held/cancelled/past sessions keep their teacher.
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const today = localTodayIso();
     let moved = 0;
     for (const session of store.sessions) {
       if (
         session.class_id === klass.id &&
         session.status === "planned" &&
-        session.session_date >= todayIso
+        session.session_date >= today
       ) {
         moved += 1;
       }

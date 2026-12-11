@@ -88,7 +88,7 @@ describe("RosterImportPage — role gate", () => {
     );
     renderImportPage();
 
-    expect(await screen.findByText("Đang tải…")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Đang tải thông tin trung tâm…");
   });
 
   it("reports a center that cannot be loaded", async () => {

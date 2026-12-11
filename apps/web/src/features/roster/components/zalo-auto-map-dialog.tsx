@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvModal } from "@/components/hv";
+import { HvBadge, HvButton, HvModal, HvStateBlock } from "@/components/hv";
 import {
   useMatchZaloFriends,
   useSendZaloFriendRequest,
@@ -62,7 +62,7 @@ function Avatar({ row }: { row: ZaloFriendMatch }) {
   }
   const name = row.display_name ?? row.zalo_name ?? "?";
   return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint-50 font-display text-[13px] font-bold text-mint-600">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint-50 font-display text-[length:var(--text-xs)] font-bold text-mint-600">
       {name.charAt(0)}
     </span>
   );
@@ -71,15 +71,19 @@ function Avatar({ row }: { row: ZaloFriendMatch }) {
 function ContactIdentity({ contact }: { contact: Contact }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="block truncate text-[14px] font-bold text-ink-900">{contact.full_name}</span>
-      <span className="block text-[12px] text-ink-500">{formatPhoneLocal(contact.phone)}</span>
+      <span className="block truncate text-[length:var(--text-body-sm)] font-bold text-ink-900">
+        {contact.full_name}
+      </span>
+      <span className="block text-[length:var(--text-2xs)] text-ink-500">
+        {formatPhoneLocal(contact.phone)}
+      </span>
     </span>
   );
 }
 
 function GroupHeading({ children }: { children: ReactNode }) {
   return (
-    <p className="mt-3 mb-1 text-[11px] font-semibold tracking-wide text-ink-500 uppercase first:mt-0">
+    <p className="mt-3 mb-1 text-[length:var(--text-2xs)] font-semibold tracking-wide text-ink-500 uppercase first:mt-0">
       {children}
     </p>
   );
@@ -258,27 +262,29 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
   if (summary) {
     body = (
       <div className="flex flex-col gap-1">
-        <p className="text-[14px] font-bold text-ink-900">
+        <p className="text-[length:var(--text-body-sm)] font-bold text-ink-900">
           Đã ghép {summary.done}/{summary.total}
         </p>
         {summary.done < summary.total ? (
-          <p className="text-[13px] text-ink-500">Các dòng còn lại chưa được ghép.</p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">
+            Các dòng còn lại chưa được ghép.
+          </p>
         ) : null}
       </div>
     );
     footer = <HvButton onClick={() => handleOpenChange(false)}>Đóng</HvButton>;
   } else if (contactsQuery.isError) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-ink-500">Không tải được danh sách người liên hệ.</p>
-        <HvButton size="sm" variant="ghost" onClick={() => void contactsQuery.refetch()}>
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được danh sách người liên hệ."
+        onRetry={() => void contactsQuery.refetch()}
+      />
     );
   } else if (sessionGone) {
     body = (
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Phiên Zalo không còn hiệu lực.{" "}
         <Link to="/profile" className="font-bold text-mint-600 underline-offset-4 hover:underline">
           Quét lại mã
@@ -287,27 +293,34 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
     );
   } else if (match.isError) {
     body = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-[13px] text-ink-500">Không đối chiếu được với Zalo.</p>
-        <HvButton
-          size="sm"
-          variant="ghost"
-          disabled={match.isPending}
-          onClick={() => startMatch((contactsData?.contacts ?? []).map((contact) => contact.phone))}
-        >
-          Thử lại
-        </HvButton>
-      </div>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không đối chiếu được với Zalo."
+        action={
+          <HvButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={match.isPending}
+            onClick={() =>
+              startMatch((contactsData?.contacts ?? []).map((contact) => contact.phone))
+            }
+          >
+            Thử lại
+          </HvButton>
+        }
+      />
     );
   } else if (contactsData?.contacts.length === 0) {
-    body = <p className="text-[13px] text-ink-500">Tất cả người liên hệ đã được ghép.</p>;
+    body = <HvStateBlock state="empty" compact title="Tất cả người liên hệ đã được ghép." />;
   } else if (!groups) {
-    body = <p className="text-[13px] text-ink-500">Đang đối chiếu với danh bạ Zalo…</p>;
+    body = <HvStateBlock state="loading" compact title="Đang đối chiếu với danh bạ Zalo…" />;
   } else {
     body = (
       <div className="max-h-[55vh] overflow-y-auto">
         {contactsData?.capped ? (
-          <p className="mb-2 rounded-[var(--radius-md)] bg-cream-100 p-2 text-[12.5px] text-ink-500">
+          <p className="mb-2 rounded-[var(--radius-md)] bg-cream-100 p-2 text-[length:var(--text-2xs)] text-ink-500">
             Danh sách quá dài — chỉ tìm {ZALO_MATCH_MAX_PHONES} người liên hệ đầu tiên. Ghép xong
             nhóm này rồi chạy lại nhé.
           </p>
@@ -333,7 +346,7 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
                   <ContactIdentity contact={contact} />
                   <span className="flex items-center gap-2">
                     <Avatar row={row} />
-                    <span className="max-w-28 truncate text-[13px] font-bold text-ink-700">
+                    <span className="max-w-28 truncate text-[length:var(--text-xs)] font-bold text-ink-700">
                       {row.display_name ?? row.zalo_name}
                     </span>
                   </span>
@@ -383,14 +396,16 @@ export function ZaloAutoMapDialog({ open, onOpenChange }: ZaloAutoMapDialogProps
                   className="flex items-center gap-3 border-b border-line-200 py-2 last:border-b-0"
                 >
                   <ContactIdentity contact={contact} />
-                  <span className="text-[12.5px] text-ink-500">Không tìm thấy</span>
+                  <span className="text-[length:var(--text-2xs)] text-ink-500">Không tìm thấy</span>
                 </li>
               ))}
             </ul>
           </>
         ) : null}
 
-        {requestError ? <p className="mt-2 text-[13px] text-coral-600">{requestError}</p> : null}
+        {requestError ? (
+          <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{requestError}</p>
+        ) : null}
       </div>
     );
     footer = (

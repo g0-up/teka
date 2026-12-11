@@ -1,6 +1,5 @@
-import { HvIcon } from "@/components/hv";
-
-import { shiftMonth } from "../lib/classbook-stats";
+import { HvButton, HvIcon } from "@/components/hv";
+import { shiftMonth } from "@/lib/utils";
 
 interface MonthStepperProps {
   /** "YYYY-MM". */
@@ -8,8 +7,8 @@ interface MonthStepperProps {
   onChange: (month: string) => void;
 }
 
-const arrowClassName =
-  "grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-[var(--radius-sm)] text-ink-500 transition-colors duration-[var(--dur-fast)] ease-[var(--ease-out)] hover:bg-cream-100 hover:text-ink-900 focus-visible:ring-4 focus-visible:outline-none";
+/** Square 44px icon target, the kit's minimum for a standalone control. */
+const arrowClassName = "w-11 shrink-0 px-0";
 
 /**
  * "‹ Tháng 9/2026 ›" — the toolbar's month control, mirrored in `?month=`.
@@ -20,25 +19,27 @@ export function MonthStepper({ month, onChange }: MonthStepperProps) {
   const [year = "", monthNumber = ""] = month.split("-");
   return (
     <div className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-md)] bg-white p-1 shadow-soft-sm">
-      <button
-        type="button"
+      <HvButton
+        variant="outline"
+        size="sm"
         aria-label="Tháng trước"
         onClick={() => onChange(shiftMonth(month, -1))}
         className={arrowClassName}
       >
         <HvIcon name="chevron-left" size={18} />
-      </button>
-      <span className="min-w-[120px] text-center font-display text-[14px] font-extrabold text-ink-900 tabular-nums">
+      </HvButton>
+      <span className="min-w-[120px] text-center font-display text-[length:var(--text-body-sm)] font-extrabold text-ink-900 tabular-nums">
         Tháng {Number(monthNumber)}/{year}
       </span>
-      <button
-        type="button"
+      <HvButton
+        variant="outline"
+        size="sm"
         aria-label="Tháng sau"
         onClick={() => onChange(shiftMonth(month, 1))}
         className={arrowClassName}
       >
         <HvIcon name="chevron-right" size={18} />
-      </button>
+      </HvButton>
     </div>
   );
 }

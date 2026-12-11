@@ -1,32 +1,21 @@
 import { useId, useState } from "react";
 
-import { HvButton, HvModal, HvSelect, hvToast } from "@/components/hv";
+import { HvButton, HvModal, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { useAuthStore } from "@/features/auth";
 import { useMemberDirectory } from "@/features/tasks";
-import { ApiError } from "@/lib/api/errors";
-import { cn } from "@/lib/utils";
+import { apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 
 import { useSendClassInvitation } from "../hooks/use-class-invitations";
+import { ROLE_LABELS } from "../lib/staff-labels";
 import {
   invitableStaffRoleKeys,
   type Class,
   type InvitableStaffRoleKey,
 } from "../schemas/roster-schemas";
 
-const ROLE_LABELS: Record<InvitableStaffRoleKey, string> = {
-  giao_vien: "Giáo viên",
-  tro_giang: "Trợ giảng",
-  hoc_vu: "Học vụ",
-};
-
 const MESSAGE_MAX = 500;
-
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
 
 /**
  * Owner-only "Mời thành viên vào lớp". The picker offers the center
@@ -60,9 +49,7 @@ export function InviteTeacherDialog({
   const teacherError = touched && teacherId === "" ? "Bắt buộc chọn thành viên" : undefined;
   const trimmed = message.trim();
   const errorMessage = send.error
-    ? send.error instanceof ApiError
-      ? send.error.message
-      : "Không gửi được lời mời. Thử lại sau."
+    ? apiErrorMessage(send.error, "Không gửi được lời mời. Thử lại sau.")
     : null;
 
   function handleSubmit(event: React.FormEvent) {
@@ -140,9 +127,14 @@ export function InviteTeacherDialog({
               className="w-full"
             />
             {directory.isError ? (
-              <p className="text-[13px] text-coral-600">Không tải được danh sách thành viên.</p>
+              <HvStateBlock
+                state="error"
+                compact
+                title="Không tải được danh sách thành viên."
+                onRetry={() => void directory.refetch()}
+              />
             ) : candidates.length === 0 && directory.isSuccess ? (
-              <p className="text-[13px] text-ink-500">Không còn thành viên nào để mời.</p>
+              <HvStateBlock state="empty" compact title="Không còn thành viên nào để mời." />
             ) : null}
             <FieldError errors={teacherError ? [{ message: teacherError }] : []} />
           </Field>
@@ -180,7 +172,9 @@ export function InviteTeacherDialog({
             />
           </Field>
         </FieldGroup>
-        {errorMessage ? <p className="mt-2 text-[13px] text-coral-600">{errorMessage}</p> : null}
+        {errorMessage ? (
+          <p className="mt-2 text-[length:var(--text-xs)] text-coral-600">{errorMessage}</p>
+        ) : null}
       </form>
     </HvModal>
   );

@@ -45,7 +45,7 @@ export const logAuthLogin = {
   metadata: null,
 };
 
-/** Actor since removed from teachers — empty actor_name renders "(đã xóa)". */
+/** Actor since removed from teachers — empty actor_name renders "(đã xoá)". */
 export const logStudentDelete = {
   id: "b0000000-0000-4000-8000-000000000003",
   occurred_at: "2026-08-25T16:00:00Z",

@@ -67,7 +67,7 @@ export function UnsavedScoresGuard({
             type="button"
             variant="ghost"
             size="sm"
-            className="text-coral-500"
+            className="text-coral-600"
             disabled={pending}
             onClick={onDiscard}
           >
@@ -88,7 +88,7 @@ export function UnsavedScoresGuard({
     >
       {canSave ? null : (
         <HvNotice tone="danger">
-          Còn {invalidCount} ô không hợp lệ — sửa hoặc xóa nội dung ô trước khi lưu.
+          Còn {invalidCount} ô không hợp lệ — sửa hoặc xoá nội dung ô trước khi lưu.
         </HvNotice>
       )}
     </HvModal>

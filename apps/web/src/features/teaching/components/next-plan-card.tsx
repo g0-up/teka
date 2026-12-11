@@ -1,5 +1,4 @@
-import { hvButtonVariants } from "@/components/hv";
-import { cn } from "@/lib/utils";
+import { HvButton, HvCard } from "@/components/hv";
 
 import type { LessonPlan } from "../lib/teaching-store";
 import { PlanStatusPill } from "./plan-status-pill";
@@ -38,37 +37,33 @@ export function NextPlanCard({
   const canEdit = canWrite && status !== "pending" && status !== "approved";
 
   return (
-    <section className="rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
+    <HvCard as="section">
       <div className="flex items-center gap-2">
-        <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
+        <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
           GIÁO ÁN BUỔI TỚI
         </div>
         <PlanStatusPill status={status} />
       </div>
-      <div className="mt-2 text-[14px] font-extrabold text-ink-900">
+      <div className="mt-2 text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
         Bài {nextIndex + 1}/{totalLessons}
         {lessonTitle ? ` · ${lessonTitle}` : ""}
       </div>
       {status === "redo" && plan?.redoNote ? (
-        <div className="mt-2 rounded-xl bg-coral-100 px-3 py-2 text-[12.5px] text-coral-600">
+        <div className="mt-2 rounded-xl bg-coral-100 px-3 py-2 text-[length:var(--text-2xs)] text-coral-600">
           <b>Chủ trung tâm yêu cầu sửa:</b> {plan.redoNote}
         </div>
       ) : null}
       {plan?.fileName ? (
-        <div className="mt-2 overflow-hidden rounded-[10px] bg-cream-100 px-2.5 py-1.5 text-[12.5px] whitespace-nowrap text-ellipsis text-ink-500">
+        <div className="mt-2 overflow-hidden rounded-[var(--radius-xs)] bg-cream-100 px-2.5 py-1.5 text-[length:var(--text-2xs)] whitespace-nowrap text-ellipsis text-ink-500">
           📎 {plan.fileName}
         </div>
       ) : null}
       {canEdit ? (
         <>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="mt-2.5 w-full rounded-[14px] bg-sky-50 px-3.5 py-2.5 text-[13px] font-extrabold text-sky-600 hover:bg-sky-100"
-          >
+          <HvButton variant="ghost" size="sm" block onClick={onEdit} className="mt-2.5">
             ✎ Soạn giáo án trực tiếp
-          </button>
-          <label className="mt-2 block cursor-pointer rounded-[14px] border-2 border-dashed border-line-300 px-3.5 py-2 text-center text-[12.5px] font-extrabold text-ink-500 hover:border-sky-300 hover:bg-sky-50">
+          </HvButton>
+          <label className="mt-2 block cursor-pointer rounded-[var(--radius-sm)] border-2 border-dashed border-line-300 px-3.5 py-2 text-center text-[length:var(--text-2xs)] font-extrabold text-ink-500 hover:border-sky-300 hover:bg-sky-50">
             hoặc đính kèm file Word/PDF
             <input
               type="file"
@@ -85,7 +80,7 @@ export function NextPlanCard({
           </label>
         </>
       ) : (
-        <div className="mt-2.5 rounded-[14px] bg-cream-100 px-3.5 py-2.5 text-[12.5px] text-ink-500">
+        <div className="mt-2.5 rounded-[var(--radius-sm)] bg-cream-100 px-3.5 py-2.5 text-[length:var(--text-2xs)] text-ink-500">
           {!canWrite
             ? "Chỉ giáo viên phụ trách hoặc chủ trung tâm mới soạn được giáo án."
             : status === "pending"
@@ -94,14 +89,10 @@ export function NextPlanCard({
         </div>
       )}
       {canSubmit ? (
-        <button
-          type="button"
-          onClick={onSubmit}
-          className={cn(hvButtonVariants({ variant: "primary", size: "sm", block: true }), "mt-2")}
-        >
+        <HvButton variant="primary" size="sm" block onClick={onSubmit} className="mt-2">
           Nộp duyệt giáo án
-        </button>
+        </HvButton>
       ) : null}
-    </section>
+    </HvCard>
   );
 }

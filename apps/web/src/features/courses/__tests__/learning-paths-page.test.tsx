@@ -63,7 +63,9 @@ describe("LearningPathsPage", () => {
   it("lists every path as a row with status and counts, and expands its stages", async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Lộ trình học" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lộ trình học" }),
+    ).toBeInTheDocument();
     await screen.findByText("Lộ trình Toán THCS");
 
     const toan = pathRow("Lộ trình Toán THCS");
@@ -118,12 +120,12 @@ describe("LearningPathsPage", () => {
     renderPage();
     await screen.findByText("Lộ trình Toán THCS");
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo lộ trình" }));
+    await user.click(screen.getByRole("button", { name: "Tạo lộ trình" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo lộ trình học" });
     await user.type(within(dialog).getByLabelText("Mã lộ trình"), "lt-ly");
     await user.type(within(dialog).getByLabelText("Tên lộ trình"), "Lộ trình Lý THCS");
     await user.type(within(dialog).getByLabelText("Mô tả"), "Từ lớp 8 tới lớp 9.");
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo lộ trình" }));
 
     expect(await screen.findByText("Đã tạo lộ trình LT-LY")).toBeInTheDocument();
     expect(await screen.findByText("Lộ trình Lý THCS")).toBeInTheDocument();
@@ -145,11 +147,11 @@ describe("LearningPathsPage", () => {
     renderPage();
     await screen.findByText("Lộ trình Toán THCS");
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo lộ trình" }));
+    await user.click(screen.getByRole("button", { name: "Tạo lộ trình" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo lộ trình học" });
     await user.type(within(dialog).getByLabelText("Mã lộ trình"), "LT-TOAN");
     await user.type(within(dialog).getByLabelText("Tên lộ trình"), "Trùng mã");
-    await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+    await user.click(within(dialog).getByRole("button", { name: "Tạo lộ trình" }));
 
     expect(
       await within(dialog).findByText("Mã lộ trình đã được dùng trong trung tâm"),
@@ -175,7 +177,7 @@ describe("LearningPathsPage", () => {
     await user.click(await screen.findByRole("option", { name: "Ngừng hoạt động" }));
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("Đã lưu lộ trình")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Sửa lộ trình học" })).not.toBeInTheDocument(),
     );
@@ -204,7 +206,7 @@ describe("LearningPathsPage", () => {
     expect(confirm).toHaveAccessibleDescription(
       "Xoá lộ trình cùng 2 chặng bên trong. Khóa học vẫn giữ nguyên trong danh mục.",
     );
-    await user.click(within(confirm).getByRole("button", { name: "Hủy" }));
+    await user.click(within(confirm).getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(confirm).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: "Sửa lộ trình học" })).toBeInTheDocument();
 
@@ -227,7 +229,7 @@ describe("LearningPathsPage", () => {
     renderPage();
     await screen.findByText("Lộ trình Toán THCS");
 
-    await user.click(screen.getByRole("button", { name: "+ Tạo lộ trình" }));
+    await user.click(screen.getByRole("button", { name: "Tạo lộ trình" }));
     const dialog = await screen.findByRole("dialog", { name: "Tạo lộ trình học" });
     expect(within(dialog).queryByRole("button", { name: "Xoá" })).not.toBeInTheDocument();
   });
@@ -237,7 +239,7 @@ describe("LearningPathsPage", () => {
     renderPage();
     await expandToan(user);
 
-    await user.click(screen.getByRole("button", { name: "+ Thêm chặng" }));
+    await user.click(screen.getByRole("button", { name: "Thêm chặng" }));
     const dialog = await screen.findByRole("dialog", { name: "Thêm chặng" });
     await user.type(within(dialog).getByLabelText("Tên chặng"), "Ôn thi vào 10");
     await user.type(within(dialog).getByLabelText("Mục tiêu"), "Luyện đề tổng hợp.");
@@ -265,7 +267,7 @@ describe("LearningPathsPage", () => {
     const name = within(dialog).getByLabelText("Tên chặng");
     await user.clear(name);
     await user.type(name, "Khởi đầu");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
     expect(await screen.findByRole("group", { name: "Chặng 1: Khởi đầu" })).toBeInTheDocument();
 
     await user.click(
@@ -301,11 +303,11 @@ describe("LearningPathsPage", () => {
     renderPage();
     await expandToan(user);
 
-    expect(screen.queryByRole("button", { name: "+ Tạo lộ trình" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tạo lộ trình" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Sửa Lộ trình Toán THCS" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ Thêm chặng" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm chặng" })).not.toBeInTheDocument();
     const first = stageGroup("Chặng 1: Nền tảng");
     expect(within(first).queryByRole("button")).not.toBeInTheDocument();
     // Without courses.read the course chip stays plain text.

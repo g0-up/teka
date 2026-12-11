@@ -81,14 +81,14 @@ describe("ClassDialog", () => {
     expect(within(listbox).getByRole("option", { name: "Không gắn khóa học" })).toBeInTheDocument();
     await user.click(within(listbox).getByRole("option", { name: /Toán 6 nền tảng/ }));
 
-    expect(screen.getByLabelText("Đơn giá / buổi (đ)")).toHaveValue("180.000");
+    expect(screen.getByLabelText("Học phí / buổi")).toHaveValue("180.000");
   });
 
   it("keeps a price the teacher already typed when a course is picked afterwards", async () => {
     const user = userEvent.setup();
     renderDialog();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Khóa học" })).toBeEnabled());
-    const price = screen.getByLabelText("Đơn giá / buổi (đ)");
+    const price = screen.getByLabelText("Học phí / buổi");
     await user.clear(price);
     await user.type(price, "250000");
 
@@ -101,7 +101,7 @@ describe("ClassDialog", () => {
     const user = userEvent.setup();
     renderDialog();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Khóa học" })).toBeEnabled());
-    const price = screen.getByLabelText("Đơn giá / buổi (đ)");
+    const price = screen.getByLabelText("Học phí / buổi");
 
     await pickCourse(user, /Toán 6 nền tảng/);
     expect(price).toHaveValue("180.000");

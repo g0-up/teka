@@ -56,7 +56,7 @@ export function RenameCenterDialog({ open, onOpenChange, currentName }: RenameCe
             Huỷ
           </HvButton>
           <HvButton type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Đang lưu…" : "Lưu"}
+            {mutation.isPending ? "Đang lưu…" : "Lưu thay đổi"}
           </HvButton>
         </div>
       </form>

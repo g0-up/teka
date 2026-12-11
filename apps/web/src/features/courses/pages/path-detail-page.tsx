@@ -1,19 +1,21 @@
-import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvConfirmDialog,
-  HvSelect,
+  HvPageHeader,
   HvStateBlock,
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
+import { CoursePickerList } from "../components/course-picker-list";
 import { PathDeleteConfirm } from "../components/path-delete-confirm";
 import { PathDialog } from "../components/path-dialog";
 import { StageDialog } from "../components/stage-dialog";
@@ -23,13 +25,6 @@ import { courseStatusLabel } from "../lib/course-labels";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
 import type { Course } from "../schemas/courses-schemas";
 import type { LearningPath, Stage } from "../schemas/paths-schemas";
-
-/** The API caps a stage's recommendations; the picker closes at the cap. */
-const MAX_STAGE_COURSES = 20;
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 /**
  * `/paths/:id` — one learning path as a vertical timeline of stages, each
@@ -51,15 +46,24 @@ export function PathDetailPage() {
         state="error"
         title={notFound ? "Không tìm thấy lộ trình" : "Không tải được lộ trình"}
         description={
-          notFound ? "Lộ trình có thể đã bị xoá hoặc đường dẫn không đúng." : "Thử tải lại trang."
+          notFound
+            ? "Lộ trình có thể đã bị xoá hoặc đường dẫn không đúng."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to="/paths"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về danh sách lộ trình
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton type="button" size="sm" variant="ghost" onClick={() => void path.refetch()}>
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to="/paths"
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
+            >
+              Về danh sách lộ trình
+            </Link>
+          </div>
         }
       />
     );
@@ -97,50 +101,47 @@ function PathWorkspace({ path }: { path: LearningPath }) {
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     reorder.mutate(ids, {
       onError: (error) =>
-        hvToast(apiMessage(error, "Không sắp xếp được giai đoạn."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không sắp xếp được giai đoạn."), { variant: "danger" }),
     });
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to="/paths"
-          className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          Lộ trình học
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-display text-[26px] font-extrabold text-ink-900">{path.name}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-ink-500">
-              <span className="font-mono text-[13px]">Mã: {path.code}</span>
+      <HvPageHeader
+        level="detail"
+        back={{ to: "/paths", label: "Quay lại lộ trình học" }}
+        title={path.name}
+        description={
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[length:var(--text-xs)]">Mã: {path.code}</span>
               <HvBadge variant={pathStatusVariant[path.status]} size="sm" dot>
                 {pathStatusLabel[path.status]}
               </HvBadge>
             </div>
             {path.description ? (
-              <p className="mt-2 max-w-[720px] text-[14px] whitespace-pre-line text-ink-700">
+              <p className="mt-2 max-w-[720px] text-[length:var(--text-body-sm)] whitespace-pre-line text-ink-700">
                 {path.description}
               </p>
             ) : null}
-          </div>
-          {canEdit ? (
-            <div className="flex flex-wrap gap-2">
+          </>
+        }
+        actions={
+          canEdit ? (
+            <>
               <HvButton size="sm" variant="secondary" onClick={() => setEditing(true)}>
                 Sửa lộ trình
               </HvButton>
               <HvButton size="sm" variant="ghost" onClick={() => setDeleting(true)}>
                 Xoá lộ trình
               </HvButton>
-            </div>
-          ) : null}
-        </div>
-      </div>
+            </>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-[18px] font-extrabold text-ink-900">
+        <h2 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
           Các giai đoạn ({path.stages.length})
         </h2>
         {canEdit ? (
@@ -151,7 +152,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
       </div>
 
       {canEdit && catalog.isError ? (
-        <p role="alert" className="text-[13px] text-coral-600">
+        <p role="alert" className="text-[length:var(--text-xs)] text-coral-600">
           Không tải được danh mục khóa học. Bạn vẫn có thể gỡ khóa học đã gắn.
         </p>
       ) : null}
@@ -172,7 +173,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
             <li key={stage.id} className="relative">
               <span
                 aria-hidden="true"
-                className="absolute top-4 -left-[35px] flex size-6 items-center justify-center rounded-full bg-mint-600 font-display text-[12px] font-extrabold text-white"
+                className="absolute top-4 -left-[35px] flex size-6 items-center justify-center rounded-full bg-mint-600 font-display text-[length:var(--text-2xs)] font-extrabold text-white"
               >
                 {stage.position}
               </span>
@@ -201,7 +202,7 @@ function PathWorkspace({ path }: { path: LearningPath }) {
             path={path}
             open={editing}
             onOpenChange={setEditing}
-            onSaved={() => hvToast("Đã lưu lộ trình")}
+            onSaved={() => hvToast("Đã lưu thay đổi")}
             onDeleted={onDeleted}
           />
           <StageDialog
@@ -255,18 +256,12 @@ function StageCard({
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const held = new Set(stage.courses.map((course) => course.id));
-  const options = activeCourses
-    .filter((course) => !held.has(course.id))
-    .map((course) => ({ value: course.id, label: course.name, meta: course.code }));
-  const full = stage.courses.length >= MAX_STAGE_COURSES;
-
   function save(courseIds: string[]) {
     setCourses.mutate(
       { stageId: stage.id, courseIds },
       {
         onError: (error) =>
-          hvToast(apiMessage(error, "Không lưu được khóa học của giai đoạn."), {
+          hvToast(apiErrorMessage(error, "Không lưu được khóa học của giai đoạn."), {
             variant: "danger",
           }),
       },
@@ -275,18 +270,19 @@ function StageCard({
 
   const label = `Giai đoạn ${stage.position}: ${stage.name}`;
   return (
-    <section
-      aria-label={label}
-      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-4"
-    >
+    <HvCard as="section" variant="flat" aria-label={label} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[12px] font-extrabold tracking-[0.4px] text-ink-500 uppercase">
+          <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500 uppercase">
             Giai đoạn {stage.position}
           </div>
-          <h3 className="font-display text-[17px] font-extrabold text-ink-900">{stage.name}</h3>
+          <h3 className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900">
+            {stage.name}
+          </h3>
           {stage.goal ? (
-            <p className="mt-1 text-[14px] whitespace-pre-line text-ink-700">{stage.goal}</p>
+            <p className="mt-1 text-[length:var(--text-body-sm)] whitespace-pre-line text-ink-700">
+              {stage.goal}
+            </p>
           ) : null}
         </div>
         {canEdit ? (
@@ -330,14 +326,14 @@ function StageCard({
       </div>
 
       {stage.courses.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa gắn khóa học nào.</p>
+        <p className="text-[length:var(--text-body-sm)] text-ink-500">Chưa gắn khóa học nào.</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
           {stage.courses.map((course) => (
             <li
               key={course.id}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border-2 border-line-200 bg-white py-1 pl-3 text-[13px] font-bold text-ink-700",
+                "inline-flex items-center gap-1.5 rounded-full border-2 border-line-200 bg-white py-1 pl-3 text-[length:var(--text-xs)] font-bold text-ink-700",
                 canEdit ? "pr-1" : "pr-3",
               )}
             >
@@ -348,7 +344,9 @@ function StageCard({
               ) : (
                 <span>{course.name}</span>
               )}
-              <span className="font-mono text-[12px] text-ink-500">{course.code}</span>
+              <span className="font-mono text-[length:var(--text-2xs)] text-ink-500">
+                {course.code}
+              </span>
               {course.status !== "active" ? (
                 <HvBadge variant="neutral" size="sm">
                   {courseStatusLabel[course.status]}
@@ -374,23 +372,14 @@ function StageCard({
 
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-3">
-          <HvSelect
-            options={options}
-            value=""
-            onValueChange={(courseId) => save([...stage.courses.map((c) => c.id), courseId])}
-            sheetTitle="Chọn khóa học"
-            placeholder="Thêm khóa học…"
-            searchNoun="khóa học"
-            searchThreshold={5}
-            aria-label={`Thêm khóa học vào ${stage.name}`}
-            disabled={full || catalogFailed || setCourses.isPending}
+          <CoursePickerList
+            stage={stage}
+            courses={activeCourses}
+            onChange={save}
+            disabled={catalogFailed || setCourses.isPending}
+            stageNoun="giai đoạn"
             className="min-w-[240px] max-sm:w-full"
           />
-          {full ? (
-            <span className="text-[13px] text-ink-500">
-              Mỗi giai đoạn tối đa {MAX_STAGE_COURSES} khóa học.
-            </span>
-          ) : null}
         </div>
       ) : null}
 
@@ -416,13 +405,15 @@ function StageCard({
                 onSuccess: () => setDeleting(false),
                 onError: (error) => {
                   setDeleting(false);
-                  hvToast(apiMessage(error, "Không xoá được giai đoạn."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được giai đoạn."), {
+                    variant: "danger",
+                  });
                 },
               })
             }
           />
         </>
       ) : null}
-    </section>
+    </HvCard>
   );
 }

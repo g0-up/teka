@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
 
-import { ApiError, NETWORK_ERROR, toApiError } from "../errors";
+import { ApiError, apiErrorMessage, NETWORK_ERROR, toApiError } from "../errors";
 
 /** An axios failure carrying `body` as the parsed response payload. */
 function axiosFailure(status: number, body: unknown): AxiosError {
@@ -83,5 +83,16 @@ describe("toApiError", () => {
     const original = new ApiError("CONFLICT", "đang chạy", 409, undefined, { busy: true });
 
     expect(toApiError(original)).toBe(original);
+  });
+});
+
+describe("apiErrorMessage", () => {
+  it("returns the server's message for an ApiError", () => {
+    expect(apiErrorMessage(new ApiError("CONFLICT", "Lớp đã đóng", 409), "x")).toBe("Lớp đã đóng");
+  });
+
+  it("falls back for any other thrown value", () => {
+    expect(apiErrorMessage(new Error("boom"), "x")).toBe("x");
+    expect(apiErrorMessage(undefined, "x")).toBe("x");
   });
 });

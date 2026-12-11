@@ -64,4 +64,28 @@ describe("ResetPasswordPage", () => {
 
     expect(await screen.findByText("Mật khẩu xác nhận không khớp")).toBeInTheDocument();
   });
+
+  it("never shows the server's own error text, only the neutral sentence", async () => {
+    server.use(
+      http.post(`${API_URL}/auth/reset-password`, () =>
+        HttpResponse.json(fail("BAD_REQUEST", "token expired"), { status: 400 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<ResetPasswordPage />, {
+      route: "/reset-password/expired-token",
+      path: PATH,
+    });
+
+    await user.type(screen.getByLabelText("Mật khẩu mới"), "long-enough-password");
+    await user.type(screen.getByLabelText("Xác nhận mật khẩu"), "long-enough-password");
+    await user.click(screen.getByRole("button", { name: "Đặt lại mật khẩu" }));
+
+    expect(
+      await screen.findByText(
+        "Không thể đặt lại mật khẩu. Liên kết có thể đã hết hạn hoặc đã được dùng.",
+      ),
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/token expired/i);
+  });
 });

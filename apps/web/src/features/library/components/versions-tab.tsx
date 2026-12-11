@@ -1,16 +1,12 @@
 import { useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton, HvConfirmDialog, hvToast } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { HvBadge, HvButton, HvCard, HvConfirmDialog, hvToast } from "@/components/hv";
+import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useArchiveVersion, usePublishVersion } from "../hooks/use-library";
 import { versionStatusLabel, versionStatusVariant } from "../lib/library-labels";
 import type { TemplateVersion } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 interface VersionsTabProps {
   versions: TemplateVersion[];
@@ -47,7 +43,8 @@ export function VersionsTab({
 
   return (
     <div className="flex flex-col gap-3">
-      <ul className="flex flex-col rounded-[var(--radius-lg)] border border-line-200 bg-white">
+      {/* Rows are full-width focus targets, so the card must not clip their focus ring. */}
+      <HvCard as="ul" variant="flat" padding="none" className="flex flex-col overflow-visible">
         {ordered.map((version) => (
           <li key={version.id} className="border-t border-line-100 first:border-t-0">
             <div
@@ -59,7 +56,7 @@ export function VersionsTab({
               className="flex cursor-pointer flex-col gap-2 px-4 py-3 hover:bg-cream-100 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-[15px] font-extrabold text-ink-900">
+                <span className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
                   v{version.version_no}
                 </span>
                 <HvBadge variant={versionStatusVariant[version.status]}>
@@ -72,14 +69,16 @@ export function VersionsTab({
                         key={klass.id}
                         to={`/classes/${klass.id}`}
                         onClick={(event) => event.stopPropagation()}
-                        className="rounded-full border border-line-200 bg-cream-100 px-2 py-0.5 text-[12px] font-bold text-ink-700 hover:text-mint-600"
+                        className="rounded-full border border-line-200 bg-cream-100 px-2 py-0.5 text-[length:var(--text-2xs)] font-bold text-ink-700 hover:text-mint-600"
                       >
                         {klass.name}
                       </Link>
                     ))}
                   </span>
                 ) : (
-                  <span className="text-[13px] text-ink-500">Chưa có lớp nào gắn</span>
+                  <span className="text-[length:var(--text-xs)] text-ink-500">
+                    Chưa có lớp nào gắn
+                  </span>
                 )}
               </div>
               <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -93,7 +92,7 @@ export function VersionsTab({
                       publish.mutate(version.id, {
                         onSuccess: () => hvToast(`Đã kích hoạt v${version.version_no}`),
                         onError: (error) =>
-                          hvToast(apiMessage(error, "Không kích hoạt được phiên bản."), {
+                          hvToast(apiErrorMessage(error, "Không kích hoạt được phiên bản."), {
                             variant: "danger",
                           }),
                       });
@@ -120,7 +119,7 @@ export function VersionsTab({
             </div>
           </li>
         ))}
-      </ul>
+      </HvCard>
       <HvConfirmDialog
         open={archiving != null}
         onOpenChange={(open) => {
@@ -143,7 +142,7 @@ export function VersionsTab({
               setArchiving(null);
             },
             onError: (error) => {
-              hvToast(apiMessage(error, "Không ngừng được phiên bản."), { variant: "danger" });
+              hvToast(apiErrorMessage(error, "Không ngừng được phiên bản."), { variant: "danger" });
               setArchiving(null);
             },
           });

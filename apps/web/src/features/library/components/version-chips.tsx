@@ -1,4 +1,6 @@
-import { HvButton, HvChip } from "@/components/hv";
+import { PlusIcon } from "lucide-react";
+
+import { HvButton, HvCard, HvChip } from "@/components/hv";
 
 import { versionLabel, versionStatusVariant } from "../lib/library-labels";
 import type { TemplateVersion } from "../schemas/library-schemas";
@@ -23,8 +25,8 @@ export function VersionChips({
 }: VersionChipsProps) {
   const ordered = [...versions].sort((a, b) => b.version_no - a.version_no);
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-lg)] border border-line-200 bg-white p-3">
-      <span className="text-[12px] font-extrabold uppercase tracking-[0.4px] text-ink-500">
+    <HvCard variant="flat" padding="sm" className="flex flex-wrap items-center gap-3">
+      <span className="text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-ink-500">
         Phiên bản
       </span>
       <div role="radiogroup" aria-label="Phiên bản" className="flex flex-wrap gap-2">
@@ -42,9 +44,10 @@ export function VersionChips({
       </div>
       {canEdit && !hasDraft ? (
         <HvButton size="sm" variant="secondary" className="ml-auto" onClick={onNewDraft}>
-          + Bản nháp mới
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Bản nháp mới
         </HvButton>
       ) : null}
-    </div>
+    </HvCard>
   );
 }

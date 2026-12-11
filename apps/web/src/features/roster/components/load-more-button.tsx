@@ -24,7 +24,7 @@ export function LoadMoreButton({
       <HvButton variant="secondary" size="sm" disabled={isFetchingNextPage} onClick={onLoadMore}>
         {isFetchingNextPage ? "Đang tải…" : "Xem thêm"}
       </HvButton>
-      <p className="text-[12.5px] text-ink-500">
+      <p className="text-[length:var(--text-2xs)] text-ink-500">
         Đang hiện {loaded} / {total}
       </p>
     </div>

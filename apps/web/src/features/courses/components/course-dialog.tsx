@@ -2,7 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 
-import { HvButton, HvModal, HvSelect } from "@/components/hv";
+import { HvModal, HvSelect } from "@/components/hv";
+import { FormDialogFooter } from "@/components/shared/form-dialog-footer";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useTemplatesList, useVersions, versionStatusLabel } from "@/features/library";
@@ -45,7 +46,7 @@ const NO_TEMPLATE = "none";
 /** Stands for a stored version whose template has been deleted. */
 const ORPHAN_TEMPLATE = "orphan";
 
-const hintClassName = "text-[12px] text-ink-400";
+const hintClassName = "text-[length:var(--text-2xs)] text-ink-500";
 
 export type CourseDialogProps = {
   open: boolean;
@@ -126,25 +127,14 @@ export function CourseDialog(props: CourseDialogProps) {
       title={editing ? "Sửa khóa học" : "Tạo khóa học"}
       description="Mã không đổi sau khi tạo. Lịch dạy, giáo viên, học phí thuộc lớp — không thuộc khóa."
       footer={
-        <>
-          {editing ? (
-            <HvButton
-              type="button"
-              variant="ghost"
-              className="mr-auto text-coral-600"
-              disabled={pending}
-              onClick={() => setDeleting(true)}
-            >
-              Xoá
-            </HvButton>
-          ) : null}
-          <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
-          </HvButton>
-          <HvButton type="submit" form={FORM_ID} disabled={pending}>
-            {pending ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo mới"}
-          </HvButton>
-        </>
+        <FormDialogFooter
+          formId={FORM_ID}
+          pending={pending}
+          editing={editing}
+          createLabel="Tạo khóa học"
+          onCancel={() => onOpenChange(false)}
+          onDelete={editing ? () => setDeleting(true) : undefined}
+        />
       }
     >
       <form id={FORM_ID} onSubmit={(event) => void onSubmit(event)} noValidate>
@@ -401,7 +391,7 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
           searchNoun="chương trình"
         />
         {orphaned ? (
-          <FieldDescription className="text-[12px] font-bold text-coral-600">
+          <FieldDescription className="text-[length:var(--text-2xs)] font-bold text-coral-600">
             Chương trình mẫu đã gắn không còn trong kho; chọn chương trình khác hoặc “— Chưa gắn —”.
           </FieldDescription>
         ) : null}

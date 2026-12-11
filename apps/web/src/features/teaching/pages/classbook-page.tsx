@@ -4,14 +4,16 @@ import { useNavigate, useSearchParams } from "react-router";
 import {
   HvButton,
   HvIcon,
+  HvPageHeader,
   HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   hvToast,
   type HvSegmentedOption,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { canWriteClass, useClassesList, useEnrollmentsList } from "@/features/roster";
-import { formatSessionDate } from "@/lib/utils";
+import { formatSessionDate, localTodayIso } from "@/lib/utils";
 
 import { ClassKpiStrip, type ClassKpi } from "../components/class-kpi-strip";
 import { ClassSelect } from "../components/class-select";
@@ -28,7 +30,6 @@ import {
   parseMonthParam,
   retentionStat,
   scoredStudentCount,
-  todayIso,
 } from "../lib/classbook-stats";
 import { downloadCsv, type CsvCell } from "../lib/csv";
 import { SESSION_COST_VND, type TeachingState } from "../lib/teaching-store";
@@ -67,7 +68,7 @@ const viewOptions: HvSegmentedOption<ClassbookView>[] = [
 export function ClassbookPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const today = todayIso();
+  const today = localTodayIso();
   const activeClassId = searchParams.get("class_id") ?? "";
   const month = parseMonthParam(searchParams.get("month"), today);
   const [view, setView] = useState<ClassbookView>("sessions");
@@ -296,7 +297,7 @@ export function ClassbookPage() {
               }`;
         return [
           formatSessionDate(session.session_date),
-          held ? "Đã dạy" : session.status === "planned" ? "Chưa điểm danh" : "Hủy",
+          held ? "Đã dạy" : session.status === "planned" ? "Chưa điểm danh" : "Huỷ",
           lesson,
           held ? (row.present ?? "") : "",
           row.eligible ?? "",
@@ -321,7 +322,7 @@ export function ClassbookPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-3">
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">Sổ lớp</h1>
+        <HvPageHeader title="Sổ lớp" />
         <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
           {classes.length > 0 ? (
             <ClassSelect
@@ -396,11 +397,7 @@ export function ClassbookPage() {
 
       {selectedClass ? <ClassKpiStrip items={kpis} /> : null}
 
-      <div
-        role="tabpanel"
-        id={`classbook-view-panel-${view}`}
-        aria-labelledby={`classbook-view-tab-${view}`}
-      >
+      <HvTabPanel idBase="classbook-view" value={view}>
         {view === "sessions" ? (
           <>
             {sessionsPending && selectedClassId ? (
@@ -409,11 +406,7 @@ export function ClassbookPage() {
               <HvStateBlock
                 state="error"
                 title="Không tải được buổi học."
-                action={
-                  <HvButton type="button" variant="ghost" size="sm" onClick={refetchSessions}>
-                    Thử lại
-                  </HvButton>
-                }
+                onRetry={refetchSessions}
               />
             ) : selectedClass && derived.length === 0 ? (
               <HvStateBlock
@@ -460,7 +453,7 @@ export function ClassbookPage() {
             canWrite={canWrite}
           />
         ) : null}
-      </div>
+      </HvTabPanel>
 
       <UnsavedScoresGuard
         open={pendingNavigation !== null}

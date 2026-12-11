@@ -1,12 +1,24 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { HvBadge, HvButton, HvChip, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvPageHeader,
+  HvStateBlock,
+  hvTableClasses,
+  HvTableScroll,
+  hvToast,
+} from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { cn } from "@/lib/utils";
+import { useBackState } from "@/lib/hooks/use-back-state";
+import { cn, formatMoney } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
+import { StatusFilterBar, type StatusFilterOption } from "../components/status-filter-bar";
 import { useCoursesList } from "../hooks/use-courses";
 import { usePathsList } from "../hooks/use-paths";
 import {
@@ -15,23 +27,18 @@ import {
   courseStatusVariant,
   templateLabel,
 } from "../lib/course-labels";
-import {
-  cellClassName,
-  formatVnd,
-  headCellClassName,
-  mintActionClassName,
-  skyActionClassName,
-  tableCardClassName,
-} from "../lib/table-classes";
 import type { Course } from "../schemas/courses-schemas";
 import type { LearningPath } from "../schemas/paths-schemas";
+
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
 
 /** The prototype's strip: drafts only show under "Tất cả". */
 type StatusFilter = "all" | "active" | "archived";
 
 const statusFilterSchema = z.enum(["all", "active", "archived"]).catch("all");
 
-const filters: { value: StatusFilter; label: string }[] = [
+const filters: readonly StatusFilterOption<StatusFilter>[] = [
   { value: "all", label: "Tất cả" },
   { value: "active", label: courseStatusLabel.active },
   { value: "archived", label: courseStatusLabel.archived },
@@ -54,11 +61,13 @@ function stageNamesByCourse(paths: LearningPath[]): Map<string, string[]> {
 
 /**
  * `/courses` — the prototype's "Khóa học" table. The catalog loads once so
- * the chips carry counts and the search filters as you type; the CHẶNG
+ * the status options carry counts and the search filters as you type; the CHẶNG
  * column is read off the learning paths, which embed their stage courses.
  */
 export function CoursesPage() {
   const navigate = useNavigate();
+  // Detail pages return here with the list's filters intact.
+  const backState = useBackState();
   const [searchParams, setSearchParams] = useSearchParams();
   const status: StatusFilter = statusFilterSchema.parse(searchParams.get("status") ?? undefined);
   const { has, isResolved } = useCenterContext();
@@ -91,45 +100,33 @@ export function CoursesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-[260px] flex-1">
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Khóa học</h1>
-          <p className="mt-1 text-[14px] text-ink-500">
-            Khóa học gắn một phiên bản chương trình mẫu làm mặc định. Lịch dạy, giáo viên, học phí
-            thuộc khóa/lớp — không thuộc template.
-          </p>
-        </div>
-        {canEdit ? <HvButton onClick={() => setCreating(true)}>+ Tạo khóa học</HvButton> : null}
-      </div>
+      <HvPageHeader
+        title="Khóa học"
+        description="Khóa học gắn một phiên bản chương trình mẫu làm mặc định. Lịch dạy, giáo viên, học phí thuộc khóa/lớp — không thuộc template."
+        actions={
+          canEdit ? (
+            <HvButton onClick={() => setCreating(true)}>
+              <PlusIcon aria-hidden="true" className="size-4" />
+              Tạo khóa học
+            </HvButton>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
-          {filters.map((filter) => (
-            <HvChip
-              key={filter.value}
-              role="radio"
-              size="sm"
-              pressed={filter.value === status}
-              count={
-                list.data
-                  ? filter.value === "all"
-                    ? all.length
-                    : all.filter((course) => course.status === filter.value).length
-                  : undefined
-              }
-              onClick={() => selectStatus(filter.value)}
-            >
-              {filter.label}
-            </HvChip>
-          ))}
-        </div>
+        <StatusFilterBar
+          options={filters}
+          value={status}
+          onValueChange={selectStatus}
+          rows={list.data ? all : undefined}
+        />
         <input
           type="search"
           aria-label="Tìm khóa học"
           placeholder="Tìm theo tên, mã khóa học…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="ml-auto w-[240px] rounded-[14px] border-2 border-line-200 bg-white px-3 py-[9px] text-[13.5px] outline-none focus:border-mint-400 max-sm:ml-0 max-sm:w-full"
+          className="ml-auto w-[240px] rounded-[var(--radius-control)] border-2 border-line-200 bg-white px-3 py-[9px] text-[length:var(--text-xs)] outline-none focus:border-mint-400 max-sm:ml-0 max-sm:w-full"
         />
       </div>
 
@@ -139,119 +136,120 @@ export function CoursesPage() {
         <HvStateBlock
           state="error"
           title="Không tải được khóa học"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : rows.length === 0 ? (
         <HvStateBlock state="empty" title="Không có khóa nào khớp." />
       ) : (
-        <HvTableScroll aria-label="Bảng khóa học" className={tableCardClassName}>
-          <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-[13.5px]">
-            <colgroup>
-              <col className="w-[44px]" />
-              <col className="w-[120px]" />
-              <col className="w-[17%]" />
-              <col className="w-[9%]" />
-              <col className="w-[8%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[13%]" />
-              <col className="w-[9%]" />
-              <col className="w-[130px]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th className={headCellClassName}>STT</th>
-                <th className={headCellClassName}>Mã</th>
-                <th className={headCellClassName}>Khóa học</th>
-                <th className={headCellClassName}>Chặng</th>
-                <th className={headCellClassName}>Thời lượng</th>
-                <th className={headCellClassName}>Giá/buổi học</th>
-                <th className={headCellClassName}>Lớp đang diễn ra</th>
-                <th className={headCellClassName}>Chương trình mẫu</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((course, index) => (
-                <tr
-                  key={course.id}
-                  className="cursor-pointer transition-colors hover:bg-cream-100"
-                  onClick={() => void navigate(`/courses/${course.id}`)}
-                >
-                  <td className={cn(cellClassName, "font-extrabold text-ink-500")}>{index + 1}</td>
-                  <td className={cn(cellClassName, "text-[12.5px] font-extrabold text-ink-500")}>
-                    {course.code}
-                  </td>
-                  <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                    {course.name}
-                  </td>
-                  <td className={cn(cellClassName, "text-ink-500")}>
-                    {stages.get(course.id)?.join(", ") ?? "—"}
-                  </td>
-                  <td className={cn(cellClassName, "text-ink-700")}>
-                    {course.duration_min === null ? "—" : `${course.duration_min} phút`}
-                  </td>
-                  <td className={cn(cellClassName, "font-bold")}>
-                    {formatVnd(course.default_unit_price)}
-                  </td>
-                  <td
-                    className={cn(
-                      cellClassName,
-                      "font-extrabold",
-                      course.classes_running > 0 ? "text-mint-600" : "text-ink-300",
-                    )}
+        <HvCard padding="none">
+          <HvTableScroll aria-label="Bảng khóa học">
+            <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
+              <colgroup>
+                <col className="w-[44px]" />
+                <col className="w-[120px]" />
+                <col className="w-[17%]" />
+                <col className="w-[9%]" />
+                <col className="w-[8%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[13%]" />
+                <col className="w-[9%]" />
+                <col className="w-[130px]" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className={headCell}>STT</th>
+                  <th className={headCell}>Mã</th>
+                  <th className={headCell}>Khóa học</th>
+                  <th className={headCell}>Chặng</th>
+                  <th className={headCell}>Thời lượng</th>
+                  <th className={headCell}>Giá/buổi học</th>
+                  <th className={headCell}>Lớp đang diễn ra</th>
+                  <th className={headCell}>Chương trình mẫu</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((course, index) => (
+                  <tr
+                    key={course.id}
+                    className="cursor-pointer transition-colors hover:bg-cream-100"
+                    onClick={() => void navigate(`/courses/${course.id}`, { state: backState })}
                   >
-                    {course.classes_running > 0 ? `${course.classes_running} lớp` : "—"}
-                  </td>
-                  <td className={cn(cellClassName, "text-[12.5px] text-ink-500")}>
-                    {templateLabel(course)}
-                  </td>
-                  <td className={cellClassName}>
-                    <HvBadge variant={courseStatusVariant[course.status]} size="sm">
-                      {courseStatusLabel[course.status]}
-                    </HvBadge>
-                  </td>
-                  <td className={cellClassName}>
-                    <div className="flex justify-end gap-1.5">
-                      <button
-                        type="button"
-                        title="Sao chép mã"
-                        aria-label={`Sao chép mã ${course.code}`}
-                        className={skyActionClassName}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void copyCourseCode(course.code);
-                        }}
-                      >
-                        Mã
-                      </button>
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          aria-label={`Sửa ${course.name}`}
-                          className={mintActionClassName}
+                    <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                    <td
+                      className={cn(
+                        bodyCell,
+                        "text-[length:var(--text-2xs)] font-extrabold text-ink-500",
+                      )}
+                    >
+                      {course.code}
+                    </td>
+                    <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{course.name}</td>
+                    <td className={cn(bodyCell, "text-ink-500")}>
+                      {stages.get(course.id)?.join(", ") ?? "—"}
+                    </td>
+                    <td className={cn(bodyCell, "text-ink-700")}>
+                      {course.duration_min === null ? "—" : `${course.duration_min} phút`}
+                    </td>
+                    <td className={cn(bodyCell, "font-bold")}>
+                      {formatMoney(course.default_unit_price)}
+                    </td>
+                    <td
+                      className={cn(
+                        bodyCell,
+                        "font-extrabold",
+                        course.classes_running > 0 ? "text-mint-600" : "text-ink-500",
+                      )}
+                    >
+                      {course.classes_running > 0 ? `${course.classes_running} lớp` : "—"}
+                    </td>
+                    <td className={cn(bodyCell, "text-[length:var(--text-2xs)] text-ink-500")}>
+                      {templateLabel(course)}
+                    </td>
+                    <td className={bodyCell}>
+                      <HvBadge variant={courseStatusVariant[course.status]} size="sm">
+                        {courseStatusLabel[course.status]}
+                      </HvBadge>
+                    </td>
+                    <td className={bodyCell}>
+                      <div className="flex justify-end gap-1.5">
+                        <HvButton
+                          variant="outline"
+                          size="xs"
+                          title="Sao chép mã"
+                          aria-label={`Sao chép mã ${course.code}`}
                           onClick={(event) => {
                             event.stopPropagation();
-                            setEditing(course);
+                            void copyCourseCode(course.code);
                           }}
                         >
-                          Sửa
-                        </button>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </HvTableScroll>
+                          Mã
+                        </HvButton>
+                        {canEdit ? (
+                          <HvButton
+                            variant="outline"
+                            size="xs"
+                            aria-label={`Sửa ${course.name}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setEditing(course);
+                            }}
+                          >
+                            Sửa
+                          </HvButton>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
 
       {canEdit ? (
@@ -273,7 +271,7 @@ export function CoursesPage() {
               onOpenChange={(next) => {
                 if (!next) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu khóa học")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
               onDeleted={(course) => {
                 setEditing(null);
                 hvToast(`Đã xoá khóa ${course.code}`);

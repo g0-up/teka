@@ -39,14 +39,14 @@ export function RunProgressBanner({
   return (
     <HvCard variant="flat" className="flex flex-col gap-2">
       {snapshot.status === "running" ? (
-        <p className="font-display text-[14px] font-bold text-ink-900">
+        <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
           Đang gửi {processed}/{snapshot.total}…
         </p>
       ) : null}
 
       {snapshot.status === "interrupted" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-display text-[14px] font-bold text-ink-900">
+          <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
             Lượt gửi bị gián đoạn — còn {remaining} chưa gửi.
           </p>
           <HvButton variant="secondary" size="sm" onClick={onResume} disabled={resuming}>
@@ -57,7 +57,7 @@ export function RunProgressBanner({
 
       {snapshot.status === "completed" || snapshot.status === "expired" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-display text-[14px] font-bold text-ink-900">
+          <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
             Đã gửi {snapshot.sent} · Lỗi {snapshot.failed}
           </p>
           {onDismiss ? (
@@ -69,7 +69,7 @@ export function RunProgressBanner({
       ) : null}
 
       {snapshot.status === "expired" ? (
-        <p className="text-[13px] text-coral">
+        <p className="text-[length:var(--text-xs)] text-coral">
           Phiên Zalo đã hết hạn.{" "}
           <Link to="/profile" className="font-bold underline">
             Quét lại mã
@@ -78,7 +78,7 @@ export function RunProgressBanner({
       ) : null}
 
       {fallbackManualCount > 0 ? (
-        <p className="text-[13px] text-ink-500">
+        <p className="text-[length:var(--text-xs)] text-ink-500">
           {fallbackManualCount} phụ huynh chưa liên kết — dùng copy-paste bên dưới.
         </p>
       ) : null}
@@ -86,7 +86,7 @@ export function RunProgressBanner({
       {failedRows.length > 0 ? (
         <ul className="flex flex-col gap-1">
           {failedRows.map((row) => (
-            <li key={row.id} className="text-[13px] text-coral">
+            <li key={row.id} className="text-[length:var(--text-xs)] text-coral">
               {row.contact_name}: {row.error_message ?? "Không gửi được"}
             </li>
           ))}

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { hvButtonVariants } from "@/components/hv";
+import { hvButtonVariants, HvStateBlock } from "@/components/hv";
 import { cn, formatSessionDate } from "@/lib/utils";
 
 import { usePendingSessions } from "../hooks/use-dashboard";
@@ -24,7 +24,7 @@ const dangerLinkButtonClassName = cn(
  * to fix.
  */
 export function PendingAttendanceAlert({ className }: { className?: string }) {
-  const { data: response, isPending, isError } = usePendingSessions();
+  const { data: response, isPending, isError, refetch } = usePendingSessions();
 
   if (isPending) {
     return null;
@@ -35,9 +35,13 @@ export function PendingAttendanceAlert({ className }: { className?: string }) {
   // caught-up state and hide that the safety check never ran (PRD R2 AC 3).
   if (isError) {
     return (
-      <p className={cn("text-[14px] font-semibold text-coral-600", className)}>
-        Không tải được danh sách buổi cần điểm danh
-      </p>
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được danh sách buổi cần điểm danh"
+        className={className}
+        onRetry={() => void refetch()}
+      />
     );
   }
 
@@ -67,15 +71,15 @@ export function PendingAttendanceAlert({ className }: { className?: string }) {
     >
       <span
         aria-hidden
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-coral-400 font-display text-[20px] font-black text-on-brand"
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-coral-400 font-display text-[length:var(--text-lg)] font-black text-on-brand"
       >
         !
       </span>
       <div className="min-w-[220px] flex-1">
-        <p className="text-[15.5px] font-extrabold text-coral-600">
+        <p className="text-[length:var(--text-sm)] font-extrabold text-coral-600">
           Có {total} buổi đã dạy nhưng chưa điểm danh
         </p>
-        <p className="text-[14px] text-ink-700">
+        <p className="text-[length:var(--text-body-sm)] text-ink-700">
           {sessionList}. Chưa điểm danh là chưa tính được tiền.
         </p>
       </div>

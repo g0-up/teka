@@ -30,8 +30,8 @@ const baseClassName = cn(
 );
 
 const sizeClassName: Record<HvChipSize, string> = {
-  sm: "min-h-8 px-2.5 text-[12px]",
-  md: "min-h-10 px-3 text-[13px]",
+  sm: "min-h-8 px-2.5 text-[length:var(--text-2xs)]",
+  md: "min-h-10 px-3 text-[length:var(--text-xs)]",
 };
 
 /** Pressed/checked fill — a light mint tone shared by every chip instance. */

@@ -1,26 +1,14 @@
 /**
- * Roster-local display formatting. `parseMoney` / `formatWeekday` live here
- * instead of the shared `apps/web/src/lib/utils/format.ts` — this feature is
- * the only consumer of either helper, and keeping them local avoids touching
- * a file outside this feature's ownership (see `adr.md`).
+ * Roster-local display formatting: weekday and timetable labels only this
+ * feature renders.
  */
 
-import { activeSchedules, deriveScheduleSlots } from "./schedule-diff";
+import { activeSchedules, deriveScheduleSlots, mondayFirst } from "./schedule-diff";
 import type { ClassShift } from "../api/classes-api";
 import type { Schedule } from "../schemas/roster-schemas";
 
-/**
- * Parses a thousands-separated đồng string (e.g. `"1.500.000"` or
- * `"1500000"`) back to an integer. Strips every non-digit character, so a
- * stray `"₫"` or space from a formatted preview never breaks the parse.
- * Returns 0 for an empty or fully non-numeric input.
- */
-export function parseMoney(value: string): number {
-  const digits = value.replace(/[^\d]/g, "");
-  return digits === "" ? 0 : Number.parseInt(digits, 10);
-}
-
-const weekdayLabels = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
+/** Full "Thứ 2" form; the shared `formatSessionDate` uses the shorter "Th 2". */
+const weekdayLongLabels = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
 const weekdayShortLabels = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 /** Spelled-out form for a single-day label ("Tối Thứ Ba"), title-cased like a class name. */
 const weekdayWordLabels = [
@@ -47,12 +35,9 @@ export function formatWeekday(
     ? weekdayShortLabels
     : options?.word
       ? weekdayWordLabels
-      : weekdayLabels;
+      : weekdayLongLabels;
   return labels[weekday] ?? String(weekday);
 }
-
-/** Sunday last, the way a Vietnamese timetable reads. */
-const mondayFirst = (weekday: number) => (weekday === 0 ? 7 : weekday);
 
 /**
  * "T2 · T4 — 18:00, T6 — 20:00" — one segment per khung giờ (start time),

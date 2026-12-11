@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { HvButton } from "@/components/hv";
-import { ApiError } from "@/lib/api/errors";
+import { HvButton, HvStateBlock } from "@/components/hv";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useContactsList, useCreateContact } from "../hooks/use-contacts";
@@ -54,7 +54,7 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
         setNewPhone("");
       },
       onError: (error) => {
-        setCreateError(error instanceof ApiError ? error.message : "Không thể tạo người liên hệ");
+        setCreateError(apiErrorMessage(error, "Không thể tạo người liên hệ"));
       },
     });
   }
@@ -66,13 +66,15 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
         className="flex items-center justify-between rounded-[var(--radius-md)] border border-line-200 bg-cream-100 px-3 py-2"
       >
         <div>
-          <p className="font-display text-[14px] font-bold text-ink-900">{selected.full_name}</p>
-          <p className="text-[13px] text-ink-500">{selected.phone}</p>
+          <p className="font-display text-[length:var(--text-body-sm)] font-bold text-ink-900">
+            {selected.full_name}
+          </p>
+          <p className="text-[length:var(--text-xs)] text-ink-500">{selected.phone}</p>
         </div>
         <button
           type="button"
           onClick={() => onChange("")}
-          className="text-[13px] font-bold text-mint-600 hover:underline"
+          className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
         >
           Đổi
         </button>
@@ -98,9 +100,9 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
         aria-label="Người liên hệ"
         className="mt-2 max-h-48 overflow-y-auto rounded-[var(--radius-md)] border border-line-200"
       >
-        {isFetching ? <p className="p-3 text-[13px] text-ink-500">Đang tìm…</p> : null}
+        {isFetching ? <HvStateBlock state="loading" compact title="Đang tìm…" /> : null}
         {!isFetching && contacts.length === 0 ? (
-          <p className="p-3 text-[13px] text-ink-500">Không tìm thấy người liên hệ.</p>
+          <HvStateBlock state="empty" compact title="Không tìm thấy người liên hệ." />
         ) : null}
         {contacts.map((contact) => (
           <button
@@ -109,7 +111,7 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
             role="option"
             aria-selected={contact.id === value}
             onClick={() => onChange(contact.id, contact)}
-            className="flex w-full items-center justify-between px-3 py-2 text-left text-[14px] hover:bg-cream-100"
+            className="flex w-full items-center justify-between px-3 py-2 text-left text-[length:var(--text-body-sm)] hover:bg-cream-100"
           >
             <span className="font-bold text-ink-900">{contact.full_name}</span>
             <span className="text-ink-500">{contact.phone}</span>
@@ -119,7 +121,7 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
           type="button"
           onClick={() => setCreating((current) => !current)}
           className={cn(
-            "w-full border-t border-line-200 px-3 py-2 text-left text-[14px] font-bold text-mint-600",
+            "w-full border-t border-line-200 px-3 py-2 text-left text-[length:var(--text-body-sm)] font-bold text-mint-600",
             "hover:bg-cream-100",
           )}
         >
@@ -140,7 +142,9 @@ export function ContactPicker({ value, onChange, id, ...rest }: ContactPickerPro
             value={newPhone}
             onChange={(event) => setNewPhone(event.target.value)}
           />
-          {createError ? <p className="text-[13px] text-coral-600">{createError}</p> : null}
+          {createError ? (
+            <p className="text-[length:var(--text-xs)] text-coral-600">{createError}</p>
+          ) : null}
           <HvButton
             type="button"
             size="sm"

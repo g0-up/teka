@@ -81,7 +81,7 @@ describe("TemplateLessonPage", () => {
       renderPage(lessonPublishedSoTuNhien.id);
 
       expect(
-        await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" }),
+        await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" }),
       ).toBeInTheDocument();
       expect(
         await screen.findByText(
@@ -115,7 +115,7 @@ describe("TemplateLessonPage", () => {
     it("switches to self-study mode and saves the duration in a step of 15 minutes", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       const info = screen.getByRole("region", { name: "Thông tin chung" });
 
       await user.click(within(info).getByRole("button", { name: "Sửa" }));
@@ -124,9 +124,9 @@ describe("TemplateLessonPage", () => {
       await user.click(screen.getByRole("radio", { name: "Không lịch" }));
       await user.clear(screen.getByLabelText("Thời lượng (phút)"));
       await user.type(screen.getByLabelText("Thời lượng (phút)"), "105");
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
-      expect(await screen.findByText("Đã lưu buổi học")).toBeInTheDocument();
+      expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
       expect(screen.queryByLabelText("Tên buổi")).not.toBeInTheDocument();
       await waitFor(() => {
         expect(
@@ -141,13 +141,13 @@ describe("TemplateLessonPage", () => {
     it("rejects a duration that is not a multiple of 15 minutes before calling the API", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       const info = screen.getByRole("region", { name: "Thông tin chung" });
       await user.click(within(info).getByRole("button", { name: "Sửa" }));
 
       await user.clear(screen.getByLabelText("Thời lượng (phút)"));
       await user.type(screen.getByLabelText("Thời lượng (phút)"), "100");
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
       expect(
         await screen.findByText("Thời lượng là bội số của 15 phút, từ 15 đến 1440 phút"),
@@ -160,7 +160,7 @@ describe("TemplateLessonPage", () => {
     it("locks the form when the save is refused because the version was published meanwhile", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       const info = screen.getByRole("region", { name: "Thông tin chung" });
       await user.click(within(info).getByRole("button", { name: "Sửa" }));
 
@@ -173,7 +173,7 @@ describe("TemplateLessonPage", () => {
           });
         }),
       );
-      await user.click(screen.getByRole("button", { name: "Lưu" }));
+      await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
       expect(await screen.findByText(/Phiên bản v2 đã phát hành/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
@@ -184,7 +184,7 @@ describe("TemplateLessonPage", () => {
     it("creates new content from the menu, posting the material then attaching it with a PUT", async () => {
       const user = userEvent.setup();
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
 
       await user.click(screen.getByRole("button", { name: "Thêm nội dung" }));
       await user.click(await screen.findByRole("menuitem", { name: "Video" }));
@@ -212,7 +212,7 @@ describe("TemplateLessonPage", () => {
         active: false,
       });
       renderPage();
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
 
       await user.click(screen.getByRole("button", { name: "Thêm nội dung" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chọn từ ngân hàng nội dung" }));
@@ -322,7 +322,7 @@ describe("TemplateLessonPage", () => {
           extraRoutes: [{ path: "/library/templates/:id", element: <div>template-stub</div> }],
         },
       );
-      await screen.findByRole("heading", { name: "Buổi 1 · Số tự nhiên" });
+      await screen.findByRole("heading", { level: 1, name: "Buổi 1 · Số tự nhiên" });
       expect(
         within(await screen.findByRole("row", { name: /Video phân số/ })).getByText("—"),
       ).toBeInTheDocument();
@@ -348,14 +348,14 @@ describe("TemplateLessonPage", () => {
       renderPage();
       await openExercisesTab(user);
 
-      await user.click(screen.getByRole("button", { name: "+ Bài tập tự soạn" }));
+      await user.click(screen.getByRole("button", { name: "Bài tập tự soạn" }));
       const dialog = await screen.findByRole("dialog", {
         name: "Tạo bài tập — thêm vào buổi này",
       });
       // "Cấp độ" starts from the template's level.
       expect(within(dialog).getByLabelText("Cấp độ")).toHaveValue(templateToan6.level);
       await user.type(within(dialog).getByLabelText("Tên bài tập"), "Bài 3: Phép cộng");
-      await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+      await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
       expect(await screen.findByText("Đã tạo BT-0003 và gán vào buổi")).toBeInTheDocument();
       const created = getLibraryStore().exercises.find((e) => e.title === "Bài 3: Phép cộng");
@@ -389,12 +389,12 @@ describe("TemplateLessonPage", () => {
       renderPage();
       await openExercisesTab(user);
 
-      await user.click(screen.getByRole("button", { name: "+ Bài tập tự soạn" }));
+      await user.click(screen.getByRole("button", { name: "Bài tập tự soạn" }));
       const dialog = await screen.findByRole("dialog", {
         name: "Tạo bài tập — thêm vào buổi này",
       });
       await user.type(within(dialog).getByLabelText("Tên bài tập"), "Bài 3: Phép cộng");
-      await user.click(within(dialog).getByRole("button", { name: "Tạo mới" }));
+      await user.click(within(dialog).getByRole("button", { name: "Tạo bài tập" }));
 
       expect(await screen.findByText("Đã tạo BT-0003 và gán vào buổi")).toBeInTheDocument();
       const created = getLibraryStore().exercises.find((e) => e.title === "Bài 3: Phép cộng");
@@ -441,6 +441,15 @@ describe("TemplateLessonPage", () => {
       expect(exerciseLinksOf(lessonDraftSoTuNhien.id)).toEqual([]);
     });
 
+    it("keeps the exercise table inside a named scroll region", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await openExercisesTab(user);
+
+      const region = await screen.findByRole("region", { name: "Bài tập của buổi" });
+      expect(within(region).getByRole("table")).toBeInTheDocument();
+    });
+
     it("links each exercise row to its own entry in the exercise bank", async () => {
       const user = userEvent.setup();
       renderPage();
@@ -459,8 +468,8 @@ describe("TemplateLessonPage", () => {
       await openExercisesTab(user);
 
       expect(screen.getByText("Chưa có bài tập nào trong buổi.")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "+ Bài tập tự soạn" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "+ Bài tập có sẵn" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Bài tập tự soạn" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Bài tập có sẵn" })).not.toBeInTheDocument();
     });
 
     it("clears a lesson's stale group selection once its exercise group is deleted elsewhere", async () => {

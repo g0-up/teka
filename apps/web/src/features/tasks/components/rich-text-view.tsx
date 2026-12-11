@@ -23,12 +23,12 @@ export function RichTextView({ html, className, emptyText }: RichTextViewProps) 
   const clean = useMemo(() => normalizeIncoming(html), [html]);
   if (clean === "") {
     return emptyText ? (
-      <p className={cn("text-[13px] text-ink-500", className)}>{emptyText}</p>
+      <p className={cn("text-[length:var(--text-xs)] text-ink-500", className)}>{emptyText}</p>
     ) : null;
   }
   return (
     <div
-      className={cn("prose-task text-[14px] text-ink-700", className)}
+      className={cn("prose-task text-[length:var(--text-body-sm)] text-ink-700", className)}
       dangerouslySetInnerHTML={{ __html: clean }}
     />
   );

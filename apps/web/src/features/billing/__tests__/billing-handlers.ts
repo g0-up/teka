@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 
+import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 
 import type {
@@ -27,9 +28,7 @@ function monthRange(): { start: string; end: string } {
 }
 
 function daysAgo(count: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - count);
-  return date.toISOString().slice(0, 10);
+  return addDaysIso(localTodayIso(), -count);
 }
 
 const { start: periodStart, end: periodEnd } = monthRange();

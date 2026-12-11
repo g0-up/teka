@@ -1,9 +1,11 @@
-import { RefreshCwIcon } from "lucide-react";
+import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { HvButton, HvNotice, HvStateBlock } from "@/components/hv";
+import { HvButton, HvCard, HvNotice, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { useBackState } from "@/lib/hooks/use-back-state";
+import { localTodayIso } from "@/lib/utils";
 
 import type { ListClassesParams } from "../api/classes-api";
 import { ClassDialog } from "../components/class-dialog";
@@ -26,6 +28,8 @@ import { canWriteClass } from "../lib/class-permissions";
  */
 export function ClassListPage() {
   const navigate = useNavigate();
+  // Detail pages return here with the list's filters intact.
+  const backState = useBackState();
   const { has, isOwner } = useCenterContext();
   const canCreate = has("classes.create");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,7 +37,7 @@ export function ClassListPage() {
   const creating = canCreate && searchParams.get("create") === "1";
   const [editingId, setEditingId] = useState<string | null>(null);
   const { view, q, weekday, shift, set } = useClassListUrlState();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
 
   const params: ListClassesParams = { status: "all", per_page: 100 };
   if (isClassPhaseView(view)) {
@@ -76,45 +80,46 @@ export function ClassListPage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="mb-1 flex flex-wrap items-start gap-3">
-        <div className="min-w-[260px] flex-1">
-          <h1 className="mb-1 font-display text-[26px] font-extrabold text-ink-900">
-            Danh mục lớp
-          </h1>
-          <p className="text-[14px] text-ink-500">
-            Theo dõi, tổ chức và quản lý các lớp học của trung tâm.
-          </p>
-        </div>
-        <button
-          type="button"
-          title="Tải lại"
-          aria-label="Tải lại"
-          onClick={() => {
-            void list.refetch();
-            void stats.refetch();
-          }}
-          className="flex size-11 items-center justify-center rounded-[14px] border-2 border-line-200 bg-white text-ink-500 hover:border-mint-400 hover:text-mint-600"
-        >
-          <RefreshCwIcon
-            aria-hidden="true"
-            className={list.isFetching ? "size-[18px] animate-spin" : "size-[18px]"}
-          />
-        </button>
-        {canCreate ? (
-          <HvButton size="sm" onClick={() => setCreating(true)}>
-            + Lớp học
-          </HvButton>
-        ) : null}
-      </div>
+      <HvPageHeader
+        className="mb-1"
+        title="Danh mục lớp"
+        description="Theo dõi, tổ chức và quản lý các lớp học của trung tâm."
+        actions={
+          <>
+            <HvButton
+              variant="outline"
+              size="sm"
+              title="Tải lại"
+              aria-label="Tải lại"
+              onClick={() => {
+                void list.refetch();
+                void stats.refetch();
+              }}
+              className="w-11 px-0"
+            >
+              <RefreshCwIcon
+                aria-hidden="true"
+                className={list.isFetching ? "size-[18px] animate-spin" : "size-[18px]"}
+              />
+            </HvButton>
+            {canCreate ? (
+              <HvButton size="sm" onClick={() => setCreating(true)}>
+                <PlusIcon aria-hidden="true" className="size-4" />
+                Lớp học
+              </HvButton>
+            ) : null}
+          </>
+        }
+      />
 
-      <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+      <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
         <ClassFilterBar q={q} weekday={weekday} shift={shift} onChange={handleFilterChange} />
         <ClassStatusChips
           stats={stats.data}
           value={view}
           onChange={(next) => set({ view: next })}
         />
-      </div>
+      </HvCard>
 
       {truncated ? (
         <HvNotice tone="warning">
@@ -129,23 +134,19 @@ export function ClassListPage() {
         <HvStateBlock
           state="error"
           title="Không tải được danh sách lớp"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : (
         <ClassTable
           classes={classes}
           today={today}
-          onOpen={(klass) => void navigate(`/classes/${klass.id}`)}
+          onOpen={(klass) => void navigate(`/classes/${klass.id}`, { state: backState })}
           canEdit={(klass) => canWriteClass(isOwner, klass)}
           onEdit={(klass) => setEditingId(klass.id)}
           emptyLabel={
             filtered
               ? "Không có lớp nào khớp bộ lọc. Đổi bộ lọc hoặc xoá từ khoá."
-              : "Chưa có lớp học nào. Tạo lớp đầu tiên bằng nút + Lớp học."
+              : "Chưa có lớp học nào. Tạo lớp đầu tiên bằng nút Lớp học."
           }
         />
       )}

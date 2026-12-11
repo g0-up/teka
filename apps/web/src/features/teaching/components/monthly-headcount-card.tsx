@@ -1,3 +1,4 @@
+import { HvCard } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { MonthHeadcount, RetentionStat } from "../lib/classbook-stats";
@@ -19,14 +20,16 @@ export function MonthlyHeadcountCard({
   const max = Math.max(1, ...history.map((item) => item.count));
 
   return (
-    <section className="rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
-      <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
+    <HvCard as="section">
+      <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
         SĨ SỐ THEO THÁNG
       </div>
       <div className="mt-3.5 flex h-[92px] items-end gap-4">
         {history.map((item, index) => (
           <div key={item.label} className="flex flex-col items-center gap-1">
-            <div className="text-[12px] font-extrabold text-ink-700">{item.count}</div>
+            <div className="text-[length:var(--text-2xs)] font-extrabold text-ink-700">
+              {item.count}
+            </div>
             <div
               className={cn(
                 "w-[26px] rounded-t-lg rounded-b",
@@ -34,14 +37,14 @@ export function MonthlyHeadcountCard({
               )}
               style={{ height: `${Math.max(8, Math.round((item.count / max) * 64))}px` }}
             />
-            <div className="text-[11.5px] font-bold text-ink-500">{item.label}</div>
+            <div className="text-[length:var(--text-2xs)] font-bold text-ink-500">{item.label}</div>
           </div>
         ))}
       </div>
-      <div className="mt-3 rounded-xl bg-mint-50 px-3 py-2 text-[12.5px] font-bold text-mint-600">
+      <div className="mt-3 rounded-xl bg-mint-50 px-3 py-2 text-[length:var(--text-2xs)] font-bold text-mint-600">
         Tái tục T{previousMonthNumber}→T{monthNumber}: {retention.pct}% — {retention.continuing}/
         {retention.previous} học sinh học tiếp
       </div>
-    </section>
+    </HvCard>
   );
 }

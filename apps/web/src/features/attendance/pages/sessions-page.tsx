@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "react-router";
 
-import { HvCard } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
-import { cn } from "@/lib/utils";
+import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
   ClassFilterBar,
-  ClassPickerPills,
+  ClassPickerSelect,
   useClassesList,
   useClassPickerFilters,
 } from "@/features/roster";
@@ -14,7 +14,7 @@ import {
 import { MonthCalendarModal } from "../components/month-calendar-modal";
 import { SessionListItem } from "../components/session-list-item";
 import { SessionTrioPicker } from "../components/session-trio-picker";
-import { addDaysIso, bySessionOrder, monthOf, resolveAnchor, todayIso } from "../lib/session-dates";
+import { bySessionOrder, monthOf, resolveAnchor } from "../lib/session-dates";
 
 /**
  * Half-width of the session window queried around the anchor. Wide enough
@@ -55,14 +55,16 @@ export function SessionsPage() {
   // The query window is centered here, not on the anchor: recentering happens
   // only in navigation handlers (arrow/calendar taps at a window edge), never
   // during render, so a widening window can't feed back into itself.
-  const [windowCenter, setWindowCenter] = useState(todayIso);
+  const [windowCenter, setWindowCenter] = useState(localTodayIso);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  const { data: classesPage } = useClassesList({ status: "active", per_page: 100 });
+  const classesQuery = useClassesList({ status: "active", per_page: 100 });
+  const classesPage = classesQuery.data;
   const classes = classesPage?.items ?? [];
-  // The filters narrow which pills render; selection, the deep link and the
-  // empty state all read the unfiltered list, so filtering never changes the
-  // selected class. Unfiltered, both queries share one key and one request.
+  // The filters narrow which classes the picker offers; selection, the deep
+  // link and the empty state all read the unfiltered list, so filtering never
+  // changes the selected class. Unfiltered, both queries share one key and one
+  // request.
   const filters = useClassPickerFilters();
   const { data: filteredPage } = useClassesList({
     status: "active",
@@ -78,12 +80,13 @@ export function SessionsPage() {
     urlClassId && classes.some((cls) => cls.id === urlClassId) ? urlClassId : null;
   const selectedClassId = explicitClassId ?? linkedClassId ?? classes[0]?.id ?? null;
 
-  const { data: sessions, isPending } = useSessionsList(selectedClassId ?? undefined, {
+  const sessionsQuery = useSessionsList(selectedClassId ?? undefined, {
     from: addDaysIso(windowCenter, -WINDOW_RADIUS_DAYS),
     to: addDaysIso(windowCenter, WINDOW_RADIUS_DAYS),
   });
+  const sessions = sessionsQuery.data;
   const allSessions = sessions ?? [];
-  const todayStr = todayIso();
+  const todayStr = localTodayIso();
 
   const unconfirmedPast = allSessions
     .filter(
@@ -115,39 +118,48 @@ export function SessionsPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* Prototype places the header and the class picker above the
-          list/panel row at full page width, so the pills get the whole
+          list/panel row at full page width, so the filters get the whole
           line instead of wrapping inside the 360px list column. Under lg
           the open panel takes over the screen, so this block hides with
           the list. */}
       <div className={cn("flex-col gap-4", hasSelection ? "hidden lg:flex" : "flex")}>
-        <div>
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Điểm danh</h1>
-          <p className="mt-1 text-[14px] text-ink-500">
-            Mặc định cả lớp đúng giờ — chỉ chạm vào bạn muộn hoặc vắng, rồi xác nhận.
-          </p>
-        </div>
+        <HvPageHeader
+          title="Điểm danh"
+          description="Mặc định cả lớp đúng giờ — chỉ chạm vào bạn muộn hoặc vắng, rồi xác nhận."
+        />
 
-        {classes.length === 0 ? (
-          <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-            Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh.
-          </HvCard>
+        {classesQuery.isPending ? (
+          <HvStateBlock state="loading" title="Đang tải danh sách lớp…" />
+        ) : classesQuery.isError ? (
+          <HvStateBlock
+            state="error"
+            title="Không tải được danh sách lớp"
+            description="Kiểm tra kết nối rồi thử lại."
+            onRetry={() => void classesQuery.refetch()}
+          />
+        ) : classes.length === 0 ? (
+          <HvStateBlock
+            state="empty"
+            title="Chưa có lớp nào đang hoạt động. Tạo một lớp trước khi điểm danh."
+          />
         ) : (
-          // Same filter card as /classes, with the class pills in place of
-          // its status chips.
-          <div className="flex flex-col gap-3 rounded-[20px] bg-white px-[18px] py-3.5 shadow-soft-md">
+          // Same filter card as /classes, with the class picker in place of
+          // its status chips. A class the filters hide stays selected (its
+          // sessions keep showing); the picker then shows its placeholder.
+          <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
             <ClassFilterBar
               q={filters.q}
               weekday={filters.weekday}
               shift={filters.shift}
               onChange={filters.set}
             />
-            <ClassPickerPills
+            <ClassPickerSelect
               classes={filteredPage?.items ?? []}
               selectedId={selectedClassId}
               onSelect={setExplicitClassId}
               emptyLabel={filteredPage ? "Không có lớp nào khớp bộ lọc." : undefined}
             />
-          </div>
+          </HvCard>
         )}
       </div>
 
@@ -160,16 +172,21 @@ export function SessionsPage() {
               : "flex lg:w-[360px] lg:shrink-0",
           )}
         >
-          {isPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-
-          {!isPending && selectedClassId && allSessions.length === 0 ? (
-            <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-              Không có buổi học nào quanh thời điểm này.
-            </HvCard>
+          {!selectedClassId ? null : sessionsQuery.isPending ? (
+            <HvStateBlock state="loading" title="Đang tải buổi học…" />
+          ) : sessionsQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được buổi học"
+              description="Kiểm tra kết nối rồi thử lại."
+              onRetry={() => void sessionsQuery.refetch()}
+            />
+          ) : allSessions.length === 0 ? (
+            <HvStateBlock state="empty" title="Không có buổi học nào quanh thời điểm này." />
           ) : null}
 
           {allSessions.length > 0 ? (
-            <div className="flex flex-col gap-3 rounded-[20px] bg-white p-[14px] shadow-soft-md">
+            <HvCard padding="sm" className="flex flex-col gap-3">
               <SessionTrioPicker
                 prev={prev}
                 anchor={anchor}
@@ -177,21 +194,22 @@ export function SessionsPage() {
                 today={todayStr}
                 onNavigate={goToSession}
               />
-              <button
-                type="button"
+              <HvButton
+                variant="ghost"
+                size="sm"
                 onClick={() => setCalendarOpen(true)}
-                className="min-h-11 self-start rounded-full bg-white px-[18px] font-display text-[13px] font-extrabold text-ink-500 shadow-soft-sm transition-colors hover:bg-cream-100 focus-visible:outline-none focus-visible:ring-4"
+                className="self-start"
               >
                 Mở lịch tháng
-              </button>
-            </div>
+              </HvButton>
+            </HvCard>
           ) : null}
 
           {/* Quick entry into overdue sessions, kept from the previous list
             layout — the trio only ever shows three cards at a time. */}
           {unconfirmedPast.length > 0 ? (
-            <div className="flex flex-col gap-1 rounded-[20px] bg-white p-[14px] shadow-soft-md">
-              <h2 className="px-2 py-1 text-[12.5px] font-extrabold uppercase tracking-[0.4px] text-coral-600">
+            <HvCard padding="sm" className="flex flex-col gap-1">
+              <h2 className="px-2 py-1 text-[length:var(--text-2xs)] font-extrabold uppercase tracking-[0.4px] text-coral-600">
                 Cần điểm danh
               </h2>
               <div className="flex flex-col gap-[6px]">
@@ -204,7 +222,7 @@ export function SessionsPage() {
                   />
                 ))}
               </div>
-            </div>
+            </HvCard>
           ) : null}
         </div>
 
@@ -219,7 +237,9 @@ export function SessionsPage() {
           {hasSelection ? (
             <Outlet />
           ) : (
-            <p className="text-[13px] text-ink-500">Chọn một buổi học để điểm danh.</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">
+              Chọn một buổi học để điểm danh.
+            </p>
           )}
         </div>
       </div>

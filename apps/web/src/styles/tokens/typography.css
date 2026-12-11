@@ -20,6 +20,7 @@
   /* ---- type scale (px) ---- */
   --text-2xs: 12px;
   --text-xs: 13px;
+  --text-body-sm: 14px; /* body text in tables and cards */
   --text-sm: 15px;
   --text-md: 17px; /* base body for kids — larger than web default */
   --text-lg: 20px;
@@ -28,6 +29,14 @@
   --text-3xl: 38px;
   --text-4xl: 48px;
   --text-5xl: 60px; /* big numbers in math questions */
+
+  /* ---- page titles (HvPageHeader) ---- */
+  --text-h1-detail: 22px; /* record page */
+  --text-h1-page: 26px; /* top-level route */
+
+  /* ---- display figures outside the scale ---- */
+  --text-display-sm: 22px; /* money totals in billing */
+  --text-display-md: 26px; /* dashboard stat values, profile initial */
 
   /* ---- line heights ---- */
   --leading-tight: 1.1;

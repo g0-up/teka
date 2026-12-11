@@ -1,4 +1,4 @@
-import { SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -46,12 +46,14 @@ function TemplateCard({ template, canEdit }: { template: ProgramTemplate; canEdi
         <div>
           <Link
             to={`/library/templates/${template.id}`}
-            className="font-display text-[17px] font-extrabold text-ink-900 hover:text-mint-600"
+            className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900 hover:text-mint-600"
           >
             {template.name}
           </Link>
           {subjectLine(template) ? (
-            <p className="mt-0.5 text-[13px] font-medium text-ink-500">{subjectLine(template)}</p>
+            <p className="mt-0.5 text-[length:var(--text-xs)] font-medium text-ink-500">
+              {subjectLine(template)}
+            </p>
           ) : null}
         </div>
         <HvBadge variant={templateStatusVariant[status]} size="sm" dot>
@@ -59,7 +61,7 @@ function TemplateCard({ template, canEdit }: { template: ProgramTemplate; canEdi
         </HvBadge>
       </div>
 
-      <p className="text-[13px] font-medium text-ink-500">
+      <p className="text-[length:var(--text-xs)] font-medium text-ink-500">
         {template.lesson_count} buổi mẫu · {template.version_count} phiên bản ·{" "}
         {template.class_count} lớp đang gắn
       </p>
@@ -93,7 +95,7 @@ function TemplateCard({ template, canEdit }: { template: ProgramTemplate; canEdi
           template={template}
           open={editing}
           onOpenChange={setEditing}
-          onSaved={() => hvToast(`Đã lưu ${template.code}`)}
+          onSaved={() => hvToast("Đã lưu thay đổi")}
         />
       ) : null}
     </HvCard>
@@ -131,7 +133,8 @@ export function TemplateCards({ canEdit }: { canEdit: boolean }) {
         </div>
         {canEdit ? (
           <HvButton size="sm" onClick={() => setCreating(true)}>
-            + Chương trình mẫu
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Chương trình mẫu
           </HvButton>
         ) : null}
       </div>
@@ -142,11 +145,7 @@ export function TemplateCards({ canEdit }: { canEdit: boolean }) {
         <HvStateBlock
           state="error"
           title="Không tải được kho học liệu"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : templates.length === 0 ? (
         <HvStateBlock
@@ -158,7 +157,7 @@ export function TemplateCards({ canEdit }: { canEdit: boolean }) {
             search.q
               ? "Đổi từ khoá hoặc xoá ô tìm."
               : canEdit
-                ? "Tạo chương trình đầu tiên bằng nút + Chương trình mẫu."
+                ? "Tạo chương trình đầu tiên bằng nút Chương trình mẫu."
                 : "Người có quyền soạn sẽ thêm chương trình tại đây."
           }
         />

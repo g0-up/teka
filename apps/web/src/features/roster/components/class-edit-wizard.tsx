@@ -1,19 +1,22 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 
 import { HvButton, HvModal, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
+import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/features/auth";
 import { useCenterContext } from "@/features/center";
 import { useMemberDirectory } from "@/features/tasks";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
-import { cn } from "@/lib/utils";
+import { cn, formatMoney, localTodayIso } from "@/lib/utils";
 
-import { MoneyInput } from "./money-input";
 import { ScheduleRowsEditor, type ScheduleRowError } from "./schedule-rows-editor";
+import { SectionCard } from "./section-card";
 import { getClassAvailability } from "../api/classes-api";
 import { useClassInvitations } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
@@ -29,8 +32,6 @@ import {
   type ScheduleRowInput,
   type StudyMode,
 } from "../schemas/roster-schemas";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 const SECTIONS = [
   { id: "info", label: "Thông tin lớp học" },
@@ -87,16 +88,6 @@ const ERROR_ORDER = [
   "note",
 ] as const;
 
-const textareaClassName = cn(
-  "min-h-24 w-full rounded-[14px] border-2 border-line-200 bg-white px-3 py-2.5 text-[14.5px] text-ink-700 outline-none transition-colors",
-  "placeholder:text-ink-400 focus-visible:border-mint-400 aria-invalid:border-coral-400",
-);
-
-/** "75.000đ" — the prototype's compact đồng form. */
-function formatDong(amount: number): string {
-  return `${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ".")}đ`;
-}
-
 function toWizardDefaults(klass: Class): ClassWizardInput {
   return {
     name: klass.name,
@@ -109,7 +100,7 @@ function toWizardDefaults(klass: Class): ClassWizardInput {
     study_mode: klass.study_mode,
     start_date: klass.start_date,
     end_date: klass.end_date ?? "",
-    slots: activeScheduleRows(klass.schedules, today()),
+    slots: activeScheduleRows(klass.schedules, localTodayIso()),
     room: klass.room,
     teacher_id: "",
     note: klass.note ?? "",
@@ -147,7 +138,8 @@ function firstErrorMessage(errors: FieldErrors<ClassWizardInput>): string | unde
   return errors.root?.message;
 }
 
-function SectionCard({
+/** A wizard section: an h3 under the dialog title, anchored for the section nav. */
+function WizardSection({
   id,
   title,
   children,
@@ -156,23 +148,20 @@ function SectionCard({
   title: string;
   children: React.ReactNode;
 }) {
-  const headingId = `wiz-${id}-title`;
   return (
-    <section
+    <SectionCard
       id={`wiz-${id}`}
-      aria-labelledby={headingId}
-      className="rounded-[24px] border-2 border-line-100 bg-white p-5"
+      headingLevel={3}
+      contentClassName="mt-4 flex flex-col gap-4"
+      title={title}
     >
-      <h3 id={headingId} className="mb-4 font-display text-[17px] font-bold text-ink-900">
-        {title}
-      </h3>
-      <div className="flex flex-col gap-4">{children}</div>
-    </section>
+      {children}
+    </SectionCard>
   );
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
-  return <p className="text-[12.5px] font-semibold text-ink-500">{children}</p>;
+  return <p className="text-[length:var(--text-2xs)] font-semibold text-ink-500">{children}</p>;
 }
 
 /**
@@ -190,7 +179,8 @@ export function ClassEditWizard({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { data: klass, isPending, isError, error } = useClass(open ? classId : undefined);
+  const { data: klass, isPending, isError, error, refetch } = useClass(open ? classId : undefined);
+  const notFound = error instanceof ApiError && error.status === 404;
   const { isOwner } = useCenterContext();
   const selfId = useAuthStore((state) => state.user)?.id;
   const courseOptions = useCourseOptions(open);
@@ -339,13 +329,13 @@ export function ClassEditWizard({
     const source = otherClasses.find(
       (item) =>
         item.course?.id === values.course_id &&
-        activeScheduleRows(item.schedules, today()).length > 0,
+        activeScheduleRows(item.schedules, localTodayIso()).length > 0,
     );
     if (!source) {
       hvToast("Chưa có lớp nào của khóa để sao chép lịch");
       return;
     }
-    applyRows(activeScheduleRows(source.schedules, today()));
+    applyRows(activeScheduleRows(source.schedules, localTodayIso()));
   }
 
   async function findFree(kind: "room" | "teacher") {
@@ -382,12 +372,9 @@ export function ClassEditWizard({
         }
       }
     } catch (findError) {
-      hvToast(
-        findError instanceof ApiError ? findError.message : "Không kiểm tra được lịch trống",
-        {
-          variant: "danger",
-        },
-      );
+      hvToast(apiErrorMessage(findError, "Không kiểm tra được lịch trống"), {
+        variant: "danger",
+      });
     } finally {
       setFinding(null);
     }
@@ -412,7 +399,7 @@ export function ClassEditWizard({
   const submit = form.handleSubmit(
     async (submitted) => {
       if (!canWrite) return;
-      const result = await save(submitted, today());
+      const result = await save(submitted, localTodayIso());
       if (result.ok) {
         hvToast("Đã lưu thay đổi", { variant: "success" });
         onOpenChange(false);
@@ -454,7 +441,7 @@ export function ClassEditWizard({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form="class-wizard-form" disabled={saving || !canWrite || !klass}>
             {saving ? "Đang lưu…" : "Lưu thay đổi"}
@@ -467,15 +454,19 @@ export function ClassEditWizard({
       ) : isError || !klass ? (
         <HvStateBlock
           state="error"
-          title={
-            error instanceof ApiError && error.status === 404
-              ? "Không tìm thấy lớp"
-              : "Không tải được lớp"
-          }
+          title={notFound ? "Không tìm thấy lớp" : "Không tải được lớp"}
+          description={notFound ? undefined : "Kiểm tra kết nối rồi thử lại."}
           action={
-            <HvButton variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              Đóng
-            </HvButton>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {notFound ? null : (
+                <HvButton type="button" variant="ghost" size="sm" onClick={() => void refetch()}>
+                  Thử lại
+                </HvButton>
+              )}
+              <HvButton type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+                Đóng
+              </HvButton>
+            </div>
           }
         />
       ) : (
@@ -496,7 +487,7 @@ export function ClassEditWizard({
                       aria-current={active ? "true" : undefined}
                       onClick={() => jumpTo(section.id)}
                       className={cn(
-                        "w-full rounded-r-[12px] border-l-[3px] px-3 py-2.5 text-left text-[13.5px] font-extrabold transition-colors",
+                        "w-full rounded-r-[var(--radius-sm)] border-l-[3px] px-3 py-2.5 text-left text-[length:var(--text-xs)] font-extrabold transition-colors",
                         active
                           ? "border-sky-500 bg-sky-50 text-sky-600"
                           : "border-line-100 bg-transparent text-ink-500 hover:text-ink-700",
@@ -516,7 +507,7 @@ export function ClassEditWizard({
             onScroll={trackSection}
             className="relative flex min-w-0 flex-1 flex-col gap-4 sm:overflow-y-auto sm:pr-1"
           >
-            <SectionCard id="info" title="Thông tin lớp học">
+            <WizardSection id="info" title="Thông tin lớp học">
               <Field data-invalid={Boolean(errors.name)}>
                 <FieldLabel htmlFor="wiz-name">Tên lớp *</FieldLabel>
                 <Input
@@ -555,28 +546,32 @@ export function ClassEditWizard({
                 </Field>
               </div>
               <Field className="sm:max-w-[320px]" data-invalid={Boolean(errors.default_unit_price)}>
-                <FieldLabel htmlFor="wiz-rate">Học phí / buổi (đ)</FieldLabel>
+                <FieldLabel htmlFor="wiz-rate">Học phí / buổi</FieldLabel>
                 <MoneyInput
                   id="wiz-rate"
+                  step={5000}
                   aria-invalid={Boolean(errors.default_unit_price)}
                   value={values.default_unit_price}
                   onChange={(value) => setField("default_unit_price", value)}
                 />
                 <Hint>
                   {course
-                    ? `Giá khóa ${course.name}: ${formatDong(course.default_unit_price)}/buổi — lớp có thể đặt khác`
+                    ? `Giá khóa ${course.name}: ${formatMoney(course.default_unit_price)}/buổi — lớp có thể đặt khác`
                     : "Mặc định lấy theo giá khóa học"}
                 </Hint>
                 <FieldError errors={[errors.default_unit_price]} />
               </Field>
               {rateChanged ? (
-                <p className="rounded-[var(--radius-md)] bg-sun-100 px-4 py-3 text-[13px] font-bold text-sun-600">
+                <p className="rounded-[var(--radius-md)] bg-sun-100 px-4 py-3 text-[length:var(--text-xs)] font-bold text-sun-600">
                   Học phí mới chỉ áp cho lượt ghi danh từ nay về sau và buổi học kế tiếp. Học phí đã
                   chốt và đã gửi không thay đổi.
                 </p>
               ) : null}
               <div>
-                <p className="mb-2 text-[13px] font-extrabold text-ink-500" id="wiz-tags-label">
+                <p
+                  className="mb-2 text-[length:var(--text-xs)] font-extrabold text-ink-500"
+                  id="wiz-tags-label"
+                >
                   Thẻ
                 </p>
                 <div role="group" aria-labelledby="wiz-tags-label" className="flex flex-wrap gap-2">
@@ -589,7 +584,7 @@ export function ClassEditWizard({
                         aria-pressed={on}
                         onClick={() => toggleTag(tag)}
                         className={cn(
-                          "rounded-full border-[1.5px] px-3 py-1.5 text-[12.5px] font-extrabold transition-colors",
+                          "rounded-full border-[1.5px] px-3 py-1.5 text-[length:var(--text-2xs)] font-extrabold transition-colors",
                           on
                             ? "border-sky-300 bg-sky-100 text-sky-600"
                             : "border-line-200 bg-white text-ink-500 hover:border-line-300",
@@ -602,9 +597,9 @@ export function ClassEditWizard({
                 </div>
                 <FieldError errors={[errors.tags]} />
               </div>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="links" title="Liên kết lớp">
+            <WizardSection id="links" title="Liên kết lớp">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.parent_class_id)}>
                   <FieldLabel htmlFor="wiz-prev">Lớp trước</FieldLabel>
@@ -638,16 +633,16 @@ export function ClassEditWizard({
                 </Field>
               </div>
               <Hint>Lớp sau sẽ nhận lớp này làm lớp trước; mỗi lớp chỉ có một lớp sau.</Hint>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="mode" title="Hình thức học">
+            <WizardSection id="mode" title="Hình thức học">
               <div role="radiogroup" aria-label="Hình thức học" className="flex flex-wrap gap-5">
                 {MODE_OPTIONS.map((option) => {
                   const on = values.study_mode === option.value;
                   return (
                     <label
                       key={option.value}
-                      className="flex cursor-pointer items-center gap-2 text-[14px] font-bold text-ink-700"
+                      className="flex cursor-pointer items-center gap-2 text-[length:var(--text-body-sm)] font-bold text-ink-700"
                     >
                       <input
                         type="radio"
@@ -696,9 +691,9 @@ export function ClassEditWizard({
                   <FieldError errors={[errors.end_date]} />
                 </Field>
               </div>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="sched" title="Lịch học hàng tuần">
+            <WizardSection id="sched" title="Lịch học hàng tuần">
               {scheduled ? (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
@@ -722,33 +717,37 @@ export function ClassEditWizard({
                         ])
                       }
                     >
-                      + Thêm lịch học
+                      <PlusIcon aria-hidden="true" className="size-4" />
+                      Thêm lịch học
                     </HvButton>
                   </div>
                   {quickOpen ? (
                     <div
                       role="group"
                       aria-label="Lịch chọn nhanh"
-                      className="flex flex-wrap gap-2 rounded-[16px] bg-sky-50 p-3"
+                      className="flex flex-wrap gap-2 rounded-[var(--radius-md)] bg-sky-50 p-3"
                     >
+                      {/* One-shot actions that fill the rows below, not toggles: plain buttons. */}
                       {QUICK_PRESETS.map((preset) => (
-                        <button
+                        <HvButton
                           key={preset.label}
                           type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={() => applyRows(preset.rows)}
-                          className="rounded-full border-[1.5px] border-sky-200 bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-sky-600 hover:border-sky-400"
                         >
                           {preset.label}
-                        </button>
+                        </HvButton>
                       ))}
                       {course ? (
-                        <button
+                        <HvButton
                           type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={copyCourseSchedule}
-                          className="rounded-full border-[1.5px] border-mint-200 bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-mint-700 hover:border-mint-400"
                         >
                           Sao chép lịch khóa {course.name}
-                        </button>
+                        </HvButton>
                       ) : null}
                     </div>
                   ) : null}
@@ -760,8 +759,8 @@ export function ClassEditWizard({
                       idPrefix="wiz-slot"
                     />
                   ) : (
-                    <p className="rounded-[16px] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[13px] font-bold text-ink-500">
-                      Chưa có lịch. Dùng “Chọn nhanh” hoặc “+ Thêm lịch học”.
+                    <p className="rounded-[var(--radius-md)] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[length:var(--text-xs)] font-bold text-ink-500">
+                      Chưa có lịch. Dùng “Chọn nhanh” hoặc “Thêm lịch học”.
                     </p>
                   )}
                   <FieldError
@@ -771,13 +770,13 @@ export function ClassEditWizard({
                   />
                 </>
               ) : (
-                <p className="rounded-[16px] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[13px] font-bold text-ink-500">
+                <p className="rounded-[var(--radius-md)] border-2 border-dashed border-line-200 px-4 py-5 text-center text-[length:var(--text-xs)] font-bold text-ink-500">
                   Lớp tự học — không cần lịch cố định.
                 </p>
               )}
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="res" title="Nguồn lực dự kiến">
+            <WizardSection id="res" title="Nguồn lực dự kiến">
               <Field data-invalid={Boolean(errors.room)}>
                 <FieldLabel htmlFor="wiz-room">Phòng học</FieldLabel>
                 <div className="flex flex-wrap gap-2">
@@ -851,14 +850,14 @@ export function ClassEditWizard({
                       : "Chọn giáo viên để gửi lời mời khi lưu; có thể bỏ qua."}
                 </Hint>
               </Field>
-            </SectionCard>
+            </WizardSection>
 
-            <SectionCard id="note" title="Thông tin bổ sung">
+            <WizardSection id="note" title="Thông tin bổ sung">
               <Field data-invalid={Boolean(errors.note)}>
                 <FieldLabel htmlFor="wiz-note-text">Ghi chú</FieldLabel>
                 <textarea
                   id="wiz-note-text"
-                  className={textareaClassName}
+                  className={cn(textareaClassName, "min-h-24")}
                   placeholder="Ghi chú vận hành cho lớp"
                   aria-invalid={Boolean(errors.note)}
                   {...form.register("note")}
@@ -866,12 +865,12 @@ export function ClassEditWizard({
                 <FieldError errors={[errors.note]} />
               </Field>
               {!canWrite ? (
-                <p className="text-[13px] text-ink-500">
+                <p className="text-[length:var(--text-xs)] text-ink-500">
                   Chỉ giáo viên phụ trách hoặc chủ trung tâm mới sửa được lớp.
                 </p>
               ) : null}
               <FieldError errors={[errors.root]} />
-            </SectionCard>
+            </WizardSection>
           </div>
         </form>
       )}

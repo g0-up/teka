@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { HvButton, HvCard, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvPageHeader, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/features/auth";
@@ -64,7 +64,7 @@ export function ProfilePage() {
         full_name: formValues.full_name.trim(),
         timezone: user.timezone,
       });
-      hvToast("Đã lưu hồ sơ");
+      hvToast("Đã lưu thay đổi");
     } catch (error) {
       handleApiError(error);
     }
@@ -72,8 +72,7 @@ export function ProfilePage() {
 
   return (
     <div>
-      <h1 className="font-display text-[26px] font-extrabold text-ink-900">Hồ sơ giáo viên</h1>
-      <p className="mt-1 text-[14px] text-ink-500">Thông tin hiển thị của bạn trong Teka.</p>
+      <HvPageHeader title="Hồ sơ giáo viên" description="Thông tin hiển thị của bạn trong Teka." />
 
       <div className="mt-[18px] flex flex-wrap items-start gap-5">
         <form
@@ -85,15 +84,17 @@ export function ProfilePage() {
             <div className="flex items-center gap-4">
               <span
                 aria-hidden
-                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-mint-100 font-display text-[26px] font-extrabold text-mint-600"
+                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-mint-100 font-display text-[length:var(--text-display-md)] font-extrabold text-mint-600"
               >
                 {nameInitial(displayName)}
               </span>
               <div className="min-w-0">
-                <p className="truncate font-display text-[19px] font-bold text-ink-900">
+                <p className="truncate font-display text-[length:var(--text-md)] font-bold text-ink-900">
                   {displayName}
                 </p>
-                <p className="text-[13px] text-ink-500">{summaryParts.join(" · ")}</p>
+                <p className="text-[length:var(--text-xs)] text-ink-500">
+                  {summaryParts.join(" · ")}
+                </p>
               </div>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -109,7 +110,7 @@ export function ProfilePage() {
               <Field>
                 <FieldLabel htmlFor="profile-subject">Môn dạy</FieldLabel>
                 <Input id="profile-subject" {...form.register("subject")} />
-                <p className="text-[12px] text-ink-500">
+                <p className="text-[length:var(--text-2xs)] text-ink-500">
                   Chưa lưu trên máy chủ — tính năng đang phát triển.
                 </p>
               </Field>
@@ -117,7 +118,7 @@ export function ProfilePage() {
             <Field className="mt-3">
               <FieldLabel htmlFor="profile-phone">Số điện thoại (Zalo)</FieldLabel>
               <Input id="profile-phone" readOnly value={user ? formatPhoneLocal(user.phone) : ""} />
-              <p className="text-[12px] text-ink-500">
+              <p className="text-[length:var(--text-2xs)] text-ink-500">
                 Phụ huynh nhận thông báo học phí từ số Zalo này.
               </p>
             </Field>
@@ -127,10 +128,10 @@ export function ProfilePage() {
           <ZaloConnectCard />
 
           <HvCard>
-            <p className="font-display text-[17px] font-bold text-ink-900">
+            <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
               Tài khoản nhận học phí
             </p>
-            <p className="mt-0.5 text-[12.5px] text-ink-500">
+            <p className="mt-0.5 text-[length:var(--text-2xs)] text-ink-500">
               Tin nhắn học phí chưa kèm thông tin này — trung tâm tự gửi thông tin chuyển khoản cho
               phụ huynh.
             </p>
@@ -148,37 +149,39 @@ export function ProfilePage() {
               <FieldLabel htmlFor="profile-holder">Chủ tài khoản</FieldLabel>
               <Input id="profile-holder" {...form.register("holder")} />
             </Field>
-            <p className="mt-2.5 text-[12px] text-ink-500">
+            <p className="mt-2.5 text-[length:var(--text-2xs)] text-ink-500">
               Chưa lưu trên máy chủ — tính năng đang phát triển.
             </p>
           </HvCard>
 
           <div className="flex justify-end">
             <HvButton type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? "Đang lưu…" : "Lưu hồ sơ"}
+              {updateMutation.isPending ? "Đang lưu…" : "Lưu thay đổi"}
             </HvButton>
           </div>
         </form>
 
         <div className="flex min-w-[280px] flex-1 flex-col gap-4">
-          <div className="rounded-[24px] bg-surface-dark p-5 text-[var(--text-on-dark)]">
-            <p className="text-[12px] font-extrabold tracking-[0.4px] opacity-80">
+          <div className="rounded-[var(--radius-xl)] bg-surface-dark p-5 text-[var(--text-on-dark)]">
+            <p className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] opacity-80">
               XEM TRƯỚC — CHÂN TIN NHẮN ZALO
             </p>
-            <div className="mt-2.5 rounded-[16px] bg-white/10 px-3.5 py-3 text-[13.5px] leading-[1.6]">
+            <div className="mt-2.5 rounded-[var(--radius-md)] bg-white/10 px-3.5 py-3 text-[length:var(--text-xs)] leading-[1.6]">
               <p className="font-extrabold">
                 [Học phí {periodLabel}] {displayName}
                 {values.subject.trim() ? ` — ${values.subject.trim()}` : ""}
               </p>
             </div>
-            <p className="mt-2.5 text-[12px] opacity-75">
+            <p className="mt-2.5 text-[length:var(--text-2xs)] opacity-75">
               Thay đổi hồ sơ áp dụng cho các lần gửi sau — tin đã gửi không đổi.
             </p>
           </div>
 
           <HvCard>
-            <p className="font-display text-[17px] font-bold text-ink-900">Dữ liệu của bạn</p>
-            <ul className="mt-3 flex flex-col gap-2.5 text-[13.5px] text-ink-700">
+            <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+              Dữ liệu của bạn
+            </p>
+            <ul className="mt-3 flex flex-col gap-2.5 text-[length:var(--text-xs)] text-ink-700">
               {DATA_PROMISES.map((promise) => (
                 <li key={promise} className="flex gap-2.5">
                   <span aria-hidden className="font-black text-mint-600">
@@ -188,13 +191,14 @@ export function ProfilePage() {
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
+            <HvButton
+              variant="ghost"
+              size="sm"
               onClick={() => hvToast("Tải dữ liệu — tính năng đang phát triển")}
-              className="mt-3.5 cursor-pointer rounded-xl border-[1.5px] border-line-300 px-3.5 py-2 text-[13px] font-extrabold text-ink-500 transition-colors hover:border-mint-400 hover:text-mint-600"
+              className="mt-3.5 self-start"
             >
               Tải toàn bộ dữ liệu (.xlsx)
-            </button>
+            </HvButton>
           </HvCard>
         </div>
       </div>

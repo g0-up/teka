@@ -6,7 +6,6 @@ export {
   useClassCollectionsList,
   useCollectionsSummary,
   useContactCollectionsList,
-  usePeriod,
   useReallocatePayment,
   useRecordPayment,
 } from "./hooks/use-collections";

@@ -31,15 +31,14 @@ function classWithStaffRoles(roles: string[]) {
   );
 }
 
-/** Matches the page's `today()` (UTC ISO date). */
-const todayIso = () => new Date().toISOString().slice(0, 10);
-
-function dayBefore(date: string): string {
-  const parsed = new Date(`${date}T00:00:00`);
-  parsed.setDate(parsed.getDate() - 1);
-  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(
-    parsed.getDate(),
-  ).padStart(2, "0")}`;
+/**
+ * Freezes the clock at 05:30 on 2026-12-01 in UTC+7, when the UTC day is still
+ * 2026-11-30: schedule changes must apply from the user's local day. Only Date
+ * is faked so msw and userEvent keep their real timers.
+ */
+function freezeEarlyMorning() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T05:30:00+07:00"));
 }
 
 function renderWizard(onOpenChange = () => undefined) {
@@ -81,6 +80,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   useAuthStore.getState().clearSession();
 });
 
@@ -145,9 +145,9 @@ describe("ClassDialog edit mode (class wizard)", () => {
     await readyToSave(user);
 
     expect(
-      screen.getByText("Giá khóa Toán 6 nền tảng: 180.000đ/buổi — lớp có thể đặt khác"),
+      screen.getByText(/^Giá khóa Toán 6 nền tảng: 180\.000\s₫\/buổi — lớp có thể đặt khác$/),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Học phí / buổi (đ)")).toHaveValue("180.000");
+    expect(screen.getByLabelText("Học phí / buổi")).toHaveValue("180.000");
     // The price moved away from the class's own, so the wizard says what it affects.
     expect(
       screen.getByText(/Học phí mới chỉ áp cho lượt ghi danh từ nay về sau/),
@@ -159,7 +159,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     renderWizard();
 
     await readyToSave(user);
-    const rate = screen.getByLabelText("Học phí / buổi (đ)");
+    const rate = screen.getByLabelText("Học phí / buổi");
     await user.clear(rate);
     await user.type(rate, "150000");
     await pickOption(user, "Khóa học", /Toán 6 nền tảng/);
@@ -168,6 +168,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
   });
 
   it("saves info, room and a changed time, closing the old schedule row", async () => {
+    freezeEarlyMorning();
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     renderWizard(onOpenChange);
@@ -195,13 +196,13 @@ describe("ClassDialog edit mode (class wizard)", () => {
     // Close-and-replace: the old row stays, closed yesterday; the new one starts today.
     expect(saved?.schedules).toHaveLength(2);
     const closed = saved?.schedules.find((s) => s.id === classSchedule.id);
-    expect(closed?.effective_to).toBe(dayBefore(todayIso()));
+    expect(closed?.effective_to).toBe("2026-11-30");
     const replacement = saved?.schedules.find((s) => s.id !== classSchedule.id);
     expect(replacement).toMatchObject({
       weekday: 2,
       start_time: "19:30",
       duration_min: 90,
-      effective_from: todayIso(),
+      effective_from: "2026-12-01",
     });
   });
 
@@ -232,7 +233,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
 
     await readyToSave(user);
     // The new row defaults to Thứ Ba, the day row 1 already meets on.
-    await user.click(screen.getByRole("button", { name: "+ Thêm lịch học" }));
+    await user.click(screen.getByRole("button", { name: "Thêm lịch học" }));
     await user.type(screen.getByLabelText("Giờ bắt đầu lịch 2"), "20:00");
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
 
@@ -243,6 +244,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
   });
 
   it("switches to self-paced study and retires the timetable", async () => {
+    freezeEarlyMorning();
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     renderWizard(onOpenChange);
@@ -262,7 +264,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     const saved = savedClass();
     expect(saved?.study_mode).toBe("self_paced");
     expect(saved?.schedules.find((s) => s.id === classSchedule.id)?.effective_to).toBe(
-      dayBefore(todayIso()),
+      "2026-11-30",
     );
   });
 
@@ -324,9 +326,9 @@ describe("ClassDialog edit mode (class wizard)", () => {
     renderWizard();
 
     await screen.findByLabelText("Giờ bắt đầu lịch 1");
-    await user.click(screen.getByRole("button", { name: "Xóa lịch 1" }));
+    await user.click(screen.getByRole("button", { name: "Xoá lịch 1" }));
     expect(
-      screen.getByText("Chưa có lịch. Dùng “Chọn nhanh” hoặc “+ Thêm lịch học”."),
+      screen.getByText("Chưa có lịch. Dùng “Chọn nhanh” hoặc “Thêm lịch học”."),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tìm giáo viên rảnh" }));
 
@@ -422,7 +424,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     renderWizard(onOpenChange);
 
     await readyToSave(user);
-    await user.click(screen.getByRole("button", { name: "+ Thêm lịch học" }));
+    await user.click(screen.getByRole("button", { name: "Thêm lịch học" }));
     await pickOption(user, "Ngày học lịch 2", /Thứ Bảy/);
     await user.type(screen.getByLabelText("Giờ bắt đầu lịch 2"), "20:00");
     await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));

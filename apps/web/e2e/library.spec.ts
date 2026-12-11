@@ -114,17 +114,17 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await materialDialog.getByLabel("Tên học liệu").fill(MATERIAL_TITLE);
   await materialDialog.getByLabel("Đường dẫn").fill("https://example.com/slide");
   await materialDialog.getByRole("button", { name: "Thêm" }).click();
-  await expect(page.getByText("Đã thêm học liệu")).toBeVisible();
+  await expect(page.getByText("Đã tạo học liệu")).toBeVisible();
 
   // Catalog one exercise without a code: the server auto-generates a BT- code,
   // and its copy button both shows and copies that code.
   await hubTabs.getByRole("tab", { name: "Ngân hàng bài tập" }).click();
   await expect(page).toHaveURL(/\/library\/exercises$/);
-  await page.getByRole("button", { name: "+ Soạn bài tập" }).click();
+  await page.getByRole("button", { name: "Soạn bài tập", exact: true }).click();
   const exerciseDialog = page.getByRole("dialog", { name: "Tạo bài tập" });
   await exerciseDialog.getByLabel("Tên bài tập").fill(EXERCISE_TITLE);
-  await exerciseDialog.getByRole("button", { name: "Tạo mới" }).click();
-  await expect(page.getByText(/^Đã thêm BT-\d+ vào ngân hàng$/)).toBeVisible();
+  await exerciseDialog.getByRole("button", { name: "Tạo bài tập" }).click();
+  await expect(page.getByText(/^Đã tạo bài tập BT-\d+$/)).toBeVisible();
   await page.getByRole("searchbox", { name: "Tìm bài tập" }).fill(RUN_CODE);
   const exerciseRow = page.getByRole("row").filter({ hasText: EXERCISE_TITLE });
   const copyButton = exerciseRow.getByRole("button", { name: /^Sao chép mã / });
@@ -139,7 +139,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   // Create the template that the rest of the journey builds on.
   await hubTabs.getByRole("tab", { name: "Chương trình mẫu" }).click();
   await expect(page).toHaveURL(/\/library$/);
-  await page.getByRole("button", { name: "+ Chương trình mẫu" }).click();
+  await page.getByRole("button", { name: "Chương trình mẫu", exact: true }).click();
   const templateDialog = page.getByRole("dialog", { name: "Tạo chương trình mẫu" });
   await templateDialog.getByLabel("Mã chương trình").fill(RUN_CODE.toLowerCase());
   await templateDialog.getByLabel("Tên chương trình").fill(TEMPLATE_NAME);
@@ -156,7 +156,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
 
   // Three lessons across two units, to exercise the tree grouping later.
   async function addLesson(title: string, unit: string, durationMin: number) {
-    await page.getByRole("button", { name: "+ Buổi học" }).click();
+    await page.getByRole("button", { name: "Buổi học", exact: true }).click();
     await page.getByRole("menuitem", { name: "Thêm một buổi" }).click();
     const dialog = page.getByRole("dialog", { name: "Thêm buổi học" });
     await dialog.getByLabel("Tên buổi").fill(title);
@@ -193,7 +193,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await page.getByRole("tab", { name: "Nhóm bài tập" }).click();
   await page.getByRole("textbox", { name: "Tên nhóm mới…" }).fill(EXERCISE_GROUP_NAME);
   await page.getByRole("textbox", { name: "Tên nhóm mới…" }).press("Enter");
-  await expect(page.getByText("Đã thêm nhóm bài tập")).toBeVisible();
+  await expect(page.getByText("Đã tạo nhóm bài tập")).toBeVisible();
   const groupRow = page.getByRole("listitem").filter({ hasText: EXERCISE_GROUP_NAME });
   await expect(groupRow).toContainText("Dùng trong 0 bài");
 
@@ -210,11 +210,11 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await expect(
     materialPicker.getByRole("checkbox", { name: MATERIAL_TITLE, exact: true }),
   ).toBeVisible();
-  await materialPicker.getByRole("button", { name: "Hủy" }).click();
+  await materialPicker.getByRole("button", { name: "Huỷ" }).click();
 
   // Attach the exercise from the bank picker, then assign it to the group.
   await page.getByRole("tab", { name: "Bài tập" }).click();
-  await page.getByRole("button", { name: "+ Bài tập có sẵn" }).click();
+  await page.getByRole("button", { name: "Bài tập có sẵn", exact: true }).click();
   const exercisePicker = page.getByRole("dialog", { name: "Chọn từ ngân hàng bài tập" });
   await exercisePicker.getByRole("searchbox", { name: "Tìm bài tập" }).fill(RUN_CODE);
   await exercisePicker.getByRole("checkbox", { name: EXERCISE_TITLE, exact: true }).check();
@@ -248,21 +248,21 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await page.getByRole("menuitem", { name: "Chọn từ ngân hàng nội dung" }).click();
   await materialPicker.getByRole("searchbox", { name: "Tìm nội dung" }).fill(RUN_CODE);
   await expect(materialPicker.getByText("Không có nội dung nào khớp từ khoá.")).toBeVisible();
-  await materialPicker.getByRole("button", { name: "Hủy" }).click();
+  await materialPicker.getByRole("button", { name: "Huỷ" }).click();
 
-  // Two score-set groups; only the group-scoped "Xoá bộ"/"+ Thêm điểm thành
+  // Two score-set groups; only the group-scoped "Xoá bộ"/"Thêm điểm thành
   // phần" buttons repeat unlabeled per group, so they need index scoping.
   await page.getByRole("link", { name: TEMPLATE_NAME }).click();
   await page.getByRole("tab", { name: "Bộ điểm" }).click();
-  await page.getByRole("button", { name: "+ Thêm bộ điểm" }).click();
+  await page.getByRole("button", { name: "Thêm bộ điểm", exact: true }).click();
   await page.getByRole("textbox", { name: "Tiêu đề bộ điểm 1" }).fill("Giữa kỳ");
-  await page.getByRole("button", { name: "+ Thêm điểm thành phần" }).nth(0).click();
+  await page.getByRole("button", { name: "Thêm điểm thành phần", exact: true }).nth(0).click();
   await page.getByRole("textbox", { name: "Mã thành phần 1.1" }).fill("kt1");
   await page.getByRole("textbox", { name: "Tên thành phần 1.1" }).fill("Kiểm tra 1");
 
-  await page.getByRole("button", { name: "+ Thêm bộ điểm" }).click();
+  await page.getByRole("button", { name: "Thêm bộ điểm", exact: true }).click();
   await page.getByRole("textbox", { name: "Tiêu đề bộ điểm 2" }).fill("Cuối kỳ");
-  await page.getByRole("button", { name: "+ Thêm điểm thành phần" }).nth(1).click();
+  await page.getByRole("button", { name: "Thêm điểm thành phần", exact: true }).nth(1).click();
   await page.getByRole("textbox", { name: "Mã thành phần 2.1" }).fill("kt2");
   await page.getByRole("textbox", { name: "Tên thành phần 2.1" }).fill("Kiểm tra cuối kỳ");
 

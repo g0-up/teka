@@ -77,11 +77,11 @@ test("owner builds a learning path, stages it, picks a course and tears it all d
   await page.goto("/paths");
   await expect(page.getByRole("heading", { name: "Lộ trình học" })).toBeVisible();
 
-  await page.getByRole("button", { name: "+ Tạo lộ trình" }).click();
+  await page.getByRole("button", { name: "Tạo lộ trình", exact: true }).click();
   const createDialog = page.getByRole("dialog", { name: "Tạo lộ trình học" });
   await createDialog.getByLabel("Mã lộ trình").fill(PATH_CODE);
   await createDialog.getByLabel("Tên lộ trình").fill(PATH_NAME);
-  await createDialog.getByRole("button", { name: "Tạo mới" }).click();
+  await createDialog.getByRole("button", { name: "Tạo lộ trình" }).click();
 
   // Creating stays on the list and opens the new row.
   await expect(page.getByText(`Đã tạo lộ trình ${PATH_CODE}`)).toBeVisible();
@@ -100,11 +100,11 @@ test("owner builds a learning path, stages it, picks a course and tears it all d
   await editDialog.getByLabel("Mô tả").fill(PATH_DESCRIPTION_EDITED);
   await pickOption(page, "Trạng thái", "Đang hoạt động");
   await editDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
-  await expect(page.getByText("Đã lưu lộ trình")).toBeVisible();
+  await expect(page.getByText("Đã lưu thay đổi", { exact: true })).toBeVisible();
   await expect(row.getByText("Đang hoạt động")).toBeVisible();
 
   // A new stage starts empty, offering the run's own active course in the picker.
-  await page.getByRole("button", { name: "+ Thêm chặng" }).click();
+  await page.getByRole("button", { name: "Thêm chặng", exact: true }).click();
   const stageDialog = page.getByRole("dialog", { name: "Thêm chặng" });
   await stageDialog.getByLabel("Tên chặng").fill(STAGE_NAME);
   await stageDialog.getByRole("button", { name: "Thêm", exact: true }).click();
@@ -124,7 +124,7 @@ test("owner builds a learning path, stages it, picks a course and tears it all d
   const renameDialog = page.getByRole("dialog", { name: "Đổi tên chặng" });
   await renameDialog.getByLabel("Tên chặng").fill(STAGE_NAME_EDITED);
   await renameDialog.getByLabel("Mục tiêu").fill(STAGE_GOAL_EDITED);
-  await renameDialog.getByRole("button", { name: "Lưu" }).click();
+  await renameDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
   const stageAfterEdit = page.getByRole("group", { name: `Chặng 1: ${STAGE_NAME_EDITED}` });
   await expect(stageAfterEdit).toBeVisible();
   await expect(stageAfterEdit.getByText(`${COURSE_CODE} · ${COURSE_NAME}`)).toBeVisible();

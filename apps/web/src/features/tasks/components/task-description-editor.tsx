@@ -54,7 +54,7 @@ function editorAttributes(
     "aria-labelledby": props.labelId,
     "aria-invalid": String(props.invalid),
     class:
-      "prose-task min-h-[96px] px-3 py-2.5 text-[14.5px] text-ink-700 outline-none focus:shadow-none",
+      "prose-task min-h-[96px] px-3 py-2.5 text-[length:var(--text-body-sm)] text-ink-700 outline-none focus:shadow-none",
   };
   if (props.describedBy) attributes["aria-describedby"] = props.describedBy;
   return attributes;
@@ -191,7 +191,7 @@ export function TaskDescriptionEditor({
       className={cn(
         // Focus shows on the wrapper border, like the search field on the
         // student records page; the global :focus-visible ring is off inside.
-        "rounded-[14px] border-2 border-line-200 bg-white transition-colors",
+        "rounded-[var(--radius-control)] border-2 border-line-200 bg-white transition-colors",
         invalid ? "border-coral-400" : "focus-within:border-mint-400",
       )}
     >
@@ -264,7 +264,7 @@ export function TaskDescriptionEditor({
                 closeLinkPanel();
               }
             }}
-            className="min-w-0 flex-1 rounded-[10px] border border-line-200 px-2 py-1.5 text-[13px] text-ink-700 outline-none focus:shadow-none focus-visible:border-mint-400 aria-invalid:border-coral-400"
+            className="min-w-0 flex-1 rounded-[var(--radius-xs)] border border-line-200 px-2 py-1.5 text-[length:var(--text-xs)] text-ink-700 outline-none focus:shadow-none focus-visible:border-mint-400 aria-invalid:border-coral-400"
           />
           <button type="button" onClick={applyLink} className={linkActionClassName}>
             Áp dụng
@@ -275,7 +275,11 @@ export function TaskDescriptionEditor({
             </button>
           ) : null}
           {linkPanel.error ? (
-            <p id={`${id}-link-error`} role="alert" className="w-full text-[12px] text-coral-400">
+            <p
+              id={`${id}-link-error`}
+              role="alert"
+              className="w-full text-[length:var(--text-2xs)] text-coral-600"
+            >
               {linkPanel.error}
             </p>
           ) : null}
@@ -289,8 +293,8 @@ export function TaskDescriptionEditor({
       {showCounter ? (
         <p
           className={cn(
-            "px-3 pb-2 text-right text-[11.5px]",
-            overLimit ? "font-semibold text-coral-400" : "text-ink-500",
+            "px-3 pb-2 text-right text-[length:var(--text-2xs)]",
+            overLimit ? "font-semibold text-coral-600" : "text-ink-500",
           )}
         >
           {state.count}/{DESCRIPTION_MAX_CHARS}
@@ -304,7 +308,7 @@ export function TaskDescriptionEditor({
 }
 
 const linkActionClassName =
-  "rounded-[10px] px-2.5 py-1.5 text-[12.5px] font-bold text-mint-600 hover:bg-mint-50";
+  "rounded-[var(--radius-xs)] px-2.5 py-1.5 text-[length:var(--text-2xs)] font-bold text-mint-600 hover:bg-mint-50";
 
 interface ToolbarItem {
   label: string;

@@ -1,5 +1,6 @@
-import { screen, within } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
@@ -99,6 +100,18 @@ describe("SendReportsPage", () => {
     expect(await screen.findByText("Giáo viên")).toBeInTheDocument();
   });
 
+  it("shows a loading state while the periods load", async () => {
+    server.use(
+      http.get(`${API_URL}/billing-periods`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderReportsPage();
+
+    expect(await screen.findByText("Đang tải danh sách kỳ học phí…")).toBeInTheDocument();
+  });
+
   it("shows an empty state when the center has no periods", async () => {
     usePeriodsHandler([]);
     renderReportsPage();
@@ -106,14 +119,22 @@ describe("SendReportsPage", () => {
     expect(await screen.findByText("Chưa có kỳ học phí nào trong trung tâm.")).toBeInTheDocument();
   });
 
-  it("shows an error state when the list cannot load", async () => {
+  it("shows an error state with a retry that refetches when the list cannot load", async () => {
+    let requests = 0;
     server.use(
-      http.get(`${API_URL}/billing-periods`, () =>
-        HttpResponse.json(fail("INTERNAL", "boom"), { status: 500 }),
-      ),
+      http.get(`${API_URL}/billing-periods`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL", "boom"), { status: 500 });
+      }),
     );
+    const user = userEvent.setup();
     renderReportsPage();
 
-    expect(await screen.findByText("Không tải được danh sách kỳ học phí.")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được danh sách kỳ học phí");
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });

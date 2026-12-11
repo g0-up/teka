@@ -1,19 +1,27 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { HvButton, HvCard, HvTableScroll, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  HvCard,
+  HvStateBlock,
+  hvTableClasses,
+  HvTableScroll,
+  hvToast,
+} from "@/components/hv";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { useSetScoreSet } from "../hooks/use-library";
 import type { ScoreComponent, ScoreSetGroup, ScoreSetGroupInput } from "../schemas/library-schemas";
 
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
+
 const KEY_PATTERN = /^[a-z0-9_]{1,30}$/;
 const MAX_KEY_LENGTH = 30;
-
-const headCellClassName =
-  "px-2 py-2 text-[11px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
 
 interface Row {
   /** Local identity for React keys; server ids do not survive a wholesale replace. */
@@ -90,7 +98,7 @@ function parseScoreSetErrors(error: unknown): {
   if (!(error instanceof ApiError) || !error.fields) {
     return {
       byGroup: {},
-      general: error instanceof ApiError ? error.message : "Không lưu được cơ cấu điểm.",
+      general: apiErrorMessage(error, "Không lưu được cơ cấu điểm."),
     };
   }
   const byGroup: Record<number, GroupErrors> = {};
@@ -258,12 +266,12 @@ export function ScoreSetsEditor({
 
   return (
     <section aria-label="Cơ cấu điểm" className="flex flex-col gap-3">
-      <p className="text-[13px] text-ink-500">
+      <p className="text-[length:var(--text-xs)] text-ink-500">
         Hai lớp dùng hai phiên bản khác nhau có thể có cấu trúc điểm khác nhau — báo cáo join qua
         phiên bản, không qua khóa.
       </p>
       {groups.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có bộ điểm nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có bộ điểm nào." />
       ) : null}
       {groups.map((group, gi) => {
         const groupErrors = byGroup[gi];
@@ -278,7 +286,7 @@ export function ScoreSetsEditor({
                   value={group.title}
                   aria-invalid={Boolean(groupErrors?.group)}
                   onChange={(event) => updateGroupTitle(gi, event.target.value)}
-                  className="max-w-[280px] font-display text-[16px] font-extrabold"
+                  className="max-w-[280px] font-display text-[length:var(--text-sm)] font-extrabold"
                 />
                 <FieldError
                   errors={[groupErrors?.group ? { message: groupErrors.group } : undefined]}
@@ -290,28 +298,28 @@ export function ScoreSetsEditor({
             </div>
             <p
               className={cn(
-                "text-[13px] font-bold",
+                "text-[length:var(--text-xs)] font-bold",
                 roundedSum === 100 ? "text-ink-700" : "text-coral-600",
               )}
             >
               Tổng trọng số: {roundedSum}%
             </p>
-            <p className="text-[12px] text-ink-500">
+            <p className="text-[length:var(--text-2xs)] text-ink-500">
               Mã là tên máy dùng trong bảng điểm của lớp; trọng số 0 nghĩa là không tính vào tổng.
             </p>
             {group.rows.length === 0 ? (
-              <p className="text-[14px] text-ink-500">Chưa có thành phần nào.</p>
+              <HvStateBlock state="empty" compact title="Chưa có thành phần nào." />
             ) : (
               <HvTableScroll aria-label="Bảng bộ điểm">
                 <table className="w-full min-w-[640px] border-collapse">
                   <thead>
                     <tr>
-                      <th className={cn(headCellClassName, "w-8")}>#</th>
-                      <th className={headCellClassName}>Mã</th>
-                      <th className={headCellClassName}>Tên</th>
-                      <th className={cn(headCellClassName, "w-[120px]")}>Điểm tối đa</th>
-                      <th className={cn(headCellClassName, "w-[120px]")}>Trọng số %</th>
-                      <th className={headCellClassName}>
+                      <th className={cn(headCell, "w-8")}>#</th>
+                      <th className={headCell}>Mã</th>
+                      <th className={headCell}>Tên</th>
+                      <th className={cn(headCell, "w-[120px]")}>Điểm tối đa</th>
+                      <th className={cn(headCell, "w-[120px]")}>Trọng số %</th>
+                      <th className={headCell}>
                         <span className="sr-only">Thao tác</span>
                       </th>
                     </tr>
@@ -321,9 +329,16 @@ export function ScoreSetsEditor({
                       const n = ri + 1;
                       const own = groupErrors?.rows[ri] ?? {};
                       return (
-                        <tr key={row.key} className="border-t border-line-100 align-top">
-                          <td className="px-2 py-2 font-mono text-[13px] text-ink-500">{n}</td>
-                          <td className="px-2 py-2">
+                        <tr key={row.key}>
+                          <td
+                            className={cn(
+                              bodyCell,
+                              "align-top font-mono text-[length:var(--text-xs)] text-ink-500",
+                            )}
+                          >
+                            {n}
+                          </td>
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               aria-label={`Mã thành phần ${gi + 1}.${n}`}
                               value={row.code}
@@ -332,7 +347,7 @@ export function ScoreSetsEditor({
                             />
                             <FieldError errors={[own.key ? { message: own.key } : undefined]} />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               aria-label={`Tên thành phần ${gi + 1}.${n}`}
                               value={row.label}
@@ -341,7 +356,7 @@ export function ScoreSetsEditor({
                             />
                             <FieldError errors={[own.label ? { message: own.label } : undefined]} />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               type="number"
                               min={0}
@@ -353,7 +368,7 @@ export function ScoreSetsEditor({
                             />
                             <FieldError errors={[own.max ? { message: own.max } : undefined]} />
                           </td>
-                          <td className="px-2 py-2">
+                          <td className={cn(bodyCell, "align-top")}>
                             <Input
                               type="number"
                               min={0}
@@ -369,7 +384,7 @@ export function ScoreSetsEditor({
                               errors={[own.weight ? { message: own.weight } : undefined]}
                             />
                           </td>
-                          <td className="whitespace-nowrap px-2 py-2 text-right">
+                          <td className={cn(bodyCell, "align-top whitespace-nowrap text-right")}>
                             <HvButton
                               type="button"
                               size="sm"
@@ -389,7 +404,8 @@ export function ScoreSetsEditor({
             )}
             <div>
               <HvButton type="button" size="sm" variant="secondary" onClick={() => addRow(gi)}>
-                + Thêm điểm thành phần
+                <PlusIcon aria-hidden="true" className="size-4" />
+                Thêm điểm thành phần
               </HvButton>
             </div>
           </HvCard>
@@ -397,7 +413,8 @@ export function ScoreSetsEditor({
       })}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <HvButton type="button" size="sm" variant="secondary" onClick={addGroup}>
-          + Thêm bộ điểm
+          <PlusIcon aria-hidden="true" className="size-4" />
+          Thêm bộ điểm
         </HvButton>
         <div className="flex items-center gap-2">
           <FieldError errors={[general ? { message: general } : undefined]} />
@@ -415,32 +432,41 @@ export function ScoreSetsReadOnly({ groups }: { groups: ScoreSetGroup[] }) {
   return (
     <section aria-label="Cơ cấu điểm" className="flex flex-col gap-3">
       {groups.length === 0 ? (
-        <p className="text-[14px] text-ink-500">Chưa có bộ điểm nào.</p>
+        <HvStateBlock state="empty" compact title="Chưa có bộ điểm nào." />
       ) : (
         groups.map((group) => (
           <HvCard key={group.key} variant="flat" className="flex flex-col gap-2">
-            <h3 className="font-display text-[15px] font-extrabold text-ink-900">{group.title}</h3>
+            <h3 className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900">
+              {group.title}
+            </h3>
             {group.components.length === 0 ? (
-              <p className="text-[14px] text-ink-500">Chưa có thành phần nào.</p>
+              <HvStateBlock state="empty" compact title="Chưa có thành phần nào." />
             ) : (
-              <table className="w-full border-collapse text-[14px]">
+              <table className="w-full border-collapse text-[length:var(--text-body-sm)]">
                 <thead>
                   <tr>
-                    <th className={headCellClassName}>Mã</th>
-                    <th className={headCellClassName}>Tên</th>
-                    <th className={cn(headCellClassName, "text-right")}>Điểm tối đa</th>
-                    <th className={cn(headCellClassName, "text-right")}>Trọng số</th>
+                    <th className={headCell}>Mã</th>
+                    <th className={headCell}>Tên</th>
+                    <th className={cn(headCell, "text-right")}>Điểm tối đa</th>
+                    <th className={cn(headCell, "text-right")}>Trọng số</th>
                   </tr>
                 </thead>
                 <tbody>
                   {group.components.map((component) => (
-                    <tr key={component.key} className="border-t border-line-100">
-                      <td className="px-2 py-2 font-mono text-[13px] text-ink-700">
+                    <tr key={component.key}>
+                      <td
+                        className={cn(
+                          bodyCell,
+                          "font-mono text-[length:var(--text-xs)] text-ink-700",
+                        )}
+                      >
                         {component.key}
                       </td>
-                      <td className="px-2 py-2 font-bold text-ink-900">{component.label}</td>
-                      <td className="px-2 py-2 text-right text-ink-700">{component.max}</td>
-                      <td className="px-2 py-2 text-right text-ink-700">{component.weight}</td>
+                      <td className={cn(bodyCell, "font-bold text-ink-900")}>{component.label}</td>
+                      <td className={cn(bodyCell, "text-right text-ink-700")}>{component.max}</td>
+                      <td className={cn(bodyCell, "text-right text-ink-700")}>
+                        {component.weight}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

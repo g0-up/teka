@@ -1,4 +1,3 @@
-import { ArrowLeftIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -8,14 +7,16 @@ import {
   HvButton,
   HvConfirmDialog,
   HvModal,
+  HvPageHeader,
   HvSegmented,
   HvStateBlock,
+  HvTabPanel,
   hvToast,
   type HvSegmentedOption,
 } from "@/components/hv";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 
 import { ExerciseGroupsTab } from "../components/exercise-groups-tab";
@@ -39,10 +40,6 @@ import {
 } from "../hooks/use-library";
 import { defaultVersion, versionStatusVariant } from "../lib/library-labels";
 import type { ProgramTemplate, TemplateVersion } from "../schemas/library-schemas";
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 const TAB_VALUES = [
   "lessons",
@@ -95,15 +92,30 @@ export function TemplateDetailPage() {
         description={
           notFound
             ? "Chương trình có thể đã bị xoá hoặc đường dẫn không đúng."
-            : "Thử tải lại trang."
+            : "Kiểm tra kết nối rồi thử lại."
         }
         action={
-          <Link
-            to="/library"
-            className="font-display text-[13px] font-bold text-mint-600 hover:underline"
-          >
-            Về kho học liệu
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {notFound ? null : (
+              <HvButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (template.isError) void template.refetch();
+                  if (versions.isError) void versions.refetch();
+                }}
+              >
+                Thử lại
+              </HvButton>
+            )}
+            <Link
+              to="/library"
+              className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
+            >
+              Về kho học liệu
+            </Link>
+          </div>
         }
       />
     );
@@ -159,39 +171,36 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <Link
-          to="/library"
-          className="inline-flex items-center gap-1 self-start font-display text-[13px] font-bold text-ink-500 hover:text-mint-600"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          Kho học liệu
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+      <HvPageHeader
+        level="detail"
+        back={{ to: "/library", label: "Quay lại kho học liệu" }}
+        title={template.name}
+        meta={
+          selected ? (
+            <HvBadge variant={versionStatusVariant[selected.status]}>
+              v{selected.version_no}
+            </HvBadge>
+          ) : undefined
+        }
+        description={
+          <>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-[26px] font-extrabold text-ink-900">
-                {template.name}
-              </h1>
-              {selected ? (
-                <HvBadge variant={versionStatusVariant[selected.status]}>
-                  v{selected.version_no}
-                </HvBadge>
-              ) : null}
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-ink-500">
-              <span className="font-mono text-[13px]">Mã: {template.code}</span>
+              <span className="font-mono text-[length:var(--text-xs)]">Mã: {template.code}</span>
               {[template.subject, template.level].filter(Boolean).join(" · ") ? (
                 <span>{[template.subject, template.level].filter(Boolean).join(" · ")}</span>
               ) : null}
             </div>
             {template.description ? (
-              <p className="mt-2 max-w-[640px] text-[14px] text-ink-700">{template.description}</p>
+              <p className="mt-2 max-w-[640px] text-[length:var(--text-body-sm)] text-ink-700">
+                {template.description}
+              </p>
             ) : null}
-          </div>
-          {canEdit ? (
-            <div className="flex flex-wrap gap-2">
-              <HvButton size="sm" variant="secondary" onClick={() => setEditing(true)}>
+          </>
+        }
+        actions={
+          canEdit ? (
+            <>
+              <HvButton size="sm" variant="ghost" onClick={() => setEditing(true)}>
                 Sửa
               </HvButton>
               <HvButton
@@ -207,10 +216,10 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
               >
                 Xoá chương trình
               </HvButton>
-            </div>
-          ) : null}
-        </div>
-      </div>
+            </>
+          ) : undefined
+        }
+      />
 
       <VersionChips
         versions={versions}
@@ -246,12 +255,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             onValueChange={selectTab}
           />
 
-          <div
-            role="tabpanel"
-            id={`${TAB_ID_BASE}-panel-${tab}`}
-            aria-labelledby={`${TAB_ID_BASE}-tab-${tab}`}
-            className="flex flex-col gap-4"
-          >
+          <HvTabPanel idBase={TAB_ID_BASE} value={tab} className="flex flex-col gap-4">
             {tab === "lessons" ? (
               <LessonsTab version={selected} templateId={template.id} authoring={authoring} />
             ) : null}
@@ -279,7 +283,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                 onSelect={selectVersion}
               />
             ) : null}
-          </div>
+          </HvTabPanel>
         </>
       ) : null}
 
@@ -290,7 +294,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             template={template}
             open={editing}
             onOpenChange={setEditing}
-            onSaved={() => hvToast("Đã lưu chương trình mẫu")}
+            onSaved={() => hvToast("Đã lưu thay đổi")}
           />
           <HvConfirmDialog
             open={deleting}
@@ -307,7 +311,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                   void navigate("/library");
                 },
                 onError: (error) =>
-                  hvToast(apiMessage(error, "Không xoá được chương trình."), {
+                  hvToast(apiErrorMessage(error, "Không xoá được chương trình."), {
                     variant: "danger",
                   }),
               })
@@ -321,7 +325,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
             footer={
               <>
                 <HvButton type="button" variant="ghost" onClick={() => setDrafting(false)}>
-                  Hủy
+                  Huỷ
                 </HvButton>
                 <HvButton
                   type="button"
@@ -335,7 +339,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                         selectVersion(version.version_no);
                       },
                       onError: (error) =>
-                        hvToast(apiMessage(error, "Không tạo được bản nháp."), {
+                        hvToast(apiErrorMessage(error, "Không tạo được bản nháp."), {
                           variant: "danger",
                         }),
                     })
@@ -379,7 +383,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                 },
                 onError: (error) => {
                   setPublishing(false);
-                  hvToast(apiMessage(error, "Không kích hoạt được phiên bản."), {
+                  hvToast(apiErrorMessage(error, "Không kích hoạt được phiên bản."), {
                     variant: "danger",
                   });
                 },
@@ -406,7 +410,9 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
                 },
                 onError: (error) => {
                   setArchiving(false);
-                  hvToast(apiMessage(error, "Không ngừng được phiên bản."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không ngừng được phiên bản."), {
+                    variant: "danger",
+                  });
                 },
               })
             }
@@ -436,11 +442,7 @@ function ScoresPanel({ version, templateId, authoring }: VersionScopedPanelProps
       <HvStateBlock
         state="error"
         title="Không tải được cơ cấu điểm"
-        action={
-          <HvButton size="sm" variant="ghost" onClick={() => void detail.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void detail.refetch()}
       />
     );
   }
@@ -478,11 +480,7 @@ function LogsPanel({ version, templateId, authoring }: VersionScopedPanelProps) 
       <HvStateBlock
         state="error"
         title="Không tải được trường nhật ký"
-        action={
-          <HvButton size="sm" variant="ghost" onClick={() => void detail.refetch()}>
-            Thử lại
-          </HvButton>
-        }
+        onRetry={() => void detail.refetch()}
       />
     );
   }

@@ -50,7 +50,7 @@ function EditorSkeleton() {
     <div
       aria-busy
       aria-label="Đang tải trình soạn thảo"
-      className="min-h-[164px] animate-pulse rounded-[14px] border-2 border-line-200 bg-cream-100"
+      className="min-h-[164px] animate-pulse rounded-[var(--radius-control)] border-2 border-line-200 bg-cream-100"
     />
   );
 }
@@ -183,10 +183,13 @@ function ConfirmPanel({
         tone === "danger" ? "border-coral-300" : "border-line-200",
       )}
     >
-      <b id={titleId} className="font-display text-[16px] font-extrabold text-ink-900">
+      <b
+        id={titleId}
+        className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900"
+      >
         {title}
       </b>
-      <p id={descriptionId} className="text-[13.5px] text-ink-500">
+      <p id={descriptionId} className="text-[length:var(--text-xs)] text-ink-500">
         {description}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
@@ -301,7 +304,7 @@ export function TaskFormModal({
             dueOn: values.due_on === "" ? null : values.due_on,
           });
           onAnnounce(`Đã tạo công việc ${values.title}.`);
-          hvToast("Đã lưu công việc", { variant: "success" });
+          hvToast("Đã tạo công việc", { variant: "success" });
           onOpenChange(false);
           return;
         }
@@ -339,7 +342,7 @@ export function TaskFormModal({
           dueOn: values.due_on === "" ? null : values.due_on,
         });
         onAnnounce(`Đã cập nhật công việc ${values.title}.`);
-        hvToast("Đã lưu công việc", { variant: "success" });
+        hvToast("Đã lưu thay đổi", { variant: "success" });
 
         if (columnChanged) {
           try {
@@ -432,7 +435,7 @@ export function TaskFormModal({
           <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-[9px] py-0.5 font-display text-[12px] font-extrabold",
+                "inline-flex items-center gap-1 rounded-full px-[9px] py-0.5 font-display text-[length:var(--text-2xs)] font-extrabold",
                 currentColumn?.isDone ? "bg-mint-50 text-mint-600" : "bg-sky-50 text-sky-500",
               )}
             >
@@ -451,7 +454,7 @@ export function TaskFormModal({
         <div
           // The inline confirm panel covers this footer without a portal, so
           // it stays tabbable unless the covered controls are taken out of the
-          // tab order — otherwise Tab from the panel lands on "Lưu".
+          // tab order — otherwise Tab from the panel lands on the save button.
           inert={confirm !== null || undefined}
           className="-mx-6 -mb-6 flex flex-1 items-center gap-2.5 border-t-[1.5px] border-line-100 pb-4 pl-3 pr-4 pt-3"
         >
@@ -471,7 +474,7 @@ export function TaskFormModal({
                 <button
                   type="button"
                   onClick={() => openConfirm("delete")}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-md)] px-3 font-display text-[14px] font-bold text-coral-600 hover:bg-coral-100 focus-visible:outline-none focus-visible:ring-4"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-md)] px-3 font-display text-[length:var(--text-body-sm)] font-bold text-coral-600 hover:bg-coral-100 focus-visible:outline-none focus-visible:ring-4"
                 >
                   <Trash2Icon aria-hidden className="size-4" />
                   Xoá
@@ -479,7 +482,7 @@ export function TaskFormModal({
               ) : null}
               <span aria-hidden className="flex-1" />
               {form.formState.isDirty ? (
-                <span className="rounded-full bg-sun-100 px-2.5 py-1 font-body text-[12.5px] font-bold text-sun-600">
+                <span className="rounded-full bg-sun-100 px-2.5 py-1 font-body text-[length:var(--text-2xs)] font-bold text-sun-600">
                   Chưa lưu
                 </span>
               ) : null}
@@ -492,7 +495,7 @@ export function TaskFormModal({
                 onClick={() => void onSubmit()}
                 disabled={saveDisabled}
               >
-                {isSaving ? "Đang lưu…" : "Lưu"}
+                {isSaving ? "Đang lưu…" : mode === "edit" ? "Lưu thay đổi" : "Lưu"}
               </HvButton>
             </>
           )}
@@ -509,14 +512,14 @@ export function TaskFormModal({
         className="flex flex-col gap-[18px]"
       >
         {readOnly ? (
-          <p className="rounded-[12px] bg-cream-100 p-2.5 text-[12.5px] text-ink-500">
+          <p className="rounded-[var(--radius-sm)] bg-cream-100 p-2.5 text-[length:var(--text-2xs)] text-ink-500">
             {canEdit ? "Bạn chỉ có thể đổi cột của việc này." : "Bạn chỉ có thể xem việc này."}
           </p>
         ) : null}
         <Field data-invalid={Boolean(errors.title)}>
           <div className="flex items-baseline gap-1">
             <FieldLabel htmlFor="task-title">Tiêu đề</FieldLabel>
-            <span aria-hidden className="text-coral-500">
+            <span aria-hidden className="text-coral-600">
               *
             </span>
           </div>
@@ -547,7 +550,7 @@ export function TaskFormModal({
             <RichTextView
               html={task.description}
               emptyText="Không có mô tả"
-              className="rounded-[14px] bg-cream-100 px-3 py-2.5"
+              className="rounded-[var(--radius-sm)] bg-cream-100 px-3 py-2.5"
             />
           ) : (
             <Controller
@@ -612,7 +615,7 @@ export function TaskFormModal({
                   form.setValue("due_on", option.value, { shouldDirty: true, shouldValidate: true })
                 }
                 className={cn(
-                  "min-h-8 rounded-full border-[1.5px] border-line-200 bg-white px-2.5 font-body text-[12.5px] font-bold text-ink-500",
+                  "min-h-8 rounded-full border-[1.5px] border-line-200 bg-white px-2.5 font-body text-[length:var(--text-2xs)] font-bold text-ink-500",
                   "hover:border-mint-300 hover:bg-mint-50 hover:text-mint-700",
                   "focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-50",
                 )}
@@ -640,8 +643,8 @@ export function TaskFormModal({
                   disabled={readOnly}
                   onClick={() => form.setValue("priority", option, { shouldDirty: true })}
                   className={cn(
-                    "flex min-h-11 items-center justify-center gap-[7px] whitespace-nowrap rounded-[14px] border-2 border-line-200 bg-white px-2",
-                    "font-display text-[14px] font-bold text-ink-500 hover:border-line-300 hover:bg-cream-50",
+                    "flex min-h-11 items-center justify-center gap-[7px] whitespace-nowrap rounded-[var(--radius-sm)] border-2 border-line-200 bg-white px-2",
+                    "font-display text-[length:var(--text-body-sm)] font-bold text-ink-500 hover:border-line-300 hover:bg-cream-50",
                     "focus-visible:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-50",
                     checked && PRIORITY_TILE[option].checked,
                   )}

@@ -71,7 +71,7 @@ describe("TaskFormModal description", () => {
     await user.keyboard("{Control>}a{/Control}Đề mới");
     await user.keyboard("{Control>}a{/Control}");
     await user.click(within(dialog).getByRole("button", { name: "Đậm" }));
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(taskWriteRequests.at(-1)?.description).toBe("<p><strong>Đề mới</strong></p>");
@@ -90,7 +90,7 @@ describe("TaskFormModal description", () => {
 
     await user.click(textbox);
     await user.keyboard("{Control>}a{/Control}{Backspace}");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(taskWriteRequests.at(-1)?.description).toBe("");
@@ -104,7 +104,7 @@ describe("TaskFormModal description", () => {
     const { dialog } = await openTask(user, "Soạn đề kiểm tra giữa kỳ");
     expect(within(dialog).getByText(/\/2000$/)).toHaveTextContent("2001/2000");
 
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     const error = await within(dialog).findByText("Mô tả tối đa 2000 ký tự");
     expect(error).toHaveAttribute("id", "task-description-error");
@@ -165,15 +165,17 @@ describe("TaskFormModal footer, context row and delete flow", () => {
     expect(eyebrow).toHaveTextContent(/^Cần làm\s*Cô Lan tạo 10\/09\/2026$/);
   });
 
-  it("orders the footer as Xoá, Huỷ, Lưu", async () => {
+  it("orders the footer as Xoá, Huỷ, Lưu thay đổi", async () => {
     const user = userEvent.setup();
     const { dialog } = await openTask(user, "Soạn đề kiểm tra giữa kỳ");
 
     const footerLabels = within(dialog)
       .getAllByRole("button")
       .map((button) => button.textContent)
-      .filter((label): label is string => label === "Xoá" || label === "Huỷ" || label === "Lưu");
-    expect(footerLabels).toEqual(["Xoá", "Huỷ", "Lưu"]);
+      .filter(
+        (label): label is string => label === "Xoá" || label === "Huỷ" || label === "Lưu thay đổi",
+      );
+    expect(footerLabels).toEqual(["Xoá", "Huỷ", "Lưu thay đổi"]);
   });
 
   it("hides Xoá for a caller without tasks.delete", async () => {
@@ -204,7 +206,7 @@ describe("TaskFormModal footer, context row and delete flow", () => {
   it("takes the form and footer out of the tab order while a confirm panel covers them", async () => {
     const user = userEvent.setup();
     const { dialog } = await openTask(user, "Soạn đề kiểm tra giữa kỳ");
-    const save = within(dialog).getByRole("button", { name: "Lưu" });
+    const save = within(dialog).getByRole("button", { name: "Lưu thay đổi" });
     const title = within(dialog).getByLabelText("Tiêu đề");
     expect(save.closest("[inert]")).toBeNull();
     expect(title.closest("[inert]")).toBeNull();
@@ -260,7 +262,7 @@ describe("TaskFormModal footer, context row and delete flow", () => {
 
     await user.click(within(dialog).getByLabelText("Cột"));
     await user.click(await screen.findByRole("option", { name: "Hoàn thành" }));
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(
@@ -345,7 +347,7 @@ describe("TaskFormModal read-only branches", () => {
     expect(within(dialog).getByText("Bạn chỉ có thể đổi cột của việc này.")).toBeInTheDocument();
     const columnTrigger = within(dialog).getByLabelText("Cột");
     expect(columnTrigger).not.toBeDisabled();
-    const saveButton = within(dialog).getByRole("button", { name: "Lưu" });
+    const saveButton = within(dialog).getByRole("button", { name: "Lưu thay đổi" });
     expect(saveButton).toBeDisabled();
     expect(within(dialog).queryByRole("button", { name: "Xoá" })).not.toBeInTheDocument();
 
@@ -374,7 +376,7 @@ describe("TaskFormModal read-only branches", () => {
     expect(within(dialog).getByLabelText("Cột")).toBeDisabled();
     expect(within(dialog).getByText("Bạn chỉ có thể xem việc này.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Đóng" })).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Lưu" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Lưu thay đổi" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Huỷ" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Xoá" })).not.toBeInTheDocument();
   });

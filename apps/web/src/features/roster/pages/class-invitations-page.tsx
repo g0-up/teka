@@ -4,14 +4,17 @@ import { Link } from "react-router";
 import {
   HvBadge,
   HvButton,
+  HvCard,
   HvChip,
   HvConfirmDialog,
+  HvPageHeader,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -33,27 +36,8 @@ import {
 } from "../lib/class-invitation-labels";
 import type { ClassInvitation } from "../schemas/roster-schemas";
 
-// Same grid as the class table: the prototype's 8px gap as cell padding, 18px row inset.
-const headCellClassName =
-  "whitespace-nowrap bg-cream-200 px-1 py-[10px] text-[11.5px] font-extrabold uppercase tracking-[0.4px] text-ink-500 first:pl-[18px] last:pr-[18px]";
-const cellClassName =
-  "border-t border-line-100 px-1 py-[11px] align-middle first:pl-[18px] last:pr-[18px]";
-const actionClassName =
-  "rounded-[10px] px-2.5 py-[5px] text-[12px] font-extrabold disabled:cursor-not-allowed disabled:opacity-50";
-const primaryActionClassName = cn(actionClassName, "bg-mint-50 text-mint-600 hover:bg-mint-100");
-const outlineActionClassName = cn(actionClassName, "border-[1.5px] border-line-200");
-const neutralActionClassName = cn(
-  outlineActionClassName,
-  "text-ink-500 hover:border-sky-300 hover:text-sky-500",
-);
-const dangerActionClassName = cn(
-  outlineActionClassName,
-  "text-coral-600 hover:border-coral-300 hover:bg-coral-100",
-);
-
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
 
 /**
  * `/class-invitations` — one list for both roles. The API already narrows a
@@ -85,18 +69,16 @@ export function ClassInvitationsPage() {
   ) {
     mutation.mutate(invitation.id, {
       onSuccess: () => hvToast(success),
-      onError: (error) => hvToast(apiMessage(error, failure), { variant: "danger" }),
+      onError: (error) => hvToast(apiErrorMessage(error, failure), { variant: "danger" }),
     });
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="font-display text-[26px] font-extrabold text-ink-900">Lời mời nhận lớp</h1>
-        <p className="mt-1 text-[14px] text-ink-500">
-          Giáo viên được mời vào lớp phải xác nhận trước khi xuất hiện trong Đội ngũ giảng dạy.
-        </p>
-      </div>
+      <HvPageHeader
+        title="Lời mời nhận lớp"
+        description="Giáo viên được mời vào lớp phải xác nhận trước khi xuất hiện trong Đội ngũ giảng dạy."
+      />
 
       <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
         {invitationViews.map((item) => (
@@ -121,169 +103,164 @@ export function ClassInvitationsPage() {
         <HvStateBlock
           state="error"
           title="Không tải được lời mời"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : rows.length === 0 ? (
         <HvStateBlock state="empty" title="Không có lời mời nào." />
       ) : (
-        <HvTableScroll
-          aria-label="Bảng lời mời vào lớp"
-          className="rounded-[20px] bg-white shadow-soft-md"
-        >
-          <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-[13.5px]">
-            <colgroup>
-              <col className="w-[62px]" />
-              <col className="w-[30%]" />
-              <col className="w-[21%]" />
-              <col className="w-[15%]" />
-              <col className="w-[15%]" />
-              <col className="w-[238px]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th className={headCellClassName}>STT</th>
-                <th className={headCellClassName}>Lớp học</th>
-                <th className={headCellClassName}>Giáo viên</th>
-                <th className={headCellClassName}>Gửi lúc</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((item, index) => {
-                const busy = busyId === item.id;
-                const open = item.status === "pending" || item.status === "accepted";
-                return (
-                  <tr key={item.id} className="transition-colors hover:bg-cream-100">
-                    <td className={cn(cellClassName, "font-extrabold text-ink-500")}>
-                      {index + 1}
-                    </td>
-                    <td className={cellClassName}>
-                      {isOwner || item.status === "assigned" ? (
-                        <Link
-                          to={`/classes/${item.class_id}`}
-                          className="font-extrabold text-ink-900 hover:text-sky-500"
-                        >
-                          {item.class_name}
-                        </Link>
-                      ) : (
-                        // The class detail is own-rows for members: until the
-                        // stint exists the invitee has nothing to open there.
-                        <span className="font-extrabold text-ink-900">{item.class_name}</span>
-                      )}
-                      <div className="truncate text-[12px] text-ink-500">
-                        {item.course_name ?? "Chưa gắn khóa"}
-                      </div>
-                      {item.message ? (
-                        <div className="mt-0.5 text-[12px] italic text-ink-500">
-                          “{item.message}”
+        <HvCard padding="none">
+          <HvTableScroll aria-label="Bảng lời mời vào lớp">
+            <table className="w-full min-w-[820px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
+              <colgroup>
+                <col className="w-[62px]" />
+                <col className="w-[30%]" />
+                <col className="w-[21%]" />
+                <col className="w-[15%]" />
+                <col className="w-[15%]" />
+                <col className="w-[238px]" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className={headCell}>STT</th>
+                  <th className={headCell}>Lớp học</th>
+                  <th className={headCell}>Giáo viên</th>
+                  <th className={headCell}>Gửi lúc</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((item, index) => {
+                  const busy = busyId === item.id;
+                  const open = item.status === "pending" || item.status === "accepted";
+                  return (
+                    <tr key={item.id} className="transition-colors hover:bg-cream-100">
+                      <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                      <td className={bodyCell}>
+                        {isOwner || item.status === "assigned" ? (
+                          <Link
+                            to={`/classes/${item.class_id}`}
+                            className="font-extrabold text-ink-900 hover:text-sky-500"
+                          >
+                            {item.class_name}
+                          </Link>
+                        ) : (
+                          // The class detail is own-rows for members: until the
+                          // stint exists the invitee has nothing to open there.
+                          <span className="font-extrabold text-ink-900">{item.class_name}</span>
+                        )}
+                        <div className="truncate text-[length:var(--text-2xs)] text-ink-500">
+                          {item.course_name ?? "Chưa gắn khóa"}
                         </div>
-                      ) : null}
-                    </td>
-                    <td className={cellClassName}>
-                      <div className="font-bold text-ink-900">{item.teacher_name}</div>
-                      <div className="text-[12px] text-ink-500">{item.role_label}</div>
-                    </td>
-                    <td className={cn(cellClassName, "text-ink-500")}>
-                      {formatDateTime(item.sent_at)}
-                      {item.reminded_at ? (
-                        <span className="block text-[12px] text-ink-500">
-                          Nhắc lại {formatDateTime(item.reminded_at)}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className={cellClassName}>
-                      <HvBadge variant={invitationStatusVariant[item.status]} size="sm">
-                        {invitationStatusLabel[item.status]}
-                      </HvBadge>
-                    </td>
-                    <td className={cellClassName}>
-                      <div className="flex flex-wrap justify-end gap-1">
-                        {isOwner && open ? (
-                          <>
-                            <button
-                              type="button"
-                              className={primaryActionClassName}
-                              disabled={busy}
-                              onClick={() => setConfirming(item)}
-                            >
-                              {item.role_key === "giao_vien" ? "GV nhận lớp" : "Phân công"}
-                            </button>
-                            {item.status === "pending" ? (
-                              <button
-                                type="button"
-                                className={neutralActionClassName}
+                        {item.message ? (
+                          <div className="mt-0.5 text-[length:var(--text-2xs)] italic text-ink-500">
+                            “{item.message}”
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className={bodyCell}>
+                        <div className="font-bold text-ink-900">{item.teacher_name}</div>
+                        <div className="text-[length:var(--text-2xs)] text-ink-500">
+                          {item.role_label}
+                        </div>
+                      </td>
+                      <td className={cn(bodyCell, "text-ink-500")}>
+                        {formatDateTime(item.sent_at)}
+                        {item.reminded_at ? (
+                          <span className="block text-[length:var(--text-2xs)] text-ink-500">
+                            Nhắc lại {formatDateTime(item.reminded_at)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className={bodyCell}>
+                        <HvBadge variant={invitationStatusVariant[item.status]} size="sm">
+                          {invitationStatusLabel[item.status]}
+                        </HvBadge>
+                      </td>
+                      <td className={bodyCell}>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {isOwner && open ? (
+                            <>
+                              <HvButton
+                                variant="outline"
+                                size="xs"
+                                disabled={busy}
+                                onClick={() => setConfirming(item)}
+                              >
+                                {item.role_key === "giao_vien" ? "GV nhận lớp" : "Phân công"}
+                              </HvButton>
+                              {item.status === "pending" ? (
+                                <HvButton
+                                  variant="outline"
+                                  size="xs"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    run(
+                                      remind,
+                                      item,
+                                      `Đã nhắc lại ${item.teacher_name}`,
+                                      "Không nhắc lại được.",
+                                    )
+                                  }
+                                >
+                                  Nhắc lại
+                                </HvButton>
+                              ) : null}
+                              <HvButton
+                                variant="danger-outline"
+                                size="xs"
+                                disabled={busy}
+                                onClick={() => setCancelling(item)}
+                              >
+                                Huỷ
+                              </HvButton>
+                            </>
+                          ) : null}
+                          {!isOwner && item.status === "pending" ? (
+                            <>
+                              <HvButton
+                                variant="outline"
+                                size="xs"
                                 disabled={busy}
                                 onClick={() =>
                                   run(
-                                    remind,
+                                    accept,
                                     item,
-                                    `Đã nhắc lại ${item.teacher_name}`,
-                                    "Không nhắc lại được.",
+                                    `Đã nhận lời mời lớp ${item.class_name}`,
+                                    "Không nhận được lời mời.",
                                   )
                                 }
                               >
-                                Nhắc lại
-                              </button>
-                            ) : null}
-                            <button
-                              type="button"
-                              className={dangerActionClassName}
-                              disabled={busy}
-                              onClick={() => setCancelling(item)}
-                            >
-                              Hủy
-                            </button>
-                          </>
-                        ) : null}
-                        {!isOwner && item.status === "pending" ? (
-                          <>
-                            <button
-                              type="button"
-                              className={primaryActionClassName}
-                              disabled={busy}
-                              onClick={() =>
-                                run(
-                                  accept,
-                                  item,
-                                  `Đã nhận lời mời lớp ${item.class_name}`,
-                                  "Không nhận được lời mời.",
-                                )
-                              }
-                            >
-                              Chấp nhận
-                            </button>
-                            <button
-                              type="button"
-                              className={dangerActionClassName}
-                              disabled={busy}
-                              onClick={() =>
-                                run(
-                                  decline,
-                                  item,
-                                  `Đã từ chối lời mời lớp ${item.class_name}`,
-                                  "Không từ chối được.",
-                                )
-                              }
-                            >
-                              Từ chối
-                            </button>
-                          </>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </HvTableScroll>
+                                Chấp nhận
+                              </HvButton>
+                              <HvButton
+                                variant="danger-outline"
+                                size="xs"
+                                disabled={busy}
+                                onClick={() =>
+                                  run(
+                                    decline,
+                                    item,
+                                    `Đã từ chối lời mời lớp ${item.class_name}`,
+                                    "Không từ chối được.",
+                                  )
+                                }
+                              >
+                                Từ chối
+                              </HvButton>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
 
       <HvConfirmDialog
@@ -291,9 +268,9 @@ export function ClassInvitationsPage() {
         onOpenChange={(open) => {
           if (!open) setCancelling(null);
         }}
-        title={cancelling ? `Hủy lời mời của ${cancelling.teacher_name}?` : "Hủy lời mời?"}
+        title={cancelling ? `Huỷ lời mời của ${cancelling.teacher_name}?` : "Huỷ lời mời?"}
         description="Người được mời sẽ không còn thấy lời mời này. Bạn có thể gửi lại sau."
-        confirmLabel="Hủy lời mời"
+        confirmLabel="Huỷ lời mời"
         cancelLabel="Giữ lại"
         tone="danger"
         pending={cancel.isPending}
@@ -301,11 +278,11 @@ export function ClassInvitationsPage() {
           if (!cancelling) return;
           cancel.mutate(cancelling.id, {
             onSuccess: () => {
-              hvToast(`Đã hủy lời mời của ${cancelling.teacher_name}`);
+              hvToast(`Đã huỷ lời mời của ${cancelling.teacher_name}`);
               setCancelling(null);
             },
             onError: (error) =>
-              hvToast(apiMessage(error, "Không hủy được lời mời."), { variant: "danger" }),
+              hvToast(apiErrorMessage(error, "Không huỷ được lời mời."), { variant: "danger" }),
           });
         }}
       />

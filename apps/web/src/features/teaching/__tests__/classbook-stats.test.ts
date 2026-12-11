@@ -17,7 +17,6 @@ import {
   scoredStudentCount,
   sessionGross,
   sessionWorkStatus,
-  shiftMonth,
   type SessionDerived,
 } from "../lib/classbook-stats";
 
@@ -289,13 +288,6 @@ describe("month window", () => {
     expect(parseMonthParam("2026-13", "2026-08-20")).toBe("2026-08");
     expect(parseMonthParam("abc", "2026-08-20")).toBe("2026-08");
     expect(parseMonthParam("2026-8", "2026-08-20")).toBe("2026-08");
-  });
-
-  it("shifts across year boundaries", () => {
-    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
-    // Pure month arithmetic; nothing here reads the clock.
-    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
-    expect(shiftMonth("2026-08", 0)).toBe("2026-08");
   });
 });
 

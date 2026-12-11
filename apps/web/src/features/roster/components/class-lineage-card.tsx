@@ -3,11 +3,12 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 
-import { HvButton, HvSelect, hvToast } from "@/components/hv";
+import { HvButton, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { actorLabel, useAuditLogs } from "@/features/audit";
-import { ApiError } from "@/lib/api/errors";
-import { cn, formatDateTime } from "@/lib/utils";
+import { apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
+import { formatDateTime } from "@/lib/utils";
 
 import { useClassesList, useUpdateClass } from "../hooks/use-classes";
 import {
@@ -18,13 +19,7 @@ import {
 } from "../schemas/roster-schemas";
 import { SectionCard } from "./section-card";
 
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
-
-const UPDATED_TOAST = "Đã cập nhật lớp";
+const UPDATED_TOAST = "Đã lưu thay đổi";
 const NO_PARENT = "";
 
 interface ClassLineageCardProps {
@@ -67,9 +62,9 @@ export function ClassLineageCard({ klass, canWrite, canReadAudit }: ClassLineage
       ) : (
         <div className="flex flex-col gap-3">
           {klass.parent_class_id === null ? (
-            <p className="text-[13px] text-ink-500">Lớp không tách từ lớp nào.</p>
+            <p className="text-[length:var(--text-xs)] text-ink-500">Lớp không tách từ lớp nào.</p>
           ) : (
-            <p className="text-[14px] text-ink-900">
+            <p className="text-[length:var(--text-body-sm)] text-ink-900">
               {parent ? (
                 <ClassLink klass={parent} />
               ) : (
@@ -80,12 +75,16 @@ export function ClassLineageCard({ klass, canWrite, canReadAudit }: ClassLineage
             </p>
           )}
           {klass.lineage_note ? (
-            <p className="text-[14px] whitespace-pre-wrap text-ink-700">{klass.lineage_note}</p>
+            <p className="text-[length:var(--text-body-sm)] whitespace-pre-wrap text-ink-700">
+              {klass.lineage_note}
+            </p>
           ) : null}
           {children.length > 0 ? (
             <div>
-              <p className="text-[12px] font-bold tracking-[0.3px] text-ink-500">Lớp tách ra</p>
-              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[14px]">
+              <p className="text-[length:var(--text-2xs)] font-bold tracking-[0.3px] text-ink-500">
+                Lớp tách ra
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--text-body-sm)]">
                 {children.map((child) => (
                   <li key={child.id}>
                     <ClassLink klass={child} />
@@ -153,10 +152,9 @@ function LineageForm({
         onSaved();
       },
       onError: (error) => {
-        hvToast(
-          error instanceof ApiError ? error.message : "Không cập nhật được lớp. Thử lại sau.",
-          { variant: "danger" },
-        );
+        hvToast(apiErrorMessage(error, "Không cập nhật được lớp. Thử lại sau."), {
+          variant: "danger",
+        });
       },
     });
   }
@@ -195,7 +193,7 @@ function LineageForm({
           Huỷ
         </HvButton>
         <HvButton size="sm" type="submit" disabled={update.isPending}>
-          Lưu
+          Lưu thay đổi
         </HvButton>
       </div>
     </form>
@@ -217,17 +215,34 @@ function ClassAuditList({ classId }: { classId: string }) {
   const items = (logs.data?.pages.flatMap((page) => page.items) ?? []).filter(isClassEditLog);
 
   if (logs.isPending) {
-    return <p className="mt-2 text-[13px] text-ink-500">Đang tải…</p>;
+    return (
+      <HvStateBlock state="loading" compact title="Đang tải lịch sử thay đổi…" className="mt-2" />
+    );
   }
   if (logs.isError) {
-    return <p className="mt-2 text-[13px] text-coral-600">Không tải được lịch sử thay đổi.</p>;
+    return (
+      <HvStateBlock
+        state="error"
+        compact
+        title="Không tải được lịch sử thay đổi"
+        className="mt-2"
+        onRetry={() => void logs.refetch()}
+      />
+    );
   }
   if (items.length === 0) {
-    return <p className="mt-2 text-[13px] text-ink-500">Chưa có thay đổi nào được ghi lại.</p>;
+    return (
+      <HvStateBlock
+        state="empty"
+        compact
+        title="Chưa có thay đổi nào được ghi lại."
+        className="mt-2"
+      />
+    );
   }
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <ul className="flex flex-col gap-1 text-[13px]">
+      <ul className="flex flex-col gap-1 text-[length:var(--text-xs)]">
         {items.map((log) => (
           <li key={log.id} className="flex flex-wrap items-center gap-x-2 text-ink-700">
             <span className="font-bold text-ink-900">{actorLabel(log)}</span>

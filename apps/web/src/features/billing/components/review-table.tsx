@@ -1,5 +1,5 @@
-import { HvButton, HvCard, HvTableScroll } from "@/components/hv";
-import { formatMoney } from "@/lib/utils";
+import { HvButton, HvCard, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { cn, formatMoney } from "@/lib/utils";
 
 import type { ReviewRow } from "../schemas/billing-schemas";
 import { PriorOutstandingAmount } from "./prior-outstanding-amount";
@@ -11,15 +11,14 @@ export interface ReviewTableProps {
 }
 
 /**
- * Prototype header band: cream-200, sticky against the card's own scroll
- * container so it stays pinned while rows scroll beneath it. The band's
- * background stands in for the border a `border-collapse` table would lose
- * under `position: sticky`.
+ * The shared header band, sticky against the card's own scroll container so
+ * it stays pinned while rows scroll beneath it. The band's background stands
+ * in for the border a `border-collapse` table would lose under
+ * `position: sticky`.
  */
-const headerClassName =
-  "sticky top-0 z-10 bg-cream-200 px-3 py-2 text-left text-[11.5px] font-extrabold uppercase tracking-[0.4px] text-ink-500";
-const cellClassName = "px-3 py-3 text-[15px] text-ink-700";
-const numericCellClassName = `${cellClassName} text-right font-display font-bold`;
+const headCell = hvTableClasses.headCell({ sticky: true });
+const textCell = cn(hvTableClasses.cell(), "text-[length:var(--text-sm)] text-ink-700");
+const numericCell = cn(textCell, "text-right font-display font-bold");
 
 /**
  * `sm+` review table: both scroll axes confined to the wrapper (capped at
@@ -34,20 +33,20 @@ const numericCellClassName = `${cellClassName} text-right font-display font-bold
  */
 export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
   return (
-    <HvCard variant="flat" padding="sm" className="overflow-hidden p-0">
+    <HvCard variant="flat" padding="none">
       <HvTableScroll aria-label="Bảng đối soát học phí" className="max-h-[64vh] overflow-auto">
         <table className="w-full min-w-[720px] border-collapse">
           <thead>
             <tr>
-              <th className={`${headerClassName} left-0 z-20`}>Học sinh</th>
-              <th className={headerClassName}>Lớp &amp; số buổi</th>
-              <th className={headerClassName}>Vắng</th>
-              <th className={headerClassName}>Đơn giá</th>
-              <th className={headerClassName}>Thành tiền</th>
-              <th className={headerClassName}>Nợ kỳ trước</th>
-              <th className={headerClassName}>Điều chỉnh</th>
-              <th className={headerClassName}>Tổng</th>
-              <th className={headerClassName} aria-hidden />
+              <th className={cn(headCell, "left-0 z-20")}>Học sinh</th>
+              <th className={headCell}>Lớp &amp; số buổi</th>
+              <th className={headCell}>Vắng</th>
+              <th className={headCell}>Đơn giá</th>
+              <th className={headCell}>Thành tiền</th>
+              <th className={headCell}>Nợ kỳ trước</th>
+              <th className={headCell}>Điều chỉnh</th>
+              <th className={headCell}>Tổng</th>
+              <th className={headCell} aria-hidden />
             </tr>
           </thead>
           <tbody>
@@ -57,54 +56,53 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
                 const first = index === 0;
                 const rowSpan = lines.length;
                 return (
-                  <tr
-                    key={`${row.student_id}-${line?.enrollment_id ?? "no-line"}`}
-                    className="border-b border-line-100 last:border-0"
-                  >
+                  <tr key={`${row.student_id}-${line?.enrollment_id ?? "no-line"}`}>
                     {first ? (
                       <td
                         rowSpan={rowSpan}
-                        className={`${cellClassName} sticky left-0 bg-white font-semibold`}
+                        className={cn(textCell, "sticky left-0 bg-white font-semibold")}
                       >
                         {row.student_name}
-                        <p className="text-[12px] font-normal text-ink-500">{row.contact_name}</p>
+                        <p className="text-[length:var(--text-2xs)] font-normal text-ink-500">
+                          {row.contact_name}
+                        </p>
                       </td>
                     ) : null}
                     {line ? (
                       <>
-                        <td className={`${cellClassName} bg-mint-50`}>
+                        <td className={cn(textCell, "bg-mint-50")}>
                           <span className="font-display font-bold text-mint-600">
                             {line.class_name}
                           </span>
-                          <span className="ml-2 text-[13px] text-ink-500">
+                          <span className="ml-2 text-[length:var(--text-xs)] text-ink-500">
                             {line.billable_count} buổi
                           </span>
                         </td>
-                        <td className={numericCellClassName}>{line.absent_count}</td>
-                        <td className={numericCellClassName}>{formatMoney(line.unit_price)}</td>
-                        <td className={numericCellClassName}>{formatMoney(line.amount)}</td>
+                        <td className={numericCell}>{line.absent_count}</td>
+                        <td className={numericCell}>{formatMoney(line.unit_price)}</td>
+                        <td className={numericCell}>{formatMoney(line.amount)}</td>
                       </>
                     ) : (
-                      <td className={cellClassName} colSpan={4}>
+                      <td className={textCell} colSpan={4}>
                         Kỳ này chưa có buổi học nào
                       </td>
                     )}
                     {first ? (
                       <>
-                        <td rowSpan={rowSpan} className={numericCellClassName}>
+                        <td rowSpan={rowSpan} className={numericCell}>
                           <PriorOutstandingAmount amount={row.prior_outstanding} />
                         </td>
                         <td
                           rowSpan={rowSpan}
-                          className={`${numericCellClassName} ${row.adjustment_total !== 0 ? "text-sun-600" : ""}`}
+                          className={cn(numericCell, row.adjustment_total !== 0 && "text-sun-600")}
                         >
                           {row.adjustment_total > 0 ? "+" : ""}
                           {formatMoney(row.adjustment_total)}
                         </td>
-                        <td rowSpan={rowSpan} className={numericCellClassName}>
+                        <td rowSpan={rowSpan} className={numericCell}>
                           {formatMoney(row.total_due)}
                         </td>
-                        <td rowSpan={rowSpan} className={cellClassName}>
+                        <td rowSpan={rowSpan} className={textCell}>
                           <HvButton
                             type="button"
                             variant="ghost"

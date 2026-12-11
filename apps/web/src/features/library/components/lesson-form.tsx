@@ -58,7 +58,7 @@ export function LessonFields({ form, idPrefix }: LessonFieldsProps) {
             />
           )}
         />
-        <p className="text-[12px] text-ink-500">
+        <p className="text-[length:var(--text-2xs)] text-ink-500">
           Buổi không lịch không xuất hiện trên thời khoá biểu; học viên tự học theo tiến độ riêng.
         </p>
         <FieldError errors={[errors.mode]} />
@@ -166,7 +166,7 @@ export function LessonDialog({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton type="submit" form={ADD_FORM_ID} disabled={mutation.isPending}>
             {mutation.isPending ? "Đang lưu…" : "Thêm"}

@@ -84,7 +84,7 @@ describe("ClassStaffSection", () => {
       "href",
       "#teacher-handoff",
     );
-    // The giao_vien row shows no "Gỡ" — only the two "+ Thêm ..." group triggers exist.
+    // The giao_vien row shows no "Gỡ" — only the two "Thêm ..." group triggers exist.
     expect(screen.queryAllByRole("button", { name: "Gỡ" })).toHaveLength(0);
   });
 
@@ -121,7 +121,7 @@ describe("ClassStaffSection", () => {
     renderSection();
 
     await screen.findByText("Thiếu Học vụ");
-    await user.click(screen.getByRole("button", { name: "+ Thêm học vụ" }));
+    await user.click(screen.getByRole("button", { name: "Thêm học vụ" }));
     await pickOption(user, screen, "Chọn học vụ", staffCandidateHocVu.full_name);
     await user.click(screen.getByRole("button", { name: "Xác nhận" }));
 
@@ -135,7 +135,7 @@ describe("ClassStaffSection", () => {
     renderSection();
 
     await screen.findByText("Thiếu Học vụ");
-    await user.click(screen.getByRole("button", { name: "+ Thêm học vụ" }));
+    await user.click(screen.getByRole("button", { name: "Thêm học vụ" }));
     await pickOption(user, screen, "Chọn học vụ", staffCandidateHocVu.full_name);
     await user.click(screen.getByRole("button", { name: "Xác nhận" }));
     await screen.findByText(staffCandidateHocVu.full_name);
@@ -157,7 +157,7 @@ describe("ClassStaffSection", () => {
     renderSection();
 
     await screen.findByText("Thiếu Học vụ");
-    await user.click(screen.getByRole("button", { name: "+ Thêm học vụ" }));
+    await user.click(screen.getByRole("button", { name: "Thêm học vụ" }));
     await pickOption(user, screen, "Chọn học vụ", staffCandidateHocVu.full_name);
     await user.click(screen.getByRole("button", { name: "Xác nhận" }));
     await screen.findByText(staffCandidateHocVu.full_name);
@@ -183,7 +183,7 @@ describe("ClassStaffSection", () => {
 
     // Soft-close hoc_vu first so there is an ended stint to reveal.
     await screen.findByText("Thiếu Học vụ");
-    await user.click(screen.getByRole("button", { name: "+ Thêm học vụ" }));
+    await user.click(screen.getByRole("button", { name: "Thêm học vụ" }));
     await pickOption(user, screen, "Chọn học vụ", staffCandidateHocVu.full_name);
     await user.click(screen.getByRole("button", { name: "Xác nhận" }));
     await screen.findByText(staffCandidateHocVu.full_name);

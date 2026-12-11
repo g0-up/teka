@@ -19,7 +19,10 @@ export function StatusCountChips({ counts }: StatusCountChipsProps) {
       ).map((status) => (
         <span
           key={status.value}
-          className={cn("rounded-full px-3 py-[5px] text-[13px] font-extrabold", status.chipClass)}
+          className={cn(
+            "rounded-full px-3 py-[5px] text-[length:var(--text-xs)] font-extrabold",
+            status.chipClass,
+          )}
         >
           {status.label} {counts[status.value]}
         </span>

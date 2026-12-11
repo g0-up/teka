@@ -17,6 +17,8 @@ export interface BankPickerModalProps<T extends { id: string }> {
   items: T[] | undefined;
   isPending: boolean;
   isError: boolean;
+  /** Re-runs the catalog query after a load error. */
+  onRetry: () => void;
   getLabel: (item: T) => string;
   renderMeta?: (item: T) => ReactNode;
   onConfirm: (items: T[]) => void;
@@ -39,6 +41,7 @@ export function BankPickerModal<T extends { id: string }>({
   items,
   isPending,
   isError,
+  onRetry,
   getLabel,
   renderMeta,
   onConfirm,
@@ -79,7 +82,7 @@ export function BankPickerModal<T extends { id: string }>({
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Hủy
+            Huỷ
           </HvButton>
           <HvButton
             type="button"
@@ -109,7 +112,7 @@ export function BankPickerModal<T extends { id: string }>({
         {isPending ? (
           <HvStateBlock state="loading" title={`Đang tải ${noun}`} compact />
         ) : isError ? (
-          <HvStateBlock state="error" title={`Không tải được ${noun}`} compact />
+          <HvStateBlock state="error" title={`Không tải được ${noun}`} compact onRetry={onRetry} />
         ) : !items || items.length === 0 ? (
           <HvStateBlock
             state="empty"
@@ -123,7 +126,7 @@ export function BankPickerModal<T extends { id: string }>({
                 key={item.id}
                 className="flex items-center gap-3 border-t border-line-100 py-2 first:border-t-0"
               >
-                <label className="flex min-w-0 flex-1 items-center gap-3 text-[14px] text-ink-900">
+                <label className="flex min-w-0 flex-1 items-center gap-3 text-[length:var(--text-body-sm)] text-ink-900">
                   <input
                     type="checkbox"
                     className="size-4 accent-mint-600"

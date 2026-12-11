@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvIcon } from "@/components/hv";
+import { HvCard, HvIcon } from "@/components/hv";
 
 import type { TemplateLesson } from "../schemas/library-schemas";
 
@@ -33,7 +33,7 @@ export function LessonsTree({ lessons, templateId }: LessonsTreeProps) {
   }
 
   return (
-    <div className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-200 bg-white p-2">
+    <HvCard variant="flat" padding="sm" className="flex flex-col gap-1">
       {[...groups.entries()].map(([unit, rows]) => {
         const isOpen = open.has(unit);
         const minutes = rows.reduce((sum, row) => sum + (row.duration_min ?? 0), 0);
@@ -46,8 +46,10 @@ export function LessonsTree({ lessons, templateId }: LessonsTreeProps) {
               className="flex items-center gap-2 rounded-[var(--radius-md)] px-2 py-2 text-left hover:bg-cream-100"
             >
               <HvIcon name={isOpen ? "chevron-down" : "chevron-right"} size={16} />
-              <span className="font-display text-[14px] font-extrabold text-ink-900">{unit}</span>
-              <span className="text-[12px] text-ink-500">
+              <span className="font-display text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
+                {unit}
+              </span>
+              <span className="text-[length:var(--text-2xs)] text-ink-500">
                 {rows.length} buổi · {minutes} phút
               </span>
             </button>
@@ -64,7 +66,7 @@ export function LessonsTree({ lessons, templateId }: LessonsTreeProps) {
                     >
                       {lesson.title}
                     </Link>
-                    <span className="text-[12px] text-ink-500">
+                    <span className="text-[length:var(--text-2xs)] text-ink-500">
                       {lesson.material_count} nội dung · {lesson.exercise_count} bài
                     </span>
                   </li>
@@ -74,6 +76,6 @@ export function LessonsTree({ lessons, templateId }: LessonsTreeProps) {
           </div>
         );
       })}
-    </div>
+    </HvCard>
   );
 }

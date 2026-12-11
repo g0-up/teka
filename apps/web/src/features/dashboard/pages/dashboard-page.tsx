@@ -1,3 +1,4 @@
+import { HvPageHeader } from "@/components/hv";
 import { useAuthStore } from "@/features/auth";
 
 import { ClassOverviewCards } from "../components/class-overview-cards";
@@ -33,12 +34,10 @@ export function DashboardPage() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="font-display text-[28px] font-extrabold text-ink-900">
-          {teacher ? `${greetingLabel(now.getHours())}, ${teacher.full_name}!` : "Chào mừng!"}
-        </h1>
-        <p className="text-[14px] text-ink-500">{todayLabel}</p>
-      </div>
+      <HvPageHeader
+        title={teacher ? `${greetingLabel(now.getHours())}, ${teacher.full_name}!` : "Chào mừng!"}
+        description={todayLabel}
+      />
       {/* Order matters: the pending-attendance alert must render right after
           the header, without scrolling, per the unattended-session warning
           requirement (PRD R2 AC 3). */}

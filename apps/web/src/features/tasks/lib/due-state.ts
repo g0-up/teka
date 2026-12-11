@@ -1,4 +1,4 @@
-import { formatDayMonth } from "@/lib/utils";
+import { formatDayMonth, localIsoDate } from "@/lib/utils";
 
 /**
  * Due-date helpers that read "today" from the caller's local calendar day
@@ -6,14 +6,6 @@ import { formatDayMonth } from "@/lib/utils";
  * (`toISOString()` is UTC and can land on the wrong day for a teacher in
  * Asia/Ho_Chi_Minh, UTC+7).
  */
-
-/** `date`'s own calendar day as `YYYY-MM-DD`, read via local getters. */
-export function localIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function addDays(date: Date, days: number): Date {
   const next = new Date(date);

@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -5,48 +6,46 @@ import { z } from "zod";
 import {
   HvBadge,
   HvButton,
-  HvChip,
+  HvCard,
   HvConfirmDialog,
+  HvPageHeader,
   HvStateBlock,
+  hvTableClasses,
   HvTableScroll,
   hvToast,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 import { PathDialog } from "../components/path-dialog";
 import { StageCoursesDialog } from "../components/stage-courses-dialog";
 import { StageDialog } from "../components/stage-dialog";
+import { StatusFilterBar, type StatusFilterOption } from "../components/status-filter-bar";
 import { useDeleteStage, usePathsList, useReorderStages } from "../hooks/use-paths";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
-import {
-  cellClassName,
-  dashedAddClassName,
-  headCellClassName,
-  mintActionClassName,
-  skyActionClassName,
-  tableCardClassName,
-} from "../lib/table-classes";
 import { pathStatusSchema, type LearningPath, type Stage } from "../schemas/paths-schemas";
+
+const headCell = hvTableClasses.headCell({ density: "compact" });
+const bodyCell = hvTableClasses.cell({ density: "compact" });
 
 type StatusFilter = "all" | z.infer<typeof pathStatusSchema>;
 
 const statusFilterSchema = z.union([z.literal("all"), pathStatusSchema]).catch("all");
 
-const filters: { value: StatusFilter; label: string }[] = [
+const filters: readonly StatusFilterOption<StatusFilter>[] = [
   { value: "all", label: "Tất cả" },
   { value: "draft", label: pathStatusLabel.draft },
   { value: "active", label: pathStatusLabel.active },
   { value: "archived", label: pathStatusLabel.archived },
 ];
 
-const stepButtonClassName =
-  "flex size-[30px] items-center justify-center rounded-[10px] border-[1.5px] border-line-200 bg-white font-extrabold text-ink-500 hover:border-mint-400 disabled:cursor-not-allowed disabled:opacity-40";
+/** Dashed pill/box for the inline add affordances of the stage list. */
+const dashedAddClassName =
+  "border-dashed border-line-300 bg-transparent font-extrabold text-mint-600 hover:border-mint-400 hover:bg-mint-50 disabled:cursor-not-allowed disabled:opacity-50";
 
-function apiMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
+/** Square icon variant of the outline row action (reorder and delete a stage). */
+const stepButtonClassName = "w-8 px-0 text-[length:var(--text-body-sm)]";
 
 /** Distinct courses across the path's stages — a course may sit in two stages. */
 function courseCount(path: LearningPath): number {
@@ -55,7 +54,7 @@ function courseCount(path: LearningPath): number {
 
 /**
  * `/paths` — the prototype's "Lộ trình học" table. Paths load once and the
- * status chips filter client-side so every chip can show its count; each
+ * status filter works client-side so every option can show its count; each
  * row expands into its stages, which are managed in place.
  */
 export function LearningPathsPage() {
@@ -89,37 +88,25 @@ export function LearningPathsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-[260px] flex-1">
-          <h1 className="font-display text-[26px] font-extrabold text-ink-900">Lộ trình học</h1>
-          <p className="mt-1 text-[14px] text-ink-500">
-            Starters → Movers → KET → PET. Một lộ trình gồm nhiều chặng, mỗi chặng chứa các khóa
-            học.
-          </p>
-        </div>
-        {canEdit ? <HvButton onClick={() => setCreating(true)}>+ Tạo lộ trình</HvButton> : null}
-      </div>
+      <HvPageHeader
+        title="Lộ trình học"
+        description="Starters → Movers → KET → PET. Một lộ trình gồm nhiều chặng, mỗi chặng chứa các khóa học."
+        actions={
+          canEdit ? (
+            <HvButton onClick={() => setCreating(true)}>
+              <PlusIcon aria-hidden="true" className="size-4" />
+              Tạo lộ trình
+            </HvButton>
+          ) : undefined
+        }
+      />
 
-      <div role="radiogroup" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
-        {filters.map((filter) => (
-          <HvChip
-            key={filter.value}
-            role="radio"
-            size="sm"
-            pressed={filter.value === status}
-            count={
-              list.data
-                ? filter.value === "all"
-                  ? all.length
-                  : all.filter((path) => path.status === filter.value).length
-                : undefined
-            }
-            onClick={() => selectStatus(filter.value)}
-          >
-            {filter.label}
-          </HvChip>
-        ))}
-      </div>
+      <StatusFilterBar
+        options={filters}
+        value={status}
+        onValueChange={selectStatus}
+        rows={list.data ? all : undefined}
+      />
 
       {!isResolved || list.isPending ? (
         <HvStateBlock state="loading" title="Đang tải lộ trình học" />
@@ -127,102 +114,100 @@ export function LearningPathsPage() {
         <HvStateBlock
           state="error"
           title="Không tải được lộ trình học"
-          action={
-            <HvButton size="sm" variant="ghost" onClick={() => void list.refetch()}>
-              Thử lại
-            </HvButton>
-          }
+          onRetry={() => void list.refetch()}
         />
       ) : rows.length === 0 ? (
         <HvStateBlock state="empty" title="Không có lộ trình nào ở trạng thái này." />
       ) : (
-        <HvTableScroll aria-label="Bảng lộ trình học" className={tableCardClassName}>
-          <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[13.5px]">
-            <colgroup>
-              <col className="w-[56px]" />
-              <col className="w-[34%]" />
-              <col className="w-[20%]" />
-              <col className="w-[13%]" />
-              <col className="w-[13%]" />
-              <col className="w-[200px]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th className={headCellClassName}>STT</th>
-                <th className={headCellClassName}>Tên lộ trình</th>
-                <th className={headCellClassName}>Trạng thái</th>
-                <th className={headCellClassName}>Số chặng</th>
-                <th className={headCellClassName}>Khóa học</th>
-                <th className={headCellClassName}>
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((path, index) => {
-                const expanded = Boolean(open[path.id]);
-                return (
-                  <Fragment key={path.id}>
-                    <tr
-                      className="cursor-pointer transition-colors hover:bg-cream-100"
-                      onClick={() => toggle(path.id)}
-                    >
-                      <td className={cn(cellClassName, "font-extrabold text-ink-500")}>
-                        {index + 1}
-                      </td>
-                      <td className={cn(cellClassName, "font-extrabold text-ink-900")}>
-                        {path.name}
-                      </td>
-                      <td className={cellClassName}>
-                        <HvBadge variant={pathStatusVariant[path.status]} size="sm">
-                          {pathStatusLabel[path.status]}
-                        </HvBadge>
-                      </td>
-                      <td className={cn(cellClassName, "font-bold")}>{path.stage_count}</td>
-                      <td className={cn(cellClassName, "font-bold")}>{courseCount(path)}</td>
-                      <td className={cellClassName}>
-                        <div className="flex justify-end gap-1">
-                          {canEdit ? (
-                            <button
-                              type="button"
-                              className={skyActionClassName}
-                              aria-label={`Sửa ${path.name}`}
+        <HvCard padding="none">
+          <HvTableScroll aria-label="Bảng lộ trình học">
+            <table className="w-full min-w-[760px] table-fixed border-collapse text-left text-[length:var(--text-xs)]">
+              <colgroup>
+                <col className="w-[56px]" />
+                <col className="w-[34%]" />
+                <col className="w-[20%]" />
+                <col className="w-[13%]" />
+                <col className="w-[13%]" />
+                <col className="w-[200px]" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className={headCell}>STT</th>
+                  <th className={headCell}>Tên lộ trình</th>
+                  <th className={headCell}>Trạng thái</th>
+                  <th className={headCell}>Số chặng</th>
+                  <th className={headCell}>Khóa học</th>
+                  <th className={headCell}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((path, index) => {
+                  const expanded = Boolean(open[path.id]);
+                  return (
+                    <Fragment key={path.id}>
+                      <tr
+                        className="cursor-pointer transition-colors hover:bg-cream-100"
+                        onClick={() => toggle(path.id)}
+                      >
+                        <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                        <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{path.name}</td>
+                        <td className={bodyCell}>
+                          <HvBadge variant={pathStatusVariant[path.status]} size="sm">
+                            {pathStatusLabel[path.status]}
+                          </HvBadge>
+                        </td>
+                        <td className={cn(bodyCell, "font-bold")}>{path.stage_count}</td>
+                        <td className={cn(bodyCell, "font-bold")}>{courseCount(path)}</td>
+                        <td className={bodyCell}>
+                          <div className="flex justify-end gap-1">
+                            {canEdit ? (
+                              <HvButton
+                                variant="outline"
+                                size="xs"
+                                aria-label={`Sửa ${path.name}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setEditing(path);
+                                }}
+                              >
+                                Sửa
+                              </HvButton>
+                            ) : null}
+                            <HvButton
+                              variant="outline"
+                              size="xs"
+                              aria-expanded={expanded}
+                              aria-label={`${expanded ? "Thu gọn" : "Quản lý chặng"} ${path.name}`}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                setEditing(path);
+                                toggle(path.id);
                               }}
                             >
-                              Sửa
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className={mintActionClassName}
-                            aria-expanded={expanded}
-                            aria-label={`${expanded ? "Thu gọn" : "Quản lý chặng"} ${path.name}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggle(path.id);
-                            }}
-                          >
-                            {expanded ? "Thu gọn ▴" : "Quản lý chặng ▾"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                    {expanded ? (
-                      <tr>
-                        <td colSpan={6} className="bg-cream-50 px-[18px] pt-1.5 pb-4">
-                          <PathStages path={path} canEdit={canEdit} canOpenCourse={canOpenCourse} />
+                              {expanded ? "Thu gọn ▴" : "Quản lý chặng ▾"}
+                            </HvButton>
+                          </div>
                         </td>
                       </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </HvTableScroll>
+                      {expanded ? (
+                        <tr>
+                          <td colSpan={6} className="bg-cream-50 px-[18px] pt-1.5 pb-4">
+                            <PathStages
+                              path={path}
+                              canEdit={canEdit}
+                              canOpenCourse={canOpenCourse}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </HvTableScroll>
+        </HvCard>
       )}
 
       {canEdit ? (
@@ -244,7 +229,7 @@ export function LearningPathsPage() {
               onOpenChange={(next) => {
                 if (!next) setEditing(null);
               }}
-              onSaved={() => hvToast("Đã lưu lộ trình")}
+              onSaved={() => hvToast("Đã lưu thay đổi")}
               onDeleted={(path) => hvToast(`Đã xoá lộ trình ${path.name}`)}
             />
           ) : null}
@@ -260,7 +245,7 @@ interface PathStagesProps {
   canOpenCourse: boolean;
 }
 
-/** The expanded row: one line per stage plus the "+ Thêm chặng" affordance. */
+/** The expanded row: one line per stage plus the "Thêm chặng" affordance. */
 function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
   const reorder = useReorderStages(path.id);
   const [addingStage, setAddingStage] = useState(false);
@@ -272,14 +257,16 @@ function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
     reorder.mutate(ids, {
       onError: (error) =>
-        hvToast(apiMessage(error, "Không sắp xếp được chặng."), { variant: "danger" }),
+        hvToast(apiErrorMessage(error, "Không sắp xếp được chặng."), { variant: "danger" }),
     });
   }
 
   return (
     <div className="flex flex-col gap-2">
       {path.stages.length === 0 && !canEdit ? (
-        <p className="py-2 text-[13px] font-bold text-ink-500">Lộ trình chưa có chặng nào.</p>
+        <p className="py-2 text-[length:var(--text-xs)] font-bold text-ink-500">
+          Lộ trình chưa có chặng nào.
+        </p>
       ) : null}
       {path.stages.map((stage, index) => (
         <StageRow
@@ -302,11 +289,12 @@ function PathStages({ path, canEdit, canOpenCourse }: PathStagesProps) {
             type="button"
             className={cn(
               dashedAddClassName,
-              "rounded-[14px] border-2 px-3.5 py-[9px] text-[12.5px]",
+              "inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border-2 px-3.5 py-[9px] text-[length:var(--text-2xs)]",
             )}
             onClick={() => setAddingStage(true)}
           >
-            + Thêm chặng
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Thêm chặng
           </button>
           <StageDialog
             mode="create"
@@ -358,7 +346,7 @@ function StageRow({
     >
       <span
         aria-hidden="true"
-        className="flex size-[30px] flex-none items-center justify-center rounded-full bg-mint-400 font-display text-[14px] font-extrabold text-on-brand"
+        className="flex size-[30px] flex-none items-center justify-center rounded-full bg-mint-400 font-display text-[length:var(--text-body-sm)] font-extrabold text-on-brand"
       >
         {number}
       </span>
@@ -366,18 +354,20 @@ function StageRow({
         <button
           type="button"
           title="Đổi tên chặng"
-          className="w-[120px] text-left text-[14.5px] font-extrabold text-ink-900 hover:text-mint-600"
+          className="w-[120px] text-left text-[length:var(--text-body-sm)] font-extrabold text-ink-900 hover:text-mint-600"
           onClick={() => setRenaming(true)}
         >
           {stage.name}
         </button>
       ) : (
-        <span className="w-[120px] text-[14.5px] font-extrabold text-ink-900">{stage.name}</span>
+        <span className="w-[120px] text-[length:var(--text-body-sm)] font-extrabold text-ink-900">
+          {stage.name}
+        </span>
       )}
       <div className="flex min-w-[160px] flex-1 flex-wrap gap-1.5">
         {stage.courses.map((course) => {
           const chipClassName = cn(
-            "inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-extrabold",
+            "inline-flex items-center rounded-full px-2.5 py-1 text-[length:var(--text-2xs)] font-extrabold",
             course.status === "active" ? "bg-mint-50 text-mint-600" : "bg-cream-200 text-ink-500",
           );
           const label = `${course.code} · ${course.name}`;
@@ -397,46 +387,47 @@ function StageRow({
             aria-label={`Thêm khóa vào ${stage.name}`}
             className={cn(
               dashedAddClassName,
-              "rounded-full border-[1.5px] px-2.5 py-1 text-[12px]",
+              "inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-1 text-[length:var(--text-2xs)]",
             )}
             onClick={() => setPicking(true)}
           >
-            + Khóa
+            <PlusIcon aria-hidden="true" className="size-3.5" />
+            Khóa
           </button>
         ) : null}
       </div>
       {canEdit ? (
         <div className="flex gap-1">
-          <button
-            type="button"
+          <HvButton
+            variant="outline"
+            size="xs"
             className={stepButtonClassName}
             aria-label={`Đưa ${stage.name} lên`}
             disabled={isFirst || moving}
             onClick={onMoveUp}
           >
             ↑
-          </button>
-          <button
-            type="button"
+          </HvButton>
+          <HvButton
+            variant="outline"
+            size="xs"
             className={stepButtonClassName}
             aria-label={`Đưa ${stage.name} xuống`}
             disabled={isLast || moving}
             onClick={onMoveDown}
           >
             ↓
-          </button>
-          <button
-            type="button"
+          </HvButton>
+          <HvButton
+            variant="danger-outline"
+            size="xs"
             title="Xoá chặng"
             aria-label={`Xoá chặng ${stage.name}`}
-            className={cn(
-              stepButtonClassName,
-              "text-coral-400 hover:border-coral-300 hover:bg-coral-100",
-            )}
+            className={stepButtonClassName}
             onClick={() => setDeleting(true)}
           >
             ×
-          </button>
+          </HvButton>
         </div>
       ) : null}
 
@@ -468,7 +459,7 @@ function StageRow({
                 onSuccess: () => setDeleting(false),
                 onError: (error) => {
                   setDeleting(false);
-                  hvToast(apiMessage(error, "Không xoá được chặng."), { variant: "danger" });
+                  hvToast(apiErrorMessage(error, "Không xoá được chặng."), { variant: "danger" });
                 },
               })
             }

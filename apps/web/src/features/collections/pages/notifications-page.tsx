@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard, hvToast, type HvBadgeVariant } from "@/components/hv";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import {
+  HvBadge,
+  HvButton,
+  HvCard,
+  HvConfirmDialog,
+  HvPageHeader,
+  HvSegmented,
+  type HvSegmentedOption,
+  HvStateBlock,
+  HvTabPanel,
+  hvToast,
+  type HvBadgeVariant,
+} from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
 import { canSendClassReports, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
@@ -24,10 +35,13 @@ import type { BulkSendRow, NotificationRow } from "../schemas/collections-schema
 type Purpose = "statements" | "reminder";
 type SendChannel = "zalo_manual" | "zalo_personal";
 
-const purposeOptions: { value: Purpose; label: string }[] = [
+const purposeOptions: readonly HvSegmentedOption<Purpose>[] = [
   { value: "statements", label: "Thông báo học phí" },
   { value: "reminder", label: "Nhắc nợ" },
 ];
+
+/** Shared prefix for the purpose tab and panel ids, so each tab names the panel it controls. */
+const PURPOSE_ID_BASE = "notifications-purpose";
 
 const generateLabel: Record<Purpose, string> = {
   statements: "Tạo thông báo học phí",
@@ -88,8 +102,10 @@ function LedgerRow({ row }: { row: NotificationRow }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <p className="truncate text-[14px] font-bold text-ink-900">{row.contact_name}</p>
-        <p className="text-[12px] text-ink-500">
+        <p className="truncate text-[length:var(--text-body-sm)] font-bold text-ink-900">
+          {row.contact_name}
+        </p>
+        <p className="text-[length:var(--text-2xs)] text-ink-500">
           {ledgerChannelLabels[row.channel]}
           {row.sent_at ? ` · ${formatDateTime(row.sent_at)}` : ""}
         </p>
@@ -144,7 +160,8 @@ export function NotificationsPage() {
     bulkSend.reset();
   }
 
-  const { data: ledger, isPending: ledgerPending } = useNotificationsList(periodId, { purpose });
+  const ledgerQuery = useNotificationsList(periodId, { purpose });
+  const { data: ledger, isPending: ledgerPending } = ledgerQuery;
   const markSent = useMarkNotificationsSent(periodId ?? "");
   const run = useNotificationRun(periodId, classId);
   const resumeRun = useResumeNotificationRun(periodId ?? "", classId);
@@ -301,35 +318,26 @@ export function NotificationsPage() {
     });
   }
 
+  function selectPurpose(next: Purpose) {
+    const params = new URLSearchParams(searchParams);
+    params.set("purpose", next);
+    setSearchParams(params, { replace: true });
+  }
+
   const header = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="font-display text-[22px] font-bold text-ink-900">
-        {classId ? `Gửi thông báo — lớp ${klass?.name ?? "…"}` : "Gửi thông báo"}
-      </h1>
-      <div className="inline-flex rounded-[var(--radius-pill)] border border-line-200 bg-white p-1">
-        {purposeOptions.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={purpose === option.value}
-            onClick={() => {
-              const next = new URLSearchParams(searchParams);
-              next.set("purpose", option.value);
-              setSearchParams(next, { replace: true });
-            }}
-            className={cn(
-              "min-h-9 rounded-[var(--radius-pill)] px-4 font-display text-[14px] font-bold transition-colors",
-              purpose === option.value
-                ? "bg-mint-400 text-on-brand"
-                : "text-ink-500 hover:bg-cream-100",
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <HvPageHeader
+      title={classId ? `Gửi thông báo — lớp ${klass?.name ?? "…"}` : "Gửi thông báo"}
+      actions={
+        <HvSegmented
+          variant="tabs"
+          idBase={PURPOSE_ID_BASE}
+          aria-label="Loại thông báo"
+          options={purposeOptions}
+          value={purpose}
+          onValueChange={selectPurpose}
+        />
+      }
+    />
   );
 
   // D8: a plain member keeps this page as a read-only ledger — what was sent
@@ -341,23 +349,30 @@ export function NotificationsPage() {
     return (
       <div className="flex flex-col gap-4">
         {header}
-        <p className="text-[13px] text-ink-500">
-          Việc gửi báo cáo do người được giao quyền hoặc chủ trung tâm thực hiện. Dưới đây là các
-          thông báo đã tạo cho kỳ này.
-        </p>
-        {ledgerPending ? (
-          <p className="text-[14px] text-ink-500">Đang tải…</p>
-        ) : (ledger?.length ?? 0) === 0 ? (
-          <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-            Chưa có thông báo nào cho kỳ này.
-          </HvCard>
-        ) : (
-          <HvCard variant="flat" className="flex flex-col divide-y divide-line-200">
-            {(ledger ?? []).map((row) => (
-              <LedgerRow key={row.id} row={row} />
-            ))}
-          </HvCard>
-        )}
+        <HvTabPanel idBase={PURPOSE_ID_BASE} value={purpose} className="flex flex-col gap-4">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
+            Việc gửi báo cáo do người được giao quyền hoặc chủ trung tâm thực hiện. Dưới đây là các
+            thông báo đã tạo cho kỳ này.
+          </p>
+          {ledgerPending ? (
+            <HvStateBlock state="loading" title="Đang tải thông báo…" />
+          ) : ledgerQuery.isError ? (
+            <HvStateBlock
+              state="error"
+              title="Không tải được thông báo của kỳ này"
+              description="Kiểm tra kết nối rồi thử lại."
+              onRetry={() => void ledgerQuery.refetch()}
+            />
+          ) : (ledger?.length ?? 0) === 0 ? (
+            <HvStateBlock state="empty" title="Chưa có thông báo nào cho kỳ này." />
+          ) : (
+            <HvCard variant="flat" className="flex flex-col divide-y divide-line-200">
+              {(ledger ?? []).map((row) => (
+                <LedgerRow key={row.id} row={row} />
+              ))}
+            </HvCard>
+          )}
+        </HvTabPanel>
       </div>
     );
   }
@@ -368,182 +383,195 @@ export function NotificationsPage() {
     <div className="flex flex-col gap-4">
       {header}
 
-      {sentOverlap ? (
-        <HvCard variant="flat" className="text-[13px] font-bold text-coral-600">
-          {sentOverlap}
-        </HvCard>
-      ) : null}
+      <HvTabPanel idBase={PURPOSE_ID_BASE} value={purpose} className="flex flex-col gap-4">
+        {sentOverlap ? (
+          <HvCard variant="flat" className="text-[length:var(--text-xs)] font-bold text-coral-600">
+            {sentOverlap}
+          </HvCard>
+        ) : null}
 
-      <HvCard variant="flat" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[13px] text-ink-500">Số phụ huynh</p>
-            <p className="font-display text-[18px] font-bold text-ink-900">{totalCount}</p>
-          </div>
-          <p className="text-[14px] text-ink-500">
-            <strong className="font-display text-mint-600">{sentCount}</strong>/{totalCount} đã gửi
-          </p>
-          <div className="flex gap-2">
-            <HvButton variant="secondary" size="sm" onClick={() => void copyAllUnsent()}>
-              Sao chép tất cả chưa gửi
-            </HvButton>
-            {!showEmptyState ? (
-              <HvButton variant="ghost" size="sm" onClick={generate} disabled={bulkSend.isPending}>
-                {bulkSend.isPending ? "Đang tạo…" : rows ? "Tạo lại" : generateLabel[purpose]}
+        <HvCard variant="flat" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[length:var(--text-xs)] text-ink-500">Số phụ huynh</p>
+              <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
+                {totalCount}
+              </p>
+            </div>
+            <p className="text-[length:var(--text-body-sm)] text-ink-500">
+              <strong className="font-display text-mint-600">{sentCount}</strong>/{totalCount} đã
+              gửi
+            </p>
+            <div className="flex gap-2">
+              <HvButton variant="ghost" size="sm" onClick={() => void copyAllUnsent()}>
+                Sao chép tất cả chưa gửi
               </HvButton>
+              {!showEmptyState ? (
+                <HvButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={generate}
+                  disabled={bulkSend.isPending}
+                >
+                  {bulkSend.isPending ? "Đang tạo…" : rows ? "Tạo lại" : generateLabel[purpose]}
+                </HvButton>
+              ) : null}
+            </div>
+          </div>
+          <fieldset className="flex flex-col gap-1 border-t border-line-200 pt-3">
+            <legend className="sr-only">Kênh gửi</legend>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-[length:var(--text-body-sm)] text-ink-900">
+                <input
+                  type="radio"
+                  name="send-channel"
+                  checked={effectiveChannel === "zalo_manual"}
+                  onChange={() => setChannel("zalo_manual")}
+                />
+                Zalo thủ công
+              </label>
+              <label
+                className={cn(
+                  "flex items-center gap-2 text-[length:var(--text-body-sm)]",
+                  personalReady ? "text-ink-900" : "text-ink-500",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="send-channel"
+                  checked={effectiveChannel === "zalo_personal"}
+                  onChange={() => setChannel("zalo_personal")}
+                  disabled={!personalReady}
+                  aria-describedby={personalReady ? undefined : "send-channel-note"}
+                />
+                Gửi qua Zalo (tự động)
+              </label>
+            </div>
+            {zaloExpired ? (
+              <p id="send-channel-note" className="text-[length:var(--text-xs)] text-coral">
+                Phiên Zalo đã hết hạn.{" "}
+                <Link to="/profile" className="font-bold underline">
+                  Quét lại mã
+                </Link>
+              </p>
+            ) : zalo && !zalo.linked ? (
+              <p id="send-channel-note" className="text-[length:var(--text-xs)] text-ink-500">
+                <Link to="/profile" className="underline">
+                  Kết nối Zalo để gửi tự động
+                </Link>
+              </p>
+            ) : zaloStatusError ? (
+              <p id="send-channel-note" className="text-[length:var(--text-xs)] text-ink-500">
+                Không kiểm tra được trạng thái Zalo — chỉ gửi thủ công được.
+              </p>
             ) : null}
-          </div>
-        </div>
-        <fieldset className="flex flex-col gap-1 border-t border-line-200 pt-3">
-          <legend className="sr-only">Kênh gửi</legend>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-[14px] text-ink-900">
-              <input
-                type="radio"
-                name="send-channel"
-                checked={effectiveChannel === "zalo_manual"}
-                onChange={() => setChannel("zalo_manual")}
-              />
-              Zalo thủ công
-            </label>
-            <label
-              className={cn(
-                "flex items-center gap-2 text-[14px]",
-                personalReady ? "text-ink-900" : "text-ink-500",
-              )}
-            >
-              <input
-                type="radio"
-                name="send-channel"
-                checked={effectiveChannel === "zalo_personal"}
-                onChange={() => setChannel("zalo_personal")}
-                disabled={!personalReady}
-                aria-describedby={personalReady ? undefined : "send-channel-note"}
-              />
-              Gửi qua Zalo (tự động)
-            </label>
-          </div>
-          {zaloExpired ? (
-            <p id="send-channel-note" className="text-[13px] text-coral">
-              Phiên Zalo đã hết hạn.{" "}
-              <Link to="/profile" className="font-bold underline">
-                Quét lại mã
-              </Link>
-            </p>
-          ) : zalo && !zalo.linked ? (
-            <p id="send-channel-note" className="text-[13px] text-ink-500">
-              <Link to="/profile" className="underline">
-                Kết nối Zalo để gửi tự động
-              </Link>
-            </p>
-          ) : zaloStatusError ? (
-            <p id="send-channel-note" className="text-[13px] text-ink-500">
-              Không kiểm tra được trạng thái Zalo — chỉ gửi thủ công được.
-            </p>
-          ) : null}
-        </fieldset>
-      </HvCard>
+          </fieldset>
+        </HvCard>
 
-      {activeRun && activeRun.run_id !== dismissedRunId ? (
-        <RunProgressBanner
-          snapshot={activeRun}
-          fallbackManualCount={bulkSend.data?.fallback_manual_count ?? 0}
-          failedRows={(ledger ?? []).filter(
-            (row) => row.run_id === activeRun.run_id && row.status === "failed",
-          )}
-          onResume={resume}
-          resuming={resumeRun.isPending}
-          onDismiss={() => setDismissedRunId(activeRun.run_id)}
+        {activeRun && activeRun.run_id !== dismissedRunId ? (
+          <RunProgressBanner
+            snapshot={activeRun}
+            fallbackManualCount={bulkSend.data?.fallback_manual_count ?? 0}
+            failedRows={(ledger ?? []).filter(
+              (row) => row.run_id === activeRun.run_id && row.status === "failed",
+            )}
+            onResume={resume}
+            resuming={resumeRun.isPending}
+            onDismiss={() => setDismissedRunId(activeRun.run_id)}
+          />
+        ) : null}
+
+        {showEmptyState ? (
+          <HvStateBlock
+            state="empty"
+            title="Chưa có thông báo nào cho kỳ này."
+            action={
+              <HvButton variant="primary" onClick={generate} disabled={bulkSend.isPending}>
+                {bulkSend.isPending ? "Đang tạo…" : generateLabel[purpose]}
+              </HvButton>
+            }
+          />
+        ) : null}
+
+        {rows !== null && rows.length === 0 && !(bulkSend.data?.personal_queued_count ?? 0) ? (
+          <HvStateBlock state="empty" title="Không có phụ huynh nào phù hợp." />
+        ) : null}
+
+        {rows ? (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {rows.map((row) => (
+              <MessageCard
+                key={row.notification_id}
+                row={row}
+                onMarkSent={handleMarkSent}
+                marking={markSent.isPending}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        <HvConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title="Gửi tự động qua Zalo?"
+          description={
+            preview.isPending ? (
+              "Đang kiểm tra danh sách bạn bè Zalo…"
+            ) : preview.error?.message.includes(CROSS_TEACHER_409) ? (
+              personalSendConflictMessage(preview.error.message)
+            ) : preview.isError ? (
+              "Không kiểm tra được danh sách bạn bè Zalo — vẫn gửi được, nhưng tin tới người chưa là bạn có thể không đến nơi."
+            ) : (
+              <span className="flex flex-col gap-1.5 text-left">
+                <span>
+                  <strong className="font-display text-ink-900">{autoCount}</strong> phụ huynh gửi
+                  tự động (đã là bạn Zalo).
+                </span>
+                {notFriendCount > 0 ? (
+                  <span className="text-coral-600">
+                    <strong className="font-display">{notFriendCount}</strong> phụ huynh đã ghép
+                    Zalo nhưng chưa là bạn bè của bạn — tin có thể rơi vào hộp thư người lạ hoặc
+                    không đến nơi.{" "}
+                    <Link to="/students?tab=contacts" className="font-bold underline">
+                      Kết bạn trước
+                    </Link>
+                  </span>
+                ) : null}
+                <span>
+                  <strong className="font-display text-ink-900">{unmappedCount}</strong> phụ huynh
+                  chưa ghép Zalo — dùng copy thủ công.
+                </span>
+                {overRunCap ? (
+                  <span className="font-bold text-coral-600">
+                    Vượt giới hạn {maxRunSize} tin tự động mỗi lượt — hãy gửi thành các đợt nhỏ hơn.
+                  </span>
+                ) : null}
+                {overlapMessage(preview.data?.overlap_warning) ? (
+                  <span className="font-bold text-coral-600">
+                    {overlapMessage(preview.data?.overlap_warning)}
+                  </span>
+                ) : null}
+              </span>
+            )
+          }
+          confirmLabel={bulkSend.isPending ? "Đang xử lý…" : "Gửi"}
+          cancelLabel="Huỷ"
+          pending={bulkSend.isPending}
+          confirmDisabled={preview.isPending || overRunCap}
+          onConfirm={sendPersonal}
         />
-      ) : null}
 
-      {showEmptyState ? (
-        <HvCard variant="flat" className="flex flex-col items-center gap-3 py-6 text-center">
-          <p className="text-[13px] text-ink-500">Chưa có thông báo nào cho kỳ này.</p>
-          <HvButton variant="primary" onClick={generate} disabled={bulkSend.isPending}>
-            {bulkSend.isPending ? "Đang tạo…" : generateLabel[purpose]}
-          </HvButton>
-        </HvCard>
-      ) : null}
-
-      {rows !== null && rows.length === 0 && !(bulkSend.data?.personal_queued_count ?? 0) ? (
-        <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-          Không có phụ huynh nào phù hợp.
-        </HvCard>
-      ) : null}
-
-      {rows ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {rows.map((row) => (
-            <MessageCard
-              key={row.notification_id}
-              row={row}
-              onMarkSent={handleMarkSent}
-              marking={markSent.isPending}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Gửi tự động qua Zalo?"
-        description={
-          preview.isPending ? (
-            "Đang kiểm tra danh sách bạn bè Zalo…"
-          ) : preview.error?.message.includes(CROSS_TEACHER_409) ? (
-            personalSendConflictMessage(preview.error.message)
-          ) : preview.isError ? (
-            "Không kiểm tra được danh sách bạn bè Zalo — vẫn gửi được, nhưng tin tới người chưa là bạn có thể không đến nơi."
-          ) : (
-            <span className="flex flex-col gap-1.5 text-left">
-              <span>
-                <strong className="font-display text-ink-900">{autoCount}</strong> phụ huynh gửi tự
-                động (đã là bạn Zalo).
-              </span>
-              {notFriendCount > 0 ? (
-                <span className="text-coral-600">
-                  <strong className="font-display">{notFriendCount}</strong> phụ huynh đã ghép Zalo
-                  nhưng chưa là bạn bè của bạn — tin có thể rơi vào hộp thư người lạ hoặc không đến
-                  nơi.{" "}
-                  <Link to="/students?tab=contacts" className="font-bold underline">
-                    Kết bạn trước
-                  </Link>
-                </span>
-              ) : null}
-              <span>
-                <strong className="font-display text-ink-900">{unmappedCount}</strong> phụ huynh
-                chưa ghép Zalo — dùng copy thủ công.
-              </span>
-              {overRunCap ? (
-                <span className="font-bold text-coral-600">
-                  Vượt giới hạn {maxRunSize} tin tự động mỗi lượt — hãy gửi thành các đợt nhỏ hơn.
-                </span>
-              ) : null}
-              {overlapMessage(preview.data?.overlap_warning) ? (
-                <span className="font-bold text-coral-600">
-                  {overlapMessage(preview.data?.overlap_warning)}
-                </span>
-              ) : null}
-            </span>
-          )
-        }
-        confirmLabel="Gửi"
-        pending={bulkSend.isPending}
-        confirmDisabled={preview.isPending || overRunCap}
-        onConfirm={sendPersonal}
-      />
-
-      <ConfirmDialog
-        open={manualConfirmOpen}
-        onOpenChange={setManualConfirmOpen}
-        title="Tạo lại thủ công?"
-        description="Kỳ này đã có lượt gửi tự động — tạo lại sẽ tạo tin copy-paste cho cả phụ huynh đã nhận qua Zalo. Tiếp tục?"
-        confirmLabel="Tạo lại"
-        pending={bulkSend.isPending}
-        onConfirm={sendManual}
-      />
+        <HvConfirmDialog
+          open={manualConfirmOpen}
+          onOpenChange={setManualConfirmOpen}
+          title="Tạo lại thủ công?"
+          description="Kỳ này đã có lượt gửi tự động — tạo lại sẽ tạo tin copy-paste cho cả phụ huynh đã nhận qua Zalo. Tiếp tục?"
+          confirmLabel={bulkSend.isPending ? "Đang xử lý…" : "Tạo lại"}
+          cancelLabel="Huỷ"
+          pending={bulkSend.isPending}
+          onConfirm={sendManual}
+        />
+      </HvTabPanel>
     </div>
   );
 }

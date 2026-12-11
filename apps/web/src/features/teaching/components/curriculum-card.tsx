@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ProgressBar } from "@/components/hv";
+import { HvButton, HvCard, HvStateBlock, ProgressBar } from "@/components/hv";
 import { cn } from "@/lib/utils";
 
 import type { Curriculum } from "../lib/teaching-store";
@@ -29,26 +29,25 @@ export function CurriculumCard({
   const [expanded, setExpanded] = useState(false);
 
   const editLink = canWrite ? (
-    <button
-      type="button"
-      onClick={onEdit}
-      className="p-0 text-[13px] font-extrabold text-mint-600 hover:text-mint-500"
-    >
+    <HvButton variant="ghost" size="sm" onClick={onEdit}>
       ✎ Sửa chương trình
-    </button>
+    </HvButton>
   ) : null;
 
   if (!curriculum) {
     return (
-      <section className="min-w-[min(340px,100%)] flex-[1.7] rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
-        <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
+      <HvCard as="section" className="min-w-[min(340px,100%)] flex-[1.7]">
+        <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
         </div>
-        <p className="mt-2 text-[13.5px] text-ink-500">
-          Chưa có chương trình cho lớp {classTitle} — tạo danh sách bài để theo dõi tiến độ khóa.
-        </p>
-        <div className="mt-2.5">{editLink}</div>
-      </section>
+        <HvStateBlock
+          state="empty"
+          compact
+          className="mt-2"
+          title={`Chưa có chương trình cho lớp ${classTitle} — tạo danh sách bài để theo dõi tiến độ khóa.`}
+          action={editLink}
+        />
+      </HvCard>
     );
   }
 
@@ -60,36 +59,32 @@ export function CurriculumCard({
   const nextIndex = Math.min(done, total - 1);
 
   return (
-    <section className="min-w-[min(340px,100%)] flex-[1.7] rounded-[24px] bg-white px-5 py-[18px] shadow-soft-md">
+    <HvCard as="section" className="min-w-[min(340px,100%)] flex-[1.7]">
       <div className="flex flex-wrap items-baseline gap-2.5">
-        <div className="text-[12.5px] font-extrabold tracking-[0.4px] text-ink-500">
+        <div className="text-[length:var(--text-2xs)] font-extrabold tracking-[0.4px] text-ink-500">
           CHƯƠNG TRÌNH
         </div>
-        <div className="font-display text-[17px] font-bold text-ink-900">
+        <div className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
           {classTitle} — {total} buổi
         </div>
-        <div className="ml-auto text-[13.5px] font-extrabold text-mint-600">
+        <div className="ml-auto text-[length:var(--text-xs)] font-extrabold text-mint-600">
           Buổi {done}/{total}
         </div>
       </div>
       <ProgressBar value={(done / total) * 100} size="sm" className="mt-2.5" />
-      <div className="mt-2.5 text-[14px] text-ink-700">
+      <div className="mt-2.5 text-[length:var(--text-body-sm)] text-ink-700">
         Đang học:{" "}
         <b className="text-ink-900">
           Bài {Math.max(1, done)} · {currentTitle}
         </b>
       </div>
-      <div className="mt-0.5 text-[13px] text-ink-500">
+      <div className="mt-0.5 text-[length:var(--text-xs)] text-ink-500">
         Buổi tới: Bài {nextIndex + 1} · {curriculum.lessons[nextIndex]}
       </div>
-      <div className="mt-2.5 flex gap-4">
-        <button
-          type="button"
-          onClick={() => setExpanded((current) => !current)}
-          className="p-0 text-[13px] font-extrabold text-sky-500 hover:text-sky-600"
-        >
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <HvButton variant="ghost" size="sm" onClick={() => setExpanded((current) => !current)}>
           {expanded ? "Thu gọn chương trình" : "Xem toàn bộ chương trình"}
-        </button>
+        </HvButton>
         {editLink}
       </div>
       {expanded ? (
@@ -98,7 +93,7 @@ export function CurriculumCard({
             <div
               key={`${index}:${title}`}
               className={cn(
-                "flex items-baseline gap-2 rounded-[10px] px-2.5 py-1.5 text-[13px] font-bold",
+                "flex items-baseline gap-2 rounded-[var(--radius-xs)] px-2.5 py-1.5 text-[length:var(--text-xs)] font-bold",
                 index < done
                   ? "bg-mint-50 text-mint-600"
                   : index === done
@@ -112,6 +107,6 @@ export function CurriculumCard({
           ))}
         </div>
       ) : null}
-    </section>
+    </HvCard>
   );
 }

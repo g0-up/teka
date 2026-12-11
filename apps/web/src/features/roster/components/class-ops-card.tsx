@@ -6,7 +6,8 @@ import { useForm } from "react-hook-form";
 import { HvBadge, HvButton, HvCard, hvToast } from "@/components/hv";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/errors";
+import { apiErrorMessage } from "@/lib/api/errors";
+import { textareaClassName } from "@/lib/forms/textarea-class";
 import { cn } from "@/lib/utils";
 
 import { useUpdateClass } from "../hooks/use-classes";
@@ -17,16 +18,10 @@ import {
   type ClassOpsInput,
 } from "../schemas/roster-schemas";
 
-const textareaClassName = cn(
-  "min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none",
-  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm",
-);
-
-const UPDATED_TOAST = "Đã cập nhật lớp";
+const UPDATED_TOAST = "Đã lưu thay đổi";
 
 function updateErrorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Không cập nhật được lớp. Thử lại sau.";
+  return apiErrorMessage(error, "Không cập nhật được lớp. Thử lại sau.");
 }
 
 interface ClassOpsCardProps {
@@ -55,7 +50,10 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
   return (
     <HvCard aria-labelledby={headingId} role="region">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className="font-display text-[16px] font-bold text-ink-900">
+        <h2
+          id={headingId}
+          className="font-display text-[length:var(--text-sm)] font-bold text-ink-900"
+        >
           Thông tin vận hành
         </h2>
         {canWrite && !editing ? (
@@ -66,7 +64,10 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span id={recruitingLabelId} className="text-[14px] font-bold text-ink-700">
+        <span
+          id={recruitingLabelId}
+          className="text-[length:var(--text-body-sm)] font-bold text-ink-700"
+        >
           Cần tuyển sinh
         </span>
         {canWrite ? (
@@ -107,10 +108,12 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
       ) : (
         <dl className="mt-3 flex flex-col gap-3">
           <div>
-            <dt className="text-[12px] font-bold tracking-[0.3px] text-ink-500">Thẻ</dt>
+            <dt className="text-[length:var(--text-2xs)] font-bold tracking-[0.3px] text-ink-500">
+              Thẻ
+            </dt>
             <dd className="mt-1">
               {klass.tags.length === 0 ? (
-                <span className="text-[13px] text-ink-500">Chưa có thẻ</span>
+                <span className="text-[length:var(--text-xs)] text-ink-500">Chưa có thẻ</span>
               ) : (
                 <div className="flex flex-wrap gap-1">
                   {klass.tags.map((tag) => (
@@ -123,8 +126,10 @@ export function ClassOpsCard({ klass, canWrite }: ClassOpsCardProps) {
             </dd>
           </div>
           <div>
-            <dt className="text-[12px] font-bold tracking-[0.3px] text-ink-500">Ghi chú</dt>
-            <dd className="mt-1 text-[14px] whitespace-pre-wrap text-ink-900">
+            <dt className="text-[length:var(--text-2xs)] font-bold tracking-[0.3px] text-ink-500">
+              Ghi chú
+            </dt>
+            <dd className="mt-1 text-[length:var(--text-body-sm)] whitespace-pre-wrap text-ink-900">
               {klass.note ?? <span className="text-ink-500">Chưa có ghi chú</span>}
             </dd>
           </div>
@@ -244,7 +249,7 @@ function ClassOpsForm({
           Huỷ
         </HvButton>
         <HvButton type="submit" size="sm" disabled={update.isPending}>
-          {update.isPending ? "Đang lưu…" : "Lưu"}
+          {update.isPending ? "Đang lưu…" : "Lưu thay đổi"}
         </HvButton>
       </div>
     </form>

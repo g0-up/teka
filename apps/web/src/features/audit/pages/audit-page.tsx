@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate } from "react-router";
 
-import { HvButton } from "@/components/hv";
+import { HvButton, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenter, useCenterContext } from "@/features/center";
 
 import { AuditFilters } from "../components/audit-filters";
@@ -37,26 +37,34 @@ export function AuditPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-[22px] font-extrabold text-ink-900">Nhật ký hoạt động</h1>
+      <HvPageHeader title="Nhật ký hoạt động" />
       <AuditFilters members={members} filters={filters} onChange={setFilters} />
       {/* isError can coexist with populated data (a failed fetchNextPage or
         background refetch), so the error renders inline and never replaces
         rows already on screen. */}
       {query.isError ? (
-        <p className="text-[13px] text-coral-600">Không tải được nhật ký hoạt động. Thử lại sau.</p>
+        <HvStateBlock
+          state="error"
+          title="Không tải được nhật ký hoạt động"
+          description="Kiểm tra kết nối rồi thử lại."
+          onRetry={() => void query.refetch()}
+        />
       ) : null}
       {query.isPending ? (
-        <p className="text-[13px] text-ink-500">Đang tải…</p>
+        <HvStateBlock state="loading" title="Đang tải nhật ký hoạt động…" />
       ) : logs.length > 0 ? (
         <AuditTable logs={logs} />
       ) : query.isError ? null : (
         // A filtered window may legitimately be empty (kể cả window ngược,
         // API trả 200 rỗng) — chỉ khi không có filter mới nói "chưa có gì".
-        <p className="text-[13px] text-ink-500">
-          {hasFilters
-            ? "Không có bản ghi phù hợp với bộ lọc."
-            : "Chưa có hoạt động nào được ghi nhận."}
-        </p>
+        <HvStateBlock
+          state="empty"
+          title={
+            hasFilters
+              ? "Không có bản ghi phù hợp với bộ lọc."
+              : "Chưa có hoạt động nào được ghi nhận."
+          }
+        />
       )}
       {query.hasNextPage ? (
         <HvButton

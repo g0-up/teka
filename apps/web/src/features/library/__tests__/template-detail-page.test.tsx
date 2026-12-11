@@ -46,6 +46,26 @@ function memberWith(...permissions: string[]) {
   );
 }
 
+/**
+ * Filled (`primary`/`secondary`) `HvButton`s inside one action area. A
+ * `Link` styled with `hvButtonVariants` carries no `data-hv-variant`, so it is
+ * deliberately not counted.
+ */
+function filledButtons(area: HTMLElement): Element[] {
+  return Array.from(
+    area.querySelectorAll('[data-hv-variant="primary"], [data-hv-variant="secondary"]'),
+  );
+}
+
+/** The header actions, the version chip row and the version banner. */
+function actionAreas(): HTMLElement[] {
+  return [
+    screen.getByRole("button", { name: "Sửa" }).parentElement!,
+    screen.getByRole("radiogroup", { name: "Phiên bản" }).parentElement!,
+    screen.getByRole("note"),
+  ];
+}
+
 function rowOf(name: string) {
   return screen.getByRole("row", { name: new RegExp(name) });
 }
@@ -79,10 +99,15 @@ describe("TemplateDetailPage header and version picker", () => {
   it("renders the header, lands on the open draft and lists its lessons in order", async () => {
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Toán 6 cơ bản" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 cơ bản" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Mã: TOAN6")).toBeInTheDocument();
     expect(screen.getByText("Toán · Lớp 6")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Kho học liệu" })).toHaveAttribute("href", "/library");
+    expect(screen.getByRole("link", { name: "Quay lại kho học liệu" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
 
     const picker = screen.getByRole("radiogroup", { name: "Phiên bản" });
     expect(within(picker).getByRole("radio", { name: "v2 · Bản nháp" })).toHaveAttribute(
@@ -160,7 +185,9 @@ describe("TemplateDetailPage header and version picker", () => {
   it("renders a template whose only version is an empty draft", async () => {
     renderPage(`/library/templates/${templateVan9.id}`);
 
-    expect(await screen.findByRole("heading", { name: "Văn 9 luyện thi" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" }),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText("Chưa có buổi mẫu nào — thêm buổi hoặc nhập từ file."),
     ).toBeInTheDocument();
@@ -170,16 +197,18 @@ describe("TemplateDetailPage header and version picker", () => {
   it("edits the template's own fields from the dialog", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 cơ bản" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 cơ bản" });
 
     await user.click(screen.getByRole("button", { name: "Sửa" }));
     const dialog = await screen.findByRole("dialog", { name: "Sửa chương trình mẫu" });
     expect(within(dialog).getByLabelText("Mã chương trình")).toHaveValue("TOAN6");
     await user.clear(within(dialog).getByLabelText("Tên chương trình"));
     await user.type(within(dialog).getByLabelText("Tên chương trình"), "Toán 6 nâng cao");
-    await user.click(within(dialog).getByRole("button", { name: "Lưu" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByRole("heading", { name: "Toán 6 nâng cao" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Toán 6 nâng cao" }),
+    ).toBeInTheDocument();
     expect(getLibraryStore().templates.find((t) => t.id === templateToan6.id)?.name).toBe(
       "Toán 6 nâng cao",
     );
@@ -188,7 +217,7 @@ describe("TemplateDetailPage header and version picker", () => {
   it("deletes the template after confirming and returns to the library", async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6 cơ bản" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6 cơ bản" });
 
     await user.click(screen.getByRole("button", { name: "Xoá chương trình" }));
     const dialog = await screen.findByRole("dialog", { name: /Xoá chương trình "Toán 6 cơ bản"/ });
@@ -395,7 +424,7 @@ describe("TemplateDetailPage aggregate tabs", () => {
   it("shows the empty state on a version with no lessons", async () => {
     const user = userEvent.setup();
     renderPage(`/library/templates/${templateVan9.id}`);
-    await screen.findByRole("heading", { name: "Văn 9 luyện thi" });
+    await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
 
     await selectTab(user, "Bài tập");
     expect(await screen.findByText("Không có bài tập nào khớp.")).toBeInTheDocument();
@@ -415,7 +444,7 @@ describe("TemplateDetailPage exercise groups tab", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Tên nhóm mới…" }), "Nhóm A{Enter}");
 
-    expect(await screen.findByText("Đã thêm nhóm bài tập")).toBeInTheDocument();
+    expect(await screen.findByText("Đã tạo nhóm bài tập")).toBeInTheDocument();
     const row = await screen.findByText("Nhóm A");
     expect(screen.getByText("Dùng trong 0 bài")).toBeInTheDocument();
 
@@ -501,9 +530,9 @@ describe("TemplateDetailPage score sets tab", () => {
     await selectTab(user, "Bộ điểm");
 
     const scores = await screen.findByRole("region", { name: "Cơ cấu điểm" });
-    await user.click(within(scores).getByRole("button", { name: "+ Thêm bộ điểm" }));
+    await user.click(within(scores).getByRole("button", { name: "Thêm bộ điểm" }));
     const addRowButtons = within(scores).getAllByRole("button", {
-      name: "+ Thêm điểm thành phần",
+      name: "Thêm điểm thành phần",
     });
     await user.click(addRowButtons[addRowButtons.length - 1]!);
     const secondGroupCode = within(scores).getByRole("textbox", { name: "Mã thành phần 2.1" });
@@ -690,6 +719,30 @@ describe("TemplateDetailPage as a member", () => {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole("radiogroup", { name: "Phiên bản" })).toBeInTheDocument();
+  });
+
+  it("keeps at most one filled button per action area on the draft and the published version", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("row", { name: /Phân số/ });
+
+    // Owner on the draft: Kích hoạt is the banner's single primary action.
+    expect(screen.getByRole("button", { name: "Kích hoạt" })).toHaveAttribute(
+      "data-hv-variant",
+      "primary",
+    );
+    for (const area of actionAreas()) {
+      expect(filledButtons(area).length).toBeLessThanOrEqual(1);
+    }
+    // Editing the template is a quiet header action, not a competing fill.
+    expect(screen.getByRole("button", { name: "Sửa" })).toHaveAttribute("data-hv-variant", "ghost");
+
+    await pickVersion(user, /v1 · Đã phát hành/);
+    await screen.findByText(/Phiên bản đã phát hành/);
+    for (const area of actionAreas()) {
+      expect(filledButtons(area).length).toBeLessThanOrEqual(1);
+    }
+    expect(filledButtons(screen.getByRole("note"))).toEqual([]);
   });
 
   it("authors but never publishes with library.edit alone", async () => {

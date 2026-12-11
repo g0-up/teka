@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
+import { useBackState } from "@/lib/hooks/use-back-state";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
 import { useContactMonthlyBalances, useContactsInfinite } from "../hooks/use-contacts";
@@ -36,16 +37,19 @@ interface ContactsTabProps {
  * those months, so the picker reads "Nợ phát sinh tháng".
  */
 export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: ContactsTabProps) {
+  // Detail pages return here with the list's filters intact.
+  const backState = useBackState();
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const rawMonth = searchParams.get("month") ?? "";
   const month = MONTH_PATTERN.test(rawMonth) ? rawMonth : thisMonth();
   const [year, monthNumber] = month.split("-").map(Number) as [number, number];
 
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useContactsInfinite({
-    query,
-    per_page: 50,
-  });
+  const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useContactsInfinite({
+      query,
+      per_page: 50,
+    });
   const contacts = data?.pages.flatMap((page) => page.items) ?? [];
   const total = data?.pages[data.pages.length - 1]?.meta.total ?? 0;
 
@@ -73,13 +77,13 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {canSeeDebt ? (
-          <label className="flex items-center gap-2 text-[13px] font-bold text-ink-700">
+          <label className="flex items-center gap-2 text-[length:var(--text-xs)] font-bold text-ink-700">
             Nợ phát sinh tháng
             <input
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="rounded-full border-2 border-line-200 bg-white px-3 py-1.5 text-[13px] font-bold text-ink-700 outline-none focus:border-mint-400"
+              className="rounded-full border-2 border-line-200 bg-white px-3 py-1.5 text-[length:var(--text-xs)] font-bold text-ink-700 outline-none focus:border-mint-400"
             />
           </label>
         ) : null}
@@ -93,11 +97,17 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
         </div>
       </div>
 
-      {isPending ? <p className="text-[13px] text-ink-500">Đang tải…</p> : null}
-      {!isPending && contacts.length === 0 ? (
-        <HvCard variant="flat" className="text-center text-[13px] text-ink-500">
-          Không tìm thấy người liên hệ.
-        </HvCard>
+      {isPending ? <HvStateBlock state="loading" title="Đang tải người liên hệ…" /> : null}
+      {!isPending && isError ? (
+        <HvStateBlock
+          state="error"
+          title="Không tải được danh sách người liên hệ"
+          description="Kiểm tra kết nối rồi thử lại."
+          onRetry={() => void refetch()}
+        />
+      ) : null}
+      {!isPending && !isError && contacts.length === 0 ? (
+        <HvStateBlock state="empty" title="Không tìm thấy người liên hệ." />
       ) : null}
 
       <ul className="flex flex-col gap-2" aria-label="Danh sách người liên hệ">
@@ -107,24 +117,26 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
           const outstanding = outstandingByContact.get(contact.id) ?? 0;
           return (
             <li key={contact.id}>
-              <Link to={`/contacts/${contact.id}`}>
+              <Link to={`/contacts/${contact.id}`} state={backState}>
                 <HvCard
                   variant="flat"
                   interactive
                   className="flex flex-wrap items-center justify-between gap-2"
                 >
                   <div>
-                    <p className="font-display text-[15px] font-bold text-ink-900">
+                    <p className="font-display text-[length:var(--text-sm)] font-bold text-ink-900">
                       {contact.full_name}
                     </p>
-                    <p className="text-[13px] text-ink-500">{formatPhoneLocal(contact.phone)}</p>
+                    <p className="text-[length:var(--text-xs)] text-ink-500">
+                      {formatPhoneLocal(contact.phone)}
+                    </p>
                     {contact.zalo_name ? (
                       <HvBadge variant="success" size="sm" dot className="mt-1">
                         {contact.zalo_name}
                       </HvBadge>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-4 text-[13px] text-ink-500">
+                  <div className="flex items-center gap-4 text-[length:var(--text-xs)] text-ink-500">
                     <span>{contact.student_count} học sinh</span>
                     {canSeeDebt ? (
                       <span>
@@ -184,7 +196,7 @@ function ZaloAutoMapButton() {
       {zaloStatus && !zaloReady ? (
         // `title` on the disabled button never surfaces on touch, and phones
         // are the primary device — the reason has to live in the page itself.
-        <p className="basis-full text-right text-[13px] text-ink-500">
+        <p className="basis-full text-right text-[length:var(--text-xs)] text-ink-500">
           Muốn tự động ghép?{" "}
           <Link
             to="/profile"

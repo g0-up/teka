@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 import { mockViewport } from "@/test/viewport";
@@ -74,14 +74,23 @@ function pageTabs() {
   return screen.getByRole("tablist", { name: "Khu vực" });
 }
 
-function classPills() {
-  return screen.getByRole("tablist", { name: "Lớp" });
+/** The class picker is named "Lớp" plus its trigger text (class name or placeholder). */
+const CLASS_PICKER_NAME = /^Lớp /;
+
+function classPicker() {
+  return screen.getByRole("combobox", { name: CLASS_PICKER_NAME });
 }
 
-function pillNames() {
-  return within(classPills())
-    .getAllByRole("tab")
-    .map((tab) => tab.textContent);
+/** Opens the class picker, reads its option names in order, then closes it again. */
+async function classOptionNames(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(classPicker());
+  const listbox = await screen.findByRole("listbox", { name: "Chọn lớp" });
+  const names = within(listbox)
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+  return names;
 }
 
 function urlParams(router: { state: { location: { search: string } } }) {
@@ -117,8 +126,8 @@ describe("StudentsPage tabs", () => {
       "Người liên hệ",
       "Ghi chú và hành động",
     ]);
-    // The class pills belong to the by-class tab only.
-    expect(screen.queryByRole("tablist", { name: "Lớp" })).not.toBeInTheDocument();
+    // The class picker belongs to the by-class tab only.
+    expect(screen.queryByRole("combobox", { name: CLASS_PICKER_NAME })).not.toBeInTheDocument();
   });
 
   it("issues no class, session or enrollment queries on the all tab", async () => {
@@ -148,8 +157,8 @@ describe("StudentsPage tabs", () => {
 
     await screen.findByRole("tablist", { name: "Khu vực" });
     await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Theo lớp" }));
-    // The by-class panel brings the class pill strip with it.
-    expect(await screen.findByRole("tablist", { name: "Lớp" })).toBeInTheDocument();
+    // The by-class panel brings the class picker with it.
+    expect(await screen.findByRole("combobox", { name: CLASS_PICKER_NAME })).toBeInTheDocument();
     expect(within(pageTabs()).getByRole("tab", { name: "Theo lớp" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -158,15 +167,33 @@ describe("StudentsPage tabs", () => {
     await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Người liên hệ" }));
     const contacts = await screen.findByRole("list", { name: "Danh sách người liên hệ" });
     expect(await within(contacts).findByText("Phạm Văn Hùng")).toBeInTheDocument();
-    expect(screen.queryByRole("tablist", { name: "Lớp" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: CLASS_PICKER_NAME })).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("moves between the page tabs with the arrow keys and labels the panel by the selected tab", async () => {
+    const user = userEvent.setup();
+    renderStudentsPage();
+
+    const all = await within(await screen.findByRole("tablist", { name: "Khu vực" })).findByRole(
+      "tab",
+      { name: "Tất cả (3)" },
+    );
+    expect(screen.getByRole("tabpanel", { name: "Tất cả (3)" })).toBeInTheDocument();
+    all.focus();
+    await user.keyboard("{ArrowRight}");
+
+    const byClass = within(pageTabs()).getByRole("tab", { name: "Theo lớp" });
+    expect(byClass).toHaveAttribute("aria-selected", "true");
+    expect(byClass).toHaveFocus();
+    expect(screen.getByRole("tabpanel", { name: "Theo lớp" })).toBeInTheDocument();
   });
 
   it("opens the by-class tab for a legacy ?class_id= link without a tab param", async () => {
     renderStudentsPage(`/students?class_id=${classWithSchedule.id}`);
 
-    const pill = await screen.findByRole("tab", { name: "Toán 6A" });
-    expect(pill).toHaveAttribute("aria-selected", "true");
+    const picker = await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
+    expect(picker).toHaveAttribute("data-value", classWithSchedule.id);
     expect(within(pageTabs()).getByRole("tab", { name: "Theo lớp" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -176,9 +203,9 @@ describe("StudentsPage tabs", () => {
   it.each(["classes", "students"])("maps the retired ?tab=%s to the by-class tab", async (tab) => {
     renderStudentsPage(`/students?tab=${tab}`);
 
-    expect(await screen.findByRole("tab", { name: "Toán 6A" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    expect(await screen.findByRole("combobox", { name: "Lớp Toán 6A" })).toHaveAttribute(
+      "data-value",
+      classWithSchedule.id,
     );
     expect(within(pageTabs()).getByRole("tab", { name: "Theo lớp" })).toHaveAttribute(
       "aria-selected",
@@ -205,6 +232,51 @@ describe("StudentsPage tabs", () => {
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("link", { name: "Trần Minh Khôi" })).toBeInTheDocument();
     expect(within(table).queryByRole("link", { name: "Nguyễn Văn An" })).not.toBeInTheDocument();
+  });
+});
+
+describe("StudentsPage load states", () => {
+  it("shows a loading state while the students load", async () => {
+    server.use(
+      http.get(`${API_URL}/students`, async () => {
+        await delay("infinite");
+        return HttpResponse.json(ok([], listMeta(0)));
+      }),
+    );
+    renderStudentsPage();
+
+    expect(await screen.findByText("Đang tải danh sách học sinh…")).toBeInTheDocument();
+  });
+
+  it("shows the empty state in place of the table when no student matches", async () => {
+    server.use(http.get(`${API_URL}/students`, () => HttpResponse.json(ok([], listMeta(0)))));
+    renderStudentsPage();
+
+    expect(await screen.findByText("Không có học sinh nào.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows a static error with a retry instead of claiming the roster is empty", async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${API_URL}/students`, () => {
+        requests += 1;
+        return HttpResponse.json(fail("INTERNAL_ERROR", "internal server error"), {
+          status: 500,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderStudentsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Không tải được danh sách học sinh");
+    expect(screen.queryByText("Không có học sinh nào.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/internal server error/i)).not.toBeInTheDocument();
+
+    const before = requests;
+    await user.click(within(alert).getByRole("button", { name: "Thử lại" }));
+    await waitFor(() => expect(requests).toBeGreaterThan(before));
   });
 });
 
@@ -252,8 +324,8 @@ describe("StudentsPage v2 layout", () => {
     renderStudentsPage("/students?tab=by-class");
 
     // Owner-gated: waits for `/centers/me` to resolve, not just `/classes`.
-    const enrollExisting = await screen.findByRole("button", { name: "+ Ghi danh học sinh" });
-    const addStudent = await screen.findByRole("button", { name: "+ Thêm học sinh" });
+    const enrollExisting = await screen.findByRole("button", { name: "Ghi danh học sinh" });
+    const addStudent = await screen.findByRole("button", { name: "Thêm học sinh" });
     // Enroll sits right before add-student: picking an existing student is
     // offered before creating a new record, to steer away from duplicates.
     expect(enrollExisting.compareDocumentPosition(addStudent)).toBe(
@@ -263,7 +335,7 @@ describe("StudentsPage v2 layout", () => {
     // create-class button up here anymore. The member-only report-send button
     // died with member access — the reports/notifications screens own sending.
     expect(screen.queryByRole("link", { name: "⚙ Cài đặt lớp" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ Tạo lớp mới" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tạo lớp mới" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Gửi báo cáo" })).not.toBeInTheDocument();
   });
 
@@ -352,7 +424,7 @@ describe("StudentsPage roster flows", () => {
     const row = (await within(table).findByRole("link", { name: "Nguyễn Văn An" })).closest("tr")!;
     await userEvent.click(within(row).getByRole("button", { name: "Sửa" }));
     expect(await screen.findByRole("dialog", { name: "Sửa học sinh" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Huỷ" }));
 
     await userEvent.click(within(row).getByRole("button", { name: "Xoá" }));
     expect(await screen.findByRole("dialog", { name: "Xoá học sinh" })).toBeInTheDocument();
@@ -371,9 +443,9 @@ describe("StudentsPage roster flows", () => {
 
     // onSuccess switches tab AND selects the enrollment's class, so the new
     // student is visible immediately in the class just enrolled into.
-    expect(await screen.findByRole("tab", { name: "Toán 6A" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    expect(await screen.findByRole("combobox", { name: "Lớp Toán 6A" })).toHaveAttribute(
+      "data-value",
+      classWithSchedule.id,
     );
     expect(within(pageTabs()).getByRole("tab", { name: "Theo lớp" })).toHaveAttribute(
       "aria-selected",
@@ -384,7 +456,7 @@ describe("StudentsPage roster flows", () => {
   it("postponing step 2 of the add-student wizard opens the unenrolled tab", async () => {
     renderStudentsPage("/students?tab=by-class");
 
-    await userEvent.click(await screen.findByRole("button", { name: "+ Thêm học sinh" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm học sinh" }));
     const wizard = await screen.findByRole("dialog", { name: /Thêm học sinh/ });
     expect(within(wizard).getByText("Bước 1/2")).toBeInTheDocument();
     await userEvent.type(within(wizard).getByRole("textbox", { name: "Họ và tên" }), "Lê Thu Hà");
@@ -409,17 +481,17 @@ describe("StudentsPage class filters", () => {
   it("shows the class filters and the student search in one card, even with a single class", async () => {
     renderStudentsPage("/students?tab=by-class");
 
-    await screen.findByRole("tab", { name: "Toán 6A" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
     const classSearch = screen.getByRole("searchbox", { name: "Tìm lớp học" });
     const studentSearch = screen.getByRole("searchbox", { name: "Tìm theo tên học sinh" });
     expect(classSearch).toHaveAttribute("placeholder", "Tìm kiếm theo tên, mã lớp học");
     expect(screen.getByRole("combobox", { name: /Ngày học/ })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /Ca học/ })).toBeInTheDocument();
-    // Order inside the card: class filters, class pills, student search.
-    expect(classSearch.compareDocumentPosition(classPills())).toBe(
+    // Order inside the card: class filters, class picker, student search.
+    expect(classSearch.compareDocumentPosition(classPicker())).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(classPills().compareDocumentPosition(studentSearch)).toBe(
+    expect(classPicker().compareDocumentPosition(studentSearch)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
@@ -433,7 +505,7 @@ describe("StudentsPage class filters", () => {
     expect(screen.queryByRole("searchbox", { name: "Tìm lớp học" })).not.toBeInTheDocument();
   });
 
-  it("narrows the class pills server-side by the debounced search without touching tab or class", async () => {
+  it("narrows the class picker server-side by the debounced search without touching tab or class", async () => {
     const user = userEvent.setup();
     seedMoreClasses();
     const seen = captureClassListRequests();
@@ -441,10 +513,14 @@ describe("StudentsPage class filters", () => {
       `/students?tab=by-class&class_id=${classWithSchedule.id}`,
     );
 
-    await screen.findByRole("tab", { name: "Văn 8C" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
+    expect(await classOptionNames(user)).toEqual(["Toán 6A", "Văn 6A", "Văn 8C"]);
     await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "văn");
 
-    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A", "Văn 8C"]));
+    // The selected class drops out of the narrowed list, so the picker shows
+    // its placeholder while the URL keeps the selection.
+    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    expect(await classOptionNames(user)).toEqual(["Văn 6A", "Văn 8C"]);
     expect(seen.at(-1)!.get("q")).toBe("văn");
     expect(urlParams(router).get("class_q")).toBe("văn");
     expect(urlParams(router).get("tab")).toBe("by-class");
@@ -453,30 +529,31 @@ describe("StudentsPage class filters", () => {
     expect(within(pageTabs()).getAllByRole("tab")).toHaveLength(4);
   });
 
-  it("filters the class pills by shift", async () => {
+  it("filters the class picker by shift", async () => {
     const user = userEvent.setup();
     seedMoreClasses();
     const seen = captureClassListRequests();
     const { router } = renderStudentsPage("/students?tab=by-class");
 
-    await screen.findByRole("tab", { name: "Văn 8C" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
     await user.click(screen.getByRole("combobox", { name: /Ca học/ }));
     await user.click(
       within(await screen.findByRole("listbox")).getByRole("option", { name: "Sáng" }),
     );
 
-    await waitFor(() => expect(pillNames()).toEqual(["Văn 6A"]));
+    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    expect(await classOptionNames(user)).toEqual(["Văn 6A"]);
     expect(seen.at(-1)!.get("shift")).toBe("morning");
     expect(urlParams(router).get("shift")).toBe("morning");
   });
 
-  it("keeps the selected class's roster and enroll action when the filters hide its pill", async () => {
+  it("keeps the selected class's roster and enroll action when the filters hide it from the picker", async () => {
     renderStudentsPage("/students?tab=by-class&class_q=hoá 12");
 
     expect(await screen.findByText("Không có lớp nào khớp bộ lọc.")).toBeInTheDocument();
-    expect(screen.queryByRole("tablist", { name: "Lớp" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: CLASS_PICKER_NAME })).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveValue("hoá 12");
-    expect(await screen.findByRole("button", { name: "+ Ghi danh học sinh" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ghi danh học sinh" })).toBeInTheDocument();
     const table = await screen.findByRole("table");
     expect(await within(table).findByRole("link", { name: "Nguyễn Văn An" })).toBeInTheDocument();
   });
@@ -487,7 +564,7 @@ describe("StudentsPage class filters", () => {
       `/students?tab=by-class&class_id=${classWithSchedule.id}`,
     );
 
-    await screen.findByRole("tab", { name: "Toán 6A" });
+    await screen.findByRole("combobox", { name: "Lớp Toán 6A" });
     await user.type(screen.getByRole("searchbox", { name: "Tìm theo tên học sinh" }), "khôi");
     await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "toán");
 
@@ -522,7 +599,7 @@ describe("StudentsPage permissions", () => {
       "href",
       `/contacts/${studentOnlyChild.contact_id}`,
     );
-    expect(screen.getByRole("button", { name: "+ Thêm học sinh" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thêm học sinh" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nhập từ Excel" })).toHaveAttribute(
       "href",
       "/students/import",
@@ -547,13 +624,23 @@ describe("StudentsPage permissions", () => {
     // to a page that would redirect away.
     expect(within(row).getByText("Nguyễn Thị Lan")).toBeInTheDocument();
     expect(within(row).queryByRole("link", { name: "Nguyễn Thị Lan" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ Thêm học sinh" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm học sinh" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Nhập từ Excel" })).not.toBeInTheDocument();
     expect(
       within(pageTabs())
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
     ).toEqual(["Tất cả", "Theo lớp", "Chưa vào lớp (2)"]);
+  });
+
+  it("hides the contacts tab from a member holding students.list without contacts.view_all", async () => {
+    asMember(["students.list"]);
+    renderStudentsPage();
+
+    await within(await screen.findByRole("tablist", { name: "Khu vực" })).findByRole("tab", {
+      name: "Tất cả (3)",
+    });
+    expect(within(pageTabs()).queryByRole("tab", { name: "Người liên hệ" })).toBeNull();
   });
 
   it("falls back to the all tab when ?tab=contacts is opened without contacts.view_all", async () => {
@@ -576,7 +663,7 @@ describe("StudentsPage permissions", () => {
       "href",
       "/students/import",
     );
-    expect(screen.queryByRole("button", { name: "+ Thêm học sinh" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm học sinh" })).not.toBeInTheDocument();
   });
 
   it("redirects a member without students.list to the dashboard without any roster request", async () => {

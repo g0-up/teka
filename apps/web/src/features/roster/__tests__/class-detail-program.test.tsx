@@ -86,7 +86,7 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
 
   it("enables the Chat, Bài tập and Tài liệu tabs", async () => {
     renderPage();
-    await screen.findByRole("heading", { name: "Toán 6A" });
+    await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
     for (const name of ["Chat", "Bài tập", "Tài liệu"]) {
       const tab = screen.getByRole("tab", { name });
       expect(tab).toBeEnabled();
@@ -283,9 +283,9 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
         within(card).getByRole("textbox", { name: "Ghi chú lịch sử" }),
         "Tách từ lớp 5B sau kỳ hè",
       );
-      await user.click(within(card).getByRole("button", { name: "Lưu" }));
+      await user.click(within(card).getByRole("button", { name: "Lưu thay đổi" }));
 
-      expect(await screen.findByText("Đã cập nhật lớp")).toBeInTheDocument();
+      expect(await screen.findByText("Đã lưu thay đổi")).toBeInTheDocument();
       const saved = getRosterStore().classes[0]!;
       expect(saved.parent_class_id).toBe(classParentToan5.id);
       expect(saved.lineage_note).toBe("Tách từ lớp 5B sau kỳ hè");
@@ -567,7 +567,7 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
       await user.click(within(item).getByRole("button", { name: /^Xoá tin nhắn của Cô Lan/ }));
       const dialog = await screen.findByRole("dialog");
 
-      await user.click(within(dialog).getByRole("button", { name: "Hủy" }));
+      await user.click(within(dialog).getByRole("button", { name: "Huỷ" }));
 
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(getRosterStore().messages).toHaveLength(1);

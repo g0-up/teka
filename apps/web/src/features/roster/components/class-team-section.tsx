@@ -1,7 +1,8 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { HvBadge, HvButton } from "@/components/hv";
+import { HvBadge, HvButton, HvStateBlock } from "@/components/hv";
 
 import { useClassInvitations } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
@@ -34,7 +35,8 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
       action={
         isOwner ? (
           <HvButton size="sm" variant="secondary" onClick={() => setInviting(true)}>
-            + Mời GV
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Mời GV
           </HvButton>
         ) : undefined
       }
@@ -43,33 +45,45 @@ export function ClassTeamSection({ klass, isOwner }: { klass: Class; isOwner: bo
         staff={activeStaff}
         isPending={staff.isPending}
         isError={staff.isError}
+        onRetry={() => void staff.refetch()}
         emptyText="Lớp chưa có giáo viên."
       />
 
       {isOwner ? (
         <div className="mt-4 border-t border-line-100 pt-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-bold text-ink-700">Lời mời đang mở</p>
+            <p className="text-[length:var(--text-xs)] font-bold text-ink-700">Lời mời đang mở</p>
             <Link
               to="/class-invitations"
-              className="text-[13px] font-bold text-mint-600 hover:underline"
+              className="text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
               Xem lời mời
             </Link>
           </div>
-          {invitations.isError ? (
-            <p className="mt-1 text-[13px] text-coral-600">Không tải được lời mời.</p>
+          {invitations.isPending ? (
+            <HvStateBlock state="loading" compact title="Đang tải lời mời…" className="mt-1" />
+          ) : invitations.isError ? (
+            <HvStateBlock
+              state="error"
+              compact
+              title="Không tải được lời mời"
+              className="mt-1"
+              onRetry={() => void invitations.refetch()}
+            />
           ) : open.length === 0 ? (
-            <p className="mt-1 text-[13px] text-ink-500">
-              {invitations.isPending ? "Đang tải…" : "Không có lời mời nào đang mở."}
-            </p>
+            <HvStateBlock
+              state="empty"
+              compact
+              title="Không có lời mời nào đang mở."
+              className="mt-1"
+            />
           ) : (
             <ul className="mt-1 flex flex-col gap-2">
               {open.map((item) => (
                 <li
                   key={item.id}
                   aria-label={`${item.teacher_name} — ${item.role_label}, ${OPEN_STAGE[item.status]}`}
-                  className="flex flex-wrap items-center justify-between gap-2 text-[14px]"
+                  className="flex flex-wrap items-center justify-between gap-2 text-[length:var(--text-body-sm)]"
                 >
                   <span>
                     <span className="font-bold text-ink-900">{item.teacher_name}</span>

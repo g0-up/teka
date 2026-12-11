@@ -18,7 +18,7 @@ export function CopyCodeButton({ code }: CopyCodeButtonProps) {
   };
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className="font-mono text-[13px] font-bold text-ink-700">{code}</span>
+      <span className="font-mono text-[length:var(--text-xs)] font-bold text-ink-700">{code}</span>
       <button
         type="button"
         onClick={() => void copy()}
