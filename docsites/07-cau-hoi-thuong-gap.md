@@ -93,9 +93,25 @@ Khi thêm học sinh, điền ô **Ghi chú phân biệt**, ví dụ "An lớp 9
 
 Không. Teka nhận ra những dòng đã có. Xem [Nhập từ file Excel](03-lop-hoc.md#nhập-từ-file-excel).
 
-### File Excel nhập vào bị bỏ mất dòng đầu tiên.
+### File Excel nhập từ dòng nào?
 
-Dòng 2 của file mẫu là dòng ví dụ và luôn bị bỏ qua. Nhập dữ liệu thật từ **dòng 3**, giữ nguyên tên sheet và dòng tiêu đề.
+Từ **dòng 2**, ngay dưới dòng tiêu đề. Giữ nguyên tên sheet và dòng tiêu đề. Nếu file còn dòng ví dụ của file mẫu cũ, Teka báo lỗi ở dòng đó: xoá dòng ví dụ rồi nhập lại. Xem [Nhập từ file Excel](03-lop-hoc.md#nhập-từ-file-excel).
+
+### Giáo viên chưa có tài khoản thì sao?
+
+Ghi số của giáo viên vào cột **SĐT giáo viên** như bình thường. Teka tạo một giáo viên chưa kích hoạt và giao lớp cho người đó. Mời số đó ở [Bước 4: Mời đội ngũ](00-bat-dau-van-hanh.md#bước-4-mời-đội-ngũ). Trong lúc chờ giáo viên nhận lời mời, chủ trung tâm mở kỳ học phí cho lớp bằng nút **Mở kỳ học phí tháng này** ở trang chi tiết lớp.
+
+### Giáo viên của tôi đã có tài khoản ở trung tâm khác thì sao?
+
+Teka từ chối dòng đó, vì mỗi giáo viên chỉ thuộc một trung tâm. Để trống cột **SĐT giáo viên** để lớp thuộc về chủ trung tâm, rồi giao lớp cho giáo viên sau khi họ vào trung tâm của bạn.
+
+### Số điện thoại bị giữ bởi giáo viên chưa kích hoạt ở trung tâm khác?
+
+Một trung tâm khác đã nhập số này và tạo giáo viên chưa kích hoạt. Chỉ trung tâm đó kích hoạt được số này, bằng cách gửi lời mời. Teka chưa có cách tự giải phóng số. Hãy liên hệ bộ phận hỗ trợ.
+
+### Phụ huynh không có số điện thoại thì nhập thế nào?
+
+Để trống cột **SĐT phụ huynh**, vẫn ghi **Họ tên phụ huynh**. Mỗi dòng để trống số là một phụ huynh riêng, kể cả khi trùng tên. Muốn anh chị em chung một phụ huynh, bấm **Sửa** ở từng em và chọn cùng một **Người liên hệ**. Thêm số sau ở tab **Người liên hệ** để nhắn tin cho phụ huynh.
 
 ## Điểm danh và sổ lớp
 

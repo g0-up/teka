@@ -161,10 +161,10 @@ Cách này tạo cùng lúc lớp, lịch học, phụ huynh, học sinh và ghi
 
 ![Hộp thoại nhập từ Excel](images/students-import.png)
 
-1. Mời giáo viên trước (bước 4), để điền được số của giáo viên đứng lớp vào file.
+1. Nên mời giáo viên trước (bước 4). Nếu giáo viên chưa có tài khoản, vẫn ghi số của họ vào file: Teka tạo giáo viên chưa kích hoạt, rồi bạn mời số đó sau. Xem [Nhập từ file Excel](03-lop-hoc.md#nhập-từ-file-excel).
 2. Trên thanh bên trái, bấm **Học sinh**, rồi bấm **Nhập từ Excel** ở góc trên.
 3. Bấm **Tải file mẫu**.
-4. Mở file, điền sheet **Lop** (danh sách lớp) và **HocSinh** (danh sách học sinh), bắt đầu từ **dòng 3**. Cột **SĐT giáo viên** để trống thì lớp thuộc về chủ trung tâm.
+4. Mở file, điền sheet **Lop** (danh sách lớp) và **HocSinh** (danh sách học sinh), bắt đầu từ **dòng 2**. Mỗi dòng ở sheet **Lop** là một buổi học trong tuần. Cột **SĐT giáo viên** để trống thì lớp thuộc về chủ trung tâm. Cột **SĐT phụ huynh** có thể để trống, nhưng phải có **Họ tên phụ huynh**.
 5. Quay lại Teka, chọn file vừa điền và bấm **Kiểm tra**. Nếu có lỗi, sửa file theo thông báo rồi chọn lại file.
 6. Khi không còn lỗi, bấm **Nhập dữ liệu**.
 

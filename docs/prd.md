@@ -241,12 +241,16 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
 **R11. Học sinh, phụ huynh và nhập Excel** *(mở rộng R1)*
 - Học sinh gồm họ tên, một ghi chú ngắn và đúng một phụ huynh. Xoá học sinh là **ẩn danh hoá**: kết thúc các ghi danh đang mở, đổi tên thành "Đã xoá", giữ lịch sử điểm danh.
 - Trang Học sinh hợp nhất có các tab Tất cả, Theo lớp, Chưa vào lớp và Người liên hệ. Ai không có quyền xem toàn trung tâm chỉ thấy học sinh mình tạo hoặc đang học lớp mình dạy.
-- Phụ huynh: họ tên, SĐT (một giáo viên không có hai phụ huynh trùng SĐT) và liên kết Zalo. Không xoá được phụ huynh còn con đang học.
+- Phụ huynh: họ tên, SĐT (một giáo viên không có hai phụ huynh trùng SĐT) và liên kết Zalo. SĐT không bắt buộc: phụ huynh không có SĐT không bao giờ được gộp theo tên, mỗi người là một bản ghi riêng và nhận phiếu học phí riêng. Không xoá được phụ huynh còn con đang học.
 - Nhập Excel:
   - tải file mẫu gồm sheet `Lop` và `HocSinh`, chạy kiểm tra thử (mặc định), rồi mới nhập thật;
   - file tối đa 2 MB, mỗi sheet tối đa 500 dòng, tối đa 10 lần mỗi phút;
   - chỉ cần một dòng lỗi là cả lần nhập bị huỷ;
-  - phụ huynh đã có SĐT trong hệ thống thì được dùng lại.
+  - dữ liệu bắt đầu từ dòng 2, ngay dưới tiêu đề; dòng ví dụ của file mẫu cũ bị báo lỗi chứ không bị bỏ qua;
+  - mỗi dòng sheet `Lop` là một buổi trong tuần; các dòng cùng tên lớp và cùng giáo viên là một lớp;
+  - phụ huynh đã có SĐT trong hệ thống thì được dùng lại; dòng để trống SĐT phụ huynh luôn tạo phụ huynh mới;
+  - SĐT giáo viên chưa có tài khoản tạo một **giáo viên chưa kích hoạt** thuộc trung tâm đang nhập: không đăng nhập được, không xuất hiện trong danh bạ thành viên, và giữ số đó trên toàn hệ thống. Khi trung tâm mời số này và giáo viên nhận lời, chính tài khoản đó được kích hoạt, lớp và kỳ học phí giữ nguyên. Số đã thuộc trung tâm khác bị từ chối;
+  - trong lúc chờ kích hoạt, chỉ chủ trung tâm mở được kỳ học phí cho giáo viên chưa kích hoạt; kỳ đó thuộc về giáo viên.
 
 **R12. Giảng dạy** *(trước đây là Non-Goal)*
 - Sổ lớp: chương trình học của lớp, nhận xét theo buổi, điểm theo buổi trên thang 0–10.
