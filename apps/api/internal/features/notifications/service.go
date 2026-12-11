@@ -392,11 +392,12 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 }
 
 // visiblePhone applies the one phone rule to a phone a send response echoes.
-func visiblePhone(sc authctx.Scope, phone string) *string {
+// A contact imported without a phone stays nil either way.
+func visiblePhone(sc authctx.Scope, phone *string) *string {
 	if !sc.PhoneVisible() {
 		return nil
 	}
-	return &phone
+	return phone
 }
 
 // delegatedSender reports whether the caller holds reports.send as an actual

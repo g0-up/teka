@@ -146,10 +146,13 @@ function ImportFlow() {
           1. Tải file mẫu
         </p>
         <p className="mt-0.5 mb-3 text-[length:var(--text-xs)] text-ink-500">
-          File mẫu có 2 sheet: <strong>Lop</strong> và <strong>HocSinh</strong>, kèm dòng ví dụ. Giữ
-          nguyên tên sheet và dòng tiêu đề. Dòng 2 là dòng ví dụ — hệ thống bỏ qua; nhập dữ liệu
-          thật từ <strong>dòng 3</strong> trở đi. Cột <strong>SĐT giáo viên</strong> có thể để
-          trống, khi đó lớp thuộc về chủ trung tâm.
+          File mẫu có 2 sheet: <strong>Lop</strong> và <strong>HocSinh</strong>. Giữ nguyên tên
+          sheet và dòng tiêu đề, nhập dữ liệu từ <strong>dòng 2</strong> trở đi. Mỗi dòng ở sheet
+          Lop là một buổi trong tuần — lớp học nhiều buổi thì lặp lại tên lớp và SĐT giáo viên trên
+          nhiều dòng. Cột <strong>SĐT giáo viên</strong> để trống thì lớp thuộc về chủ trung tâm; số
+          chưa có tài khoản sẽ thành giáo viên chưa kích hoạt — mời số đó ở thẻ Mời giáo viên trong
+          Cài đặt trung tâm để họ đăng nhập. Cột <strong>SĐT phụ huynh</strong> có thể để trống —
+          mỗi dòng như vậy là một phụ huynh riêng, kể cả khi trùng tên.
         </p>
         <HvButton
           variant="secondary"

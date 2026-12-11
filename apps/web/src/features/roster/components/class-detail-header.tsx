@@ -7,6 +7,7 @@ import { copyToClipboard } from "@/lib/utils";
 
 import { phaseLabel, phaseVariant } from "../lib/class-labels";
 import type { Class } from "../schemas/roster-schemas";
+import { OpenPlaceholderPeriodButton } from "./open-placeholder-period-button";
 
 interface ClassDetailHeaderProps {
   klass: Class;
@@ -14,9 +15,13 @@ interface ClassDetailHeaderProps {
   onEdit: () => void;
 }
 
-/** Back link, name, code with a copy button, phase badge and edit action. */
+/**
+ * Back link, name, code with a copy button, phase badge and edit action. An
+ * owner also gets the billing shortcut while the teacher awaits activation.
+ */
 export function ClassDetailHeader({ klass, canWrite, onEdit }: ClassDetailHeaderProps) {
-  const { has } = useCenterContext();
+  const { has, isOwner } = useCenterContext();
+  const showOpenPeriod = isOwner && klass.teacher_placeholder;
   // The catalog page is gated on courses.read; without it the chip informs
   // instead of linking somewhere the member would bounce off.
   const canOpenCourse = has("courses.read");
@@ -68,10 +73,15 @@ export function ClassDetailHeader({ klass, canWrite, onEdit }: ClassDetailHeader
         </div>
       }
       actions={
-        canWrite ? (
-          <HvButton variant="secondary" onClick={onEdit}>
-            Sửa lớp
-          </HvButton>
+        canWrite || showOpenPeriod ? (
+          <>
+            {showOpenPeriod ? <OpenPlaceholderPeriodButton teacherId={klass.teacher_id} /> : null}
+            {canWrite ? (
+              <HvButton variant="secondary" onClick={onEdit}>
+                Sửa lớp
+              </HvButton>
+            ) : null}
+          </>
         ) : undefined
       }
     />

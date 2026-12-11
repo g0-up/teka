@@ -28,15 +28,15 @@ func TestRealDateCellIsRejectedNotMisread(t *testing.T) {
 			f := excelize.NewFile()
 			defer func() { _ = f.Close() }()
 			newSheets(t, f)
-			writeRows(t, f, SheetClasses, [][]string{classHeaders, exampleClassRow,
+			writeRows(t, f, SheetClasses, [][]string{classHeaders,
 				{"Toan 9A", "0912345678", "", "150000", "2", "18:00", "", ""}})
-			writeRows(t, f, SheetStudents, [][]string{studentHeaders, exampleStudentRow})
+			writeRows(t, f, SheetStudents, [][]string{studentHeaders})
 
-			// C3 of the data row: a real date value, not text.
+			// C2 of the data row: a real date value, not text.
 			style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &numFmt})
 			require.NoError(t, err)
-			require.NoError(t, f.SetCellValue(SheetClasses, "C3", time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC)))
-			require.NoError(t, f.SetCellStyle(SheetClasses, "C3", "C3", style))
+			require.NoError(t, f.SetCellValue(SheetClasses, "C2", time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC)))
+			require.NoError(t, f.SetCellStyle(SheetClasses, "C2", "C2", style))
 
 			buf, err := f.WriteToBuffer()
 			require.NoError(t, err)
@@ -62,15 +62,15 @@ func TestThousandsSeparatorCellIsAccepted(t *testing.T) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 	newSheets(t, f)
-	writeRows(t, f, SheetClasses, [][]string{classHeaders, exampleClassRow,
+	writeRows(t, f, SheetClasses, [][]string{classHeaders,
 		{"Toan 9A", "0912345678", "01/09/2025", "", "2", "18:00", "", ""}})
-	writeRows(t, f, SheetStudents, [][]string{studentHeaders, exampleStudentRow})
+	writeRows(t, f, SheetStudents, [][]string{studentHeaders})
 
 	sep := "#,##0"
 	style, err := f.NewStyle(&excelize.Style{CustomNumFmt: &sep})
 	require.NoError(t, err)
-	require.NoError(t, f.SetCellValue(SheetClasses, "D3", 150000))
-	require.NoError(t, f.SetCellStyle(SheetClasses, "D3", "D3", style))
+	require.NoError(t, f.SetCellValue(SheetClasses, "D2", 150000))
+	require.NoError(t, f.SetCellStyle(SheetClasses, "D2", "D2", style))
 
 	buf, err := f.WriteToBuffer()
 	require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestEmptySheetIsRejected(t *testing.T) {
 	// blank one -- imports as a silent success.
 	_, _, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
 		SheetClasses:  {},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	}))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "tr\u1ed1ng")
@@ -101,7 +101,7 @@ func TestMissingSheetNamesTheSheet(t *testing.T) {
 	// guard is dead code and the operator would get "khong doc duoc sheet"
 	// instead of "thieu sheet".
 	_, _, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
-		SheetClasses: {classHeaders, exampleClassRow},
+		SheetClasses: {classHeaders},
 	}))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "thi\u1ebfu sheet")
@@ -113,8 +113,8 @@ func TestSheetNameIsCaseSensitive(t *testing.T) {
 	// excelize matches sheet names case-insensitively; the contract says
 	// exact, so the parser does its own lookup.
 	_, _, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
-		"LOP":         {classHeaders, exampleClassRow},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		"LOP":         {classHeaders},
+		SheetStudents: {studentHeaders},
 	}))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "thi\u1ebfu sheet")
@@ -130,8 +130,8 @@ func TestAppendedColumnIsRejectedNotDropped(t *testing.T) {
 	extraRow := []string{"A", "B", "0901234567", "Toan 9A", "0912345678", "", "", "130000"}
 
 	_, _, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
-		SheetClasses:  {classHeaders, exampleClassRow},
-		SheetStudents: {extraHeader, exampleStudentRow, extraRow},
+		SheetClasses:  {classHeaders},
+		SheetStudents: {extraHeader, extraRow},
 	}))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "c\u1ed9t th\u1eeba")
@@ -142,13 +142,13 @@ func TestStrayCellOutsideContractDoesNotResurrectBlankRows(t *testing.T) {
 	t.Parallel()
 	// A leftover note in a far-off column must not turn an empty row into a
 	// wall of MISSING_REQUIRED errors that block an otherwise valid roster.
-	rows := [][]string{classHeaders, exampleClassRow,
+	rows := [][]string{classHeaders,
 		{"Toan 9A", "0912345678", "01/09/2025", "150000", "2", "18:00", "", ""},
 		{"", "", "", "", "", "", "", "", "", "ghi chu cu cua toi"},
 	}
 	wb, rowErrs, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
 		SheetClasses:  rows,
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	}))
 	require.NoError(t, err)
 	require.Empty(t, rowErrs)
@@ -160,7 +160,7 @@ func TestTruncatedSheetXMLIsRejected(t *testing.T) {
 	// excelize's row iterator swallows XML decoder errors, so a sheet cut
 	// mid-stream just ends early with iter.Error() nil. Without the dimension
 	// cross-check a 10-class roster would import as 4 and report success.
-	rows := [][]string{classHeaders, exampleClassRow}
+	rows := [][]string{classHeaders}
 	for i := range 10 {
 		rows = append(rows, []string{
 			"Lop " + string(rune('A'+i)), "0912345678", "01/09/2025", "150000", "2", "18:00", "", "",
@@ -168,7 +168,7 @@ func TestTruncatedSheetXMLIsRejected(t *testing.T) {
 	}
 	full := buildWorkbook(t, map[string][][]string{
 		SheetClasses:  rows,
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	})
 
 	wb, rowErrs, err := ParseWorkbook(full)

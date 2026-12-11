@@ -12,7 +12,7 @@ import (
 
 // buildWorkbook writes a workbook from raw cell values so fixtures live in the
 // test, not as opaque binaries in git. Rows are written starting at the header
-// row, so callers supply the header and example rows explicitly.
+// row, so callers supply the header row explicitly.
 func buildWorkbook(t *testing.T, sheets map[string][][]string) []byte {
 	t.Helper()
 	f := excelize.NewFile()
@@ -42,15 +42,13 @@ func validWorkbook(t *testing.T) []byte {
 	return buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
-			{"Toán 9A", "0912345678", "01/09/2025", "150000", "2", "18:00", "90", ""},
+			{"Toán 9A", "0912345678", "01/09/2025", "150000", "2", "18:00", "", ""},
 			{"Toán 9A", "0912345678", "01/09/2025", "150000", "5", "18:00", "90", ""},
 			{"Văn 8", "0987654321", "15/09/2025", "120000", "CN", "08:30", "120", ""},
 		},
 		SheetStudents: {
 			studentHeaders,
-			exampleStudentRow,
-			{"Phạm Gia An", "Phạm Văn Hùng", "0901234567", "Toán 9A", "0912345678", "", ""},
+			{"Phạm Gia An", "Phạm Văn Hùng", "0901234567", "Toán 9A", "+84912345678", "", ""},
 			{"Phạm Gia Bảo", "Phạm Văn Hùng", "0901234567", "Văn 8", "0987654321", "", ""},
 			{"Lê Thu Hà", "Lê Thị Mai", "0977888999", "Toán 9A", "0912345678", "05/10/2025", "Hà nhỏ"},
 		},
@@ -66,8 +64,8 @@ func TestParseWorkbookHappyPath(t *testing.T) {
 	require.Len(t, wb.Classes, 3, "three weekly slots across two classes")
 	require.Len(t, wb.Students, 3)
 
-	// Row 2 is the example; real data starts at row 3.
-	require.Equal(t, 3, wb.Classes[0].Line)
+	// Row 2 is the first data row.
+	require.Equal(t, 2, wb.Classes[0].Line)
 	require.Equal(t, "Toán 9A", wb.Classes[0].Name)
 	require.Equal(t, "+84912345678", wb.Classes[0].TeacherPhone)
 	require.Equal(t, int64(150000), wb.Classes[0].UnitPrice)
@@ -89,24 +87,70 @@ func TestParseWorkbookHappyPath(t *testing.T) {
 	require.Equal(t, "Hà nhỏ", wb.Students[2].DisplayNote)
 }
 
-func TestParseWorkbookSkipsExampleAndBlankRows(t *testing.T) {
+func TestParseWorkbookReadsRowTwoAndSkipsBlankRows(t *testing.T) {
 	t.Parallel()
 	b := buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{"Toán 9A", "0912345678", "01/09/2025", "150000", "2", "18:00", "", ""},
 			{"", "", "", "", "", "", "", ""},
 			{"Văn 8", "", "15/09/2025", "120000", "CN", "08:30", "", ""},
 		},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {
+			studentHeaders,
+			{"Phạm Gia An", "Phạm Văn Hùng", "0901234567", "Toán 9A", "+84912345678", "", ""},
+		},
 	})
 	wb, rowErrs, err := ParseWorkbook(b)
 	require.NoError(t, err)
-	require.Empty(t, rowErrs, "the example row must not be validated as data")
+	require.Empty(t, rowErrs)
 	require.Len(t, wb.Classes, 2)
+	require.Equal(t, 2, wb.Classes[0].Line, "row 2 is data, never an example")
 	require.Empty(t, wb.Classes[1].TeacherPhone, "a blank teacher phone means the owner")
-	require.Equal(t, 5, wb.Classes[1].Line, "line numbers survive the blank row")
+	require.Equal(t, 4, wb.Classes[1].Line, "line numbers survive the blank row")
+	require.Len(t, wb.Students, 1)
+	require.Equal(t, 2, wb.Students[0].Line)
+}
+
+// A workbook made from the old template still carries its worked example.
+// Importing it would create a fake class and student, so the leftover row is
+// rejected with a message naming the fix, wherever it sits.
+func TestParseWorkbookRejectsLegacyExampleRow(t *testing.T) {
+	t.Parallel()
+	b := buildWorkbook(t, map[string][][]string{
+		SheetClasses: {
+			classHeaders,
+			legacyExampleClassRow,
+			{"Văn 8", "", "15/09/2025", "120000", "CN", "08:30", "", ""},
+		},
+		SheetStudents: {studentHeaders, legacyExampleStudentRow},
+	})
+	wb, rowErrs, err := ParseWorkbook(b)
+	require.NoError(t, err)
+	require.Len(t, wb.Classes, 1, "the real row still parses")
+	require.Equal(t, "Văn 8", wb.Classes[0].Name)
+	require.Empty(t, wb.Students)
+	require.Len(t, rowErrs, 2)
+	for _, e := range rowErrs {
+		require.Equal(t, 2, e.Line)
+		require.Equal(t, CodeBadFormat, e.Code)
+		require.Contains(t, e.Message, "file mẫu cũ")
+	}
+	require.ElementsMatch(t, []string{SheetClasses, SheetStudents},
+		[]string{rowErrs[0].Sheet, rowErrs[1].Sheet})
+}
+
+func TestParseWorkbookAcceptsEditedLegacyExample(t *testing.T) {
+	t.Parallel()
+	edited := append([]string(nil), legacyExampleClassRow...)
+	edited[colClassTeacherPhone] = "0987654321"
+	wb, rowErrs, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
+		SheetClasses:  {classHeaders, edited},
+		SheetStudents: {studentHeaders},
+	}))
+	require.NoError(t, err)
+	require.Empty(t, rowErrs, "only an exact copy of the old example is rejected")
+	require.Len(t, wb.Classes, 1)
 }
 
 func TestParseWorkbookReportsEveryRowError(t *testing.T) {
@@ -116,11 +160,10 @@ func TestParseWorkbookReportsEveryRowError(t *testing.T) {
 	b := buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{"", "0912345678", "31/02/2025", "150.000", "8", "18:00", "", ""},
 			{"Văn 8", "0987654321", "15/09/2025", "120000", "CN", "08:30", "", ""},
 		},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	})
 	wb, rowErrs, err := ParseWorkbook(b)
 	require.NoError(t, err)
@@ -129,7 +172,7 @@ func TestParseWorkbookReportsEveryRowError(t *testing.T) {
 	byCode := map[string]int{}
 	for _, e := range rowErrs {
 		require.Equal(t, SheetClasses, e.Sheet)
-		require.Equal(t, 3, e.Line)
+		require.Equal(t, 2, e.Line)
 		require.NotEmpty(t, e.Column)
 		require.NotEmpty(t, e.Message)
 		byCode[e.Code]++
@@ -147,16 +190,15 @@ func TestParseWorkbookRejectsOverlongCells(t *testing.T) {
 	b := buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{long, "0912345678", "01/09/2025", "150000", "2", "18:00", "", ""},
 		},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	})
 	_, rowErrs, err := ParseWorkbook(b)
 	require.NoError(t, err)
 	require.Len(t, rowErrs, 1)
 	require.Equal(t, CodeTooLong, rowErrs[0].Code, "an overlong cell is a row error, never a 22001")
-	require.Equal(t, 3, rowErrs[0].Line)
+	require.Equal(t, 2, rowErrs[0].Line)
 }
 
 func TestParseWorkbookRejectsStructuralDefects(t *testing.T) {
@@ -166,15 +208,15 @@ func TestParseWorkbookRejectsStructuralDefects(t *testing.T) {
 
 	cases := map[string]map[string][][]string{
 		"missing sheet": {
-			SheetClasses: {classHeaders, exampleClassRow},
+			SheetClasses: {classHeaders},
 		},
 		"renamed header": {
-			SheetClasses:  {renamed, exampleClassRow},
-			SheetStudents: {studentHeaders, exampleStudentRow},
+			SheetClasses:  {renamed},
+			SheetStudents: {studentHeaders},
 		},
 		"reordered header": {
-			SheetClasses:  {{classHeaders[1], classHeaders[0]}, exampleClassRow},
-			SheetStudents: {studentHeaders, exampleStudentRow},
+			SheetClasses:  {{classHeaders[1], classHeaders[0]}},
+			SheetStudents: {studentHeaders},
 		},
 	}
 	for name, sheets := range cases {
@@ -197,7 +239,7 @@ func TestParseWorkbookRejectsNonWorkbook(t *testing.T) {
 
 func TestParseWorkbookEnforcesRowCap(t *testing.T) {
 	t.Parallel()
-	rows := [][]string{classHeaders, exampleClassRow}
+	rows := [][]string{classHeaders}
 	for i := range MaxRowsPerSheet + 1 {
 		rows = append(rows, []string{
 			"Lớp " + strconv.Itoa(i), "0912345678", "01/09/2025", "150000", "2", "18:00", "", "",
@@ -205,7 +247,7 @@ func TestParseWorkbookEnforcesRowCap(t *testing.T) {
 	}
 	_, _, err := ParseWorkbook(buildWorkbook(t, map[string][][]string{
 		SheetClasses:  rows,
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	}))
 	require.Error(t, err)
 	var fe *FileError
@@ -218,8 +260,8 @@ func TestParseWorkbookHandlesRaggedRows(t *testing.T) {
 	// excelize drops trailing empty cells, so a row whose last columns are
 	// blank comes back short; an indexed read would panic.
 	b := buildWorkbook(t, map[string][][]string{
-		SheetClasses:  {classHeaders, exampleClassRow, {"Toán 9A"}},
-		SheetStudents: {studentHeaders, exampleStudentRow, {"Phạm Gia An", "Phạm Văn Hùng"}},
+		SheetClasses:  {classHeaders, {"Toán 9A"}},
+		SheetStudents: {studentHeaders, {"Phạm Gia An", "Phạm Văn Hùng"}},
 	})
 	require.NotPanics(t, func() {
 		wb, rowErrs, err := ParseWorkbook(b)
@@ -235,9 +277,8 @@ func TestBuildTemplateRoundTrips(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, b)
 
-	// The generated template must parse cleanly with no rows: the example row
-	// is skipped, so an operator who downloads and immediately re-uploads gets
-	// an empty roster rather than a validation wall.
+	// The generated template carries headers only, so it parses cleanly to no
+	// rows; the service then answers with the empty-file error.
 	wb, rowErrs, err := ParseWorkbook(b)
 	require.NoError(t, err)
 	require.Empty(t, rowErrs)
@@ -248,4 +289,31 @@ func TestBuildTemplateRoundTrips(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
 	require.ElementsMatch(t, []string{SheetClasses, SheetStudents}, f.GetSheetList())
+	for _, sheet := range []string{SheetClasses, SheetStudents} {
+		v, err := f.GetCellValue(sheet, "A2")
+		require.NoError(t, err)
+		require.Empty(t, v, "row 2 of %s is the first data row and starts empty", sheet)
+	}
+}
+
+func TestParseWorkbookAcceptsBlankParentPhone(t *testing.T) {
+	t.Parallel()
+	b := buildWorkbook(t, map[string][][]string{
+		SheetClasses: {
+			classHeaders,
+			{"Toán 6A", namPhone, "01/09/2025", "150000", "2", "18:00", "90", ""},
+		},
+		SheetStudents: {
+			studentHeaders,
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namPhone, "", ""},
+			{"Trần Gia Hân", "", "", "Toán 6A", namPhone, "", ""},
+		},
+	})
+	wb, rowErrs, err := ParseWorkbook(b)
+	require.NoError(t, err)
+	require.Len(t, wb.Students, 1)
+	require.Empty(t, wb.Students[0].ContactPhone, "a blank parent phone stays blank")
+	require.Len(t, rowErrs, 1, "the parent name is still required")
+	require.Equal(t, CodeMissingRequired, rowErrs[0].Code)
+	require.Equal(t, studentHeaders[colContactName], rowErrs[0].Column)
 }

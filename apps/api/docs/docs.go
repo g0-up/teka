@@ -602,7 +602,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Idempotent create-or-get: calling this twice for the same (teacher, year, month) returns the same period id rather than a 409.",
+                "description": "Idempotent create-or-get: calling this twice for the same (teacher, year, month) returns the same period id rather than a 409. teacher_id lets the center owner open the period of a teacher awaiting activation in the center; any other teacher_id but the caller's is 403 for a non-owner and 404 for the owner.",
                 "consumes": [
                     "application/json"
                 ],
@@ -645,6 +645,42 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "teacher_id names another teacher and the caller is not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "teacher_id is not a teacher awaiting activation in the center",
                         "schema": {
                             "allOf": [
                                 {
@@ -22009,6 +22045,9 @@ const docTemplate = `{
                     "maximum": 12,
                     "minimum": 1
                 },
+                "teacher_id": {
+                    "type": "string"
+                },
                 "year": {
                     "type": "integer",
                     "maximum": 2100,
@@ -22845,6 +22884,10 @@ const docTemplate = `{
                 },
                 "teacher_id": {
                     "type": "string"
+                },
+                "teacher_placeholder": {
+                    "description": "TeacherPlaceholder is true while the class's teacher is an account the\nroster import created and nobody has activated: it cannot sign in, so\nthe owner opens its billing periods. Filled only by GET /classes/{id}.",
+                    "type": "boolean"
                 }
             }
         },
@@ -23481,6 +23524,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "phone": {
+                    "description": "Phone is null for a parent imported without one.",
                     "type": "string"
                 },
                 "student_count": {
@@ -23939,8 +23983,19 @@ const docTemplate = `{
                 "contacts": {
                     "$ref": "#/definitions/imports.ReportEntity"
                 },
+                "contacts_without_phone": {
+                    "description": "ContactsWithoutPhone is how many of Contacts.Created have no phone: a\nblank \"SĐT phụ huynh\" cell. Each such row gets its own contact, so\nsiblings get one fee statement each until the owner moves them under\none contact.",
+                    "type": "integer"
+                },
                 "enrollments": {
                     "$ref": "#/definitions/imports.ReportEntity"
+                },
+                "placeholders": {
+                    "description": "Placeholders lists the teacher phones this run turns into placeholder\naccounts: no password, no sign-in, holding the file's classes until the\nowner invites the phone. Unmasked — the operator typed them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "schedules": {
                     "$ref": "#/definitions/imports.ReportEntity"

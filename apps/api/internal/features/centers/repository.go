@@ -93,6 +93,21 @@ type DirectoryRow struct {
 	RoleName    *string
 }
 
+// Phone directory kinds: how a teacher phone relates to one center.
+const (
+	PhoneKindActive      = "active"
+	PhoneKindPlaceholder = "placeholder"
+	PhoneKindFormer      = "former"
+)
+
+// PhoneDirectoryRow is one teacher account that is, or was, part of a center,
+// keyed by its stored E.164 phone.
+type PhoneDirectoryRow struct {
+	TeacherID uuid.UUID
+	Phone     string
+	Kind      string
+}
+
 // TeacherStatsRow is one dashboard roster row with activity counts.
 type TeacherStatsRow struct {
 	ID             uuid.UUID
@@ -146,6 +161,10 @@ type Repository interface {
 	// Directory lists the center's live members for pickers that must not see
 	// phone or email (e.g. task assignment) — name and role only.
 	Directory(ctx context.Context, centerID uuid.UUID) ([]DirectoryRow, error)
+	// PhoneDirectory lists every live account that is an active member, a
+	// placeholder, or a former member of the center, with its kind. Accounts
+	// with no history in the center are absent.
+	PhoneDirectory(ctx context.Context, centerID uuid.UUID) ([]PhoneDirectoryRow, error)
 	Rename(ctx context.Context, centerID uuid.UUID, name string) error
 	CreateCenter(ctx context.Context, c *Center) error
 	// OpenMembership inserts the live stint, reopening a closed row from an
@@ -340,6 +359,36 @@ func (r *gormRepository) Directory(ctx context.Context, centerID uuid.UUID) ([]D
 		WHERE cm.center_id = ? AND cm.left_at IS NULL
 		ORDER BY t.full_name, t.id`,
 		teachers.StatusActive, centerID).Scan(&rows).Error
+	return rows, err
+}
+
+func (r *gormRepository) PhoneDirectory(ctx context.Context, centerID uuid.UUID) ([]PhoneDirectoryRow, error) {
+	var rows []PhoneDirectoryRow
+	// Active mirrors ListMembers (current center + active account). A
+	// placeholder must also hold a live stint here, since activation and the
+	// import's class stints both rely on it. Everything else with a stint
+	// row in this center, open or closed, is a former member: removed
+	// (disabled), moved to another center, or a placeholder whose stint was
+	// closed.
+	err := database.FromContext(ctx, r.db).Raw(`
+		SELECT t.id AS teacher_id, ua.phone,
+			CASE
+				WHEN t.center_id = @cid AND ua.status = @active THEN @kactive
+				WHEN t.center_id = @cid AND ua.status = @placeholder AND EXISTS (
+					SELECT 1 FROM center_members cm
+					WHERE cm.teacher_id = t.id AND cm.center_id = @cid AND cm.left_at IS NULL) THEN @kplaceholder
+				ELSE @kformer
+			END AS kind
+		FROM teachers t
+		JOIN user_accounts ua ON ua.id = t.id AND ua.deleted_at IS NULL
+		WHERE t.deleted_at IS NULL
+		  AND ((t.center_id = @cid AND ua.status = @active)
+		    OR EXISTS (SELECT 1 FROM center_members cm WHERE cm.teacher_id = t.id AND cm.center_id = @cid))
+		ORDER BY t.id`,
+		map[string]any{
+			"cid": centerID, "active": teachers.StatusActive, "placeholder": teachers.StatusPlaceholder,
+			"kactive": PhoneKindActive, "kplaceholder": PhoneKindPlaceholder, "kformer": PhoneKindFormer,
+		}).Scan(&rows).Error
 	return rows, err
 }
 

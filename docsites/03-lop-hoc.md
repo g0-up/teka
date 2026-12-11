@@ -87,12 +87,30 @@ Bấm vào tên học sinh để mở trang chi tiết.
 Bạn có thể tạo hàng loạt lớp, lịch học, phụ huynh, học sinh và ghi danh từ một file. Nhập lại cùng một file sẽ không tạo bản ghi trùng, vì Teka nhận ra những dòng đã có.
 
 1. Bấm **Tải file mẫu**. File mẫu có 2 sheet là **Lop** và **HocSinh**.
-   - Giữ nguyên tên sheet và dòng tiêu đề.
-   - Dòng 2 là dòng ví dụ, hệ thống bỏ qua. Nhập dữ liệu thật từ **dòng 3** trở đi.
-   - Cột **SĐT giáo viên** có thể để trống. Khi đó lớp thuộc về chủ trung tâm.
+   - Giữ nguyên tên sheet và dòng tiêu đề (dòng 1). Nhập dữ liệu từ **dòng 2** trở đi.
+   - Nếu file còn dòng ví dụ của file mẫu cũ, Teka báo lỗi ở dòng đó. Xoá dòng ví dụ rồi nhập lại.
 2. Ở mục **Chọn file đã điền**, chọn file `.xlsx` tối đa 2 MB.
 3. Bấm **Kiểm tra** để xem trước lỗi và các dòng sẽ được tạo.
 4. Bấm **Nhập dữ liệu** để ghi vào hệ thống.
+
+**Sheet Lop: mỗi dòng là một buổi học trong tuần**
+- Lớp học nhiều buổi một tuần thì ghi mỗi buổi một dòng, lặp lại **Tên lớp** và **SĐT giáo viên**. Ví dụ lớp học thứ 3 và thứ 5 cần 2 dòng.
+- Các dòng của cùng một lớp phải ghi giống nhau ngày khai giảng, đơn giá và ngày kết thúc.
+
+**Cột SĐT giáo viên**
+- Để trống thì lớp thuộc về chủ trung tâm.
+- Số của thành viên trong trung tâm thì lớp thuộc về giáo viên đó.
+- Số chưa có tài khoản Teka thì Teka tạo một **giáo viên chưa kích hoạt** và giao lớp cho người đó. Kết quả nhập liệt kê các số này. Mời từng số ở [Bước 4: Mời đội ngũ](00-bat-dau-van-hanh.md#bước-4-mời-đội-ngũ). Khi giáo viên nhận lời mời, các lớp đã nhập vẫn thuộc về họ.
+- Số đã thuộc một trung tâm khác thì Teka báo lỗi **số điện thoại này không thuộc trung tâm của bạn**, vì mỗi giáo viên chỉ thuộc một trung tâm.
+
+**Cột SĐT phụ huynh**
+- Có thể để trống, nhưng cột **Họ tên phụ huynh** vẫn bắt buộc. Mỗi dòng để trống số tạo một phụ huynh riêng, kể cả khi trùng tên, nên anh chị em có phiếu học phí riêng.
+- Muốn anh chị em chung một phụ huynh, bấm **Sửa** ở từng em và chọn cùng một **Người liên hệ**. Thêm số điện thoại cho người liên hệ đó ở tab **Người liên hệ** để nhắn tin.
+- Một số điện thoại chỉ ứng với một tên phụ huynh. Hai dòng cùng số mà khác tên phụ huynh thì Teka báo lỗi ở dòng sau.
+
+**Học phí của giáo viên chưa kích hoạt**
+
+Giáo viên chưa kích hoạt chưa đăng nhập được, nên chưa tự mở kỳ học phí. Trong lúc chờ, chủ trung tâm mở lớp của giáo viên đó và bấm **Mở kỳ học phí tháng này** ở đầu trang chi tiết lớp. Teka mở kỳ của tháng hiện tại cho giáo viên đó và chuyển sang trang [Chốt sổ](05-hoc-phi.md#chốt-sổ). Sau khi giáo viên nhận lời mời, kỳ này vẫn thuộc về họ.
 
 ## Danh mục lớp
 

@@ -148,7 +148,7 @@ func TestTargetContactsRowsFollowTheAnchor(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, contact.ID, rows[0].ContactID)
-	require.Equal(t, "+84901234567", rows[0].Phone, "the repository returns the stored phone; masking is the service's job")
+	require.Equal(t, new("+84901234567"), rows[0].Phone, "the repository returns the stored phone; masking is the service's job")
 	require.True(t, ownerScope.PhoneVisible())
 	require.False(t, memberScope.PhoneVisible(), "a plain member never sees another teacher's contact phone")
 

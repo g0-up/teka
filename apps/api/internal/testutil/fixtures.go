@@ -302,7 +302,13 @@ func WithContactFullName(name string) ContactOption {
 
 // WithContactPhone sets the fixture contact's phone (stored verbatim — pass E.164).
 func WithContactPhone(phone string) ContactOption {
-	return func(c *contacts.Contact) { c.Phone = phone }
+	return func(c *contacts.Contact) { c.Phone = &phone }
+}
+
+// WithoutContactPhone stores the fixture contact with a NULL phone, the way
+// the roster import stores a parent whose phone cell was blank.
+func WithoutContactPhone() ContactOption {
+	return func(c *contacts.Contact) { c.Phone = nil }
 }
 
 // Contact inserts a contacts row for the teacher directly (bypassing the
@@ -314,13 +320,13 @@ func Contact(t *testing.T, db *gorm.DB, teacherID uuid.UUID, opts ...ContactOpti
 		TeacherID: teacherID,
 		CenterID:  centerOf(t, db, teacherID),
 		FullName:  "Fixture Contact",
-		Phone:     randomPhone(),
+		Phone:     new(randomPhone()),
 	}
 	for _, opt := range opts {
 		opt(c)
 	}
 	if err := db.Create(c).Error; err != nil {
-		t.Fatalf("insert fixture contact %s: %v", c.Phone, err)
+		t.Fatalf("insert fixture contact %q: %v", c.FullName, err)
 	}
 	return c
 }

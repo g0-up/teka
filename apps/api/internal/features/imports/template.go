@@ -13,8 +13,8 @@ import (
 const numFmtText = 49
 
 // BuildTemplate produces the blank workbook the operator downloads and fills
-// in: two sheets, the header row from columns.go, and one worked example on
-// row 2 that the parser skips by position.
+// in: two sheets with the header row from columns.go and nothing else. Row 2
+// is the first data row, so the template carries no example to delete.
 //
 // Headers come from the same slices parser.go verifies against, so a typo here
 // cannot produce a template the parser rejects.
@@ -30,15 +30,14 @@ func BuildTemplate() ([]byte, error) {
 	for _, s := range []struct {
 		name    string
 		headers []string
-		example []string
 	}{
-		{SheetClasses, classHeaders, exampleClassRow},
-		{SheetStudents, studentHeaders, exampleStudentRow},
+		{SheetClasses, classHeaders},
+		{SheetStudents, studentHeaders},
 	} {
 		if _, err := f.NewSheet(s.name); err != nil {
 			return nil, err
 		}
-		if err := writeSheet(f, s.name, s.headers, s.example, textStyle); err != nil {
+		if err := writeSheet(f, s.name, s.headers, textStyle); err != nil {
 			return nil, err
 		}
 	}
@@ -59,14 +58,14 @@ func BuildTemplate() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func writeSheet(f *excelize.File, sheet string, headers, example []string, textStyle int) error {
+func writeSheet(f *excelize.File, sheet string, headers []string, textStyle int) error {
 	for i, h := range headers {
 		col, err := excelize.ColumnNumberToName(i + 1)
 		if err != nil {
 			return err
 		}
 		// Text format on the whole column, not just the filled cells: the
-		// operator types into empty rows below the example.
+		// operator types into the empty rows below the header.
 		if err := f.SetColStyle(sheet, col, textStyle); err != nil {
 			return err
 		}
@@ -81,21 +80,12 @@ func writeSheet(f *excelize.File, sheet string, headers, example []string, textS
 			return err
 		}
 	}
-	for i, v := range example {
-		cell, err := excelize.CoordinatesToCellName(i+1, exampleRow)
-		if err != nil {
-			return err
-		}
-		if err := f.SetCellStr(sheet, cell, v); err != nil {
-			return err
-		}
-	}
 	// Freeze the header so the column names stay visible while the operator
 	// scrolls a few hundred rows.
 	return f.SetPanes(sheet, &excelize.Panes{
 		Freeze:      true,
 		YSplit:      headerRow,
-		TopLeftCell: "A" + strconv.Itoa(exampleRow),
+		TopLeftCell: "A" + strconv.Itoa(headerRow+1),
 		ActivePane:  "bottomLeft",
 	})
 }

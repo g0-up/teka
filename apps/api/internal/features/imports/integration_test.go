@@ -32,10 +32,13 @@ import (
 
 // Phones the workbooks below reference. They are written in the local 0-prefix
 // form an operator types; the import normalises them to E.164 before matching
-// the member directory.
+// the member directory, where accounts store them. namLocal differs from the
+// old template's example phone, whose leftover row the parser rejects.
 const (
-	namLocal = "0912345678"
+	namLocal = "0912000001"
+	namE164  = "+84912000001"
 	lanLocal = "0987654321"
+	lanE164  = "+84987654321"
 )
 
 // roster is the fixture center: an owner plus two teachers who share it.
@@ -81,16 +84,16 @@ func newRoster(t *testing.T) roster {
 	owner := testutil.ScopeFor(t, db, ownerTeacher.ID)
 	require.True(t, owner.IsOwner)
 
-	_, nam := testutil.Teacher(t, db, testutil.WithPhone(namLocal))
-	_, lan := testutil.Teacher(t, db, testutil.WithPhone(lanLocal))
+	_, nam := testutil.Teacher(t, db, testutil.WithPhone(namE164))
+	_, lan := testutil.Teacher(t, db, testutil.WithPhone(lanE164))
 	testutil.JoinCenter(t, db, nam.ID, owner.CenterID)
 	testutil.JoinCenter(t, db, lan.ID, owner.CenterID)
 
 	_, stranger := testutil.Teacher(t, db)
 
 	return roster{
-		svc: imports.NewService(centersSvc, classesSvc, contactsSvc, studentsSvc,
-			enrollmentsSvc, imports.NewLocker(db), txMgr),
+		svc: imports.NewService(centersSvc, teachers.NewService(teachers.NewRepository(db)), classesSvc,
+			contactsSvc, studentsSvc, enrollmentsSvc, imports.NewLocker(db), txMgr, bus),
 		db:          db,
 		owner:       owner,
 		nam:         nam.ID,
@@ -132,11 +135,11 @@ func workbook(t *testing.T, classRows, studentRows [][]string) []byte {
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
 
-	// Row 1 is the header and row 2 the example, so data starts at row 3.
+	// Row 1 is the header, so data starts at row 2.
 	write := func(sheet string, rows [][]string) {
 		for i, row := range rows {
 			for c, v := range row {
-				cell, err := excelize.CoordinatesToCellName(c+1, i+3)
+				cell, err := excelize.CoordinatesToCellName(c+1, i+2)
 				require.NoError(t, err)
 				require.NoError(t, f.SetCellStr(sheet, cell, v))
 			}
@@ -455,7 +458,7 @@ func TestAPhoneOutsideTheCenterIsRefusedBeforeAnyWrite(t *testing.T) {
 	r := newRoster(t)
 
 	// Same shape as a typo that lands on a real teacher of another center.
-	_, other := testutil.Teacher(t, r.db, testutil.WithPhone("0933222111"))
+	_, other := testutil.Teacher(t, r.db, testutil.WithPhone("+84933222111"))
 	require.NotEqual(t, r.owner.CenterID, testutil.ScopeFor(t, r.db, other.ID).CenterID)
 
 	file := workbook(t,
@@ -467,7 +470,7 @@ func TestAPhoneOutsideTheCenterIsRefusedBeforeAnyWrite(t *testing.T) {
 	require.Equal(t, int64(0), r.counts(t)["classes"])
 }
 
-func TestARemovedMemberIsRefusedByResolutionNotByTheForeignKey(t *testing.T) {
+func TestARemovedMemberIsRefusedAsHavingLeftNotByTheForeignKey(t *testing.T) {
 	t.Parallel()
 	r := newRoster(t)
 
@@ -486,7 +489,7 @@ func TestARemovedMemberIsRefusedByResolutionNotByTheForeignKey(t *testing.T) {
 		nil)
 
 	_, err := r.do(t, file, false)
-	require.Equal(t, []string{imports.CodeTeacherNotInCenter}, rowErrorCodes(t, err))
+	require.Equal(t, []string{imports.CodeTeacherLeftCenter}, rowErrorCodes(t, err))
 
 	// And the FK really does not object, which is why the check above matters.
 	var stillReferenced int64
@@ -494,6 +497,78 @@ func TestARemovedMemberIsRefusedByResolutionNotByTheForeignKey(t *testing.T) {
 		"SELECT count(*) FROM center_members WHERE teacher_id = ? AND center_id = ?",
 		r.nam, r.owner.CenterID).Scan(&stillReferenced).Error)
 	require.Equal(t, int64(1), stillReferenced)
+}
+
+// placeholderOf reads the one account holding phone; it fails on zero or two.
+func (r roster) placeholderOf(t *testing.T, phone string) (uuid.UUID, string) {
+	t.Helper()
+	var rows []struct {
+		ID     uuid.UUID
+		Status string
+	}
+	require.NoError(t, r.db.Raw(
+		"SELECT id, status FROM user_accounts WHERE phone = ? AND deleted_at IS NULL", phone).Scan(&rows).Error)
+	require.Len(t, rows, 1)
+	return rows[0].ID, rows[0].Status
+}
+
+func TestAnUnknownPhoneBecomesOnePlaceholderTheNextRunReuses(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	file := workbook(t,
+		[][]string{
+			{"Hoá 9", "0900000404", "01/09/2025", "150000", "3", "18:00", "90", ""},
+			{"Hoá 9", "0900000404", "01/09/2025", "150000", "6", "18:00", "90", ""},
+		},
+		[][]string{{"Trần Minh", "Trần Văn Ba", "0911000004", "Hoá 9", "0900000404", "", ""}})
+
+	rep, err := r.do(t, file, true)
+	require.NoError(t, err)
+	require.Equal(t, []string{"+84900000404"}, rep.Placeholders)
+	var none int64
+	require.NoError(t, r.db.Raw("SELECT count(*) FROM user_accounts WHERE phone = '+84900000404'").Scan(&none).Error)
+	require.Zero(t, none, "a check plans the placeholder without creating it")
+
+	rep, err = r.do(t, file, false)
+	require.NoError(t, err)
+	require.Equal(t, []string{"+84900000404"}, rep.Placeholders)
+	id, status := r.placeholderOf(t, "+84900000404")
+	require.Equal(t, teachers.StatusPlaceholder, status)
+
+	var stints []uuid.UUID
+	require.NoError(t, r.db.Raw(`
+		SELECT cs.teacher_id FROM class_staff cs JOIN classes c ON c.id = cs.class_id
+		WHERE c.center_id = ? AND c.name = 'Hoá 9' AND cs.role_key = 'giao_vien' AND cs.ended_at IS NULL`,
+		r.owner.CenterID).Scan(&stints).Error)
+	require.Equal(t, []uuid.UUID{id}, stints, "one class, one open giao_vien stint")
+
+	dir, err := r.centersSvc.TeacherPhones(context.Background(), r.owner)
+	require.NoError(t, err)
+	require.Equal(t, centers.PhoneEntry{TeacherID: id, Kind: centers.PhoneKindPlaceholder}, dir["+84900000404"])
+
+	before := r.counts(t)
+	rep, err = r.do(t, file, false)
+	require.NoError(t, err)
+	require.Empty(t, rep.Placeholders)
+	again, _ := r.placeholderOf(t, "+84900000404")
+	require.Equal(t, id, again)
+	require.Equal(t, before, r.counts(t))
+}
+
+func TestAnotherCentersPlaceholderIsOutsideThisCenter(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	file := workbook(t,
+		[][]string{{"Hoá 9", "0900000505", "01/09/2025", "150000", "3", "18:00", "90", ""}}, nil)
+	_, err := r.do(t, file, false)
+	require.NoError(t, err)
+
+	dir, err := r.centersSvc.TeacherPhones(context.Background(), r.otherCenter)
+	require.NoError(t, err)
+	require.NotContains(t, dir, "+84900000505", "another center's directory never lists the placeholder")
+
+	_, err = r.svc.Import(context.Background(), r.otherCenter, file, false)
+	require.Equal(t, []string{imports.CodeTeacherNotInCenter}, rowErrorCodes(t, err))
 }
 
 func TestAnAnchorFromAnotherCenterIsRefusedByTheForeignKey(t *testing.T) {
@@ -528,4 +603,86 @@ func rowErrorCodes(t *testing.T, err error) []string {
 		codes = append(codes, e.Code)
 	}
 	return codes
+}
+
+// phonelessRoster leaves every parent phone blank: siblings under one parent
+// name, and two families whose parents share a name in two classes.
+func phonelessRoster(t *testing.T) []byte {
+	t.Helper()
+	return workbook(t,
+		[][]string{
+			{"Toán 6A", namLocal, "01/09/2025", "150000", "2", "18:00", "90", ""},
+			{"Lý 11", namLocal, "01/09/2025", "200000", "5", "19:30", "90", ""},
+		},
+		[][]string{
+			{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namLocal, "", ""},
+			{"Trần Gia Hân", "Trần Văn Hùng", "", "Toán 6A", namLocal, "", ""},
+			{"Lê Minh", "Nguyễn Thị Lan", "", "Toán 6A", namLocal, "", ""},
+			{"Đỗ Khoa", "Nguyễn Thị Lan", "", "Lý 11", namLocal, "", ""},
+		})
+}
+
+// Parents without a phone are never merged, so every such row is its own
+// contact, stored with a NULL phone; NULLs never collide in the per-center
+// phone index. A re-import finds each child again by class, names and note,
+// even after the owner recorded a phone for one of the parents.
+func TestPhonelessParentsImportApartAndReimportAsANoOp(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+
+	dry, err := r.do(t, phonelessRoster(t), true)
+	require.NoError(t, err)
+	rep, err := r.do(t, phonelessRoster(t), false)
+	require.NoError(t, err)
+	require.Equal(t, imports.ReportEntity{Created: 4}, rep.Contacts)
+	require.Equal(t, 4, rep.ContactsWithoutPhone)
+	dry.Committed = true
+	require.Equal(t, rep, dry, "the check predicts the commit")
+
+	var phoneless int64
+	require.NoError(t, r.db.Raw(
+		"SELECT count(*) FROM contacts WHERE center_id = ? AND phone IS NULL", r.owner.CenterID,
+	).Scan(&phoneless).Error)
+	require.EqualValues(t, 4, phoneless)
+
+	require.NoError(t, r.db.Exec(
+		`UPDATE contacts SET phone = '+84912000333'
+		  WHERE id = (SELECT contact_id FROM students WHERE center_id = ? AND full_name = 'Lê Minh')`,
+		r.owner.CenterID).Error)
+	before := r.counts(t)
+	for _, dryRun := range []bool{true, false} {
+		again, err := r.do(t, phonelessRoster(t), dryRun)
+		require.NoError(t, err)
+		require.Equal(t, imports.ReportEntity{Reused: 4}, again.Contacts)
+		require.Equal(t, imports.ReportEntity{Reused: 4}, again.Students)
+		require.Equal(t, imports.ReportEntity{Reused: 4}, again.Enrollments)
+		require.Zero(t, again.ContactsWithoutPhone)
+	}
+	require.Equal(t, before, r.counts(t))
+}
+
+// Two stored children the file can no longer tell apart leave a blank-phone
+// row ambiguous; the import refuses it rather than guessing.
+func TestPhonelessRowMatchingTwoStudentsIsAmbiguous(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	classRow := []string{"Toán 6A", namLocal, "01/09/2025", "150000", "2", "18:00", "90", ""}
+
+	_, err := r.do(t, workbook(t, [][]string{classRow}, [][]string{
+		{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namLocal, "", "anh"},
+		{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namLocal, "", "em"},
+	}), false)
+	require.NoError(t, err)
+	require.NoError(t, r.db.Exec(
+		"UPDATE students SET display_note = NULL WHERE center_id = ?", r.owner.CenterID).Error)
+
+	before := r.counts(t)
+	single := workbook(t, [][]string{classRow}, [][]string{
+		{"Trần Gia Bảo", "Trần Văn Hùng", "", "Toán 6A", namLocal, "", ""},
+	})
+	for _, dryRun := range []bool{true, false} {
+		_, err := r.do(t, single, dryRun)
+		require.Equal(t, []string{imports.CodeAmbiguousStudent}, rowErrorCodes(t, err))
+	}
+	require.Equal(t, before, r.counts(t))
 }

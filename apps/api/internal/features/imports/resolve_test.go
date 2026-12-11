@@ -6,6 +6,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+
+	"teka/apps/api/internal/features/centers"
 )
 
 var (
@@ -22,19 +24,33 @@ func date(t *testing.T, s string) time.Time {
 
 type fixture struct {
 	nam, lan, owner uuid.UUID
-	dir             map[string]uuid.UUID
+	dir             map[string]centers.PhoneEntry
+	registered      map[string]bool
 }
 
 func newFixture() fixture {
 	nam, lan, owner := uuid.New(), uuid.New(), uuid.New()
 	return fixture{
 		nam: nam, lan: lan, owner: owner,
-		dir: map[string]uuid.UUID{namPhone: nam, lanPhone: lan},
+		dir: map[string]centers.PhoneEntry{
+			namPhone: {TeacherID: nam, Kind: centers.PhoneKindActive},
+			lanPhone: {TeacherID: lan, Kind: centers.PhoneKindActive},
+		},
+		registered: map[string]bool{},
 	}
 }
 
 func (f fixture) resolve(wb *ParsedWorkbook) (*resolvedPlan, []RowError) {
-	return resolve(wb, f.dir, f.owner)
+	return resolve(wb, teacherDirectory{center: f.dir, registered: f.registered, ownerID: f.owner})
+}
+
+// classRowFor builds a minimal valid class row taught by phone.
+func classRowFor(t *testing.T, line int, name, phone string) ClassRow {
+	t.Helper()
+	return ClassRow{
+		Line: line, Name: name, TeacherPhone: phone,
+		StartDate: date(t, "1/9/2025"), UnitPrice: 100000, Weekday: 1, StartTime: "18:00", DurationMin: 90,
+	}
 }
 
 func exampleRoster(t *testing.T) *ParsedWorkbook {
@@ -60,7 +76,7 @@ func TestResolveHappyPath(t *testing.T) {
 	require.Empty(t, errs)
 
 	require.Len(t, plan.classes, 2, "three slot rows collapse into two classes")
-	require.Equal(t, f.nam, plan.classes[0].key.teacherID)
+	require.Equal(t, f.nam, plan.classes[0].key.teacher.id)
 	require.Len(t, plan.classes[0].slots, 2, "Toán 9A runs twice a week")
 	require.Len(t, plan.classes[1].slots, 1)
 
@@ -96,15 +112,16 @@ func TestResolveBlankTeacherPhoneAnchorsOnOwner(t *testing.T) {
 		},
 	})
 	require.Empty(t, errs)
-	require.Equal(t, f.owner, plan.classes[0].key.teacherID,
+	require.Equal(t, f.owner, plan.classes[0].key.teacher.id,
 		"a class with no teacher belongs to the importing owner, who is a teacher too")
-	require.Equal(t, f.owner, plan.students[0].teacherID)
+	require.Equal(t, f.owner, plan.students[0].teacher.id)
 }
 
 func TestResolveRejectsPhoneOutsideCenter(t *testing.T) {
 	t.Parallel()
 	f := newFixture()
 	outsider := "+84900000001"
+	f.registered[outsider] = true
 	// The same unknown phone on four lines yields four errors, so the operator
 	// fixes one cell and re-uploads once rather than four times.
 	wb := &ParsedWorkbook{}
@@ -125,6 +142,55 @@ func TestResolveRejectsPhoneOutsideCenter(t *testing.T) {
 		require.Contains(t, e.Message, "không thuộc trung tâm của bạn")
 		require.NotContains(t, e.Message, "trung tâm khác")
 	}
+}
+
+func TestResolveUnknownPhonePlansOnePlaceholder(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	newcomer := "+84900000002"
+	plan, errs := f.resolve(&ParsedWorkbook{
+		Classes: []ClassRow{
+			classRowFor(t, 2, "Lý 7", newcomer),
+			classRowFor(t, 3, "Hóa 8", newcomer),
+			classRowFor(t, 4, "Toán 9A", namPhone),
+		},
+		Students: []StudentRow{
+			{Line: 2, StudentName: "An", ContactName: "Hùng", ContactPhone: "+84901234567", ClassName: "Lý 7", TeacherPhone: newcomer},
+		},
+	})
+	require.Empty(t, errs)
+	require.Equal(t, []string{newcomer}, plan.placeholders,
+		"two classes of one unknown teacher plan one account, not two")
+	require.Equal(t, teacherRef{phone: newcomer}, plan.classes[0].key.teacher)
+	require.Equal(t, plan.classes[0].key, plan.students[0].class,
+		"a student row reaches the planned teacher's class by the same key")
+	require.Equal(t, teacherRef{id: f.nam}, plan.classes[2].key.teacher)
+}
+
+func TestResolveReusesThisCentersPlaceholder(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	held, heldID := "+84900000003", uuid.New()
+	f.dir[held] = centers.PhoneEntry{TeacherID: heldID, Kind: centers.PhoneKindPlaceholder}
+	plan, errs := f.resolve(&ParsedWorkbook{Classes: []ClassRow{classRowFor(t, 2, "Lý 7", held)}})
+	require.Empty(t, errs)
+	require.Empty(t, plan.placeholders, "a re-import must not plan a second account for the same phone")
+	require.Equal(t, teacherRef{id: heldID}, plan.classes[0].key.teacher)
+}
+
+func TestResolveRejectsFormerMember(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	former := "+84900000004"
+	f.dir[former] = centers.PhoneEntry{TeacherID: uuid.New(), Kind: centers.PhoneKindFormer}
+	// Registered elsewhere too: leaving this center for another must still
+	// read as "left", which is what the operator can act on.
+	f.registered[former] = true
+	plan, errs := f.resolve(&ParsedWorkbook{Classes: []ClassRow{classRowFor(t, 2, "Lý 7", former)}})
+	require.Len(t, errs, 1)
+	require.Equal(t, CodeTeacherLeftCenter, errs[0].Code)
+	require.Contains(t, errs[0].Message, "đã rời trung tâm")
+	require.Empty(t, plan.placeholders)
 }
 
 func TestResolveRejectsClassFieldMismatch(t *testing.T) {
@@ -242,4 +308,37 @@ func TestResolveRejectsEnrollmentBeforeClassStart(t *testing.T) {
 	require.Equal(t, 3, errs[0].Line)
 	require.Len(t, plan.students, 1)
 	require.Equal(t, onTime, plan.students[0].startedOn)
+}
+
+func TestResolvePhonelessParentsNeverConflictOnName(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	row := func(line int, student, parent string) StudentRow {
+		return StudentRow{Line: line, StudentName: student, ContactName: parent, ClassName: "Toán 6A", TeacherPhone: namPhone}
+	}
+	plan, errs := f.resolve(&ParsedWorkbook{
+		Classes: []ClassRow{classRowFor(t, 3, "Toán 6A", namPhone)},
+		Students: []StudentRow{
+			row(3, "Trần Gia Bảo", "Trần Văn Hùng"),
+			row(4, "Lê Gia Bảo", "Lê Thị Mai"),
+			row(5, "Trần Gia Bảo", "Trần Thị Hoa"),
+		},
+	})
+	require.Empty(t, errs, "with no phone there is no number two names could fight over")
+	require.Len(t, plan.students, 3, "the parent name separates two children who share a name")
+}
+
+func TestResolveRejectsRepeatedPhonelessRow(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	row := StudentRow{StudentName: "Trần Gia Bảo", ContactName: "Trần Văn Hùng", ClassName: "Toán 6A", TeacherPhone: namPhone}
+	first, second := row, row
+	first.Line, second.Line = 3, 4
+	_, errs := f.resolve(&ParsedWorkbook{
+		Classes:  []ClassRow{classRowFor(t, 3, "Toán 6A", namPhone)},
+		Students: []StudentRow{first, second},
+	})
+	require.Len(t, errs, 1)
+	require.Equal(t, CodeAmbiguousStudent, errs[0].Code)
+	require.Equal(t, 4, errs[0].Line)
 }

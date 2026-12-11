@@ -218,6 +218,8 @@ definitions:
         maximum: 12
         minimum: 1
         type: integer
+      teacher_id:
+        type: string
       year:
         maximum: 2100
         minimum: 2020
@@ -829,6 +831,12 @@ definitions:
         type: array
       teacher_id:
         type: string
+      teacher_placeholder:
+        description: |-
+          TeacherPlaceholder is true while the class's teacher is an account the
+          roster import created and nobody has activated: it cannot sign in, so
+          the owner opens its billing periods. Filled only by GET /classes/{id}.
+        type: boolean
     type: object
   classes.ClassStatsResponse:
     properties:
@@ -1298,6 +1306,7 @@ definitions:
       id:
         type: string
       phone:
+        description: Phone is null for a parent imported without one.
         type: string
       student_count:
         type: integer
@@ -1611,8 +1620,23 @@ definitions:
         type: boolean
       contacts:
         $ref: '#/definitions/imports.ReportEntity'
+      contacts_without_phone:
+        description: |-
+          ContactsWithoutPhone is how many of Contacts.Created have no phone: a
+          blank "SĐT phụ huynh" cell. Each such row gets its own contact, so
+          siblings get one fee statement each until the owner moves them under
+          one contact.
+        type: integer
       enrollments:
         $ref: '#/definitions/imports.ReportEntity'
+      placeholders:
+        description: |-
+          Placeholders lists the teacher phones this run turns into placeholder
+          accounts: no password, no sign-in, holding the file's classes until the
+          owner invites the phone. Unmasked — the operator typed them.
+        items:
+          type: string
+        type: array
       schedules:
         $ref: '#/definitions/imports.ReportEntity'
       students:
@@ -3753,7 +3777,10 @@ paths:
       consumes:
       - application/json
       description: 'Idempotent create-or-get: calling this twice for the same (teacher,
-        year, month) returns the same period id rather than a 409.'
+        year, month) returns the same period id rather than a 409. teacher_id lets
+        the center owner open the period of a teacher awaiting activation in the center;
+        any other teacher_id but the caller''s is 403 for a non-owner and 404 for
+        the owner.'
       parameters:
       - description: year and month
         in: body
@@ -3775,6 +3802,25 @@ paths:
               type: object
         "401":
           description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: teacher_id names another teacher and the caller is not the
+            center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: teacher_id is not a teacher awaiting activation in the center
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'

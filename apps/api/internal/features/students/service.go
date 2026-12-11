@@ -215,3 +215,10 @@ func translate(err error) error {
 func (s *Service) FindIDByName(ctx context.Context, sc authctx.Scope, contactID uuid.UUID, fullName string, note *string) (uuid.UUID, bool, error) {
 	return s.repo.FindIDByName(ctx, sc, contactID, fullName, note)
 }
+
+// FindInClassByNames resolves the student behind a roster-import row with no
+// parent phone, which has no contact to look under. It returns at most two
+// matches; see the repository method. Center-wide like FindIDByName.
+func (s *Service) FindInClassByNames(ctx context.Context, sc authctx.Scope, classID uuid.UUID, fullName string, note *string, contactName string) ([]ClassMatch, error) {
+	return s.repo.FindInClassByNames(ctx, sc, classID, fullName, note, contactName)
+}

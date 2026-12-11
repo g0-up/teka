@@ -40,7 +40,7 @@ import type {
 // Two contacts; the second has two children who share a full name, exactly
 // the case `display_note` exists to disambiguate on the attendance screen.
 
-export const contactSingleChild: Contact = {
+export const contactSingleChild: Contact & { phone: string } = {
   id: "40000000-0000-4000-8000-000000000001",
   full_name: "Nguyễn Thị Lan",
   phone: "+84912345678",
@@ -48,7 +48,7 @@ export const contactSingleChild: Contact = {
   created_at: "2026-01-01T08:00:00Z",
 };
 
-export const contactTwoChildren: Contact = {
+export const contactTwoChildren: Contact & { phone: string } = {
   id: "40000000-0000-4000-8000-000000000002",
   full_name: "Phạm Văn Hùng",
   phone: "+84987654321",
@@ -107,6 +107,7 @@ export const classWithSchedule: Class = {
   created_at: "2026-01-01T08:00:00Z",
   my_staff_roles: [],
   student_count: 0,
+  teacher_placeholder: false,
   code: "TOAN6A",
   tags: ["Toán", "Khối 6"],
   recruiting: false,
@@ -359,7 +360,7 @@ export const invitationDeclined: ClassInvitation = {
 
 export function seedRosterStore() {
   return {
-    contacts: [contactSingleChild, contactTwoChildren].map((contact) => ({ ...contact })),
+    contacts: [contactSingleChild, contactTwoChildren].map((contact): Contact => ({ ...contact })),
     students: [studentOnlyChild, studentSiblingOne, studentSiblingTwo].map((student) => ({
       ...student,
     })),
@@ -534,7 +535,9 @@ export const rosterHandlers = [
     const url = new URL(request.url);
     const query = url.searchParams.get("query")?.toLowerCase() ?? "";
     const items = store.contacts.filter(
-      (contact) => contact.full_name.toLowerCase().includes(query) || contact.phone.includes(query),
+      (contact) =>
+        contact.full_name.toLowerCase().includes(query) ||
+        (contact.phone?.includes(query) ?? false),
     );
     return HttpResponse.json(paginated(items, url));
   }),
@@ -778,6 +781,7 @@ export const rosterHandlers = [
       created_at: new Date().toISOString(),
       my_staff_roles: [],
       student_count: 0,
+      teacher_placeholder: false,
       course: courseRefOf(body.course_id),
       parent_class_id: null,
       lineage_note: null,

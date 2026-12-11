@@ -151,8 +151,8 @@ func TestCreateAndGetRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(env.Data, &created); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if created.Phone != "+84912345678" {
-		t.Fatalf("response must carry the normalised phone, got %q", created.Phone)
+	if deref(created.Phone) != "+84912345678" {
+		t.Fatalf("response must carry the normalised phone, got %q", deref(created.Phone))
 	}
 
 	w, env = do(t, r, http.MethodGet, "/api/v1/contacts/"+created.ID.String(), "", token)

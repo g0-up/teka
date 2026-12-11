@@ -128,7 +128,7 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
                       {contact.full_name}
                     </p>
                     <p className="text-[length:var(--text-xs)] text-ink-500">
-                      {formatPhoneLocal(contact.phone)}
+                      {contact.phone ? formatPhoneLocal(contact.phone) : "—"}
                     </p>
                     {contact.zalo_name ? (
                       <HvBadge variant="success" size="sm" dot className="mt-1">

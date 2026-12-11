@@ -18,6 +18,15 @@ type Report struct {
 	Contacts    ReportEntity `json:"contacts"`
 	Students    ReportEntity `json:"students"`
 	Enrollments ReportEntity `json:"enrollments"`
+	// ContactsWithoutPhone is how many of Contacts.Created have no phone: a
+	// blank "SĐT phụ huynh" cell. Each such row gets its own contact, so
+	// siblings get one fee statement each until the owner moves them under
+	// one contact.
+	ContactsWithoutPhone int `json:"contacts_without_phone"`
+	// Placeholders lists the teacher phones this run turns into placeholder
+	// accounts: no password, no sign-in, holding the file's classes until the
+	// owner invites the phone. Unmasked — the operator typed them.
+	Placeholders []string `json:"placeholders"`
 }
 
 // ErrorsPayload is the details half of a 422: the full list of row defects,

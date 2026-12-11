@@ -426,6 +426,17 @@ func (s *Service) StudentCounts(ctx context.Context, sc authctx.Scope, classIDs 
 	return s.repo.CountActiveEnrollmentsByClass(ctx, sc, classIDs)
 }
 
+// TeacherAwaitsActivation reports whether the teacher of a class the caller
+// already read is a placeholder of the caller's center: an account the roster
+// import created that cannot sign in until the owner invites its phone.
+func (s *Service) TeacherAwaitsActivation(ctx context.Context, sc authctx.Scope, teacherID uuid.UUID) (bool, error) {
+	ok, err := s.repo.TeacherAwaitsActivation(ctx, sc, teacherID)
+	if err != nil {
+		return false, apperror.Internal(err)
+	}
+	return ok, nil
+}
+
 // Update edits the class's own fields; status and schedules have their own
 // endpoints. The row is saved whole, so it is locked and re-read before the
 // request is applied: a status or field committed by a concurrent write

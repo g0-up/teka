@@ -170,7 +170,7 @@ type SendPreviewResponse struct {
 func fromListRow(sc authctx.Scope, r ListRow) NotificationResponse {
 	var phone *string
 	if sc.PhoneVisible() {
-		phone = &r.Phone
+		phone = r.Phone
 	}
 	return NotificationResponse{
 		ID:           r.ID,

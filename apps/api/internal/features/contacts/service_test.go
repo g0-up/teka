@@ -37,7 +37,7 @@ func newFakeRepository() *fakeRepository {
 // writes cannot go through Create any more, but member-anchored rows still
 // exist until the ownership migration re-anchors them.
 func (f *fakeRepository) seed(teacherID, centerID uuid.UUID, name, phone string) *Contact {
-	c := &Contact{ID: id.New(), TeacherID: teacherID, CenterID: centerID, FullName: name, Phone: phone}
+	c := &Contact{ID: id.New(), TeacherID: teacherID, CenterID: centerID, FullName: name, Phone: &phone}
 	f.rows[c.ID] = &fakeContact{Contact: *c}
 	return c
 }
@@ -55,7 +55,7 @@ func visible(c *fakeContact, sc authctx.Scope) bool {
 
 func (f *fakeRepository) Create(_ context.Context, c *Contact) error {
 	for _, existing := range f.rows {
-		if !existing.deleted && existing.TeacherID == c.TeacherID && existing.Phone == c.Phone {
+		if !existing.deleted && existing.TeacherID == c.TeacherID && samePhone(existing.Phone, c.Phone) {
 			return ErrDuplicatePhone
 		}
 	}
@@ -78,7 +78,7 @@ func (f *fakeRepository) List(_ context.Context, sc authctx.Scope, filter ListFi
 			continue
 		}
 		if q := strings.ToLower(filter.Query); q != "" &&
-			!strings.Contains(strings.ToLower(c.FullName), q) && !strings.Contains(c.Phone, q) {
+			!strings.Contains(strings.ToLower(c.FullName), q) && !strings.Contains(deref(c.Phone), q) {
 			continue
 		}
 		out = append(out, Row{Contact: c.Contact, StudentCount: int64(len(f.students[c.ID]))})
@@ -89,7 +89,7 @@ func (f *fakeRepository) List(_ context.Context, sc authctx.Scope, filter ListFi
 
 func (f *fakeRepository) Update(_ context.Context, c *Contact) error {
 	for otherID, existing := range f.rows {
-		if otherID != c.ID && !existing.deleted && existing.TeacherID == c.TeacherID && existing.Phone == c.Phone {
+		if otherID != c.ID && !existing.deleted && existing.TeacherID == c.TeacherID && samePhone(existing.Phone, c.Phone) {
 			return ErrDuplicatePhone
 		}
 	}
@@ -158,8 +158,8 @@ func TestCreateNormalisesPhone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if row.Phone != "+84912345678" {
-		t.Fatalf("local-form input must be stored as E.164, got %q", row.Phone)
+	if got := deref(row.Phone); got != "+84912345678" {
+		t.Fatalf("local-form input must be stored as E.164, got %q", got)
 	}
 	if row.TeacherID != sc.TeacherID {
 		t.Fatalf("teacher id must come from the caller's scope, got %s", row.TeacherID)
@@ -205,7 +205,7 @@ func TestUpdateDuplicatePhoneIsConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create second: %v", err)
 	}
-	_, err = svc.Update(ctx, sc, second.ID, UpdateRequest{FullName: "Anh Tuấn", Phone: first.Phone})
+	_, err = svc.Update(ctx, sc, second.ID, UpdateRequest{FullName: "Anh Tuấn", Phone: *first.Phone})
 	if apperror.From(err).Code != apperror.CodeConflict {
 		t.Fatalf("want CONFLICT, got %v", err)
 	}
@@ -493,7 +493,7 @@ func TestClearZaloMappingUnknownContactIsNotFound(t *testing.T) {
 // runs the import; see repository.centerScoped.
 func (f *fakeRepository) FindIDByPhone(_ context.Context, sc authctx.Scope, phone string) (uuid.UUID, bool, error) {
 	for _, c := range f.rows {
-		if !c.deleted && c.CenterID == sc.CenterID && c.Phone == phone {
+		if !c.deleted && c.CenterID == sc.CenterID && deref(c.Phone) == phone {
 			return c.ID, true, nil
 		}
 	}
@@ -580,5 +580,39 @@ func TestFindIDByPhoneIgnoresDeletedContacts(t *testing.T) {
 // ownership at all. A reviewer or the AST guard could miss that regression;
 // the compiler cannot.
 var _ interface {
-	CreateAnchored(context.Context, authctx.OwnerAnchor, CreateRequest) (*Row, error)
+	CreateAnchored(context.Context, authctx.OwnerAnchor, string, string) (*Row, error)
 } = (*Service)(nil)
+
+// samePhone mirrors the per-center unique phone index: NULL phones are
+// distinct, so two parents without a phone never collide.
+func samePhone(a, b *string) bool { return a != nil && b != nil && *a == *b }
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// The roster import is the one path that creates a parent without a phone.
+// The blank phone is stored as nil, never "": the column's CHECK refuses an
+// empty string, and only NULLs stay distinct in the unique phone index.
+func TestCreateAnchoredStoresABlankPhoneAsNone(t *testing.T) {
+	svc := NewService(newFakeRepository())
+	owner := ownerScope()
+	anchor := authctx.MintOwnerAnchor(owner.TeacherID, owner.CenterID)
+	ctx := context.Background()
+
+	first, err := svc.CreateAnchored(ctx, anchor, "Chị Hoa", "")
+	if err != nil || first.Phone != nil {
+		t.Fatalf("a blank phone must be stored as none, got %v err=%v", first, err)
+	}
+	second, err := svc.CreateAnchored(ctx, anchor, "Chị Hoa", "")
+	if err != nil || second.ID == first.ID {
+		t.Fatalf("two parents without a phone are two contacts, got err=%v", err)
+	}
+	phoned, err := svc.CreateAnchored(ctx, anchor, "Anh Tuấn", "0912345678")
+	if err != nil || deref(phoned.Phone) != "+84912345678" {
+		t.Fatalf("a phone must still be normalised, got %q err=%v", deref(phoned.Phone), err)
+	}
+}

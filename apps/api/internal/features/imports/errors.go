@@ -23,13 +23,12 @@ const (
 )
 
 // emptyFileErr is the 422 returned when a workbook carries no data rows at all.
-// The most common cause is data typed on row 2 (the example row, skipped by
-// position) or an untouched template, so the message names where data must
-// start. It is a distinct code from the row-defect 422 so a client can tell
+// The most common cause is an untouched template, so the message names where
+// data must start. It is a distinct code from the row-defect 422 so a client can tell
 // "nothing to import" apart from "some rows are wrong".
 func emptyFileErr() *apperror.AppError {
 	return apperror.New(CodeEmptyFile, http.StatusUnprocessableEntity,
-		"file không có dòng dữ liệu nào — nhập từ dòng 3 trở đi")
+		"file không có dòng dữ liệu nào — nhập từ dòng 2 trở đi")
 }
 
 // RowError points at one cell the operator must fix. Line is the worksheet's

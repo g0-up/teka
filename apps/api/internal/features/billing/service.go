@@ -43,18 +43,51 @@ func NewService(repo Repository, tx database.TxManager, pending PendingSource, e
 }
 
 // EnsurePeriod idempotently creates-or-gets the (teacher, year, month)
-// period for the caller's own anchor: TeacherID/CenterID come from sc.Self(),
-// never from a resolved target, so even a center owner creating a period only
-// ever creates their own.
+// period for the caller's own anchor: TeacherID/CenterID come from sc.Self().
+// The only way to open someone else's period is EnsurePeriodFor.
 func (s *Service) EnsurePeriod(ctx context.Context, sc authctx.Scope, year, month int) (*Period, error) {
-	// EnsurePeriodRequest's binding tags (min=2020,max=2100 / min=1,max=12)
-	// already reject out-of-range values at the HTTP boundary; re-check here
-	// so this exported method is safe to call directly (tests, future
-	// callers) and the int16 conversion in ensurePeriod never truncates.
-	if year < 2020 || year > 2100 || month < 1 || month > 12 {
-		return nil, apperror.Invalid("year must be 2020-2100 and month must be 1-12", nil)
+	if err := validPeriodMonth(year, month); err != nil {
+		return nil, err
 	}
 	return s.ensurePeriod(ctx, sc.Self(), year, month)
+}
+
+// EnsurePeriodFor is EnsurePeriod on teacherID's behalf. The caller itself
+// behaves exactly like EnsurePeriod. Anyone else may only be a teacher
+// awaiting activation in the caller's center, and only the center owner
+// (WriteWide) may open their period: such a teacher cannot sign in, so
+// without this their classes stay unbilled until the invite is accepted. The
+// period is theirs, so it stays theirs once they activate. An active member,
+// another center's teacher, an ex-member and an unknown id all get the same
+// 404, so the endpoint tells nothing about accounts outside the center.
+func (s *Service) EnsurePeriodFor(ctx context.Context, sc authctx.Scope, teacherID uuid.UUID, year, month int) (*Period, error) {
+	if teacherID == sc.TeacherID {
+		return s.EnsurePeriod(ctx, sc, year, month)
+	}
+	if err := validPeriodMonth(year, month); err != nil {
+		return nil, err
+	}
+	if !sc.WriteWide() {
+		return nil, apperror.Forbidden("only the center owner can open a billing period for another teacher")
+	}
+	ok, err := s.repo.IsCenterPlaceholder(ctx, sc, teacherID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	if !ok {
+		return nil, apperror.NotFound("teacher")
+	}
+	return s.ensurePeriod(ctx, sc.AnchorTo(teacherID), year, month)
+}
+
+// validPeriodMonth re-checks EnsurePeriodRequest's binding tags
+// (min=2020,max=2100 / min=1,max=12) so the exported methods are safe to call
+// directly and the int16 conversion in ensurePeriod never truncates.
+func validPeriodMonth(year, month int) error {
+	if year < 2020 || year > 2100 || month < 1 || month > 12 {
+		return apperror.Invalid("year must be 2020-2100 and month must be 1-12", nil)
+	}
+	return nil
 }
 
 // ensurePeriod is EnsurePeriod's core, taking an already-resolved anchor —

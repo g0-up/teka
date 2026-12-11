@@ -5,12 +5,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"teka/apps/api/internal/features/centers"
 )
 
 // Resolution-stage row error codes. Each names a cross-reference the operator
 // got wrong, as opposed to a badly formatted cell (see errors.go).
 const (
 	CodeTeacherNotInCenter = "TEACHER_NOT_IN_CENTER"
+	CodeTeacherLeftCenter  = "TEACHER_LEFT_CENTER"
 	CodeClassNotInFile     = "CLASS_NOT_IN_FILE"
 	CodeClassFieldMismatch = "CLASS_FIELD_MISMATCH"
 	CodeDuplicateSchedule  = "DUPLICATE_SCHEDULE"
@@ -19,12 +22,22 @@ const (
 	CodeEnrollBeforeStart  = "ENROLL_BEFORE_CLASS_START"
 )
 
+// teacherRef names a row's teacher before anything is written: either an
+// account that already exists, or the phone of a placeholder account the
+// commit will create. Exactly one field is set. Keying on the phone lets the
+// rows of a not-yet-created teacher group into classes exactly as an existing
+// teacher's would, in the dry run and the commit alike.
+type teacherRef struct {
+	id    uuid.UUID
+	phone string
+}
+
 // classKey identifies one class within a center: the teacher who runs it plus
 // its name. Class names are not unique per center, so the teacher is part of
 // the identity, not a detail hanging off it.
 type classKey struct {
-	teacherID uuid.UUID
-	name      string
+	teacher teacherRef
+	name    string
 }
 
 // slot is one weekly timetable entry of a resolved class.
@@ -50,7 +63,7 @@ type resolvedClass struct {
 // resolvedStudent is one HocSinh row with its class reference resolved.
 type resolvedStudent struct {
 	line         int
-	teacherID    uuid.UUID
+	teacher      teacherRef
 	class        classKey
 	studentName  string
 	contactName  string
@@ -61,25 +74,37 @@ type resolvedStudent struct {
 
 // resolvedPlan is the fully cross-checked import, ready to be written or
 // counted. Classes keeps file order so the report and any error messages read
-// in the same order as the operator's sheet.
+// in the same order as the operator's sheet; placeholders lists, in the same
+// order and without repeats, the phones the commit turns into placeholder
+// teacher accounts.
 type resolvedPlan struct {
-	classes  []*resolvedClass
-	students []resolvedStudent
+	classes      []*resolvedClass
+	students     []resolvedStudent
+	placeholders []string
+}
+
+// teacherDirectory is everything resolution knows about teacher phones.
+//
+// center is the caller's own center directory: its active members, its
+// placeholders and its former members. registered marks the workbook phones
+// outside that directory which already belong to some account elsewhere. It
+// is asked only about the phones the file names, never browsed, and its
+// answer is only ever reported center-relatively. ownerID anchors rows whose
+// teacher-phone cell was left blank.
+type teacherDirectory struct {
+	center     map[string]centers.PhoneEntry
+	registered map[string]bool
+	ownerID    uuid.UUID
 }
 
 // resolve turns coerced rows into a cross-checked plan. Every phone has been
 // mapped through the caller's own center directory, every HocSinh row points
 // at a class defined in the same file, and every class-level field is
 // consistent across the rows that describe it.
-//
-// ownerID anchors rows whose teacher-phone cell was left blank. dir is the
-// caller's center directory: a phone absent from it does not resolve, and that
-// absence is the authorization result — there is no global lookup here and
-// must never be one.
-func resolve(wb *ParsedWorkbook, dir map[string]uuid.UUID, ownerID uuid.UUID) (*resolvedPlan, []RowError) {
+func resolve(wb *ParsedWorkbook, dir teacherDirectory) (*resolvedPlan, []RowError) {
 	var errs []RowError
 
-	classes, classErrs := resolveClasses(wb.Classes, dir, ownerID)
+	classes, classErrs := resolveClasses(wb.Classes, dir)
 	errs = append(errs, classErrs...)
 
 	byKey := make(map[classKey]*resolvedClass, len(classes))
@@ -87,49 +112,83 @@ func resolve(wb *ParsedWorkbook, dir map[string]uuid.UUID, ownerID uuid.UUID) (*
 		byKey[c.key] = c
 	}
 
-	students, studentErrs := resolveStudents(wb.Students, dir, ownerID, byKey)
+	students, studentErrs := resolveStudents(wb.Students, dir, byKey)
 	errs = append(errs, studentErrs...)
 
-	return &resolvedPlan{classes: classes, students: students}, errs
+	return &resolvedPlan{classes: classes, students: students, placeholders: plannedPlaceholders(classes)}, errs
 }
 
-// resolveTeacher maps a row's teacher-phone cell to a teacher id. A blank cell
-// means the importing owner — the workbook is allowed to describe a class
-// nobody has been assigned yet, and the owner is a teacher too.
+// plannedPlaceholders lists the phones of not-yet-existing teachers in file
+// order. Only classes count: a student row can only name a teacher whose
+// class sheet 1 defines, so every planned teacher has a class here.
+func plannedPlaceholders(classes []*resolvedClass) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	for _, c := range classes {
+		p := c.key.teacher.phone
+		if p == "" {
+			continue
+		}
+		if _, dup := seen[p]; dup {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
+}
+
+// resolveTeacher maps a row's teacher-phone cell to a teacher reference, in
+// this order:
 //
-// The failure message stays center-relative on purpose. Telling the operator
+//  1. a blank cell means the importing center's owner — the workbook may
+//     describe a class nobody has been assigned yet, and the owner teaches too;
+//  2. an active member or a placeholder of this center is that account;
+//  3. a former member of this center must be invited back first: importing
+//     classes onto an account that cannot use them would hide them;
+//  4. a phone some other account holds is "not in your center";
+//  5. any other phone becomes a placeholder account the commit creates.
+//
+// The fourth message stays center-relative on purpose. Telling the operator
 // that the number belongs to some other center would turn this endpoint into
 // an account-enumeration oracle, and it is the exact wording a later "better
 // error message" change will reach for.
-func resolveTeacher(sheet string, line int, column, phone string, dir map[string]uuid.UUID, ownerID uuid.UUID) (uuid.UUID, *RowError) {
+func resolveTeacher(sheet string, line int, column, phone string, dir teacherDirectory) (teacherRef, *RowError) {
 	if phone == "" {
-		return ownerID, nil
+		return teacherRef{id: dir.ownerID}, nil
 	}
-	id, ok := dir[phone]
-	if !ok {
-		e := rowErr(sheet, line, column, CodeTeacherNotInCenter,
+	if e, ok := dir.center[phone]; ok {
+		if e.Kind == centers.PhoneKindActive || e.Kind == centers.PhoneKindPlaceholder {
+			return teacherRef{id: e.TeacherID}, nil
+		}
+		re := rowErr(sheet, line, column, CodeTeacherLeftCenter,
+			"giáo viên này đã rời trung tâm — mời lại trước khi nhập")
+		return teacherRef{}, &re
+	}
+	if dir.registered[phone] {
+		re := rowErr(sheet, line, column, CodeTeacherNotInCenter,
 			"số điện thoại này không thuộc trung tâm của bạn")
-		return uuid.Nil, &e
+		return teacherRef{}, &re
 	}
-	return id, nil
+	return teacherRef{phone: phone}, nil
 }
 
 // resolveClasses groups Lop rows into classes and checks that the rows
 // describing one class agree about it.
-func resolveClasses(rows []ClassRow, dir map[string]uuid.UUID, ownerID uuid.UUID) ([]*resolvedClass, []RowError) {
+func resolveClasses(rows []ClassRow, dir teacherDirectory) ([]*resolvedClass, []RowError) {
 	var errs []RowError
 	var order []*resolvedClass
 	byKey := make(map[classKey]*resolvedClass)
 
 	for _, r := range rows {
-		teacherID, rerr := resolveTeacher(SheetClasses, r.Line,
-			classHeaders[colClassTeacherPhone], r.TeacherPhone, dir, ownerID)
+		teacher, rerr := resolveTeacher(SheetClasses, r.Line,
+			classHeaders[colClassTeacherPhone], r.TeacherPhone, dir)
 		if rerr != nil {
 			errs = append(errs, *rerr)
 			continue
 		}
 
-		key := classKey{teacherID: teacherID, name: r.Name}
+		key := classKey{teacher: teacher, name: r.Name}
 		cur, seen := byKey[key]
 		if !seen {
 			cur = &resolvedClass{
@@ -213,30 +272,33 @@ func findSlot(slots []slot, weekday int16, startTime string) *slot {
 
 // studentKey is the identity a re-import must recognise: the same child, of
 // the same parent, in the same class. The note is what separates twins.
+// contactName only separates rows with no phone: rows sharing a phone already
+// share a parent name, or failed the name-conflict check before keying.
 type studentKey struct {
 	class        classKey
 	contactPhone string
+	contactName  string
 	studentName  string
 	displayNote  string
 }
 
 // resolveStudents maps each HocSinh row onto a class from the same file and
 // checks the rows are mutually distinguishable.
-func resolveStudents(rows []StudentRow, dir map[string]uuid.UUID, ownerID uuid.UUID, classes map[classKey]*resolvedClass) ([]resolvedStudent, []RowError) {
+func resolveStudents(rows []StudentRow, dir teacherDirectory, classes map[classKey]*resolvedClass) ([]resolvedStudent, []RowError) {
 	var errs []RowError
 	out := make([]resolvedStudent, 0, len(rows))
 	seen := make(map[studentKey]int, len(rows))
 	contactNames := make(map[string]nameAt, len(rows))
 
 	for _, r := range rows {
-		teacherID, rerr := resolveTeacher(SheetStudents, r.Line,
-			studentHeaders[colStudentTeacherPhone], r.TeacherPhone, dir, ownerID)
+		teacher, rerr := resolveTeacher(SheetStudents, r.Line,
+			studentHeaders[colStudentTeacherPhone], r.TeacherPhone, dir)
 		if rerr != nil {
 			errs = append(errs, *rerr)
 			continue
 		}
 
-		key := classKey{teacherID: teacherID, name: r.ClassName}
+		key := classKey{teacher: teacher, name: r.ClassName}
 		class, ok := classes[key]
 		if !ok {
 			// Deliberately not resolved against classes already in the
@@ -249,16 +311,25 @@ func resolveStudents(rows []StudentRow, dir map[string]uuid.UUID, ownerID uuid.U
 
 		// One phone is one parent — center-wide, since contacts anchor on the
 		// owner and dedupe by phone alone. Two spellings of the name anywhere
-		// in the file means it is ambiguous about who owns the number.
-		if prev, dup := contactNames[r.ContactPhone]; dup && prev.name != r.ContactName {
-			errs = append(errs, rowErr(SheetStudents, r.Line, studentHeaders[colContactName],
-				CodeContactNameConflct, "số %s đã ghi tên phụ huynh là %q ở dòng %d",
-				r.ContactPhone, prev.name, prev.line))
-			continue
+		// in the file means it is ambiguous about who owns the number. A row
+		// with no phone has no number to own: each such row is its own parent.
+		if r.ContactPhone != "" {
+			if prev, dup := contactNames[r.ContactPhone]; dup && prev.name != r.ContactName {
+				errs = append(errs, rowErr(SheetStudents, r.Line, studentHeaders[colContactName],
+					CodeContactNameConflct, "số %s đã ghi tên phụ huynh là %q ở dòng %d",
+					r.ContactPhone, prev.name, prev.line))
+				continue
+			}
+			contactNames[r.ContactPhone] = nameAt{name: r.ContactName, line: r.Line}
 		}
-		contactNames[r.ContactPhone] = nameAt{name: r.ContactName, line: r.Line}
 
-		sk := studentKey{class: key, contactPhone: r.ContactPhone, studentName: r.StudentName, displayNote: r.DisplayNote}
+		sk := studentKey{
+			class:        key,
+			contactPhone: r.ContactPhone,
+			contactName:  r.ContactName,
+			studentName:  r.StudentName,
+			displayNote:  r.DisplayNote,
+		}
 		if prevLine, dup := seen[sk]; dup {
 			// Indistinguishable from the same child listed twice. Twins need a
 			// Ghi chú phân biệt, otherwise a re-import cannot tell one row
@@ -288,7 +359,7 @@ func resolveStudents(rows []StudentRow, dir map[string]uuid.UUID, ownerID uuid.U
 
 		out = append(out, resolvedStudent{
 			line:         r.Line,
-			teacherID:    teacherID,
+			teacher:      teacher,
 			class:        key,
 			studentName:  r.StudentName,
 			contactName:  r.ContactName,

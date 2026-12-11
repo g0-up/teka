@@ -11,93 +11,81 @@ import (
 	"teka/apps/api/internal/shared/authctx"
 )
 
-// directoryRepo satisfies Repository by embedding it: only ListMembers is
+// directoryRepo satisfies Repository by embedding it: only PhoneDirectory is
 // implemented, so any other call would panic loudly rather than pass silently.
 type directoryRepo struct {
 	Repository
 	gotCenterID uuid.UUID
-	rows        []MemberRow
+	rows        []PhoneDirectoryRow
 	err         error
 }
 
-func (r *directoryRepo) ListMembers(_ context.Context, centerID uuid.UUID) ([]MemberRow, error) {
+func (r *directoryRepo) PhoneDirectory(_ context.Context, centerID uuid.UUID) ([]PhoneDirectoryRow, error) {
 	r.gotCenterID = centerID
 	return r.rows, r.err
 }
 
-func TestMemberIDsByPhoneKeysOnStorageForm(t *testing.T) {
+func TestTeacherPhonesKeysOnStorageForm(t *testing.T) {
 	t.Parallel()
-	teacher, other := uuid.New(), uuid.New()
-	repo := &directoryRepo{rows: []MemberRow{
-		// ListMembers reads user_accounts.phone, which is stored E.164; the
-		// local spelling is included to prove normalisation is applied to the
-		// stored side too, not only to the caller's lookup key.
-		{ID: teacher, FullName: "Nguyễn Văn Nam", Phone: "+84912345678"},
-		{ID: other, FullName: "Trần Thị Lan", Phone: "0987654321"},
+	teacher, placeholder, former := uuid.New(), uuid.New(), uuid.New()
+	repo := &directoryRepo{rows: []PhoneDirectoryRow{
+		// The stored side is normalised too, not only the caller's lookup key.
+		{TeacherID: teacher, Phone: "+84912345678", Kind: PhoneKindActive},
+		{TeacherID: placeholder, Phone: "0987654321", Kind: PhoneKindPlaceholder},
+		{TeacherID: former, Phone: "+84911111111", Kind: PhoneKindFormer},
 	}}
 	svc := NewService(repo, nil, nil)
 	scope := authctx.Scope{TeacherID: teacher, CenterID: uuid.New(), IsOwner: true}
 
-	dir, err := svc.MemberIDsByPhone(context.Background(), scope)
+	dir, err := svc.TeacherPhones(context.Background(), scope)
 	require.NoError(t, err)
 
 	require.Equal(t, scope.CenterID, repo.gotCenterID,
 		"the directory must be read for the caller's own center, never one from input")
-	require.Equal(t, teacher, dir["+84912345678"])
-	require.Equal(t, other, dir["+84987654321"],
+	require.Equal(t, PhoneEntry{teacher, PhoneKindActive}, dir["+84912345678"])
+	require.Equal(t, PhoneEntry{placeholder, PhoneKindPlaceholder}, dir["+84987654321"],
 		"a locally-spelled stored phone resolves under its E.164 key")
-	require.Len(t, dir, 2)
+	require.Equal(t, PhoneEntry{former, PhoneKindFormer}, dir["+84911111111"])
+	require.Len(t, dir, 3)
 }
 
-func TestMemberIDsByPhoneOmitsNonMembers(t *testing.T) {
+func TestTeacherPhonesEmptyCenter(t *testing.T) {
 	t.Parallel()
-	// ListMembers is already filtered to this center and to active accounts,
-	// so a teacher from another center or a removed member simply never
-	// appears. The absence IS the authorization result — there is no second
-	// check to forget.
 	repo := &directoryRepo{rows: nil}
 	svc := NewService(repo, nil, nil)
 
-	dir, err := svc.MemberIDsByPhone(context.Background(), authctx.Scope{CenterID: uuid.New()})
+	dir, err := svc.TeacherPhones(context.Background(), authctx.Scope{CenterID: uuid.New()})
 	require.NoError(t, err)
 	require.Empty(t, dir)
 	require.NotNil(t, dir, "an empty center yields an empty map, not nil")
 }
 
-func TestMemberIDsByPhoneRejectsSharedPhone(t *testing.T) {
+func TestTeacherPhonesSharedPhonePrefersTheLiveAccount(t *testing.T) {
 	t.Parallel()
-	// uq_users_phone should make this unreachable. If it ever happens, keeping
-	// the last row would anchor imported rows on an arbitrary one of two
-	// teachers, so the call fails instead of guessing.
-	repo := &directoryRepo{rows: []MemberRow{
-		{ID: uuid.New(), Phone: "0912345678"},
-		{ID: uuid.New(), Phone: "+84912345678"},
-	}}
-	svc := NewService(repo, nil, nil)
-
-	_, err := svc.MemberIDsByPhone(context.Background(), authctx.Scope{CenterID: uuid.New()})
-	require.Error(t, err)
+	// uq_users_phone should make this unreachable. If it happens, the import
+	// must land on the account that can work the classes, whatever the row
+	// order, instead of failing with a 500.
+	active, former, placeholder := uuid.New(), uuid.New(), uuid.New()
+	for _, rows := range [][]PhoneDirectoryRow{
+		{{TeacherID: former, Phone: "0912345678", Kind: PhoneKindFormer},
+			{TeacherID: active, Phone: "+84912345678", Kind: PhoneKindActive},
+			{TeacherID: placeholder, Phone: "+84912345678", Kind: PhoneKindPlaceholder}},
+		{{TeacherID: placeholder, Phone: "+84912345678", Kind: PhoneKindPlaceholder},
+			{TeacherID: active, Phone: "+84912345678", Kind: PhoneKindActive},
+			{TeacherID: former, Phone: "0912345678", Kind: PhoneKindFormer}},
+	} {
+		svc := NewService(&directoryRepo{rows: rows}, nil, nil)
+		dir, err := svc.TeacherPhones(context.Background(), authctx.Scope{CenterID: uuid.New()})
+		require.NoError(t, err)
+		require.Equal(t, PhoneEntry{active, PhoneKindActive}, dir["+84912345678"])
+	}
 }
 
-func TestMemberIDsByPhoneToleratesRepeatedRowForSameTeacher(t *testing.T) {
-	t.Parallel()
-	id := uuid.New()
-	repo := &directoryRepo{rows: []MemberRow{
-		{ID: id, Phone: "0912345678"},
-		{ID: id, Phone: "+84912345678"},
-	}}
-	svc := NewService(repo, nil, nil)
-
-	dir, err := svc.MemberIDsByPhone(context.Background(), authctx.Scope{CenterID: uuid.New()})
-	require.NoError(t, err, "the same teacher under both spellings is not a conflict")
-	require.Equal(t, id, dir["+84912345678"])
-}
-
-func TestMemberIDsByPhonePropagatesRepositoryFailure(t *testing.T) {
+func TestTeacherPhonesPropagatesRepositoryFailure(t *testing.T) {
 	t.Parallel()
 	repo := &directoryRepo{err: errors.New("boom")}
 	svc := NewService(repo, nil, nil)
 
-	_, err := svc.MemberIDsByPhone(context.Background(), authctx.Scope{CenterID: uuid.New()})
+	_, err := svc.TeacherPhones(context.Background(), authctx.Scope{CenterID: uuid.New()})
 	require.Error(t, err)
 }

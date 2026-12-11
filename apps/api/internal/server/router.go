@@ -185,8 +185,8 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// class handoff and an in-flight import exclude each other rather than
 	// interleaving mid-transaction. One instance keeps that key in one place.
 	centerLocker := imports.NewLocker(db)
-	importsSvc := imports.NewService(centersSvc, classesSvc, contactsSvc, studentsSvc, enrollmentsSvc,
-		centerLocker, txMgr)
+	importsSvc := imports.NewService(centersSvc, teachersSvc, classesSvc, contactsSvc, studentsSvc, enrollmentsSvc,
+		centerLocker, txMgr, bus)
 	imports.RegisterRoutes(v1, imports.NewHandler(importsSvc),
 		middleware.RateLimit(middleware.TeacherKey(), 10, time.Minute), authChain...)
 

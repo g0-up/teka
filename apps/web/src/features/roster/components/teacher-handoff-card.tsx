@@ -6,15 +6,29 @@ import type { CenterMember } from "@/features/center";
 import { apiErrorMessage } from "@/lib/api/errors";
 
 import { useReassignTeacher } from "../hooks/use-classes";
-import type { Class } from "../schemas/roster-schemas";
+import type { Class, ClassStaff } from "../schemas/roster-schemas";
+
+interface TeacherHandoffCardProps {
+  klass: Class;
+  members: CenterMember[];
+  /** The class's staff rows: they name a teacher the member list omits, such as one awaiting activation. */
+  staff?: ClassStaff[];
+}
 
 /** Owner-only handoff keeps the teacher's scheduled future sessions in sync server-side. */
-export function TeacherHandoffCard({ klass, members }: { klass: Class; members: CenterMember[] }) {
+export function TeacherHandoffCard({ klass, members, staff = [] }: TeacherHandoffCardProps) {
   const [targetId, setTargetId] = useState("");
   const [arming, setArming] = useState(false);
   const reassign = useReassignTeacher(klass.id);
 
-  const currentTeacher = members.find((member) => member.id === klass.teacher_id);
+  const currentTeacherName =
+    members.find((member) => member.id === klass.teacher_id)?.full_name ??
+    staff.find(
+      (row) =>
+        row.teacher_id === klass.teacher_id &&
+        row.role_key === "giao_vien" &&
+        row.ended_at === null,
+    )?.teacher_name;
   const targets = members.filter((member) => member.id !== klass.teacher_id);
   const errorMessage = reassign.error
     ? apiErrorMessage(reassign.error, "Không bàn giao được lớp. Thử lại sau.")
@@ -46,11 +60,9 @@ export function TeacherHandoffCard({ klass, members }: { klass: Class; members: 
       </p>
       <p className="mt-0.5 text-[length:var(--text-xs)] text-ink-500">
         Giáo viên hiện tại:{" "}
-        <span className="font-bold text-ink-700">
-          {currentTeacher ? currentTeacher.full_name : "Không rõ"}
-        </span>
-        . Bàn giao sẽ chuyển lớp, lịch học và các buổi <em>đã lên lịch</em> từ hôm nay trở đi sang
-        giáo viên mới. Buổi đã dạy, đã huỷ và học phí đã chốt vẫn giữ nguyên.
+        <span className="font-bold text-ink-700">{currentTeacherName ?? "Không rõ"}</span>. Bàn giao
+        sẽ chuyển lớp, lịch học và các buổi <em>đã lên lịch</em> từ hôm nay trở đi sang giáo viên
+        mới. Buổi đã dạy, đã huỷ và học phí đã chốt vẫn giữ nguyên.
       </p>
       {targets.length === 0 ? (
         <p className="mt-3 text-[length:var(--text-xs)] text-ink-500">

@@ -17,6 +17,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"teka/apps/api/internal/config"
+	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/middleware"
 	"teka/apps/api/internal/shared/authctx"
 )
@@ -41,16 +42,32 @@ func (fakeScopeResolver) ResolveScope(_ context.Context, teacherID uuid.UUID) (a
 // is how the tests below prove the owner gate runs before any work.
 type countingDirectory struct {
 	calls int
-	dir   map[string]uuid.UUID
+	dir   map[string]centers.PhoneEntry
+	// opened records OpenMembership calls, one per placeholder created.
+	opened []uuid.UUID
 	// ownerTeacherID overrides the resolved owner. Zero means "the caller is
 	// the owner", the shape every fixture but a member-grant test needs;
 	// setting it proves a member's import still anchors on someone else.
 	ownerTeacherID uuid.UUID
 }
 
-func (d *countingDirectory) MemberIDsByPhone(_ context.Context, _ authctx.Scope) (map[string]uuid.UUID, error) {
+func (d *countingDirectory) TeacherPhones(_ context.Context, _ authctx.Scope) (map[string]centers.PhoneEntry, error) {
 	d.calls++
 	return d.dir, nil
+}
+
+func (d *countingDirectory) OpenMembership(_ context.Context, teacherID, _ uuid.UUID) error {
+	d.opened = append(d.opened, teacherID)
+	return nil
+}
+
+// activeMembers builds a directory of active members from phone → id.
+func activeMembers(byPhone map[string]uuid.UUID) map[string]centers.PhoneEntry {
+	out := make(map[string]centers.PhoneEntry, len(byPhone))
+	for phone, id := range byPhone {
+		out[phone] = centers.PhoneEntry{TeacherID: id, Kind: centers.PhoneKindActive}
+	}
+	return out
 }
 
 // ResolveOwnerAnchor stands in for centers.Service.ResolveOwnerAnchor: by
@@ -82,7 +99,7 @@ func newHTTPTest(t *testing.T) (*gin.Engine, *countingDirectory) {
 // newTestDirectory returns a directory holding both teacher phones the sample
 // workbook references.
 func newTestDirectory() *countingDirectory {
-	return &countingDirectory{dir: map[string]uuid.UUID{namPhone: uuid.New(), lanPhone: uuid.New()}}
+	return &countingDirectory{dir: activeMembers(map[string]uuid.UUID{namPhone: uuid.New(), lanPhone: uuid.New()})}
 }
 
 func mintToken(t *testing.T, subject uuid.UUID) string {
@@ -226,10 +243,9 @@ func TestInvalidRowsReturn422WithDetails(t *testing.T) {
 	bad := buildWorkbook(t, map[string][][]string{
 		SheetClasses: {
 			classHeaders,
-			exampleClassRow,
 			{"", "0912345678", "31/02/2025", "150.000", "8", "18:00", "", ""},
 		},
-		SheetStudents: {studentHeaders, exampleStudentRow},
+		SheetStudents: {studentHeaders},
 	})
 	rec, env := upload(t, r, mintToken(t, ownerID), bad, "true")
 

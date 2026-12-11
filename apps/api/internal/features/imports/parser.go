@@ -43,7 +43,7 @@ type StudentRow struct {
 	Line         int
 	StudentName  string
 	ContactName  string
-	ContactPhone string // E.164
+	ContactPhone string // E.164, or "" when the parent has no phone
 	ClassName    string
 	TeacherPhone string // E.164, empty when the cell was blank (means: the owner)
 	StartedOn    *time.Time
@@ -80,14 +80,16 @@ func ParseWorkbook(b []byte) (*ParsedWorkbook, []RowError, error) {
 
 	var rowErrs []RowError
 
-	classRaw, err := readSheet(f, SheetClasses, classHeaders)
+	classRaw, legacyErrs, err := readSheet(f, SheetClasses, classHeaders, legacyExampleClassRow)
 	if err != nil {
 		return nil, nil, err
 	}
-	studentRaw, err := readSheet(f, SheetStudents, studentHeaders)
+	rowErrs = append(rowErrs, legacyErrs...)
+	studentRaw, legacyErrs, err := readSheet(f, SheetStudents, studentHeaders, legacyExampleStudentRow)
 	if err != nil {
 		return nil, nil, err
 	}
+	rowErrs = append(rowErrs, legacyErrs...)
 
 	wb := &ParsedWorkbook{
 		Classes:  make([]ClassRow, 0, len(classRaw)),
@@ -156,7 +158,8 @@ type rawRow struct {
 }
 
 // readSheet streams one sheet through excelize's row iterator, verifies the
-// header, skips the example row, and stops at the cap.
+// header, rejects a leftover example row from the old template, and stops at
+// the cap. Every non-blank row after the header is data.
 //
 // Two choices here are load-bearing:
 //
@@ -170,35 +173,31 @@ type rawRow struct {
 // Rows stream rather than being materialised. GetRows would decompress the
 // entire sheet into [][]string before returning, so a row cap applied
 // afterwards would protect nothing; here the cap is checked as rows arrive.
-func readSheet(f *excelize.File, sheet string, headers []string) ([]rawRow, error) {
+func readSheet(f *excelize.File, sheet string, headers, legacyExample []string) ([]rawRow, []RowError, error) {
 	if !sheetExists(f, sheet) {
-		return nil, fileErrf("file thiếu sheet %q", sheet)
+		return nil, nil, fileErrf("file thiếu sheet %q", sheet)
 	}
 	iter, err := f.Rows(sheet)
 	if err != nil {
-		return nil, fileErrf("không đọc được sheet %q", sheet)
+		return nil, nil, fileErrf("không đọc được sheet %q", sheet)
 	}
 	defer func() { _ = iter.Close() }()
 
 	var out []rawRow
+	var rowErrs []RowError
 	line := 0
 	headerSeen := false
 	for iter.Next() {
 		line++
 		cells, err := iter.Columns(excelize.Options{RawCellValue: true})
 		if err != nil {
-			return nil, fileErrf("không đọc được dòng %d của sheet %q", line, sheet)
+			return nil, nil, fileErrf("không đọc được dòng %d của sheet %q", line, sheet)
 		}
-		switch line {
-		case headerRow:
+		if line == headerRow {
 			if err := checkHeader(sheet, cells, headers); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			headerSeen = true
-			continue
-		case exampleRow:
-			// Row 2 of the generated template is a filled-in example. Skipping
-			// it by position needs no in-band marker in the data itself.
 			continue
 		}
 		// Blankness is judged on the contract's columns only. A note the
@@ -208,20 +207,40 @@ func readSheet(f *excelize.File, sheet string, headers []string) ([]rawRow, erro
 			continue
 		}
 		if len(out) >= MaxRowsPerSheet {
-			return nil, fileErrf("sheet %q vượt quá %d dòng dữ liệu", sheet, MaxRowsPerSheet)
+			return nil, nil, fileErrf("sheet %q vượt quá %d dòng dữ liệu", sheet, MaxRowsPerSheet)
 		}
-		out = append(out, rawRow{line: line, cells: pad(cells, len(headers))})
+		padded := pad(cells, len(headers))
+		if matchesRow(padded, legacyExample) {
+			rowErrs = append(rowErrs, rowErr(sheet, line, "", CodeBadFormat,
+				"dòng ví dụ của file mẫu cũ — xoá dòng này rồi nhập lại"))
+			continue
+		}
+		out = append(out, rawRow{line: line, cells: padded})
 	}
 	if err := iter.Error(); err != nil {
-		return nil, fileErrf("không đọc được sheet %q", sheet)
+		return nil, nil, fileErrf("không đọc được sheet %q", sheet)
 	}
 	if !headerSeen {
 		// An empty sheet never enters the loop, so the header check above
 		// never runs — the most likely wrong file would otherwise import as a
 		// silent success.
-		return nil, fileErrf("sheet %q trống, thiếu dòng tiêu đề", sheet)
+		return nil, nil, fileErrf("sheet %q trống, thiếu dòng tiêu đề", sheet)
 	}
-	return out, nil
+	return out, rowErrs, nil
+}
+
+// matchesRow reports whether every trimmed contract cell equals want. The
+// match is exact on purpose: an edited example is the operator's own data.
+func matchesRow(cells, want []string) bool {
+	if len(cells) != len(want) {
+		return false
+	}
+	for i := range want {
+		if trimCell(cells[i]) != want[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // sheetExists reports whether the workbook has a sheet with exactly this name.
@@ -375,13 +394,10 @@ func coerceStudentRow(raw rawRow) (StudentRow, []RowError) {
 		}
 	}
 
-	if _, e := required(SheetStudents, raw.line, hdr(colContactPhone), trimCell(at(colContactPhone))); e != nil {
-		add(e)
-	} else if p, e := parsePhone(SheetStudents, raw.line, hdr(colContactPhone), at(colContactPhone)); e != nil {
-		add(e)
-	} else {
-		row.ContactPhone = p
-	}
+	// A blank parent phone is allowed: the parent is created without one.
+	cp, e := parsePhone(SheetStudents, raw.line, hdr(colContactPhone), at(colContactPhone))
+	add(e)
+	row.ContactPhone = cp
 
 	tp, e := parsePhone(SheetStudents, raw.line, hdr(colStudentTeacherPhone), at(colStudentTeacherPhone))
 	add(e)

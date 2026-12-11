@@ -15,11 +15,28 @@ const report = {
   contacts: entity,
   students: entity,
   enrollments: entity,
+  contacts_without_phone: 0,
+  placeholders: ["+84900000101"],
 };
 
 describe("importReportSchema", () => {
   it("parses a report with all five entities", () => {
     expect(importReportSchema.parse(report)).toEqual(report);
+  });
+
+  it("defaults placeholders and phoneless contacts to none for a server that omits them", () => {
+    const { committed, classes, schedules, contacts, students, enrollments } = report;
+    const parsed = importReportSchema.parse({
+      committed,
+      classes,
+      schedules,
+      contacts,
+      students,
+      enrollments,
+    });
+
+    expect(parsed.placeholders).toEqual([]);
+    expect(parsed.contacts_without_phone).toBe(0);
   });
 
   it("rejects a report missing an entity", () => {

@@ -15,3 +15,8 @@ var ErrDuplicatePhone = errors.New("phone already registered")
 // invitations accept flow) are expected to have already confirmed disabled
 // status before calling.
 var ErrNotDisabled = errors.New("teacher account is not disabled")
+
+// ErrPlaceholder is returned when an operation needs a claimed account but
+// the target is a placeholder the roster import created: it has never been
+// activated through an invitation, so it holds no credential to recover.
+var ErrPlaceholder = errors.New("teacher account is not activated")

@@ -21,7 +21,7 @@ import (
 type Row struct {
 	Statement       `gorm:"embedded"`
 	ContactFullName string
-	ContactPhone    string
+	ContactPhone    *string
 }
 
 // TargetContact is one contact eligible for a statement in a period: they
@@ -31,7 +31,7 @@ type Row struct {
 type TargetContact struct {
 	ContactID uuid.UUID
 	FullName  string
-	Phone     string
+	Phone     *string
 }
 
 // PriorDebt is one contact's live debt on the earlier periods of a period's
@@ -404,7 +404,7 @@ func (r *gormRepository) PriorOutstandingByContact(ctx context.Context, a authct
 	type row struct {
 		ContactID uuid.UUID
 		FullName  string
-		Phone     string
+		Phone     *string
 		Amount    int64
 	}
 	var rows []row

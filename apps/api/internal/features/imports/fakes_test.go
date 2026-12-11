@@ -11,6 +11,7 @@ import (
 	"teka/apps/api/internal/features/contacts"
 	"teka/apps/api/internal/features/enrollments"
 	"teka/apps/api/internal/features/students"
+	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classcode"
 )
@@ -25,6 +26,10 @@ type fakeRoster struct {
 	contactRows  []*contacts.Contact
 	studentRows  []*students.Student
 	enrollRows   []*enrollments.Enrollment
+	// placeholders are the placeholder accounts created, in order; registered
+	// marks phones some account already holds, as RegisteredPhones sees them.
+	placeholders []fakePlaceholder
+	registered   map[string]bool
 
 	// calls records write calls in order, so a test can assert that a failure
 	// stopped the sequence instead of merely changing its result.
@@ -43,7 +48,13 @@ type fakeSchedule struct {
 }
 
 func newFakeRoster() *fakeRoster {
-	return &fakeRoster{failOn: map[string]error{}}
+	return &fakeRoster{failOn: map[string]error{}, registered: map[string]bool{}}
+}
+
+type fakePlaceholder struct {
+	id       uuid.UUID
+	centerID uuid.UUID
+	phone    string
 }
 
 // record logs a write and returns the configured failure for it, if any.
@@ -54,7 +65,7 @@ func (f *fakeRoster) record(name string) error {
 
 // snapshot/restore give rollbackTxManager the same all-or-nothing guarantee a
 // real transaction gives: rows only ever append, so lengths are enough.
-type rosterSnapshot struct{ classes, schedules, contacts, students, enrolls int }
+type rosterSnapshot struct{ classes, schedules, contacts, students, enrolls, placeholders int }
 
 func (f *fakeRoster) snapshot() rosterSnapshot {
 	return rosterSnapshot{
@@ -63,6 +74,8 @@ func (f *fakeRoster) snapshot() rosterSnapshot {
 		contacts:  len(f.contactRows),
 		students:  len(f.studentRows),
 		enrolls:   len(f.enrollRows),
+
+		placeholders: len(f.placeholders),
 	}
 }
 
@@ -72,6 +85,33 @@ func (f *fakeRoster) restore(s rosterSnapshot) {
 	f.contactRows = f.contactRows[:s.contacts]
 	f.studentRows = f.studentRows[:s.students]
 	f.enrollRows = f.enrollRows[:s.enrolls]
+	f.placeholders = f.placeholders[:s.placeholders]
+}
+
+// --- PlaceholderAccounts ---
+
+func (f *fakeRoster) RegisteredPhones(_ context.Context, phones []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, p := range phones {
+		if f.registered[p] {
+			out[p] = true
+		}
+	}
+	return out, nil
+}
+
+// CreatePlaceholder fails with ErrDuplicatePhone for a registered phone,
+// which is how a test stages an account appearing between resolve and apply.
+func (f *fakeRoster) CreatePlaceholder(_ context.Context, centerID uuid.UUID, phone string) (uuid.UUID, error) {
+	if err := f.record("teachers.CreatePlaceholder"); err != nil {
+		return uuid.Nil, err
+	}
+	if f.registered[phone] {
+		return uuid.Nil, teachers.ErrDuplicatePhone
+	}
+	row := fakePlaceholder{id: uuid.New(), centerID: centerID, phone: phone}
+	f.placeholders = append(f.placeholders, row)
+	return row.id, nil
 }
 
 // --- ClassWriter ---
@@ -170,14 +210,14 @@ func (f *fakeRoster) FindIDByPhone(_ context.Context, sc authctx.Scope, phone st
 		// The real repository's owner read is center-wide; a non-owner scope
 		// would be narrowed to what it can reach, which the fake approximates
 		// with the anchor-teacher filter.
-		if c.CenterID == sc.CenterID && (sc.IsOwner || c.TeacherID == sc.TeacherID) && c.Phone == phone {
+		if c.CenterID == sc.CenterID && (sc.IsOwner || c.TeacherID == sc.TeacherID) && c.Phone != nil && *c.Phone == phone {
 			return c.ID, true, nil
 		}
 	}
 	return uuid.Nil, false, nil
 }
 
-func (f *fakeRoster) CreateContactAnchored(_ context.Context, a authctx.OwnerAnchor, req contacts.CreateRequest) (*contacts.Row, error) {
+func (f *fakeRoster) CreateContactAnchored(_ context.Context, a authctx.OwnerAnchor, fullName, phone string) (*contacts.Row, error) {
 	if err := f.record("contacts.Create"); err != nil {
 		return nil, err
 	}
@@ -185,8 +225,10 @@ func (f *fakeRoster) CreateContactAnchored(_ context.Context, a authctx.OwnerAnc
 		ID:        uuid.New(),
 		TeacherID: a.TeacherID,
 		CenterID:  a.CenterID,
-		FullName:  req.FullName,
-		Phone:     req.Phone,
+		FullName:  fullName,
+	}
+	if phone != "" {
+		row.Phone = &phone
 	}
 	f.contactRows = append(f.contactRows, row)
 	return &contacts.Row{Contact: *row}, nil
@@ -207,6 +249,43 @@ func (f *fakeRoster) FindIDByName(_ context.Context, sc authctx.Scope, contactID
 		}
 	}
 	return uuid.Nil, false, nil
+}
+
+// FindInClassByNames mirrors the repository: students enrolled in classID
+// (open or ended) whose contact carries contactName, at most two.
+func (f *fakeRoster) FindInClassByNames(_ context.Context, sc authctx.Scope, classID uuid.UUID,
+	fullName string, note *string, contactName string) ([]students.ClassMatch, error) {
+	var out []students.ClassMatch
+	for _, s := range f.studentRows {
+		if s.CenterID != sc.CenterID || (!sc.IsOwner && s.TeacherID != sc.TeacherID) ||
+			s.FullName != fullName || !samePtr(s.DisplayNote, note) ||
+			f.contactName(s.ContactID) != contactName || !f.enrolledIn(s.ID, classID) {
+			continue
+		}
+		out = append(out, students.ClassMatch{StudentID: s.ID, ContactID: s.ContactID})
+		if len(out) == 2 {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRoster) contactName(id uuid.UUID) string {
+	for _, c := range f.contactRows {
+		if c.ID == id {
+			return c.FullName
+		}
+	}
+	return ""
+}
+
+func (f *fakeRoster) enrolledIn(studentID, classID uuid.UUID) bool {
+	for _, e := range f.enrollRows {
+		if e.StudentID == studentID && e.ClassID == classID {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *fakeRoster) CreateStudentAnchored(_ context.Context, a authctx.OwnerAnchor, req students.CreateRequest) (*students.Row, error) {
@@ -285,8 +364,8 @@ func samePtr(a, b *string) bool {
 // interfaces its own receiver over the same store.
 type contactWriter struct{ *fakeRoster }
 
-func (w contactWriter) CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, req contacts.CreateRequest) (*contacts.Row, error) {
-	return w.CreateContactAnchored(ctx, a, req)
+func (w contactWriter) CreateAnchored(ctx context.Context, a authctx.OwnerAnchor, fullName, phone string) (*contacts.Row, error) {
+	return w.CreateContactAnchored(ctx, a, fullName, phone)
 }
 
 type studentWriter struct{ *fakeRoster }
@@ -335,8 +414,8 @@ func (l *fakeLocker) SetStatementTimeout(_ context.Context) error {
 // newTestService wires the imports service over the in-memory store.
 func newTestService(dir MemberDirectory, store *fakeRoster) (*Service, *fakeLocker) {
 	locker := &fakeLocker{locked: true}
-	return NewService(dir, store, contactWriter{store}, studentWriter{store},
-		enrollmentWriter{store}, locker, rollbackTxManager{store: store}), locker
+	return NewService(dir, store, store, contactWriter{store}, studentWriter{store},
+		enrollmentWriter{store}, locker, rollbackTxManager{store: store}, nil), locker
 }
 
 // errWriter is the failure a test injects into a writer.

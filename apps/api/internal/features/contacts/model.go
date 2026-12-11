@@ -27,7 +27,10 @@ type Contact struct {
 	// token link. Modelled but never written.
 	UserID   *uuid.UUID
 	FullName string
-	Phone    string
+	// Phone is nil for a parent imported without one. It is never "": the
+	// column's CHECK refuses an empty string, and the per-center unique
+	// phone index treats NULLs as distinct where it would not treat two ''.
+	Phone *string
 	// ZaloUserID/ZaloName record which Zalo friend this contact is, chosen by
 	// the teacher in the friend picker. ZaloName is the friend's name at
 	// mapping time so lists render without refetching the live friend list.

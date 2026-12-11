@@ -185,7 +185,7 @@ func parseWeekday(sheet string, line int, column, raw string) (int16, *RowError)
 	v := strings.ToUpper(trimCell(raw))
 	wd, ok := weekdayFromSheet[v]
 	if !ok {
-		e := rowErr(sheet, line, column, CodeBadFormat, "thứ phải là 2, 3, 4, 5, 6, 7 hoặc CN")
+		e := rowErr(sheet, line, column, CodeBadFormat, "thứ phải là 2, 3, 4, 5, 6, 7 hoặc CN — mỗi dòng là một buổi; lớp học nhiều buổi thì tách thành nhiều dòng")
 		return 0, &e
 	}
 	return wd, nil

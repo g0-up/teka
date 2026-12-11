@@ -59,7 +59,7 @@ func seedStatement(t *testing.T, db *gorm.DB) statementFixture {
 	require.NoError(t, db.Exec(
 		`INSERT INTO statements (id, teacher_id, center_id, contact_id, period_id, token_hash, expires_at, total_due)
 		 VALUES (?, ?, ?, ?, ?, ?, now() + interval '7 days', 100000)`,
-		f.statementID, f.teacherID, f.centerID, f.contactID, f.periodID, []byte("hash-"+contact.Phone)).Error)
+		f.statementID, f.teacherID, f.centerID, f.contactID, f.periodID, []byte("hash-"+*contact.Phone)).Error)
 	return f
 }
 
@@ -83,7 +83,7 @@ func seedSecondPeriodStatement(t *testing.T, db *gorm.DB, f statementFixture) st
 	require.NoError(t, db.Exec(
 		`INSERT INTO statements (id, teacher_id, center_id, contact_id, period_id, token_hash, expires_at, total_due)
 		 VALUES (?, ?, ?, ?, ?, ?, now() + interval '7 days', 100000)`,
-		second.statementID, second.teacherID, second.centerID, second.contactID, second.periodID, []byte("hash-"+contact.Phone)).Error)
+		second.statementID, second.teacherID, second.centerID, second.contactID, second.periodID, []byte("hash-"+*contact.Phone)).Error)
 	return second
 }
 

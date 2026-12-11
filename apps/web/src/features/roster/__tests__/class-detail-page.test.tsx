@@ -25,6 +25,7 @@ function renderPage(route = `/classes/${classWithSchedule.id}`) {
     extraRoutes: [
       { path: "/classes", element: <div>class-list-stub</div> },
       { path: "/classes/:id/settings", element: <ClassSettingsRedirect /> },
+      { path: "/billing/:periodId", element: <div>billing-review-stub</div> },
     ],
   });
 }
@@ -87,6 +88,72 @@ describe("ClassDetailPage", () => {
     await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
     expect(screen.queryByRole("dialog", { name: "Sửa lớp học" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa lớp" })).not.toBeInTheDocument();
+  });
+
+  describe("teacher awaiting activation", () => {
+    const period = {
+      id: "b1000000-0000-4000-8000-000000000001",
+      teacher_id: classWithSchedule.teacher_id,
+      year: 2026,
+      month: 12,
+      period_start: "2026-12-01",
+      period_end: "2026-12-31",
+      status: "open",
+      closed_at: null,
+    };
+
+    it("lets the owner open this month's period for the teacher and lands on its review", async () => {
+      getRosterStore().classes[0]!.teacher_placeholder = true;
+      let sent: unknown;
+      server.use(
+        http.post(`${API_URL}/billing-periods`, async ({ request }) => {
+          sent = await request.json();
+          return HttpResponse.json(ok(period), { status: 201 });
+        }),
+      );
+      const user = userEvent.setup();
+      const { router } = renderPage();
+      await user.click(await screen.findByRole("button", { name: "Mở kỳ học phí tháng này" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/billing/${period.id}`));
+      const now = new Date();
+      expect(sent).toEqual({
+        year: now.getFullYear(),
+        month: now.getMonth() + 1,
+        teacher_id: classWithSchedule.teacher_id,
+      });
+    });
+
+    it("keeps the owner on the class and says so when the period cannot be opened", async () => {
+      getRosterStore().classes[0]!.teacher_placeholder = true;
+      server.use(
+        http.post(`${API_URL}/billing-periods`, () =>
+          HttpResponse.json(fail("NOT_FOUND", "teacher not found"), { status: 404 }),
+        ),
+      );
+      const user = userEvent.setup();
+      const { router } = renderPage();
+      await user.click(await screen.findByRole("button", { name: "Mở kỳ học phí tháng này" }));
+      expect(await screen.findByText("Không mở được kỳ học phí")).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(`/classes/${classWithSchedule.id}`);
+    });
+
+    it("offers nothing when the teacher can sign in", async () => {
+      renderPage();
+      await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
+      expect(
+        screen.queryByRole("button", { name: "Mở kỳ học phí tháng này" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers nothing to a member who is not the owner", async () => {
+      server.use(memberCenterHandler);
+      getRosterStore().classes[0]!.teacher_placeholder = true;
+      renderPage();
+      await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
+      expect(
+        screen.queryByRole("button", { name: "Mở kỳ học phí tháng này" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("links the course chip to the catalog when the class is attached to a course", async () => {

@@ -403,6 +403,13 @@ func TestPeerScopeCannotSeeAnotherMembersStudent(t *testing.T) {
 	}
 }
 
+// FindInClassByNames is exercised against the real query in the imports
+// integration suite; this fake holds no enrollments, so no student is ever
+// in a class.
+func (f *fakeRepository) FindInClassByNames(context.Context, authctx.Scope, uuid.UUID, string, *string, string) ([]ClassMatch, error) {
+	return nil, nil
+}
+
 // FindIDByName mirrors the SQL predicate, including the NULL-safe note
 // comparison: display_note is NULL when unset, so a plain equality test would
 // miss every student without a distinguishing note. Center-wide, like the

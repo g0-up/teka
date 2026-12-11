@@ -7,6 +7,7 @@ export {
   useClosePeriod,
   useCreateAdjustment,
   useCurrentPeriod,
+  useOpenPeriodFor,
   usePeriod,
   usePeriods,
   useReview,

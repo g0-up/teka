@@ -40,7 +40,8 @@ type ListRow struct {
 	ContactID   uuid.UUID
 	ContactName string
 	// Phone always rides along; fromListRow masks it by Scope.PhoneVisible.
-	Phone   string
+	// nil for a contact imported without a phone.
+	Phone   *string
 	Channel string
 	Purpose string
 	Status  string

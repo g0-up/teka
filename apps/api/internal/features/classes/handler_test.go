@@ -369,6 +369,39 @@ func TestListAndGetCarryStudentCount(t *testing.T) {
 	}
 }
 
+func TestGetFlagsATeacherAwaitingActivation(t *testing.T) {
+	r, repo := newClassesHTTPTest(t)
+	token := mintToken(t, uuid.New())
+	w, env := do(t, r, http.MethodPost, "/api/v1/classes", validCreateBody, token)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: got %d %+v", w.Code, env)
+	}
+	var created ClassResponse
+	if err := json.Unmarshal(env.Data, &created); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+
+	get := func() bool {
+		t.Helper()
+		w, env := do(t, r, http.MethodGet, "/api/v1/classes/"+created.ID.String(), "", token)
+		if w.Code != http.StatusOK {
+			t.Fatalf("get: got %d %+v", w.Code, env)
+		}
+		var got ClassResponse
+		if err := json.Unmarshal(env.Data, &got); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		return got.TeacherPlaceholder
+	}
+	if get() {
+		t.Fatal("an active teacher must not read as awaiting activation")
+	}
+	repo.placeholders = map[uuid.UUID]bool{created.TeacherID: true}
+	if !get() {
+		t.Fatal("a teacher awaiting activation must read as teacher_placeholder")
+	}
+}
+
 func TestListIsTenantScoped(t *testing.T) {
 	r, _ := newClassesHTTPTest(t)
 	owner := uuid.New()

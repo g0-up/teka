@@ -52,6 +52,9 @@ type Repository interface {
 	// FindIDByName resolves a live student by contact, exact name, and note.
 	// note is a pointer because display_note is NULL when unset.
 	FindIDByName(ctx context.Context, sc authctx.Scope, contactID uuid.UUID, fullName string, note *string) (uuid.UUID, bool, error)
+	// FindInClassByNames resolves a live student enrolled in classID by exact
+	// name, note and parent name, returning at most two matches.
+	FindInClassByNames(ctx context.Context, sc authctx.Scope, classID uuid.UUID, fullName string, note *string, contactName string) ([]ClassMatch, error)
 	// GetByIDAnchored reads a student bound unconditionally to a — the roster
 	// import's read-back after CreateAnchored, with no caller scope to widen
 	// or narrow it.
@@ -314,4 +317,33 @@ func (r *gormRepository) FindIDByName(ctx context.Context, sc authctx.Scope, con
 		return uuid.Nil, false, err
 	}
 	return row.ID, row.ID != uuid.Nil, nil
+}
+
+// ClassMatch is one student a blank-phone import row could mean, with the
+// contact it hangs off.
+type ClassMatch struct {
+	StudentID uuid.UUID
+	ContactID uuid.UUID
+}
+
+// FindInClassByNames resolves the student a workbook row with no parent phone
+// names: one enrolled in classID — open or ended, so a re-import still finds
+// a child who left — with this name and note, whose live contact carries this
+// parent name. The contact's phone is ignored: NULL as the import left it, or
+// a number the owner added since. Center-wide for the same reason as
+// FindIDByName. It returns up to two matches so the caller can tell one from
+// many without loading every duplicate.
+func (r *gormRepository) FindInClassByNames(ctx context.Context, sc authctx.Scope, classID uuid.UUID, fullName string, note *string, contactName string) ([]ClassMatch, error) {
+	var out []ClassMatch
+	err := r.centerScoped(ctx, sc).Model(&Student{}).
+		Joins("JOIN contacts ON contacts.id = students.contact_id AND contacts.center_id = students.center_id AND contacts.deleted_at IS NULL").
+		Where(`EXISTS (SELECT 1 FROM enrollments e
+			WHERE e.student_id = students.id AND e.class_id = ? AND e.center_id = students.center_id AND e.deleted_at IS NULL)`, classID).
+		Where("students.full_name = ? AND contacts.full_name = ?", fullName, contactName).
+		Where("students.display_note IS NOT DISTINCT FROM ?", note).
+		Order("students.id").
+		Limit(2).
+		Select("students.id AS student_id, students.contact_id AS contact_id").
+		Scan(&out).Error
+	return out, err
 }

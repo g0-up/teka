@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): thirty-five steps now
-	// that the additive 000008-000039 sit on top of the migrations this
+	// Roll back through 000005 (zalo_personal_mapping): thirty-seven steps
+	// now that the additive 000008-000041 sit on top of the migrations this
 	// test predates.
-	require.NoError(t, database.MigrateDown(m, 35))
+	require.NoError(t, database.MigrateDown(m, 37))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -3724,4 +3724,119 @@ func TestTemplateVersionV5Migration(t *testing.T) {
 		`SELECT count(*) FROM information_schema.columns
 		 WHERE table_name = 'template_lessons' AND column_name IN ('mode', 'unit')`).Scan(&n).Error)
 	require.Zero(t, n, "mode and unit are dropped")
+}
+
+// A placeholder account is a live member with no credential. Rolling the
+// status back must offboard it the way RemoveMember does, so the restored
+// two-value CHECK validates and no live membership is left pointing at an
+// account that cannot exist under the old schema.
+func TestPlaceholderAccountsRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(40))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900004001")
+
+	placeholderID := uuid.New()
+	require.NoError(t, db.Exec(
+		`INSERT INTO user_accounts (id, role, phone, status) VALUES (?, 'teachers', '+84900004002', 'placeholder')`,
+		placeholderID).Error)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(
+			`INSERT INTO teachers (id, full_name, center_id) VALUES (?, 'GV chưa kích hoạt ···002', ?)`,
+			placeholderID, f.centerID).Error; err != nil {
+			return err
+		}
+		return tx.Exec(
+			`INSERT INTO center_members (teacher_id, center_id) VALUES (?, ?)`,
+			placeholderID, f.centerID).Error
+	}))
+	require.NoError(t, db.Exec(
+		`INSERT INTO class_staff (class_id, center_id, teacher_id, role_key) VALUES (?, ?, ?, 'giao_vien')`,
+		f.classID, f.centerID, placeholderID).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO center_member_permissions (teacher_id, center_id, permission_key, allowed)
+		 VALUES (?, ?, 'classes.read', true)`,
+		placeholderID, f.centerID).Error)
+
+	require.Error(t, db.Exec(
+		`UPDATE user_accounts SET status = 'pending' WHERE id = ?`, placeholderID).Error,
+		"the widened CHECK still rejects unknown statuses")
+
+	require.NoError(t, m.Migrate(39))
+
+	var status string
+	require.NoError(t, db.Raw(`SELECT status FROM user_accounts WHERE id = ?`, placeholderID).Scan(&status).Error)
+	require.Equal(t, "disabled", status)
+	var n int64
+	require.NoError(t, db.Raw(
+		`SELECT count(*) FROM center_members WHERE teacher_id = ? AND left_at IS NULL`, placeholderID).Scan(&n).Error)
+	require.Zero(t, n, "the placeholder's membership is closed")
+	require.NoError(t, db.Raw(
+		`SELECT count(*) FROM class_staff WHERE teacher_id = ? AND ended_at IS NULL`, placeholderID).Scan(&n).Error)
+	require.Zero(t, n, "the placeholder's class stints are ended")
+	require.NoError(t, db.Raw(
+		`SELECT count(*) FROM class_staff WHERE teacher_id = ?`, placeholderID).Scan(&n).Error)
+	require.EqualValues(t, 1, n, "ended stints stay as history")
+	require.NoError(t, db.Raw(
+		`SELECT count(*) FROM center_member_permissions WHERE teacher_id = ?`, placeholderID).Scan(&n).Error)
+	require.Zero(t, n, "the placeholder's overrides are deleted")
+	require.NoError(t, db.Raw(
+		`SELECT count(*) FROM center_members WHERE teacher_id = ? AND left_at IS NULL`, f.teacherID).Scan(&n).Error)
+	require.EqualValues(t, 1, n, "an active member is untouched")
+
+	require.Error(t, db.Exec(
+		`UPDATE user_accounts SET status = 'placeholder' WHERE id = ?`, placeholderID).Error,
+		"the restored CHECK no longer accepts placeholder")
+
+	require.NoError(t, m.Migrate(40), "re-applying after a down must find the restored CHECK")
+}
+
+// A contact may have no phone. Phoneless contacts are NULL, never an empty
+// string, so the per-center unique phone index never makes two of them
+// collide; and the rollback refuses to run while one exists rather than
+// invent a phone.
+func TestContactsPhoneOptionalRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(41))
+
+	db := openDB(t, url)
+	f := seedNotificationParents(t, db, "+84900004101")
+
+	insertContact := func(phone any) (uuid.UUID, error) {
+		id := uuid.New()
+		return id, db.Exec(
+			`INSERT INTO contacts (id, teacher_id, center_id, full_name, phone) VALUES (?, ?, ?, 'Phụ huynh', ?)`,
+			id, f.teacherID, f.centerID, phone).Error
+	}
+	first, err := insertContact(nil)
+	require.NoError(t, err)
+	second, err := insertContact(nil)
+	require.NoError(t, err, "two phoneless contacts in one center do not collide")
+
+	_, err = insertContact("")
+	require.ErrorContains(t, err, "chk_contacts_phone_not_empty", "an empty phone is not a missing phone")
+
+	require.ErrorContains(t, m.Migrate(40), "2 contact(s) have no phone")
+	// The refused down ran in one implicit transaction, so the schema is
+	// still 41; only migrate's bookkeeping is dirty, as an operator would
+	// find it.
+	require.NoError(t, m.Force(41))
+
+	require.NoError(t, db.Exec(`UPDATE contacts SET phone = '+84900004102' WHERE id = ?`, first).Error)
+	require.NoError(t, db.Exec(`DELETE FROM contacts WHERE id = ?`, second).Error)
+	require.NoError(t, m.Migrate(40))
+
+	_, err = insertContact(nil)
+	require.Error(t, err, "the restored column is NOT NULL again")
 }
