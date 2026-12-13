@@ -164,18 +164,21 @@ describe("PathDetailPage", () => {
     renderPage();
     await screen.findByRole("heading", { level: 1, name: "Lộ trình Toán THCS" });
 
-    // Only active courses are offered, and Toán 6 already sits in stage 1.
+    // Only active courses are offered; Toán 6 already sits in stage 1, so
+    // it is listed there as added but cannot be picked again.
     const first = stageRegion("Giai đoạn 1: Nền tảng");
     await user.click(within(first).getByRole("combobox", { name: "Thêm khóa học vào Nền tảng" }));
     const listbox = await screen.findByRole("listbox");
-    expect(within(listbox).queryByRole("option", { name: /Toán 6/ })).not.toBeInTheDocument();
+    const held = await within(listbox).findByRole("option", { name: /Toán 6/ });
+    expect(held).toHaveTextContent("Đã thêm");
+    expect(held).toHaveAttribute("aria-disabled", "true");
     expect(within(listbox).queryByRole("option", { name: /Văn 9/ })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     const second = stageRegion("Giai đoạn 2: Nâng cao");
     await user.click(within(second).getByRole("combobox", { name: "Thêm khóa học vào Nâng cao" }));
     await user.click(
-      within(await screen.findByRole("listbox")).getByRole("option", { name: /Toán 6/ }),
+      await within(await screen.findByRole("listbox")).findByRole("option", { name: /Toán 6/ }),
     );
     expect(
       await within(stageRegion("Giai đoạn 2: Nâng cao")).findByRole("link", {

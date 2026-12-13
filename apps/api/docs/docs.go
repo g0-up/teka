@@ -10247,6 +10247,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "comma-separated student ids, at most 100; ANDed with the other filters",
+                        "name": "student_ids",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "page number",
                         "name": "page",
@@ -20004,6 +20010,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "only students with no open enrollment in any class",
                         "name": "unenrolled",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma-separated student ids, at most 100; ANDed with the other filters",
+                        "name": "ids",
                         "in": "query"
                     },
                     {

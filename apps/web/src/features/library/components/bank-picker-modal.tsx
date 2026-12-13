@@ -1,10 +1,12 @@
 import { SearchIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
-import { HvButton, HvModal, HvStateBlock } from "@/components/hv";
+import { HvBadge, HvButton, HvModal, HvPagination, HvStateBlock } from "@/components/hv";
 import { Input } from "@/components/ui/input";
-
-import type { SearchState } from "../hooks/use-search";
+import type { Meta } from "@/lib/api/envelope";
+import { useClampPage, type PageSize } from "@/lib/hooks/use-page-params";
+import type { SearchState } from "@/lib/hooks/use-search";
+import { cn } from "@/lib/utils";
 
 export interface BankPickerModalProps<T extends { id: string }> {
   open: boolean;
@@ -14,7 +16,14 @@ export interface BankPickerModalProps<T extends { id: string }> {
   noun: string;
   searchLabel: string;
   search: SearchState;
+  /** The page on screen; rows already on the lesson are included and shown disabled. */
   items: T[] | undefined;
+  /** `meta` of that page, for the pager. */
+  meta: Meta | undefined;
+  onPageChange: (page: number) => void;
+  onPerPageChange: (size: PageSize) => void;
+  /** Ids already attached to the lesson: listed as "Đã thêm", never selectable. */
+  addedIds: ReadonlySet<string>;
   isPending: boolean;
   isError: boolean;
   /** Re-runs the catalog query after a load error. */
@@ -27,9 +36,10 @@ export interface BankPickerModalProps<T extends { id: string }> {
 
 /**
  * Generic multi-select picker over one active-only catalog list, reused by
- * the lesson's content and exercise sections to "add from the bank". Its own
- * selection resets every time the modal reopens; the caller owns the actual
- * attach call.
+ * the lesson's content and exercise sections to "add from the bank". The
+ * caller pages and searches the catalog on the server; the selection holds
+ * across pages and resets every time the modal reopens. The caller owns the
+ * actual attach call.
  */
 export function BankPickerModal<T extends { id: string }>({
   open,
@@ -39,6 +49,10 @@ export function BankPickerModal<T extends { id: string }>({
   searchLabel,
   search,
   items,
+  meta,
+  onPageChange,
+  onPerPageChange,
+  addedIds,
   isPending,
   isError,
   onRetry,
@@ -47,7 +61,9 @@ export function BankPickerModal<T extends { id: string }>({
   onConfirm,
   confirmPending = false,
 }: BankPickerModalProps<T>) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const listId = useId();
+  const [selected, setSelected] = useState<ReadonlyMap<string, T>>(new Map());
+  useClampPage(meta, onPageChange);
   // Reset the selection when the modal transitions from closed to open,
   // following React's "adjusting state when a prop changes" pattern:
   // comparing during render and calling setState there avoids the extra
@@ -55,21 +71,21 @@ export function BankPickerModal<T extends { id: string }>({
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) setSelected(new Set());
+    if (open) setSelected(new Map());
   }
 
-  function toggle(id: string) {
+  function toggle(item: T) {
     setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const next = new Map(current);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.set(item.id, item);
       return next;
     });
   }
 
   function confirm() {
-    if (!items || selected.size === 0) return;
-    onConfirm(items.filter((item) => selected.has(item.id)));
+    if (selected.size === 0) return;
+    onConfirm([...selected.values()]);
   }
 
   return (
@@ -120,26 +136,56 @@ export function BankPickerModal<T extends { id: string }>({
             compact
           />
         ) : (
-          <ul className="flex max-h-[50vh] flex-col overflow-y-auto">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-3 border-t border-line-100 py-2 first:border-t-0"
-              >
-                <label className="flex min-w-0 flex-1 items-center gap-3 text-[length:var(--text-body-sm)] text-ink-900">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-mint-600"
-                    aria-label={getLabel(item)}
-                    checked={selected.has(item.id)}
-                    onChange={() => toggle(item.id)}
-                  />
-                  <span className="min-w-0 flex-1 truncate font-bold">{getLabel(item)}</span>
-                  {renderMeta ? renderMeta(item) : null}
-                </label>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="flex max-h-[50vh] flex-col overflow-y-auto">
+              {items.map((item) => {
+                const added = addedIds.has(item.id);
+                return (
+                  <li
+                    key={item.id}
+                    className="flex items-center gap-3 border-t border-line-100 py-2 first:border-t-0"
+                  >
+                    <label
+                      className={cn(
+                        "flex min-w-0 flex-1 items-center gap-3 text-[length:var(--text-body-sm)] text-ink-900",
+                        added && "text-ink-500",
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-mint-600 disabled:cursor-not-allowed"
+                        aria-label={getLabel(item)}
+                        aria-describedby={added ? `${listId}-added` : undefined}
+                        checked={added || selected.has(item.id)}
+                        disabled={added}
+                        onChange={() => toggle(item)}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-bold">{getLabel(item)}</span>
+                      {added ? (
+                        <HvBadge variant="neutral" size="sm">
+                          Đã thêm
+                        </HvBadge>
+                      ) : renderMeta ? (
+                        renderMeta(item)
+                      ) : null}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <p id={`${listId}-added`} className="sr-only">
+              Đã có trong buổi học
+            </p>
+            {meta ? (
+              <HvPagination
+                meta={meta}
+                onPageChange={onPageChange}
+                onPerPageChange={onPerPageChange}
+                label={noun}
+                className="px-0"
+              />
+            ) : null}
+          </>
         )}
       </div>
     </HvModal>

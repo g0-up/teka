@@ -3,10 +3,12 @@ import { Outlet, useLocation, useMatches, useNavigate, useSearchParams } from "r
 
 import { HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useSessionsList, type Session } from "@/features/sessions";
+import { DEFAULT_PAGE_SIZE } from "@/lib/hooks/use-page-params";
 import { addDaysIso, cn, localTodayIso } from "@/lib/utils";
 import {
   ClassFilterBar,
   ClassPickerSelect,
+  useClass,
   useClassesList,
   useClassPickerFilters,
 } from "@/features/roster";
@@ -58,27 +60,26 @@ export function SessionsPage() {
   const [windowCenter, setWindowCenter] = useState(localTodayIso);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  const classesQuery = useClassesList({ status: "active", per_page: 100 });
-  const classesPage = classesQuery.data;
-  const classes = classesPage?.items ?? [];
-  // The filters narrow which classes the picker offers; selection, the deep
-  // link and the empty state all read the unfiltered list, so filtering never
-  // changes the selected class. Unfiltered, both queries share one key and one
-  // request.
+  // The first page of active classes: the default class and the empty state.
+  // The filters only narrow which classes the picker offers, never which one
+  // is selected. Unfiltered, the picker's own query shares this key.
+  const classesQuery = useClassesList({ status: "active", per_page: DEFAULT_PAGE_SIZE });
+  const classes = classesQuery.data?.items ?? [];
   const filters = useClassPickerFilters();
-  const { data: filteredPage } = useClassesList({
-    status: "active",
-    per_page: 100,
-    ...filters.params,
-  });
-  // Read-only deep link from the dashboard's class cards (`?class_id=`);
-  // an id not in the active list (stale link, other teacher) is ignored so
-  // the sessions query never fires against a class this account can't read.
+  // Read-only deep link from the dashboard's class cards (`?class_id=`). The
+  // detail read applies the list's scope, so a class this account cannot
+  // read (404), a stale link, or an archived class falls back to the default
+  // and the sessions query never fires against it.
   const [searchParams] = useSearchParams();
-  const urlClassId = searchParams.get("class_id");
+  const urlClassId = explicitClassId ? null : searchParams.get("class_id");
+  const linkedQuery = useClass(urlClassId ?? undefined);
   const linkedClassId =
-    urlClassId && classes.some((cls) => cls.id === urlClassId) ? urlClassId : null;
-  const selectedClassId = explicitClassId ?? linkedClassId ?? classes[0]?.id ?? null;
+    urlClassId && linkedQuery.data?.id === urlClassId && linkedQuery.data.status === "active"
+      ? urlClassId
+      : null;
+  const linkPending = Boolean(urlClassId) && linkedQuery.isPending;
+  const selectedClassId =
+    explicitClassId ?? linkedClassId ?? (linkPending ? null : (classes[0]?.id ?? null));
 
   const sessionsQuery = useSessionsList(selectedClassId ?? undefined, {
     from: addDaysIso(windowCenter, -WINDOW_RADIUS_DAYS),
@@ -145,7 +146,7 @@ export function SessionsPage() {
         ) : (
           // Same filter card as /classes, with the class picker in place of
           // its status chips. A class the filters hide stays selected (its
-          // sessions keep showing); the picker then shows its placeholder.
+          // sessions keep showing) and the picker keeps its name.
           <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
             <ClassFilterBar
               q={filters.q}
@@ -154,10 +155,10 @@ export function SessionsPage() {
               onChange={filters.set}
             />
             <ClassPickerSelect
-              classes={filteredPage?.items ?? []}
+              params={{ status: "active", ...filters.params }}
               selectedId={selectedClassId}
               onSelect={setExplicitClassId}
-              emptyLabel={filteredPage ? "Không có lớp nào khớp bộ lọc." : undefined}
+              emptyLabel="Không có lớp nào khớp bộ lọc."
             />
           </HvCard>
         )}

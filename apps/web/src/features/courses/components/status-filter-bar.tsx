@@ -1,8 +1,5 @@
 import { HvSegmented } from "@/components/hv";
 
-/** The filter value that keeps every row; any other value matches `row.status`. */
-const ALL_STATUSES = "all";
-
 export interface StatusFilterOption<T extends string> {
   value: T;
   label: string;
@@ -12,39 +9,38 @@ export interface StatusFilterBarProps<T extends string> {
   options: readonly StatusFilterOption<T>[];
   value: T;
   onValueChange: (value: T) => void;
-  /** Every loaded row, filtered or not; counts appear once the rows are in. */
-  rows: readonly { status: string }[] | undefined;
+  /** How many rows each option would list; an option without a count shows its label alone. */
+  counts: Partial<Record<T, number | undefined>>;
 }
 
 /**
  * Single-select status filter for the course and path catalogs. Each option
- * carries how many loaded rows it would show, so the list loads once and
- * filters client-side.
+ * carries the size of the set it would list once that count has loaded; the
+ * catalog itself is filtered and paged on the server.
  */
 export function StatusFilterBar<T extends string>({
   options,
   value,
   onValueChange,
-  rows,
+  counts,
 }: StatusFilterBarProps<T>) {
   return (
     <HvSegmented
       aria-label="Lọc theo trạng thái"
-      options={options.map((option) => ({
-        value: option.value,
-        label: rows ? (
-          <>
-            {option.label}{" "}
-            <span className="tabular-nums">
-              {option.value === ALL_STATUSES
-                ? rows.length
-                : rows.filter((row) => row.status === option.value).length}
-            </span>
-          </>
-        ) : (
-          option.label
-        ),
-      }))}
+      options={options.map((option) => {
+        const count = counts[option.value];
+        return {
+          value: option.value,
+          label:
+            count === undefined ? (
+              option.label
+            ) : (
+              <>
+                {option.label} <span className="tabular-nums">{count}</span>
+              </>
+            ),
+        };
+      })}
       value={value}
       onValueChange={onValueChange}
     />

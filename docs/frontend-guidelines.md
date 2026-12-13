@@ -101,6 +101,17 @@ inputmode="decimal"`, accepts "7,5", exposes `data-state`
   sheet below, a filter box once the list passes `searchThreshold`; read the
   value from the trigger text or `data-value`, width comes from the consumer's
   `className`), `HvBadge`, `HvIcon`.
+- `HvSelect` server-search mode: a list that can outgrow one page (classes,
+  courses, templates) passes `onSearchChange` instead of loading everything.
+  The filter box is then always shown and never filters locally; the consumer
+  debounces with `useSearch` and refetches `options` with `q` (first page,
+  20 rows). `loading` shows an inline "Đang tìm…" row, `total` above
+  `options.length` adds the live footer "Hiển thị 20 / 134 — gõ để thu hẹp",
+  and `selectedOption` names the trigger when the chosen value is not in the
+  current page (a deep-linked id, validated with its detail query). The query
+  resets to "" when the list closes.
+- `HvPagination`: the pager under every growing table. See "Paged tables"
+  below.
 - Choosing a picker: a short fixed set of options (status, view mode, period)
   uses `HvSegmented`; a list that comes from data and can grow (classes,
   students, courses) uses `HvSelect`, for classes through
@@ -121,6 +132,39 @@ inputmode="decimal"`, accepts "7,5", exposes `data-state`
   shared cell classes for those raw tables. `density` "comfortable" (18px cell
   padding, the default) or "compact" (tight columns, outer edges padded);
   `sticky` pins the header row in a height-capped scroll box.
+
+**Paged tables.** Every table whose rows grow with the center's data shows
+numbered pages, never "Xem thêm" or a silent cap:
+
+- State lives in the URL as `page` and `per_page`, read through
+  `usePageParams()` (`lib/hooks/use-page-params.ts`). A value back at its
+  default (page 1, size 20) is dropped from the URL; an invalid value reads
+  as the default, and a `per_page` outside 20/50/100 renders as 20. Reload
+  and Back keep both.
+- The filters and search that pick the rows live in the URL beside `page`
+  (written with `replace`), so a reload or Back never pairs a page number
+  with a different list.
+- Changing a filter, search, or tab resets to page 1 in the same
+  `setSearchParams` update (`withFirstPage(params)`); a search committed by
+  `useSearch(initial, onCommit)` does it in `onCommit`, which runs in the same
+  transition as the committed `q`. Changing the size also resets to page 1.
+  Page changes push history; the clamp replaces it.
+- A server-searched `HvSelect` passes `loading={isFetching || search.pending}`
+  so the debounce window reads as searching, not as "no match".
+- `useClampPage(meta, setPage)` moves a page past `total_pages` (rows deleted,
+  bookmark gone stale) to the last page.
+- `HvPagination` takes the list's `meta`, `onPageChange`, `onPerPageChange`
+  and a `label` noun. It is shown even for a single page, hidden for an empty
+  list, and not rendered while the first load is pending; it announces the
+  "Hiển thị a–b / N" range politely.
+- Ask the server for the page (`page`/`per_page` params). Use
+  `paginateLocal(items, page, perPage)` only when the payload is already
+  complete by design (a computed billing review, an import's error list) and
+  totals must come from the full set; a modal or picker without a URL keeps
+  its page in local state.
+- A table that joins a second list for its visible rows (enrollments with
+  their students) asks for exactly those ids: `GET /students?ids=` and
+  `GET /enrollments?student_ids=`, at most 100 each.
 
 New shared primitives belong here, with a test under `components/hv/__tests__`;
 feature-specific composition stays in the feature folder.

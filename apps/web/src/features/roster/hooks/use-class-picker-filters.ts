@@ -1,6 +1,8 @@
 import { useSearchParams } from "react-router";
 import { z } from "zod";
 
+import { withFirstPage } from "@/lib/hooks/use-page-params";
+
 import type { ListClassesParams } from "../api/classes-api";
 import {
   classShiftValues,
@@ -36,12 +38,21 @@ export interface ClassPickerFilters extends ClassPickerFilterValues {
   set: (partial: Partial<ClassPickerFilterValues>) => void;
 }
 
+export interface ClassPickerFiltersOptions {
+  /**
+   * Also drop `page` in the same URL write, for a screen whose paged table
+   * sits under the picker: a filter change reads as a new search there.
+   */
+  resetPage?: boolean;
+}
+
 /**
  * URL-backed filters for the class picker (/sessions, the by-class tab of
  * /students). They narrow which classes the picker offers, never which class
  * is selected.
  */
-export function useClassPickerFilters(): ClassPickerFilters {
+export function useClassPickerFilters(options: ClassPickerFiltersOptions = {}): ClassPickerFilters {
+  const { resetPage = false } = options;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const values = classPickerFiltersSchema.parse({
@@ -68,6 +79,9 @@ export function useClassPickerFilters(): ClassPickerFilters {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
+        if (resetPage) {
+          withFirstPage(next);
+        }
         (Object.keys(partial) as (keyof ClassPickerFilterValues)[]).forEach((key) => {
           const value = partial[key];
           if (value === undefined) {

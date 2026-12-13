@@ -36,7 +36,7 @@ const copy = {
  */
 export function MaterialsBank({ canEdit }: { canEdit: boolean }) {
   const filters = useBankFilters();
-  const list = useMaterialsList({ ...filters.params, per_page: 100, sort: "title" });
+  const list = useMaterialsList({ ...filters.params, sort: "title" });
   const remove = useDeleteMaterial();
   const setStatus = useSetMaterialStatus();
   const [creating, setCreating] = useState(false);

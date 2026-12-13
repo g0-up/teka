@@ -19,11 +19,10 @@ import { CoursePickerList } from "../components/course-picker-list";
 import { PathDeleteConfirm } from "../components/path-delete-confirm";
 import { PathDialog } from "../components/path-dialog";
 import { StageDialog } from "../components/stage-dialog";
-import { useCoursesList } from "../hooks/use-courses";
+import { useCoursePickerOptions } from "../hooks/use-course-picker-options";
 import { useDeleteStage, usePath, useReorderStages, useSetStageCourses } from "../hooks/use-paths";
 import { courseStatusLabel } from "../lib/course-labels";
 import { pathStatusLabel, pathStatusVariant } from "../lib/path-labels";
-import type { Course } from "../schemas/courses-schemas";
 import type { LearningPath, Stage } from "../schemas/paths-schemas";
 
 /**
@@ -80,10 +79,10 @@ function PathWorkspace({ path }: { path: LearningPath }) {
   const canOpenCourse = has("courses.read");
 
   const reorder = useReorderStages(path.id);
-  // The picker offers the catalog's active courses; a stage keeps an archived
-  // one it already holds until an editor drops it.
-  const catalog = useCoursesList({ status: "active", per_page: 100, sort: "name" }, canEdit);
-  const activeCourses = catalog.data?.items ?? [];
+  // The pickers search the catalog's active courses; a stage keeps an archived
+  // one it already holds until an editor drops it. Their shared first page
+  // tells whether the catalog loads at all.
+  const catalog = useCoursePickerOptions("", canEdit);
 
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -182,7 +181,6 @@ function PathWorkspace({ path }: { path: LearningPath }) {
                 stage={stage}
                 canEdit={canEdit}
                 canOpenCourse={canOpenCourse}
-                activeCourses={activeCourses}
                 catalogFailed={catalog.isError}
                 isFirst={index === 0}
                 isLast={index === path.stages.length - 1}
@@ -228,7 +226,6 @@ interface StageCardProps {
   stage: Stage;
   canEdit: boolean;
   canOpenCourse: boolean;
-  activeCourses: Course[];
   /** The picker has nothing to offer, so it stays closed. */
   catalogFailed: boolean;
   isFirst: boolean;
@@ -243,7 +240,6 @@ function StageCard({
   stage,
   canEdit,
   canOpenCourse,
-  activeCourses,
   catalogFailed,
   isFirst,
   isLast,
@@ -374,7 +370,6 @@ function StageCard({
         <div className="flex flex-wrap items-center gap-3">
           <CoursePickerList
             stage={stage}
-            courses={activeCourses}
             onChange={save}
             disabled={catalogFailed || setCourses.isPending}
             stageNoun="giai đoạn"

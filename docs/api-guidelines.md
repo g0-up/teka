@@ -544,6 +544,21 @@ feature default. Repositories apply `Params.Scope`; handlers return
 `pagination.Meta(total)` in the envelope's `meta` block. List data serializes
 as `[]`, never `null`.
 
+`Params.Scope` orders by the sort column only, and most sort columns repeat
+(a name, a start date). Follow it with the table's primary key, as in
+`.Scopes(p.Scope).Order("classes.id")`, so `LIMIT`/`OFFSET` slices one total
+order: without it Postgres may return tied rows in a different order on each
+page, repeating some and skipping others while `meta.total` stays right.
+
+Id-list filters let the web fetch exactly the rows that join to one visible
+page: `GET /students?ids=` and `GET /enrollments?student_ids=` take
+comma-separated UUIDs, parsed by `idset.ParseList` (blanks skipped, repeats
+collapsed, at most 100 ids). A malformed id or more than 100 ids is a 422
+naming the parameter; an empty value means no filter. The filter ANDs with the
+other filters inside the caller's tenant and permission scope, so an id from
+another center matches nothing rather than erroring, and the students phone
+rule still applies.
+
 ## Validation
 
 DTOs carry `binding` tags; handlers translate binding failures with

@@ -19,8 +19,8 @@ import {
 import { apiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
-import { useSearch } from "../hooks/use-search";
 import { useMaterialsList, useSetLessonMaterials } from "../hooks/use-library";
+import { usePickerPage } from "../hooks/use-picker-page";
 import { materialFormatLabel, materialKindIcon, materialKindLabel } from "../lib/library-labels";
 import {
   materialKindSchema,
@@ -65,7 +65,7 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
   const [creatingKind, setCreatingKind] = useState<MaterialKind | null>(null);
   const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const search = useSearch();
+  const picker = usePickerPage();
 
   // While not sorting, keep the local order copy synced with the source of
   // truth so a future sort session always starts from the latest list.
@@ -78,10 +78,15 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
 
   const attachedIds = new Set(lesson.materials.map((m) => m.id));
   const catalog = useMaterialsList(
-    { q: search.q || undefined, active: true, per_page: 100, sort: "title" },
+    {
+      q: picker.search.q || undefined,
+      active: true,
+      page: picker.page,
+      per_page: picker.perPage,
+      sort: "title",
+    },
     pickerOpen,
   );
-  const pickerItems = catalog.data?.items.filter((m) => !attachedIds.has(m.id));
 
   function persist(items: LessonMaterialInput[], message: string) {
     save.mutate(items, {
@@ -255,8 +260,12 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
           title="Chọn từ ngân hàng nội dung"
           noun="nội dung"
           searchLabel="Tìm nội dung"
-          search={search}
-          items={pickerItems}
+          search={picker.search}
+          items={catalog.data?.items}
+          meta={catalog.data?.meta}
+          onPageChange={picker.setPage}
+          onPerPageChange={picker.setPerPage}
+          addedIds={attachedIds}
           isPending={catalog.isPending}
           isError={catalog.isError}
           onRetry={() => void catalog.refetch()}

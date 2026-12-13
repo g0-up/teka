@@ -8,8 +8,10 @@ import {
   HvButton,
   HvCard,
   HvPageHeader,
+  HvPagination,
   HvSegmented,
   HvSelect,
+  type HvSelectOption,
   HvStateBlock,
   hvTableClasses,
   HvTableScroll,
@@ -20,8 +22,9 @@ import { actorLabel, useAuditLogs, type AuditLog } from "@/features/audit";
 import {
   materialFormatLabel,
   materialKindLabel,
+  toTemplateOption,
   useLessons,
-  useTemplatesList,
+  useTemplateOptions,
   useVersionDetail,
   useVersions,
   versionStatusLabel,
@@ -30,6 +33,7 @@ import {
 import { formatScheduleSummary, useClassesList } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { useClampPage, usePageParams, withFirstPage } from "@/lib/hooks/use-page-params";
 import { cn, formatDateTime, formatMoney, localTodayIso } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
@@ -164,7 +168,8 @@ function CourseWorkspace({ course }: { course: Course }) {
   const activeTab: Exclude<Tab, "setup"> = tab === "setup" ? "info" : tab;
 
   function selectTab(next: Tab) {
-    const params = new URLSearchParams(searchParams);
+    // The page belongs to the tab it was set on.
+    const params = withFirstPage(new URLSearchParams(searchParams));
     if (next === "info") {
       params.delete("tab");
     } else {
@@ -719,7 +724,6 @@ function SetupView({
   const canPick = canEdit && has("library.read");
   const update = useUpdateCourse(course.id);
   const template = course.default_template;
-  const templates = useTemplatesList({ per_page: 100, sort: "name" }, canPick && !template);
   const versions = useVersions(has("library.read") ? template?.template_id : undefined);
   const classes = useClassesList({ course_id: course.id, status: "all", per_page: 100 });
   const byClass = versionByClass(versions.data ?? []);
@@ -796,8 +800,7 @@ function SetupView({
               </div>
             ) : (
               <TemplatePicker
-                templates={templates.data?.items ?? []}
-                disabled={templates.isPending || update.isPending}
+                disabled={update.isPending}
                 onPick={(versionId) => bind(versionId, "Đã gắn chương trình mẫu")}
               />
             )}
@@ -898,15 +901,15 @@ function SetupView({
 
 /** Two-step pick for an unbound course: the template, then one of its published versions. */
 function TemplatePicker({
-  templates,
   disabled,
   onPick,
 }: {
-  templates: { id: string; name: string }[];
   disabled: boolean;
   onPick: (versionId: string) => void;
 }) {
-  const [templateId, setTemplateId] = useState("");
+  const templates = useTemplateOptions();
+  const [picked, setPicked] = useState<HvSelectOption>();
+  const templateId = picked?.value ?? "";
   const versions = useVersions(templateId || undefined);
   const published = (versions.data ?? [])
     .filter((version) => version.status === "published")
@@ -918,11 +921,17 @@ function TemplatePicker({
         id="course-template"
         value={templateId}
         disabled={disabled}
-        onValueChange={setTemplateId}
-        options={templates.map((template) => ({ value: template.id, label: template.name }))}
+        onValueChange={(id) => {
+          const template = templates.templates.find((row) => row.id === id);
+          if (template) setPicked(toTemplateOption(template));
+        }}
+        options={templates.templates.map(toTemplateOption)}
         placeholder="Chọn chương trình mẫu…"
         sheetTitle="Chương trình mẫu"
         searchNoun="chương trình"
+        {...templates.selectProps}
+        total={templates.total}
+        selectedOption={picked}
         className="w-full"
       />
       {templateId && !versions.isPending ? (
@@ -1333,12 +1342,14 @@ function TemplateMaterials({ lessons }: { lessons: VersionLessons }) {
 function ClassesTab({ course }: { course: Course }) {
   const navigate = useNavigate();
   const { has } = useCenterContext();
-  const list = useClassesList({ course_id: course.id, status: "all", per_page: 100 });
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+  const list = useClassesList({ course_id: course.id, status: "all", page, per_page: perPage });
   const versions = useVersions(
     has("library.read") ? course.default_template?.template_id : undefined,
   );
   const byClass = versionByClass(versions.data ?? []);
   const today = localTodayIso();
+  useClampPage(list.data?.meta, setPage);
 
   if (list.isPending) {
     return <HvStateBlock state="loading" title="Đang tải lớp của khóa" />;
@@ -1358,48 +1369,57 @@ function ClassesTab({ course }: { course: Course }) {
   }
 
   return (
-    <HvCard padding="none" className="mt-3">
-      <HvTableScroll aria-label="Bảng lớp dùng khóa">
-        <table className="w-full min-w-[560px] border-collapse text-left text-[length:var(--text-xs)]">
-          <thead>
-            <tr>
-              <th className={headCell}>Lớp</th>
-              <th className={headCell}>Phiên bản</th>
-              <th className={headCell}>Lịch</th>
-              <th className={headCell}>Học viên</th>
-            </tr>
-          </thead>
-          <tbody>
-            {classes.map((klass) => {
-              const version = byClass.get(klass.id);
-              const inherited = !version || version.id === course.default_template_version_id;
-              return (
-                <tr
-                  key={klass.id}
-                  className="cursor-pointer hover:bg-cream-100"
-                  onClick={() => void navigate(`/classes/${klass.id}`)}
-                >
-                  <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{klass.name}</td>
-                  <td className={bodyCell}>
-                    {version ? (
-                      <span className={cn(pillClassName, versionPill(inherited))}>
-                        v{version.version_no}
-                        {inherited ? "" : " (override)"}
-                      </span>
-                    ) : (
-                      <span className="text-ink-500">—</span>
-                    )}
-                  </td>
-                  <td className={cn(bodyCell, "text-ink-500")}>
-                    {formatScheduleSummary(klass.schedules, today) || "—"}
-                  </td>
-                  <td className={cn(bodyCell, "font-bold")}>{klass.student_count} HV</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </HvTableScroll>
-    </HvCard>
+    <div className="mt-3">
+      <HvCard padding="none">
+        <HvTableScroll aria-label="Bảng lớp dùng khóa">
+          <table className="w-full min-w-[560px] border-collapse text-left text-[length:var(--text-xs)]">
+            <thead>
+              <tr>
+                <th className={headCell}>Lớp</th>
+                <th className={headCell}>Phiên bản</th>
+                <th className={headCell}>Lịch</th>
+                <th className={headCell}>Học viên</th>
+              </tr>
+            </thead>
+            <tbody>
+              {classes.map((klass) => {
+                const version = byClass.get(klass.id);
+                const inherited = !version || version.id === course.default_template_version_id;
+                return (
+                  <tr
+                    key={klass.id}
+                    className="cursor-pointer hover:bg-cream-100"
+                    onClick={() => void navigate(`/classes/${klass.id}`)}
+                  >
+                    <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{klass.name}</td>
+                    <td className={bodyCell}>
+                      {version ? (
+                        <span className={cn(pillClassName, versionPill(inherited))}>
+                          v{version.version_no}
+                          {inherited ? "" : " (override)"}
+                        </span>
+                      ) : (
+                        <span className="text-ink-500">—</span>
+                      )}
+                    </td>
+                    <td className={cn(bodyCell, "text-ink-500")}>
+                      {formatScheduleSummary(klass.schedules, today) || "—"}
+                    </td>
+                    <td className={cn(bodyCell, "font-bold")}>{klass.student_count} HV</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </HvTableScroll>
+      </HvCard>
+      <HvPagination
+        meta={list.data.meta}
+        label="lớp của khóa"
+        onPageChange={setPage}
+        onPerPageChange={setPerPage}
+        className="px-0"
+      />
+    </div>
   );
 }

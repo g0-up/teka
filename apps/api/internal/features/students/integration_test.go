@@ -546,3 +546,50 @@ func TestListPagesSameNameStudentsWithoutRepeats(t *testing.T) {
 	}
 	require.Equal(t, want, seen)
 }
+
+// TestListByIDsNarrowsInsideScope pins the id filter a paged enrollment table
+// uses for its visible page: it ANDs with the class filter, never reaches
+// another center's student, and keeps the phone rule on the filtered path.
+func TestListByIDsNarrowsInsideScope(t *testing.T) {
+	t.Parallel()
+	svc, db := newIntegrationService(t)
+	ctx := context.Background()
+
+	_, owner := testutil.Teacher(t, db)
+	scOwner := testutil.ScopeFor(t, db, owner.ID)
+	_, gv := testutil.Teacher(t, db)
+	testutil.JoinCenter(t, db, gv.ID, scOwner.CenterID)
+	_, stranger := testutil.Teacher(t, db)
+
+	class := testutil.Class(t, db, gv.ID)
+	contact := testutil.Contact(t, db, gv.ID, testutil.WithContactPhone("+84911222444"))
+	enrolled := testutil.Student(t, db, gv.ID, contact.ID)
+	notEnrolled := testutil.Student(t, db, gv.ID, contact.ID)
+	testutil.Enrollment(t, db, gv.ID, enrolled.ID, class.ID, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	foreignContact := testutil.Contact(t, db, stranger.ID)
+	foreign := testutil.Student(t, db, stranger.ID, foreignContact.ID)
+
+	ids := []uuid.UUID{enrolled.ID, notEnrolled.ID, foreign.ID}
+
+	rows, total, err := svc.List(ctx, scOwner, students.ListFilter{IDs: ids}, listParams(t))
+	require.NoError(t, err)
+	require.EqualValues(t, 2, total, "another center's id must not match")
+	require.Len(t, rows, 2)
+
+	rows, total, err = svc.List(ctx, scOwner, students.ListFilter{IDs: ids, ClassID: class.ID}, listParams(t))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total, "ids AND class_id")
+	require.Equal(t, enrolled.ID, rows[0].ID)
+	require.NotNil(t, rows[0].ContactPhone, "the owner sees the phone")
+
+	scGv := testutil.ScopeFor(t, db, gv.ID)
+	rows, _, err = svc.List(ctx, scGv, students.ListFilter{IDs: ids, ClassID: class.ID}, listParams(t))
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Nil(t, rows[0].ContactPhone, "the phone rule still applies on the id-filtered path")
+
+	scStranger := testutil.ScopeFor(t, db, stranger.ID)
+	_, total, err = svc.List(ctx, scStranger, students.ListFilter{IDs: []uuid.UUID{enrolled.ID}}, listParams(t))
+	require.NoError(t, err)
+	require.EqualValues(t, 0, total, "an id outside the caller's center returns nothing, not an error")
+}

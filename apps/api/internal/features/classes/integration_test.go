@@ -4,6 +4,7 @@ package classes_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -1250,4 +1251,37 @@ func TestAvailabilityAgainstRealDB(t *testing.T) {
 			require.True(t, r.Free, "a non-overlapping slot must not mark the room busy")
 		}
 	}
+}
+
+func TestListPagesThroughTiedNamesWithoutRepeats(t *testing.T) {
+	t.Parallel()
+	svc, db := newIntegrationService(t)
+	ctx := context.Background()
+	teacher, _ := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, teacher.ID)
+	want := map[uuid.UUID]bool{}
+	for range 13 {
+		want[testutil.Class(t, db, teacher.ID).ID] = true
+	}
+
+	seen := map[uuid.UUID]bool{}
+	for page := 1; page <= 3; page++ {
+		rows, total, err := svc.List(ctx, sc, classes.ListFilter{Status: classes.StatusActive}, pageParams(t, page, 5))
+		require.NoError(t, err)
+		require.EqualValues(t, 13, total)
+		for _, r := range rows {
+			require.False(t, seen[r.ID], "class %s repeats on page %d", r.ID, page)
+			seen[r.ID] = true
+		}
+	}
+	require.Equal(t, want, seen, "every class appears exactly once across the pages")
+}
+
+// pageParams builds params for one page of the default name sort.
+func pageParams(t *testing.T, page, perPage int) pagination.Params {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?page=%d&per_page=%d", page, perPage), nil)
+	return pagination.Parse(c, "name", map[string]string{"name": "classes.name"})
 }

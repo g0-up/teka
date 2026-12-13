@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 
-import { HvButton, HvModal, HvSelect } from "@/components/hv";
+import { HvButton, HvModal } from "@/components/hv";
 import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -10,13 +10,15 @@ import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { localTodayIso } from "@/lib/utils";
 
 import { ClassEditWizard } from "./class-edit-wizard";
+import { CourseOptionSelect } from "./course-option-select";
 import { ScheduleSlotsEditor } from "./schedule-slots-editor";
-import { useCreateClass, useCourseOptions } from "../hooks/use-classes";
+import { useCreateClass } from "../hooks/use-classes";
 import { emptySlot, weeklySessionCount } from "../lib/schedule-diff";
 import {
   classDialogInputSchema,
   toClassCreateInput,
   type ClassDialogInput,
+  type CourseOption,
 } from "../schemas/roster-schemas";
 
 export type ClassDialogProps =
@@ -61,7 +63,6 @@ function CreateClassForm({
   });
   const createMutation = useCreateClass();
   const handleCreateApiError = useApiFormErrors(createForm);
-  const courseOptions = useCourseOptions(open);
 
   useEffect(() => {
     if (open) {
@@ -83,13 +84,11 @@ function CreateClassForm({
   const { errors } = createForm.formState;
   const slots = createForm.watch("slots");
   const courseId = createForm.watch("course_id");
-  const courses = courseOptions.data ?? [];
   /** The price the dialog itself last put in the field; null until a course prefilled one. */
   const lastPrefill = useRef<number | null>(null);
 
-  function handleCoursePick(nextId: string) {
+  function handleCoursePick(nextId: string, course: CourseOption | null) {
     createForm.setValue("course_id", nextId, { shouldDirty: true, shouldValidate: true });
-    const course = courses.find((option) => option.id === nextId);
     // Prefill the price from the course while the field still holds nothing
     // but a prefill (blank, or the previous course's price), so a price the
     // teacher typed on purpose survives a course change.
@@ -141,24 +140,13 @@ function CreateClassForm({
           </Field>
           <Field data-invalid={Boolean(errors.course_id)}>
             <FieldLabel htmlFor="class-course">Khóa học</FieldLabel>
-            <HvSelect
+            <CourseOptionSelect
               id="class-course"
-              aria-label="Khóa học"
               value={courseId}
-              onValueChange={handleCoursePick}
-              options={[
-                NO_COURSE_OPTION,
-                ...courses.map((course) => ({
-                  value: course.id,
-                  label: course.name,
-                  meta: course.code,
-                })),
-              ]}
-              sheetTitle="Chọn khóa học"
+              onPick={handleCoursePick}
+              leadOptions={[NO_COURSE_OPTION]}
               placeholder="Không gắn khóa học"
-              searchNoun="khóa học"
               aria-invalid={Boolean(errors.course_id)}
-              disabled={courseOptions.isPending}
             />
             <FieldError errors={[errors.course_id]} />
           </Field>

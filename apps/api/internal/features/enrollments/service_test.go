@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -162,6 +163,9 @@ func (f *fakeRepository) List(_ context.Context, sc authctx.Scope, filter ListFi
 			continue
 		}
 		if filter.ClassID != uuid.Nil && e.ClassID != filter.ClassID {
+			continue
+		}
+		if len(filter.StudentIDs) > 0 && !slices.Contains(filter.StudentIDs, e.StudentID) {
 			continue
 		}
 		if filter.Active != nil && *filter.Active != (e.EndedOn == nil) {

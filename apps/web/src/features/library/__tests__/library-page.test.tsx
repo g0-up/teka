@@ -4,8 +4,9 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import {
   renderWithProviders,
   signInAs,
@@ -14,11 +15,13 @@ import {
 } from "@/test/utils";
 
 import { LibraryPage } from "../pages/library-page";
+import type { Exercise, Material } from "../schemas/library-schemas";
 import {
   exerciseBai1,
   exerciseBai2,
   getLibraryStore,
   libraryHandlers,
+  materialSlide,
   materialVideo,
   resetLibraryStore,
   templateToan6,
@@ -673,5 +676,154 @@ describe("ExercisesBank", () => {
     expect(screen.queryByRole("button", { name: "Soạn bài tập" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Sửa / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Xoá / })).not.toBeInTheDocument();
+  });
+});
+
+describe("bank paging", () => {
+  /** 45 materials served page by page, honoring q and active like the API. */
+  function servePagedMaterials() {
+    const requests: URLSearchParams[] = [];
+    const catalog: Material[] = Array.from({ length: 45 }, (_, index) => ({
+      ...materialSlide,
+      id: `83000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      title: `Học liệu ${String(index + 1).padStart(2, "0")}`,
+    }));
+    server.use(
+      http.get(`${API_URL}/library/materials`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        requests.push(params);
+        const q = params.get("q")?.toLowerCase() ?? "";
+        const active = params.get("active");
+        const matching = catalog.filter(
+          (row) =>
+            row.title.toLowerCase().includes(q) &&
+            (active === null || row.active === (active === "true")),
+        );
+        const page = Number(params.get("page") ?? "1");
+        const perPage = Number(params.get("per_page") ?? "20");
+        const items = matching.slice((page - 1) * perPage, page * perPage);
+        return HttpResponse.json(ok(items, listMeta(matching.length, page, perPage)));
+      }),
+    );
+    return requests;
+  }
+
+  it("asks for one page of materials and shows the pager", async () => {
+    const seen = servePagedMaterials();
+    renderPage("/library/materials");
+
+    await screen.findByRole("row", { name: /Học liệu 01/ });
+    expect(seen.at(-1)!.get("page")).toBe("1");
+    expect(seen.at(-1)!.get("per_page")).toBe("20");
+    expect(screen.queryByRole("row", { name: /Học liệu 21/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Hiển thị 1–20 / 45")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /^Phân trang/ })).toBeInTheDocument();
+  });
+
+  it("moves to page 2 through the URL", async () => {
+    const user = userEvent.setup();
+    const seen = servePagedMaterials();
+    const { router } = renderPage("/library/materials");
+    await screen.findByRole("row", { name: /Học liệu 01/ });
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+    expect(await screen.findByRole("row", { name: /Học liệu 21/ })).toBeInTheDocument();
+    expect(seen.at(-1)!.get("page")).toBe("2");
+    expect(router.state.location.search).toBe("?page=2");
+  });
+
+  it("returns to page 1 when the status filter changes", async () => {
+    const user = userEvent.setup();
+    const seen = servePagedMaterials();
+    const { router } = renderPage("/library/materials?page=2");
+    await screen.findByRole("row", { name: /Học liệu 21/ });
+
+    await user.click(screen.getByRole("radio", { name: "Hoạt động" }));
+
+    await waitFor(() => {
+      expect(seen.at(-1)!.get("active")).toBe("true");
+      expect(seen.at(-1)!.get("page")).toBe("1");
+    });
+    const filtered = seen.filter((params) => params.get("active") === "true");
+    expect(filtered.every((params) => params.get("page") === "1")).toBe(true);
+    expect(router.state.location.search).toBe("?status=active");
+    expect(await screen.findByRole("row", { name: /Học liệu 01/ })).toBeInTheDocument();
+  });
+
+  it("returns to page 1 when a search is committed", async () => {
+    const user = userEvent.setup();
+    const seen = servePagedMaterials();
+    const { router } = renderPage("/library/materials?page=2");
+    await screen.findByRole("row", { name: /Học liệu 21/ });
+
+    await user.type(screen.getByRole("searchbox", { name: "Tìm học liệu" }), "liệu 4");
+
+    await waitFor(() => {
+      expect(seen.at(-1)!.get("q")).toBe("liệu 4");
+      expect(seen.at(-1)!.get("page")).toBe("1");
+    });
+    const searched = seen.filter((params) => params.has("q"));
+    expect(searched.every((params) => params.get("page") === "1")).toBe(true);
+    const url = new URLSearchParams(router.state.location.search);
+    expect(url.get("q")).toBe("liệu 4");
+    expect(url.has("page")).toBe(false);
+    expect(await screen.findByRole("row", { name: /Học liệu 45/ })).toBeInTheDocument();
+  });
+
+  it("restores the search, status and page from the URL on reload", async () => {
+    const seen = servePagedMaterials();
+    renderPage("/library/materials?q=h%E1%BB%8Dc&status=active&page=2");
+
+    expect(await screen.findByRole("row", { name: /Học liệu 21/ })).toBeInTheDocument();
+    expect(seen.at(-1)!.get("q")).toBe("học");
+    expect(seen.at(-1)!.get("active")).toBe("true");
+    expect(seen.at(-1)!.get("page")).toBe("2");
+    expect(screen.getByRole("searchbox", { name: "Tìm học liệu" })).toHaveValue("học");
+    expect(screen.getByRole("radio", { name: "Hoạt động" })).toBeChecked();
+  });
+
+  it("asks for 50 rows from the size select", async () => {
+    const user = userEvent.setup();
+    const seen = servePagedMaterials();
+    const { router } = renderPage("/library/materials?page=2");
+    await screen.findByRole("row", { name: /Học liệu 21/ });
+
+    await pickOption(user, screen, /Số dòng/, "50");
+
+    await waitFor(() => expect(seen.at(-1)!.get("per_page")).toBe("50"));
+    expect(seen.at(-1)!.get("page")).toBe("1");
+    expect(router.state.location.search).toBe("?per_page=50");
+    expect(await screen.findByRole("row", { name: /Học liệu 45/ })).toBeInTheDocument();
+  });
+
+  it("pages the exercise bank the same way", async () => {
+    const user = userEvent.setup();
+    const requests: URLSearchParams[] = [];
+    const catalog: Exercise[] = Array.from({ length: 25 }, (_, index) => ({
+      ...exerciseBai2,
+      id: `84000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      code: `BT-${String(index + 100).padStart(4, "0")}`,
+      title: `Bài tập ${String(index + 1).padStart(2, "0")}`,
+    }));
+    server.use(
+      http.get(`${API_URL}/library/exercises`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        requests.push(params);
+        const page = Number(params.get("page") ?? "1");
+        const perPage = Number(params.get("per_page") ?? "20");
+        const items = catalog.slice((page - 1) * perPage, page * perPage);
+        return HttpResponse.json(ok(items, listMeta(catalog.length, page, perPage)));
+      }),
+    );
+    renderPage("/library/exercises");
+    await screen.findByRole("row", { name: /Bài tập 01/ });
+    expect(requests.at(-1)!.get("page")).toBe("1");
+    expect(screen.getByText("Hiển thị 1–20 / 25")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+    expect(await screen.findByRole("row", { name: /Bài tập 25/ })).toBeInTheDocument();
+    expect(requests.at(-1)!.get("page")).toBe("2");
   });
 });

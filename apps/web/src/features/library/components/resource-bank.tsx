@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   HvButton,
   HvCard,
+  HvPagination,
   HvSegmented,
   HvStateBlock,
   hvTableClasses,
@@ -11,6 +12,8 @@ import {
 } from "@/components/hv";
 import type { HvSegmentedOption } from "@/components/hv";
 import { Input } from "@/components/ui/input";
+import type { Paginated } from "@/lib/api/envelope";
+import { useClampPage } from "@/lib/hooks/use-page-params";
 import { cn } from "@/lib/utils";
 
 import type { BankFilters, BankStatusFilter } from "../hooks/use-bank-filters";
@@ -41,7 +44,7 @@ interface ResourceBankProps<T> {
   list: {
     isPending: boolean;
     isError: boolean;
-    data?: { items: T[] };
+    data?: Paginated<T>;
     refetch: () => Promise<unknown>;
   };
   canEdit: boolean;
@@ -53,8 +56,8 @@ interface ResourceBankProps<T> {
 
 /**
  * Frame of a center content bank: search, status filter, the add button, the
- * loading/error/empty states, and the table shell. Columns, row cells, dialogs
- * and every mutation stay with the bank that owns them.
+ * loading/error/empty states, the table shell and its pager. Columns, row
+ * cells, dialogs and every mutation stay with the bank that owns them.
  */
 export function ResourceBank<T>({
   copy,
@@ -66,8 +69,10 @@ export function ResourceBank<T>({
   children,
   footnote,
 }: ResourceBankProps<T>) {
-  const { search } = filters;
+  const { search, pageParams } = filters;
   const rows = list.data?.items ?? [];
+  const meta = list.data?.meta;
+  useClampPage(meta, pageParams.setPage);
   const table = (
     <HvCard variant="flat" padding="none">
       <HvTableScroll aria-label={copy.tableLabel}>
@@ -146,6 +151,15 @@ export function ResourceBank<T>({
       ) : (
         <>
           {table}
+          {meta ? (
+            <HvPagination
+              meta={meta}
+              label={copy.noun}
+              onPageChange={pageParams.setPage}
+              onPerPageChange={pageParams.setPerPage}
+              className="px-0"
+            />
+          ) : null}
           {footnote}
         </>
       )}

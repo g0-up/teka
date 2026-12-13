@@ -13,6 +13,8 @@ export interface ListEnrollmentsParams {
   student_id?: string;
   class_id?: string;
   active?: boolean;
+  /** Only these students' enrollments (at most 100) — the join a paged student table makes for its visible page. */
+  student_ids?: string[];
   page?: number;
   per_page?: number;
   sort?: string;
@@ -22,9 +24,13 @@ export interface ListEnrollmentsParams {
 export async function listEnrollments(
   params: ListEnrollmentsParams = {},
 ): Promise<Paginated<Enrollment>> {
-  const { active, ...rest } = params;
+  const { active, student_ids, ...rest } = params;
   const res = await apiClient.get<unknown>("/enrollments", {
-    params: { ...rest, active: active === undefined ? undefined : String(active) },
+    params: {
+      ...rest,
+      active: active === undefined ? undefined : String(active),
+      student_ids: student_ids?.length ? student_ids.join(",") : undefined,
+    },
   });
   return parseList(enrollmentSchema, res.data);
 }

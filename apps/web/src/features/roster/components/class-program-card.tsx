@@ -8,8 +8,14 @@ import {
   HvSelect,
   HvStateBlock,
   hvToast,
+  type HvSelectOption,
 } from "@/components/hv";
-import { useTemplatesList, useVersions, versionLabel } from "@/features/library";
+import {
+  useTemplateOptions,
+  useVersions,
+  versionLabel,
+  type ProgramTemplate,
+} from "@/features/library";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 
 import {
@@ -211,7 +217,21 @@ export function ClassProgramCard({ klass, isOwner, canReadLibrary }: ClassProgra
   );
 }
 
-/** Template → published version, offering only what the class could actually follow. */
+/** A template without a published version stays listed but cannot be picked. */
+function toTemplateOption(template: ProgramTemplate): HvSelectOption {
+  const published = template.published_version_no !== null;
+  return {
+    value: template.id,
+    label: template.name,
+    meta: published ? template.code : "Chưa phát hành",
+    disabled: !published,
+  };
+}
+
+/**
+ * Template → published version, offering only what the class could actually
+ * follow. Templates are searched on the server while the select is open.
+ */
 function ProgramPicker({
   pending,
   onApply,
@@ -223,17 +243,18 @@ function ProgramPicker({
 }) {
   const [templateId, setTemplateId] = useState("");
   const [versionId, setVersionId] = useState("");
-  const templates = useTemplatesList({ per_page: 100 });
+  const [picked, setPicked] = useState<HvSelectOption>();
+  const templates = useTemplateOptions();
   const versions = useVersions(templateId || undefined);
 
-  const templateOptions = (templates.data?.items ?? [])
-    .filter((template) => template.published_version_no !== null)
-    .map((template) => ({ value: template.id, label: template.name, meta: template.code }));
+  const templateOptions = templates.templates.map(toTemplateOption);
   const versionOptions = (versions.data ?? [])
     .filter((version) => version.status === "published")
     .map((version) => ({ value: version.id, label: versionLabel(version) }));
 
   function pickTemplate(next: string) {
+    const template = templates.templates.find((row) => row.id === next);
+    if (template) setPicked(toTemplateOption(template));
     setTemplateId(next);
     setVersionId("");
   }
@@ -247,11 +268,14 @@ function ProgramPicker({
       <HvSelect
         aria-label="Chương trình mẫu"
         sheetTitle="Chọn chương trình mẫu"
-        placeholder={templates.isPending ? "Đang tải…" : "Chọn chương trình mẫu"}
+        placeholder="Chọn chương trình mẫu"
+        searchNoun="chương trình"
         options={templateOptions}
         value={templateId}
         onValueChange={pickTemplate}
-        disabled={templates.isPending}
+        {...templates.selectProps}
+        total={templates.total}
+        selectedOption={picked}
         className="w-full"
       />
       <HvSelect

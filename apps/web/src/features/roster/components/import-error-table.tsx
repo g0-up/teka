@@ -1,4 +1,7 @@
-import { HvCard, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { useState } from "react";
+
+import { HvCard, HvPagination, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { DEFAULT_PAGE_SIZE, paginateLocal, type PageSize } from "@/lib/hooks/use-page-params";
 import { cn } from "@/lib/utils";
 
 import type { ImportErrorsPayload } from "../schemas/import-schemas";
@@ -12,11 +15,23 @@ const bodyCell = hvTableClasses.cell();
  * row named here, then re-checks. Sheet and line are shown as their own
  * columns because they are what the operator navigates by in Excel.
  *
- * The list scrolls inside the card — a 500-row workbook can produce hundreds
- * of defects, and pushing the "Kiểm tra lại" affordance below the fold makes
- * the page look stuck.
+ * The list scrolls inside the card and pages locally — a 500-row workbook can
+ * produce hundreds of defects, and pushing the "Kiểm tra lại" affordance below
+ * the fold makes the page look stuck. The page lives in component state, not
+ * the URL, because the payload does not survive a reload; a new payload starts
+ * back on page 1.
  */
 export function ImportErrorTable({ payload }: { payload: ImportErrorsPayload }) {
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState<PageSize>(DEFAULT_PAGE_SIZE);
+  const [shownPayload, setShownPayload] = useState(payload);
+  if (shownPayload !== payload) {
+    setShownPayload(payload);
+    setPage(1);
+  }
+  const errorPage = paginateLocal(payload.errors, page, perPage);
+  const firstIndex = (errorPage.meta.page - 1) * errorPage.meta.per_page;
+
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[length:var(--text-xs)] text-ink-500">
@@ -35,10 +50,12 @@ export function ImportErrorTable({ payload }: { payload: ImportErrorsPayload }) 
               </tr>
             </thead>
             <tbody>
-              {payload.errors.map((rowError, index) => (
+              {errorPage.items.map((rowError, index) => (
                 // Two defects can share sheet+line+column (a row can fail on
                 // more than one rule), so the index is the only stable key.
-                <tr key={`${rowError.sheet}-${rowError.line}-${rowError.column ?? ""}-${index}`}>
+                <tr
+                  key={`${rowError.sheet}-${rowError.line}-${rowError.column ?? ""}-${firstIndex + index}`}
+                >
                   <td className={cn(bodyCell, "align-top")}>{rowError.sheet}</td>
                   <td className={cn(bodyCell, "align-top font-extrabold text-ink-900")}>
                     {rowError.line}
@@ -50,6 +67,16 @@ export function ImportErrorTable({ payload }: { payload: ImportErrorsPayload }) 
             </tbody>
           </table>
         </HvTableScroll>
+        <HvPagination
+          meta={errorPage.meta}
+          label="dòng lỗi"
+          onPageChange={setPage}
+          onPerPageChange={(size) => {
+            setPerPage(size);
+            setPage(1);
+          }}
+          className="border-t border-line-100"
+        />
       </HvCard>
       {payload.truncated ? (
         <p className="text-[length:var(--text-xs)] text-ink-500">

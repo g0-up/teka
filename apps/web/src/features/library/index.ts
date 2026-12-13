@@ -10,6 +10,12 @@ export {
   useVersions,
   versionsKeys,
 } from "./hooks/use-library";
+export {
+  TEMPLATE_OPTIONS_PER_PAGE,
+  toTemplateOption,
+  useTemplateOptions,
+} from "./hooks/use-template-options";
+export type { TemplateOptions } from "./hooks/use-template-options";
 export { templateLessonDetailSchema } from "./schemas/library-schemas";
 export type {
   LessonExercise,

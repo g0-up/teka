@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
@@ -8,6 +8,7 @@ import {
   HvButton,
   HvCard,
   HvPageHeader,
+  HvPagination,
   HvStateBlock,
   hvTableClasses,
   HvTableScroll,
@@ -15,6 +16,8 @@ import {
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { useBackState } from "@/lib/hooks/use-back-state";
+import { useClampPage, usePageParams, withFirstPage } from "@/lib/hooks/use-page-params";
+import { useSearch } from "@/lib/hooks/use-search";
 import { cn, formatMoney } from "@/lib/utils";
 
 import { CourseDialog } from "../components/course-dialog";
@@ -60,9 +63,10 @@ function stageNamesByCourse(paths: LearningPath[]): Map<string, string[]> {
 }
 
 /**
- * `/courses` — the prototype's "Khóa học" table. The catalog loads once so
- * the status options carry counts and the search filters as you type; the CHẶNG
- * column is read off the learning paths, which embed their stage courses.
+ * `/courses` — the prototype's "Khóa học" table. The status filter and the
+ * debounced search go to the API and the table pages through the catalog;
+ * a filter or search change returns to page 1. The CHẶNG column is read off
+ * the learning paths, which embed their stage courses.
  */
 export function CoursesPage() {
   const navigate = useNavigate();
@@ -73,23 +77,61 @@ export function CoursesPage() {
   const { has, isResolved } = useCenterContext();
   const canEdit = has("courses.edit");
 
-  const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
 
-  const list = useCoursesList({ per_page: 100, sort: "name" }, isResolved);
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+  // The search lives in the URL beside the page it resets, so a reload or Back
+  // never shows a page of a different list.
+  const commitSearch = useCallback(
+    (next: string) => {
+      setSearchParams(
+        (prev) => {
+          const params = withFirstPage(new URLSearchParams(prev));
+          if (next) {
+            params.set("q", next);
+          } else {
+            params.delete("q");
+          }
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const { query, setQuery, q } = useSearch(searchParams.get("q") ?? "", commitSearch);
+
+  const list = useCoursesList(
+    {
+      status: status === "all" ? undefined : status,
+      q: q || undefined,
+      page,
+      per_page: perPage,
+      sort: "name",
+    },
+    isResolved,
+  );
+  // Each status option shows the size of its whole set, whatever the search or page.
+  const allCount = useCoursesList({ per_page: 1 }, isResolved);
+  const activeCount = useCoursesList({ status: "active", per_page: 1 }, isResolved);
+  const archivedCount = useCoursesList({ status: "archived", per_page: 1 }, isResolved);
+  const counts = {
+    all: allCount.data?.meta.total,
+    active: activeCount.data?.meta.total,
+    archived: archivedCount.data?.meta.total,
+  };
+  // A lookup for the CHẶNG column, not a table: every path, whatever page is on screen.
   const paths = usePathsList({ per_page: 100 }, isResolved && has("paths.read"));
   const stages = stageNamesByCourse(paths.data?.items ?? []);
-  const all = list.data?.items ?? [];
-  const q = query.trim().toLowerCase();
-  const rows = all.filter(
-    (course) =>
-      (status === "all" || course.status === status) &&
-      (!q || course.name.toLowerCase().includes(q) || course.code.toLowerCase().includes(q)),
-  );
+  const rows = list.data?.items ?? [];
+  const meta = list.data?.meta;
+  useClampPage(meta, setPage);
+  // Rows before this page, read off the page on screen so STT keeps counting.
+  const rowOffset = meta ? (meta.page - 1) * meta.per_page : 0;
 
   function selectStatus(next: StatusFilter) {
-    const params = new URLSearchParams(searchParams);
+    const params = withFirstPage(new URLSearchParams(searchParams));
     if (next === "all") {
       params.delete("status");
     } else {
@@ -118,7 +160,7 @@ export function CoursesPage() {
           options={filters}
           value={status}
           onValueChange={selectStatus}
-          rows={list.data ? all : undefined}
+          counts={counts}
         />
         <input
           type="search"
@@ -179,7 +221,9 @@ export function CoursesPage() {
                     className="cursor-pointer transition-colors hover:bg-cream-100"
                     onClick={() => void navigate(`/courses/${course.id}`, { state: backState })}
                   >
-                    <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                    <td className={cn(bodyCell, "font-extrabold text-ink-500")}>
+                      {rowOffset + index + 1}
+                    </td>
                     <td
                       className={cn(
                         bodyCell,
@@ -251,6 +295,16 @@ export function CoursesPage() {
           </HvTableScroll>
         </HvCard>
       )}
+
+      {list.isSuccess && meta && rows.length > 0 ? (
+        <HvPagination
+          meta={meta}
+          label="khóa học"
+          onPageChange={setPage}
+          onPerPageChange={setPerPage}
+          className="px-0"
+        />
+      ) : null}
 
       {canEdit ? (
         <>

@@ -30,7 +30,7 @@ import {
   useLessons,
   useReorderLessons,
 } from "../hooks/use-library";
-import { useSearch } from "../hooks/use-search";
+import { useSearch } from "@/lib/hooks/use-search";
 import { LessonDialog } from "./lesson-form";
 import { LessonsTable } from "./lessons-table";
 import { LessonsTree } from "./lessons-tree";

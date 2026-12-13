@@ -1,8 +1,16 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { HvButton, hvButtonVariants, HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  hvButtonVariants,
+  HvPageHeader,
+  HvPagination,
+  HvStateBlock,
+  hvToast,
+} from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { paginateLocal, useClampPage, usePageParams } from "@/lib/hooks/use-page-params";
 import { formatMoney } from "@/lib/utils";
 
 import { AdjustmentDialog } from "../components/adjustment-dialog";
@@ -72,6 +80,13 @@ export function BillingReviewPage() {
   const [adjustRow, setAdjustRow] = useState<ReviewRow | null>(null);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
 
+  // The review payload carries every invoice of the period, so the table pages
+  // it locally; the footer totals and the contact count still read the whole
+  // set. An adjustment refetch keeps the page, pulled back if the list shrank.
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+  const invoicePage = review ? paginateLocal(review.invoices, page, perPage) : undefined;
+  useClampPage(invoicePage?.meta, setPage);
+
   if (!periodId) {
     return null;
   }
@@ -87,7 +102,7 @@ export function BillingReviewPage() {
     return <HvStateBlock state="loading" title="Đang tải kỳ thu học phí…" />;
   }
 
-  if (reviewError || !period || !review) {
+  if (reviewError || !period || !review || !invoicePage) {
     return <PeriodLoadError onRetry={() => void refetchReview()} />;
   }
 
@@ -123,11 +138,18 @@ export function BillingReviewPage() {
       ) : (
         <>
           <div className="hidden sm:block">
-            <ReviewTable rows={review.invoices} closed={closed} onAdjust={setAdjustRow} />
+            <ReviewTable rows={invoicePage.items} closed={closed} onAdjust={setAdjustRow} />
           </div>
           <div className="sm:hidden">
-            <ReviewCardList rows={review.invoices} closed={closed} onAdjust={setAdjustRow} />
+            <ReviewCardList rows={invoicePage.items} closed={closed} onAdjust={setAdjustRow} />
           </div>
+          <HvPagination
+            meta={invoicePage.meta}
+            label="hóa đơn"
+            onPageChange={setPage}
+            onPerPageChange={setPerPage}
+            className="px-0"
+          />
         </>
       )}
 

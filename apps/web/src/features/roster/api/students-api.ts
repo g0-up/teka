@@ -9,6 +9,8 @@ export interface ListStudentsParams {
   class_id?: string;
   /** Only students with no open enrollment in any class — the "Chưa ghi danh" tab. */
   unenrolled?: boolean;
+  /** Only these students (at most 100) — the join a paged enrollment table makes for its visible page. */
+  ids?: string[];
   page?: number;
   per_page?: number;
   sort?: string;
@@ -16,7 +18,10 @@ export interface ListStudentsParams {
 
 /** `GET /students` (`apps/api/internal/features/students/handler.go`). */
 export async function listStudents(params: ListStudentsParams = {}): Promise<Paginated<Student>> {
-  const res = await apiClient.get<unknown>("/students", { params });
+  const { ids, ...rest } = params;
+  const res = await apiClient.get<unknown>("/students", {
+    params: { ...rest, ids: ids?.length ? ids.join(",") : undefined },
+  });
   return parseList(studentSchema, res.data);
 }
 

@@ -1,6 +1,8 @@
 package students
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -8,6 +10,7 @@ import (
 
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/idset"
 	"teka/apps/api/internal/shared/pagination"
 	"teka/apps/api/internal/shared/response"
 	"teka/apps/api/internal/shared/validation"
@@ -68,6 +71,26 @@ func queryUUID(c *gin.Context, name string) (uuid.UUID, bool) {
 	return parsed, true
 }
 
+// maxIDFilter caps an id-list filter at one full page, so the web can ask for
+// exactly the rows that join to the page it shows.
+const maxIDFilter = 100
+
+// queryIDs reads an optional comma-separated id list; an empty or absent
+// parameter means no filter. A malformed id or more than maxIDFilter ids
+// writes a 422 naming the parameter and returns ok=false.
+func queryIDs(c *gin.Context, name string) ([]uuid.UUID, bool) {
+	ids, err := idset.ParseList(c.Query(name), maxIDFilter)
+	if err != nil {
+		msg := "must be a comma-separated list of UUIDs"
+		if errors.Is(err, idset.ErrTooMany) {
+			msg = fmt.Sprintf("at most %d ids", maxIDFilter)
+		}
+		response.Err(c, apperror.Invalid("validation failed", map[string]string{name: msg}))
+		return nil, false
+	}
+	return ids, true
+}
+
 // create registers a student under one of the teacher's contacts.
 //
 //	@Summary		Create student
@@ -109,6 +132,7 @@ func (h *Handler) create(c *gin.Context) {
 //	@Param			contact_id	query		string	false	"only students under this contact"
 //	@Param			class_id	query		string	false	"only students with an open enrollment in this class"
 //	@Param			unenrolled	query		bool	false	"only students with no open enrollment in any class"
+//	@Param			ids			query		string	false	"comma-separated student ids, at most 100; ANDed with the other filters"
 //	@Param			page		query		int		false	"page number"
 //	@Param			per_page	query		int		false	"page size (max 100)"
 //	@Param			sort		query		string	false	"full_name or created_at; - prefix for desc"
@@ -130,11 +154,16 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
+	ids, ok := queryIDs(c, "ids")
+	if !ok {
+		return
+	}
 	filter := ListFilter{
 		Query:      c.Query("query"),
 		ContactID:  contactID,
 		ClassID:    classID,
 		Unenrolled: c.Query("unenrolled") == "true",
+		IDs:        ids,
 	}
 	params := pagination.Parse(c, "full_name", listSorts)
 	rows, total, err := h.svc.List(c.Request.Context(), sc, filter, params)

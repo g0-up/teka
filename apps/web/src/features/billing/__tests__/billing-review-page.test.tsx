@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -8,6 +9,7 @@ import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { BillingReviewPage } from "../pages/billing-review-page";
+import type { ReviewRow } from "../schemas/billing-schemas";
 import {
   billingHandlers,
   fixtureBlockingSession,
@@ -20,12 +22,61 @@ import {
   seedPriorOnlyStudent,
 } from "./billing-handlers";
 
-function renderReviewPage() {
+function renderReviewPage(search = "") {
   signInAs(testPrimaryTeacher);
   return renderWithProviders(<BillingReviewPage />, {
-    route: `/billing/${fixturePeriodOpen.id}`,
+    route: `/billing/${fixturePeriodOpen.id}${search}`,
     path: "/billing/:periodId",
   });
+}
+
+/** Serves a draft of `count` single-class students, each owing a distinct amount. */
+function serveLargeDraft(count: number) {
+  const invoices: ReviewRow[] = Array.from({ length: count }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    const amount = 100000 + index * 1000;
+    return {
+      invoice_id: `invoice-${number}`,
+      student_id: `student-${number}`,
+      contact_id: `contact-${number}`,
+      student_name: `Học sinh ${number}`,
+      contact_name: `Phụ huynh ${number}`,
+      lines: [
+        {
+          enrollment_id: `enrollment-${number}`,
+          class_id: "class-toan",
+          class_name: "Toán 6A",
+          billable_count: 1,
+          absent_count: 0,
+          present_count: 1,
+          unit_price: amount,
+          amount,
+        },
+      ],
+      current_charge: amount,
+      adjustment_total: 0,
+      total_due: amount,
+      prior_outstanding: 0,
+    };
+  });
+  const totalDue = invoices.reduce((sum, row) => sum + row.total_due, 0);
+  server.use(
+    http.post(`${API_URL}/billing-periods/:id/draft`, () =>
+      HttpResponse.json(
+        ok({
+          invoices,
+          prior_only: [],
+          totals: {
+            student_count: count,
+            total_charge: totalDue,
+            total_adjustment: 0,
+            total_due: totalDue,
+            total_prior_outstanding: 0,
+          },
+        }),
+      ),
+    ),
+  );
 }
 
 beforeEach(() => {
@@ -163,5 +214,41 @@ describe("BillingReviewPage", () => {
     // The locked footer still renders; only the send entry point is gone.
     expect(await screen.findByText("✓ Đã chốt — kỳ đã khóa")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Gửi thông báo/ })).not.toBeInTheDocument();
+  });
+
+  it("pages the invoices locally while the footer totals cover the whole period", async () => {
+    // 45 × 100.000 ₫ plus 1.000 ₫ × (0 + 1 + … + 44).
+    serveLargeDraft(45);
+    const user = userEvent.setup();
+    renderReviewPage();
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("Học sinh 01")).toBeInTheDocument();
+    expect(within(table).getByText("Học sinh 20")).toBeInTheDocument();
+    expect(within(table).queryByText("Học sinh 21")).not.toBeInTheDocument();
+    expect(screen.getByText("5.490.000 ₫")).toBeInTheDocument();
+    expect(screen.getByText(/^45 học sinh · 45 phụ huynh/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+    const pageTwo = screen.getByRole("table");
+    expect(within(pageTwo).queryByText("Học sinh 20")).not.toBeInTheDocument();
+    expect(within(pageTwo).getByText("Học sinh 21")).toBeInTheDocument();
+    expect(within(pageTwo).getByText("Học sinh 40")).toBeInTheDocument();
+    expect(within(pageTwo).queryByText("Học sinh 41")).not.toBeInTheDocument();
+    expect(screen.getByText("Hiển thị 21–40 / 45")).toBeInTheDocument();
+    // Totals and the contact count still read the whole period.
+    expect(screen.getByText("5.490.000 ₫")).toBeInTheDocument();
+    expect(screen.getByText(/^45 học sinh · 45 phụ huynh/)).toBeInTheDocument();
+  });
+
+  it("pulls a page past the end back to the last page", async () => {
+    serveLargeDraft(45);
+    renderReviewPage("?page=5");
+
+    const table = await screen.findByRole("table");
+    expect(await within(table).findByText("Học sinh 41")).toBeInTheDocument();
+    expect(within(table).getByText("Học sinh 45")).toBeInTheDocument();
+    expect(screen.getByText("Hiển thị 41–45 / 45")).toBeInTheDocument();
   });
 });

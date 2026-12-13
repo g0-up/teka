@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 
 import { useClassPickerFilters } from "../hooks/use-class-picker-filters";
 
-function renderFilters(route: string) {
+function renderFilters(route: string, options?: Parameters<typeof useClassPickerFilters>[0]) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
   );
-  return renderHook(() => ({ filters: useClassPickerFilters(), location: useLocation() }), {
+  return renderHook(() => ({ filters: useClassPickerFilters(options), location: useLocation() }), {
     wrapper,
   });
 }
@@ -53,5 +53,29 @@ describe("useClassPickerFilters", () => {
     expect(search.get("tab")).toBe("by-class");
     expect(search.get("class_id")).toBe("c1");
     expect(search.get("q")).toBe("an");
+  });
+
+  it("keeps the page by default", () => {
+    const { result } = renderFilters("/sessions?page=3");
+
+    act(() => result.current.filters.set({ shift: "morning" }));
+
+    const search = new URLSearchParams(result.current.location.search);
+    expect(search.get("shift")).toBe("morning");
+    expect(search.get("page")).toBe("3");
+  });
+
+  it("drops the page in the same write when asked to", () => {
+    const { result } = renderFilters("/students?tab=by-class&class_id=c1&page=3&per_page=50", {
+      resetPage: true,
+    });
+
+    act(() => result.current.filters.set({ q: "ly" }));
+
+    const search = new URLSearchParams(result.current.location.search);
+    expect(search.get("class_q")).toBe("ly");
+    expect(search.get("page")).toBeNull();
+    expect(search.get("per_page")).toBe("50");
+    expect(search.get("class_id")).toBe("c1");
   });
 });

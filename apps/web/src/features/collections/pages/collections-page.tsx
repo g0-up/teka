@@ -8,7 +8,7 @@ import {
   type HvSegmentedOption,
   HvStateBlock,
 } from "@/components/hv";
-import { ClassPickerSelect, useClassesList } from "@/features/roster";
+import { ClassPickerSelect } from "@/features/roster";
 import { formatMoney } from "@/lib/utils";
 
 import { ClassCollectionGroup } from "../components/class-collection-group";
@@ -58,7 +58,6 @@ export function CollectionsPage() {
   }
 
   const { data: summary } = useCollectionsSummary(periodId);
-  const { data: classesPage } = useClassesList({ status: "active" });
 
   const contactQuery = useContactCollectionsList(view === "contact" ? periodId : undefined, {
     status,
@@ -130,7 +129,7 @@ export function CollectionsPage() {
 
       {view === "class" ? (
         <ClassPickerSelect
-          classes={classesPage?.items ?? []}
+          params={{ status: "active" }}
           selectedId={classId}
           onSelect={(id) => setParam("class_id", id)}
         />

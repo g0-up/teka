@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { HvBadge, HvButton, HvCard, HvStateBlock } from "@/components/hv";
+import { HvBadge, HvButton, HvCard, HvPagination, HvStateBlock } from "@/components/hv";
 import { useZaloStatus } from "@/features/zalo";
 import { useBackState } from "@/lib/hooks/use-back-state";
+import { useClampPage, usePageParams } from "@/lib/hooks/use-page-params";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
-import { useContactMonthlyBalances, useContactsInfinite } from "../hooks/use-contacts";
+import { useContactMonthlyBalances, useContactsList } from "../hooks/use-contacts";
 import { ContactDialog } from "./contact-dialog";
-import { LoadMoreButton } from "./load-more-button";
 import { ZaloAutoMapDialog } from "./zalo-auto-map-dialog";
 
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -19,7 +19,7 @@ function thisMonth(): string {
 }
 
 interface ContactsTabProps {
-  /** The page-level search, already debounced into `?q`. */
+  /** The page-level search, already debounced into `?q`; changing it returns to page 1. */
   query: string;
   /** Adding a contact — the owner's alone. */
   canCreate: boolean;
@@ -45,13 +45,15 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
   const month = MONTH_PATTERN.test(rawMonth) ? rawMonth : thisMonth();
   const [year, monthNumber] = month.split("-").map(Number) as [number, number];
 
-  const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useContactsInfinite({
-      query,
-      per_page: 50,
-    });
-  const contacts = data?.pages.flatMap((page) => page.items) ?? [];
-  const total = data?.pages[data.pages.length - 1]?.meta.total ?? 0;
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+
+  const { data, isPending, isError, refetch } = useContactsList({
+    query,
+    page,
+    per_page: perPage,
+  });
+  const contacts = data?.items ?? [];
+  useClampPage(data?.meta, setPage);
 
   const { data: balances } = useContactMonthlyBalances(year, monthNumber, canSeeDebt);
   const outstandingByContact = new Map(
@@ -158,13 +160,15 @@ export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: Contac
         })}
       </ul>
 
-      <LoadMoreButton
-        loaded={contacts.length}
-        total={total}
-        hasNextPage={hasNextPage}
-        isFetchingNextPage={isFetchingNextPage}
-        onLoadMore={() => void fetchNextPage()}
-      />
+      {data ? (
+        <HvPagination
+          meta={data.meta}
+          label="người liên hệ"
+          onPageChange={setPage}
+          onPerPageChange={setPerPage}
+          className="px-0"
+        />
+      ) : null}
 
       {canCreate ? <ContactDialog open={dialogOpen} onOpenChange={setDialogOpen} /> : null}
     </div>
