@@ -7,6 +7,7 @@ import { useAuthStore } from "@/features/auth";
 import { centerKeys } from "@/features/center";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { RecruitingRedirect } from "../components/recruiting-redirect";
@@ -375,17 +376,106 @@ describe("ClassListPage", () => {
     expect(router.state.location.search).toBe("");
   });
 
-  it("tells the reader when the catalog was cut to the first page", async () => {
-    server.use(
-      http.get(`${API_URL}/classes`, () =>
-        HttpResponse.json(ok(getRosterStore().classes, listMeta(150, 1, 100))),
-      ),
-    );
-    renderPage();
-    await screen.findByRole("table");
-    expect(screen.getByRole("note")).toHaveTextContent(
-      "Đang hiển thị 2/150 lớp. Thu hẹp bằng bộ lọc hoặc từ khoá để thấy phần còn lại.",
-    );
+  describe("paging", () => {
+    /** A catalog of 45 classes served page by page, recording every request. */
+    function servePagedCatalog() {
+      const seen: URLSearchParams[] = [];
+      const catalog: Class[] = Array.from({ length: 45 }, (_, index) => ({
+        ...classWithSchedule,
+        id: `70000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+        name: `Lớp ${index + 1}`,
+        code: `L${index + 1}`,
+      }));
+      server.use(
+        http.get(`${API_URL}/classes`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          seen.push(params);
+          const page = Number(params.get("page") ?? "1");
+          const perPage = Number(params.get("per_page") ?? "20");
+          const items = catalog.slice((page - 1) * perPage, page * perPage);
+          return HttpResponse.json(ok(items, listMeta(catalog.length, page, perPage)));
+        }),
+      );
+      return seen;
+    }
+
+    it("asks for the first page at the default size and shows the pager", async () => {
+      const seen = servePagedCatalog();
+      renderPage();
+      await screen.findByText("Lớp 1");
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(seen.at(-1)!.get("per_page")).toBe("20");
+      expect(screen.getByText("Hiển thị 1–20 / 45")).toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Phân trang lớp học" })).toBeInTheDocument();
+      // The compact "Trang x/y" that replaces the numbers below `sm`.
+      expect(screen.getByText("Trang 1/3")).toBeInTheDocument();
+      // The old truncation notice is gone: the pager reaches every row.
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
+
+    it("moves to page 2, keeps counting rows, and writes the page to the URL", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCatalog();
+      const { router } = renderPage();
+      await screen.findByText("Lớp 1");
+
+      await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+      expect(await screen.findByText("Lớp 21")).toBeInTheDocument();
+      expect(seen.at(-1)!.get("page")).toBe("2");
+      expect(router.state.location.search).toContain("page=2");
+      const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+      expect(within(rows[0]!).getByText("21")).toBeInTheDocument();
+    });
+
+    it("restores the page from the URL and drops it on a filter change", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCatalog();
+      const { router } = renderPage("/classes?page=3");
+      expect(await screen.findByText("Lớp 41")).toBeInTheDocument();
+      expect(seen.at(-1)!.get("page")).toBe("3");
+
+      await user.click(screen.getByRole("radio", { name: /Đã kết thúc/ }));
+
+      await waitFor(() => expect(seen.at(-1)!.get("phase")).toBe("ended"));
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(router.state.location.search).not.toContain("page=");
+    });
+
+    it("drops the page when the debounced search commits", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCatalog();
+      const { router } = renderPage("/classes?page=2");
+      await screen.findByText("Lớp 21");
+
+      await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "to");
+
+      await waitFor(() => expect(seen.at(-1)!.get("q")).toBe("to"));
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(router.state.location.search).not.toContain("page=");
+    });
+
+    it("asks for 50 rows from the size select and returns to page 1", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCatalog();
+      const { router } = renderPage("/classes?page=2");
+      await screen.findByText("Lớp 21");
+
+      await pickOption(user, screen, /Số dòng/, "50");
+
+      await waitFor(() => expect(seen.at(-1)!.get("per_page")).toBe("50"));
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(router.state.location.search).toContain("per_page=50");
+      expect(router.state.location.search).not.toContain("page=2");
+    });
+
+    it("falls back to the last page when the URL runs past the end", async () => {
+      const seen = servePagedCatalog();
+      const { router } = renderPage("/classes?page=9");
+      expect(await screen.findByText("Lớp 41")).toBeInTheDocument();
+      expect(seen.at(-1)!.get("page")).toBe("3");
+      expect(router.state.location.search).toContain("page=3");
+    });
   });
 });
 

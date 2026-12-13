@@ -1,6 +1,8 @@
 import { useSearchParams } from "react-router";
 import { z } from "zod";
 
+import { withFirstPage } from "@/lib/hooks/use-page-params";
+
 import { classPhases, type ClassPhase } from "../schemas/roster-schemas";
 
 /** The status chips: every phase plus "all" and the recruiting flag. */
@@ -27,7 +29,11 @@ const classListUrlStateSchema = z.object({
 export type ClassListUrlValues = z.infer<typeof classListUrlStateSchema>;
 
 export interface ClassListUrlState extends ClassListUrlValues {
-  /** Merges `partial` into the current state; a key at its default is dropped from the URL. */
+  /**
+   * Merges `partial` into the current state; a key at its default is dropped
+   * from the URL. The list returns to page 1, since a filter change means
+   * other rows.
+   */
   set: (partial: Partial<ClassListUrlValues>) => void;
 }
 
@@ -49,7 +55,7 @@ export function useClassListUrlState(): ClassListUrlState {
   });
 
   const set = (partial: Partial<ClassListUrlValues>): void => {
-    const next = new URLSearchParams(searchParams);
+    const next = withFirstPage(new URLSearchParams(searchParams));
     const nextValues: ClassListUrlValues = { ...parsed, ...partial };
     (Object.keys(nextValues) as (keyof ClassListUrlValues)[]).forEach((key) => {
       if (nextValues[key] === DEFAULTS[key]) {

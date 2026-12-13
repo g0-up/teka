@@ -8,14 +8,18 @@ import { useAuthStore } from "@/features/auth";
 import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { ClassDetailPage } from "../pages/class-detail-page";
+import type { Enrollment, Student } from "../schemas/roster-schemas";
 import {
   classWithSchedule,
+  enrollmentActive,
   getRosterStore,
   resetRosterStore,
   rosterHandlers,
+  studentSiblingOne,
 } from "./roster-handlers";
 
 function renderPage(route = `/classes/${classWithSchedule.id}`) {
@@ -68,6 +72,14 @@ describe("ClassDetailPage", () => {
     await user.click(screen.getByRole("button", { name: "Huỷ" }));
     await waitFor(() => expect(router.state.location.search).not.toContain("edit=1"));
     expect(router.state.location.search).toContain("tab=students");
+  });
+
+  it("drops the students page when switching to another tab", async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage(`/classes/${classWithSchedule.id}?tab=students&page=2`);
+    await user.click(await screen.findByRole("tab", { name: "Buổi học" }));
+    await waitFor(() => expect(router.state.location.search).toContain("tab=sessions"));
+    expect(router.state.location.search).not.toContain("page=");
   });
 
   it("opens the dialog from ?edit=1 but not for a member without write permission", async () => {
@@ -383,20 +395,104 @@ describe("ClassDetailPage", () => {
       expect(screen.queryByRole("link", { name: "Thêm học viên" })).not.toBeInTheDocument();
     });
 
-    it("tells the reader when the roster was cut to the first page", async () => {
-      server.use(
-        http.get(`${API_URL}/enrollments`, () =>
-          HttpResponse.json(ok(getRosterStore().enrollments, listMeta(120, 1, 100))),
-        ),
-      );
-      renderPage(`/classes/${classWithSchedule.id}?tab=students`);
-      await screen.findByRole("table");
-      const notice = screen.getByRole("note");
-      expect(notice).toHaveTextContent("Đang hiển thị 1/120 học viên.");
-      expect(within(notice).getByRole("link", { name: "Xem tất cả" })).toHaveAttribute(
-        "href",
-        `/students?class_id=${classWithSchedule.id}`,
-      );
+    describe("paging", () => {
+      /** 45 active enrollments served page by page; the students join answers only the asked ids. */
+      function servePagedRoster() {
+        const enrollmentRequests: URLSearchParams[] = [];
+        const studentRequests: URLSearchParams[] = [];
+        const enrollments: Enrollment[] = Array.from({ length: 45 }, (_, index) => {
+          const n = String(index + 1).padStart(2, "0");
+          return {
+            ...enrollmentActive,
+            id: `80000000-0000-4000-8000-0000000001${n}`,
+            student_id: `50000000-0000-4000-8000-0000000001${n}`,
+            student_name: `Học viên ${index + 1}`,
+          };
+        });
+        server.use(
+          http.get(`${API_URL}/enrollments`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            enrollmentRequests.push(params);
+            const page = Number(params.get("page") ?? "1");
+            const perPage = Number(params.get("per_page") ?? "20");
+            const items = enrollments.slice((page - 1) * perPage, page * perPage);
+            return HttpResponse.json(ok(items, listMeta(enrollments.length, page, perPage)));
+          }),
+          http.get(`${API_URL}/students`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            studentRequests.push(params);
+            const ids = params.get("ids")?.split(",") ?? [];
+            const items: Student[] = ids.map((id, index) => ({
+              ...studentSiblingOne,
+              id,
+              contact_name: `Phụ huynh ${id.slice(-2)}`,
+              full_name: `Học viên ${index}`,
+            }));
+            return HttpResponse.json(ok(items, listMeta(items.length)));
+          }),
+        );
+        return { enrollmentRequests, studentRequests };
+      }
+
+      it("pages the roster, keeps the total in the heading and joins only the visible students", async () => {
+        const { enrollmentRequests, studentRequests } = servePagedRoster();
+        renderPage(`/classes/${classWithSchedule.id}?tab=students`);
+        const table = await screen.findByRole("table");
+
+        expect(enrollmentRequests.at(-1)!.get("page")).toBe("1");
+        expect(enrollmentRequests.at(-1)!.get("per_page")).toBe("20");
+        expect(screen.getByText("Học viên (45)")).toBeInTheDocument();
+        expect(within(table).getAllByRole("row").slice(1)).toHaveLength(20);
+        expect(screen.getByText("Hiển thị 1–20 / 45")).toBeInTheDocument();
+        // The truncation notice is gone: the pager reaches every student.
+        expect(screen.queryByRole("note")).not.toBeInTheDocument();
+
+        await waitFor(() => expect(studentRequests.length).toBeGreaterThan(0));
+        const ids = studentRequests.at(-1)!.get("ids")!.split(",");
+        expect(ids).toHaveLength(20);
+        expect(ids[0]).toBe("50000000-0000-4000-8000-000000000101");
+        expect(ids[19]).toBe("50000000-0000-4000-8000-000000000120");
+        expect(studentRequests.at(-1)!.has("class_id")).toBe(false);
+        expect(await within(table).findByText("Phụ huynh 01")).toBeInTheDocument();
+      });
+
+      it("moves to the next page and asks for that page's students", async () => {
+        const user = userEvent.setup();
+        const { enrollmentRequests, studentRequests } = servePagedRoster();
+        const { router } = renderPage(`/classes/${classWithSchedule.id}?tab=students`);
+        await screen.findByText("Học viên 1");
+
+        await user.click(screen.getByRole("button", { name: "Trang 3" }));
+
+        expect(await screen.findByText("Học viên 41")).toBeInTheDocument();
+        expect(enrollmentRequests.at(-1)!.get("page")).toBe("3");
+        expect(router.state.location.search).toContain("page=3");
+        await waitFor(() => expect(studentRequests.at(-1)!.get("ids")!.split(",")).toHaveLength(5));
+        expect(studentRequests.at(-1)!.get("ids")!.split(",")[0]).toBe(
+          "50000000-0000-4000-8000-000000000141",
+        );
+      });
+
+      it("asks for 50 rows from the size select", async () => {
+        const user = userEvent.setup();
+        const { enrollmentRequests } = servePagedRoster();
+        renderPage(`/classes/${classWithSchedule.id}?tab=students&page=2`);
+        await screen.findByText("Học viên 21");
+
+        await pickOption(user, screen, /Số dòng/, "50");
+
+        await waitFor(() => expect(enrollmentRequests.at(-1)!.get("per_page")).toBe("50"));
+        expect(enrollmentRequests.at(-1)!.get("page")).toBe("1");
+        expect(await screen.findByText("Học viên 45")).toBeInTheDocument();
+      });
+
+      it("skips the students join for a member without students.list", async () => {
+        server.use(memberCenterHandler);
+        const { studentRequests } = servePagedRoster();
+        renderPage(`/classes/${classWithSchedule.id}?tab=students`);
+        await screen.findByText("Học viên 1");
+        expect(studentRequests).toHaveLength(0);
+      });
     });
 
     it("shows the recruiting hint when the class has no student", async () => {

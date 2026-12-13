@@ -5,8 +5,8 @@ import { Link } from "react-router";
 import { HvButton, HvCard, HvSelect, HvStateBlock, HvTableScroll, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 
-import { useSearch } from "../hooks/use-search";
 import { useExerciseGroups, useExercisesList, useSetLessonExercises } from "../hooks/use-library";
+import { usePickerPage } from "../hooks/use-picker-page";
 import { formatDifficulty } from "../lib/library-labels";
 import type {
   Exercise,
@@ -49,14 +49,19 @@ export function LessonExercises({
   const groups = useExerciseGroups(lesson.version_id);
   const [creating, setCreating] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const search = useSearch();
+  const picker = usePickerPage();
 
   const attachedIds = new Set(lesson.exercises.map((e) => e.id));
   const catalog = useExercisesList(
-    { q: search.q || undefined, active: true, per_page: 100, sort: "title" },
+    {
+      q: picker.search.q || undefined,
+      active: true,
+      page: picker.page,
+      per_page: picker.perPage,
+      sort: "title",
+    },
     pickerOpen,
   );
-  const pickerItems = catalog.data?.items.filter((e) => !attachedIds.has(e.id));
 
   function persist(items: LessonExerciseInput[], message: string) {
     save.mutate(items, {
@@ -240,8 +245,12 @@ export function LessonExercises({
           title="Chọn từ ngân hàng bài tập"
           noun="bài tập"
           searchLabel="Tìm bài tập"
-          search={search}
-          items={pickerItems}
+          search={picker.search}
+          items={catalog.data?.items}
+          meta={catalog.data?.meta}
+          onPageChange={picker.setPage}
+          onPerPageChange={picker.setPerPage}
+          addedIds={attachedIds}
           isPending={catalog.isPending}
           isError={catalog.isError}
           onRetry={() => void catalog.refetch()}

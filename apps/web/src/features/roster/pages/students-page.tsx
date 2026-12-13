@@ -8,6 +8,7 @@ import {
   HvCard,
   HvNotice,
   HvPageHeader,
+  HvPagination,
   HvSegmented,
   HvStateBlock,
   HvTabPanel,
@@ -16,6 +17,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { useCenterContext } from "@/features/center";
 import { useSessionsList } from "@/features/sessions";
+import {
+  DEFAULT_PAGE_SIZE,
+  useClampPage,
+  usePageParams,
+  withFirstPage,
+} from "@/lib/hooks/use-page-params";
 import { formatDayMonth } from "@/lib/utils";
 
 import { AnonymizeStudentDialog } from "../components/anonymize-student-dialog";
@@ -24,13 +31,12 @@ import { ClassPickerSelect } from "../components/class-picker-select";
 import { EnrollExistingStudentDialog } from "../components/enroll-existing-student-dialog";
 import { ContactsTab } from "../components/contacts-tab";
 import { EnrollStudentDialog } from "../components/enroll-student-dialog";
-import { LoadMoreButton } from "../components/load-more-button";
 import { RosterTable } from "../components/roster-table";
 import { StudentDialog } from "../components/student-dialog";
-import { useClassesList } from "../hooks/use-classes";
+import { useClass, useClassesList } from "../hooks/use-classes";
 import { useClassPickerFilters } from "../hooks/use-class-picker-filters";
 import { useEnrollmentsList } from "../hooks/use-enrollments";
-import { useStudentsInfinite } from "../hooks/use-students";
+import { useStudentsList } from "../hooks/use-students";
 import { canWriteClass } from "../lib/class-permissions";
 import { currentMonth } from "../lib/current-month";
 import type { Enrollment, Student } from "../schemas/roster-schemas";
@@ -122,6 +128,10 @@ function StudentsPageContent() {
   const activeClassId = rawClassId === "none" ? "" : rawClassId;
   const urlQuery = searchParams.get("q") ?? "";
   const [query, setQuery] = useState(urlQuery);
+  // One page position for the whole area: the students table and the contacts
+  // list never show together, and every tab, class or search change returns
+  // to page 1.
+  const { page, perPage, setPage, setPerPage } = usePageParams();
   const [studentDialogOpen, setStudentDialogOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | undefined>(undefined);
   const [anonymizing, setAnonymizing] = useState<Student | undefined>(undefined);
@@ -144,7 +154,7 @@ function StudentsPageContent() {
     const timer = setTimeout(() => {
       setSearchParams(
         (prev) => {
-          const next = new URLSearchParams(prev);
+          const next = withFirstPage(new URLSearchParams(prev));
           if (query) {
             next.set("q", query);
           } else {
@@ -158,50 +168,63 @@ function StudentsPageContent() {
     return () => clearTimeout(timer);
   }, [query, urlQuery, setSearchParams]);
 
-  // Only the by-class tab needs the class list. The unfiltered list drives
-  // the default class, the selected class and the enroll dialog; the class
-  // filters narrow only the picker, through a second query that shares the
-  // first one's key (and request) while no filter is set. per_page must
-  // cover every active class so a paging artifact never reads as "no match".
-  const { data: classesPage } = useClassesList({ status: "active", per_page: 100 }, isByClassTab);
-  const classes = classesPage?.items ?? [];
-  const classFilters = useClassPickerFilters();
-  const { data: filteredClassesPage } = useClassesList(
-    { status: "active", per_page: 100, ...classFilters.params },
+  // Only the by-class tab needs classes. The first page of active classes
+  // supplies the default class; the class filters narrow only the picker,
+  // never which class is selected, and a filter change returns the roster to
+  // page 1 in the same URL write.
+  const { data: classesPage } = useClassesList(
+    { status: "active", per_page: DEFAULT_PAGE_SIZE },
     isByClassTab,
   );
-  // On the by-class tab a URL without class_id falls back to the first class
-  // (same default as the attendance screen) instead of an unscoped list. The
-  // other tabs select no class, which also silences the per-class queries
-  // below.
-  const effectiveClassId = isByClassTab ? activeClassId || (classes[0]?.id ?? "") : "";
+  const defaultClass = classesPage?.items[0];
+  const classFilters = useClassPickerFilters({ resetPage: true });
+  // `class_id` (a picked class or a deep link) outside that first page is
+  // read by id, which applies the list's scope: a class this account cannot
+  // read (404), a stale link or an archived class falls back to the default
+  // class. Nothing is selected while that read is pending, so no per-class
+  // query fires against an unvalidated id.
+  const urlClassId = isByClassTab ? activeClassId : "";
+  const listedClass = urlClassId
+    ? classesPage?.items.find((klass) => klass.id === urlClassId)
+    : undefined;
+  const linkedClassQuery = useClass(urlClassId && !listedClass ? urlClassId : undefined);
+  const linkedClass =
+    listedClass ??
+    (linkedClassQuery.data?.id === urlClassId && linkedClassQuery.data.status === "active"
+      ? linkedClassQuery.data
+      : undefined);
+  const linkPending = Boolean(urlClassId) && !linkedClass && linkedClassQuery.isPending;
+  // The other tabs select no class, which also silences the per-class
+  // queries below.
+  const selectedClass = isByClassTab
+    ? (linkedClass ?? (linkPending ? undefined : defaultClass))
+    : undefined;
+  const selectedClassId = selectedClass?.id;
   const {
-    data: studentsPages,
+    data: studentsPage,
     isPending,
     isError,
     refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useStudentsInfinite(
+  } = useStudentsList(
     {
       query: urlQuery,
-      class_id: isByClassTab ? effectiveClassId || undefined : undefined,
+      class_id: selectedClassId,
       unenrolled: isUnenrolledTab || undefined,
-      per_page: 50,
+      page,
+      per_page: perPage,
     },
-    // The contacts tab lists no students; the by-class tab waits for a class
-    // so it never flashes the unscoped list.
-    { enabled: !isContactsTab && (!isByClassTab || Boolean(effectiveClassId)) },
+    {
+      // The contacts tab lists no students; the by-class tab waits for a
+      // class so it never flashes the unscoped list.
+      enabled: !isContactsTab && (!isByClassTab || Boolean(selectedClassId)),
+      // A tab or class switch must never show the previous list's rows.
+      keepOnlyWithinList: true,
+    },
   );
-  const students = studentsPages?.pages.flatMap((page) => page.items) ?? [];
-  const studentsTotal = studentsPages?.pages[studentsPages.pages.length - 1]?.meta.total;
-
-  // A stale or mistyped class_id in the URL (or a tab that selects no class)
-  // matches nothing: the class-scoped header actions hide and the per-class
-  // queries stay silent.
-  const selectedClass = classes.find((klass) => klass.id === effectiveClassId);
-  const selectedClassId = selectedClass?.id;
+  const students = studentsPage?.items ?? [];
+  const studentsTotal = studentsPage?.meta.total;
+  // The contacts tab clamps its own list against the shared `page`.
+  useClampPage(isContactsTab ? undefined : studentsPage?.meta, setPage);
 
   // BUỔI T{m} counts the selected class's scheduled (non-cancelled) sessions
   // month-to-date — the roster screen's workload view; attendance detail
@@ -214,17 +237,24 @@ function StudentsPageContent() {
     from: month.from,
     to: month.to,
   });
+  // Only the visible page's students: a page holds at most 100 rows, the
+  // API's cap on `student_ids` and on one page of enrollments.
+  const visibleStudentIds = selectedClassId ? students.map((student) => student.id) : [];
   const { data: classEnrollmentsPage } = useEnrollmentsList(
-    { class_id: selectedClassId, active: true, per_page: 100 },
-    { enabled: Boolean(selectedClassId) },
+    { class_id: selectedClassId, active: true, student_ids: visibleStudentIds, per_page: 100 },
+    { enabled: visibleStudentIds.length > 0 },
   );
 
   const enrollmentByStudent = new Map<string, Enrollment>();
-  // Gate on the driving id: `keepPreviousData` keeps the previous class's
-  // page in `data` while this query is disabled or refetching, and an
-  // ungated map would show that class's dates against these students.
+  // Gate on the driving ids: `keepPreviousData` keeps the previous class's
+  // (or page's) rows in `data` while this query is disabled or refetching,
+  // and an ungated map would show that class's dates against these students.
   if (selectedClassId) {
+    const visible = new Set(visibleStudentIds);
     for (const enrollment of classEnrollmentsPage?.items ?? []) {
+      if (enrollment.class_id !== selectedClassId || !visible.has(enrollment.student_id)) {
+        continue;
+      }
       const existing = enrollmentByStudent.get(enrollment.student_id);
       // A re-enrolled student has several rows; the latest window is the live one.
       if (!existing || enrollment.started_on > existing.started_on) {
@@ -263,10 +293,11 @@ function StudentsPageContent() {
     // this also runs from dialog callbacks whose render (and captured
     // params) may be several URL writes old. `class_id` and `q` are left in
     // place when switching tabs, like the class filters, so returning to the
-    // by-class tab restores the previous selection and filters.
+    // by-class tab restores the previous selection and filters. The page
+    // always returns to 1: the old number belongs to another list.
     setSearchParams(
       (prev) => {
-        const next = new URLSearchParams(prev);
+        const next = withFirstPage(new URLSearchParams(prev));
         next.set("tab", tab);
         if (extra?.class_id !== undefined) {
           next.set("class_id", extra.class_id);
@@ -308,13 +339,9 @@ function StudentsPageContent() {
                 Nhập từ Excel
               </Link>
             ) : null}
-            {canManageStudents &&
-            isByClassTab &&
-            selectedClass &&
-            canWriteClass(isOwner, selectedClass) ? (
-              // Hidden while the URL points at a stale/mistyped class —
-              // selectedClass is undefined then and there is no class to
-              // enroll into.
+            {canManageStudents && selectedClass && canWriteClass(isOwner, selectedClass) ? (
+              // Hidden until a class is selected: there is no class to enroll
+              // into while the linked class is still loading.
               <HvButton variant="secondary" size="sm" onClick={() => setEnrollExistingOpen(true)}>
                 <PlusIcon aria-hidden="true" className="size-4" />
                 Ghi danh học sinh
@@ -354,7 +381,7 @@ function StudentsPageContent() {
         {/* Same filter card as /classes. On the by-class tab it also picks the
           class: filters, then the class picker, then the student search last. */}
         <HvCard className="flex flex-col gap-3 px-[18px] py-3.5">
-          {isByClassTab && classes.length > 0 ? (
+          {isByClassTab && defaultClass ? (
             <>
               <ClassFilterBar
                 q={classFilters.q}
@@ -363,10 +390,10 @@ function StudentsPageContent() {
                 onChange={classFilters.set}
               />
               <ClassPickerSelect
-                classes={filteredClassesPage?.items ?? []}
-                selectedId={effectiveClassId}
+                params={{ status: "active", ...classFilters.params }}
+                selectedId={selectedClassId}
                 onSelect={(classId) => setTab("by-class", { class_id: classId })}
-                emptyLabel={filteredClassesPage ? "Không có lớp nào khớp bộ lọc." : undefined}
+                emptyLabel="Không có lớp nào khớp bộ lọc."
               />
             </>
           ) : null}
@@ -391,7 +418,7 @@ function StudentsPageContent() {
           />
         ) : (
           <>
-            {isPending && (!isByClassTab || effectiveClassId) ? (
+            {isPending && (!isByClassTab || selectedClassId) ? (
               <HvStateBlock state="loading" title="Đang tải danh sách học sinh…" />
             ) : null}
             {!isPending && isError ? (
@@ -427,13 +454,15 @@ function StudentsPageContent() {
               />
             ) : null}
 
-            <LoadMoreButton
-              loaded={students.length}
-              total={studentsTotal ?? 0}
-              hasNextPage={hasNextPage}
-              isFetchingNextPage={isFetchingNextPage}
-              onLoadMore={() => void fetchNextPage()}
-            />
+            {studentsPage ? (
+              <HvPagination
+                meta={studentsPage.meta}
+                label="học sinh"
+                onPageChange={setPage}
+                onPerPageChange={setPerPage}
+                className="px-0"
+              />
+            ) : null}
           </>
         )}
       </HvTabPanel>

@@ -7,9 +7,9 @@ import type { QueueItemResponse } from "../schemas/teaching-schemas";
 import { teachingKeys } from "./teaching-keys";
 
 /**
- * Pending-plan count for the sidebar nav dot — the review-queue endpoint's
- * only consumer (the lesson-plans page builds its own table from per-class
- * queries). Gated on the resolved `teaching.review_queue` permission so an
+ * Center-wide pending-plan count, read by the sidebar nav dot and the
+ * lesson-plans header (the page builds its table from per-class queries, one
+ * page of classes at a time, so it cannot count across every class). Gated on the resolved `teaching.review_queue` permission so an
  * account without it never even issues the request (the server would 403 it);
  * plan actions invalidate this key, so approving/redoing drains the count.
  * Same name and semantics as the retired store hook: number-stable (`select`

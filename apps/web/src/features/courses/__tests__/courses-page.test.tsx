@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
 import { libraryHandlers, resetLibraryStore } from "@/features/library/__tests__/library-handlers";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { CoursesPage } from "../pages/courses-page";
+import type { Course } from "../schemas/courses-schemas";
 import {
   coursesHandlers,
   courseToan6,
@@ -95,6 +97,26 @@ describe("CoursesPage", () => {
       expect(screen.queryByRole("row", { name: /Toán 6 nền tảng/ })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("row", { name: /Văn 9 luyện thi/ })).toBeInTheDocument();
+  });
+
+  it("keeps the search in the URL beside the page, so a reload restores the same list", async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage("/courses?page=2");
+
+    await user.type(await screen.findByRole("searchbox", { name: "Tìm khóa học" }), "van-9");
+
+    await waitFor(() =>
+      expect(new URLSearchParams(router.state.location.search).get("q")).toBe("van-9"),
+    );
+    expect(new URLSearchParams(router.state.location.search).has("page")).toBe(false);
+  });
+
+  it("starts from the search in the URL", async () => {
+    renderPage("/courses?q=van-9");
+
+    expect(await screen.findByRole("row", { name: /Văn 9 luyện thi/ })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /Toán 6 nền tảng/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Tìm khóa học" })).toHaveValue("van-9");
   });
 
   it("creates a course from the dialog and navigates to it", async () => {
@@ -297,5 +319,114 @@ describe("CoursesPage", () => {
   it("says so inside the table when no course matches the filter", async () => {
     renderPage("/courses?status=archived");
     expect(await screen.findByText("Không có khóa nào khớp.")).toBeInTheDocument();
+  });
+  describe("paging", () => {
+    /** 45 active courses served page by page; table requests are kept apart from the per-status counts. */
+    function servePagedCourses() {
+      const tableRequests: URLSearchParams[] = [];
+      const catalog: Course[] = Array.from({ length: 45 }, (_, index) => ({
+        ...courseToan6,
+        id: `c0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        code: `K-${index + 1}`,
+        name: `Khóa ${index + 1}`,
+      }));
+      server.use(
+        http.get(`${API_URL}/courses`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          const status = params.get("status");
+          const q = params.get("q")?.toLowerCase() ?? "";
+          const perPage = Number(params.get("per_page") ?? "20");
+          if (perPage !== 1) tableRequests.push(params);
+          const matching = catalog.filter(
+            (course) =>
+              (!status || course.status === status) &&
+              (!q || course.name.toLowerCase().includes(q)),
+          );
+          const page = Number(params.get("page") ?? "1");
+          const items = matching.slice((page - 1) * perPage, page * perPage);
+          return HttpResponse.json(ok(items, listMeta(matching.length, page, perPage)));
+        }),
+      );
+      return tableRequests;
+    }
+
+    it("asks for one page, shows the pager, and counts each status on the server", async () => {
+      const seen = servePagedCourses();
+      renderPage();
+      await screen.findByRole("row", { name: /Khóa 1\b/ });
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(seen.at(-1)!.get("per_page")).toBe("20");
+      expect(seen.at(-1)!.has("status")).toBe(false);
+      expect(screen.getByText("Hiển thị 1–20 / 45")).toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Phân trang khóa học" })).toBeInTheDocument();
+      // Counts cover each status's whole set, not the 20 rows on screen.
+      await waitFor(() =>
+        expect(screen.getByRole("radio", { name: /Tất cả/ })).toHaveTextContent("45"),
+      );
+      expect(screen.getByRole("radio", { name: /Đang hoạt động/ })).toHaveTextContent("45");
+      expect(screen.getByRole("radio", { name: /Dừng hoạt động/ })).toHaveTextContent("0");
+    });
+
+    it("moves to page 2, numbering rows across pages", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCourses();
+      const { router } = renderPage();
+      await screen.findByRole("row", { name: /Khóa 1\b/ });
+
+      await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+      const row = await screen.findByRole("row", { name: /Khóa 21\b/ });
+      expect(within(row).getByText("21")).toBeInTheDocument();
+      expect(seen.at(-1)!.get("page")).toBe("2");
+      expect(router.state.location.search).toContain("page=2");
+    });
+
+    it("sends the status filter to the API and returns to page 1", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCourses();
+      const { router } = renderPage("/courses?page=2");
+      await screen.findByRole("row", { name: /Khóa 21\b/ });
+
+      await user.click(screen.getByRole("radio", { name: /Đang hoạt động/ }));
+
+      await waitFor(() => expect(seen.at(-1)!.get("status")).toBe("active"));
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(router.state.location.search).toBe("?status=active");
+    });
+
+    it("debounces the search, sends it as q and returns to page 1", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCourses();
+      const { router } = renderPage("/courses?page=2");
+      await screen.findByRole("row", { name: /Khóa 21\b/ });
+      const before = seen.length;
+
+      await user.type(screen.getByRole("searchbox", { name: "Tìm khóa học" }), "khóa 4");
+      // Typing alone fetches nothing; only the settled text does.
+      expect(seen.length).toBe(before);
+
+      await waitFor(() => {
+        expect(seen.at(-1)!.get("q")).toBe("khóa 4");
+        expect(seen.at(-1)!.get("page")).toBe("1");
+      });
+      // The committed text and the page reset land together: no request pairs q with page 2.
+      const searched = seen.filter((params) => params.has("q"));
+      expect(searched.map((params) => params.get("page"))).toEqual(["1"]);
+      expect(router.state.location.search).not.toContain("page=");
+      expect(await screen.findByRole("row", { name: /Khóa 45\b/ })).toBeInTheDocument();
+    });
+
+    it("asks for 50 rows from the size select", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedCourses();
+      const { router } = renderPage();
+      await screen.findByRole("row", { name: /Khóa 1\b/ });
+
+      await pickOption(user, screen, /Số dòng/, "50");
+
+      await waitFor(() => expect(seen.at(-1)!.get("per_page")).toBe("50"));
+      expect(router.state.location.search).toContain("per_page=50");
+      expect(await screen.findByRole("row", { name: /Khóa 45\b/ })).toBeInTheDocument();
+    });
   });
 });

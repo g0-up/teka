@@ -1,9 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 
-import { HvButton, HvModal, HvSelect, HvStateBlock, hvToast } from "@/components/hv";
+import {
+  HvButton,
+  HvModal,
+  HvSelect,
+  HvStateBlock,
+  hvToast,
+  type HvSelectOption,
+} from "@/components/hv";
 import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -13,14 +21,22 @@ import { useMemberDirectory } from "@/features/tasks";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
+import { useSearch } from "@/lib/hooks/use-search";
 import { cn, formatMoney, localTodayIso } from "@/lib/utils";
 
+import { CourseOptionSelect } from "./course-option-select";
 import { ScheduleRowsEditor, type ScheduleRowError } from "./schedule-rows-editor";
 import { SectionCard } from "./section-card";
-import { getClassAvailability } from "../api/classes-api";
+import { getClassAvailability, listClasses, type ListClassesParams } from "../api/classes-api";
 import { useClassInvitations } from "../hooks/use-class-invitations";
 import { useClassStaff } from "../hooks/use-class-staff";
-import { useClass, useClassesList, useClassRooms, useCourseOptions } from "../hooks/use-classes";
+import {
+  classesKeys,
+  useClass,
+  useClassesList,
+  useClassRooms,
+  useCourseOption,
+} from "../hooks/use-classes";
 import { useSaveClassWizard } from "../hooks/use-save-class-wizard";
 import { phaseLabel } from "../lib/class-labels";
 import { canWriteClass } from "../lib/class-permissions";
@@ -29,6 +45,7 @@ import {
   classWizardInputSchema,
   type Class,
   type ClassWizardInput,
+  type CourseOption,
   type ScheduleRowInput,
   type StudyMode,
 } from "../schemas/roster-schemas";
@@ -160,6 +177,82 @@ function WizardSection({
   );
 }
 
+const LINK_OPTIONS_PER_PAGE = 20;
+const NO_LINK_OPTION: HvSelectOption = { value: "", label: "— Không —" };
+
+function toLinkOption(item: Class): HvSelectOption {
+  return { value: item.id, label: `${item.name} · ${phaseLabel[item.phase]}`, meta: item.code };
+}
+
+/**
+ * "Lớp trước" / "Lớp sau": searches every class of the center (any status)
+ * on the server while open, leaving out the class being edited. A linked
+ * class outside the results is named through its detail; one the viewer
+ * cannot read still shows as linked.
+ */
+function ClassLinkSelect({
+  id,
+  label,
+  value,
+  onValueChange,
+  classId,
+  enabled,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  /** The class being edited, never offered as its own link. */
+  classId: string;
+  enabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<HvSelectOption>();
+  const search = useSearch();
+  const list = useClassesList(
+    { status: "all", q: search.q || undefined, per_page: LINK_OPTIONS_PER_PAGE },
+    enabled && open,
+  );
+  const items = list.data?.items ?? [];
+  const others = items.filter((item) => item.id !== classId);
+  const lead = search.q ? [] : [NO_LINK_OPTION];
+  const known = picked?.value === value || others.some((item) => item.id === value);
+  const linked = useClass(enabled && value !== "" && !known ? value : undefined);
+
+  let selectedOption: HvSelectOption | undefined;
+  if (picked?.value === value) selectedOption = picked;
+  else if (value !== "") {
+    selectedOption =
+      linked.data?.id === value ? toLinkOption(linked.data) : { value, label: "Lớp đã liên kết" };
+  }
+
+  function pick(next: string) {
+    const item = others.find((row) => row.id === next);
+    if (item) setPicked(toLinkOption(item));
+    onValueChange(next);
+  }
+
+  return (
+    <HvSelect
+      id={id}
+      aria-label={label}
+      value={value}
+      onValueChange={pick}
+      options={[...lead, ...others.map(toLinkOption)]}
+      sheetTitle={`Chọn ${label.toLowerCase()}`}
+      placeholder="— Không —"
+      searchNoun="lớp"
+      onSearchChange={search.setQuery}
+      onOpenChange={setOpen}
+      loading={list.isFetching || search.pending}
+      total={
+        list.data ? list.data.meta.total - (items.length - others.length) + lead.length : undefined
+      }
+      selectedOption={selectedOption}
+    />
+  );
+}
+
 function Hint({ children }: { children: React.ReactNode }) {
   return <p className="text-[length:var(--text-2xs)] font-semibold text-ink-500">{children}</p>;
 }
@@ -183,8 +276,7 @@ export function ClassEditWizard({
   const notFound = error instanceof ApiError && error.status === 404;
   const { isOwner } = useCenterContext();
   const selfId = useAuthStore((state) => state.user)?.id;
-  const courseOptions = useCourseOptions(open);
-  const classList = useClassesList({ status: "all", per_page: 100 }, open);
+  const queryClient = useQueryClient();
   const rooms = useClassRooms(classId, open);
   const directory = useMemberDirectory(open && isOwner);
   const staff = useClassStaff(classId, open && isOwner);
@@ -216,6 +308,7 @@ export function ClassEditWizard({
   const [activeSection, setActiveSection] = useState<SectionId>("info");
   const [quickOpen, setQuickOpen] = useState(false);
   const [finding, setFinding] = useState<"room" | "teacher" | null>(null);
+  const [pickedCourse, setPickedCourse] = useState<CourseOption | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const roomListId = useId();
 
@@ -237,31 +330,26 @@ export function ClassEditWizard({
   const values = form.watch();
   const { errors } = form.formState;
   const canWrite = klass ? canWriteClass(isOwner, klass) : false;
-  const courses = courseOptions.data ?? [];
-  const course = courses.find((option) => option.id === values.course_id);
-  const courseSelectOptions = [
-    // A class that has a course keeps one: the blank choice is only for classes that never had one.
-    ...(klass?.course ? [] : [{ value: "", label: "— Chọn khóa học —" }]),
-    // An archived course drops out of the options but stays the class's course.
-    ...(klass?.course && !courses.some((option) => option.id === klass.course?.id)
-      ? [{ value: klass.course.id, label: klass.course.name, meta: klass.course.code }]
-      : []),
-    ...courses.map((option) => ({ value: option.id, label: option.name, meta: option.code })),
-  ];
+  // The price hint needs the course row: the picked one, else a lookup of the stored one.
+  const courseLookup = useCourseOption(
+    open && values.course_id !== "" && pickedCourse?.id !== values.course_id
+      ? values.course_id
+      : undefined,
+  );
+  const course =
+    pickedCourse?.id === values.course_id
+      ? pickedCourse
+      : courseLookup.data?.id === values.course_id
+        ? courseLookup.data
+        : undefined;
+  // A class that has a course keeps one: the blank choice is only for classes that never had one.
+  const courseLeadOptions = klass?.course ? [] : [{ value: "", label: "— Chọn khóa học —" }];
+  // An archived course drops out of the results but stays the class's course.
+  const storedCourseOption =
+    klass?.course?.id === values.course_id && klass.course
+      ? { value: klass.course.id, label: klass.course.name, meta: klass.course.code }
+      : undefined;
   const rateChanged = klass !== undefined && values.default_unit_price !== klass.default_unit_price;
-  const otherClasses = (classList.data?.items ?? []).filter((item) => item.id !== classId);
-  const linkOptions = [
-    { value: "", label: "— Không —" },
-    ...otherClasses.map((item) => ({
-      value: item.id,
-      label: `${item.name} · ${phaseLabel[item.phase]}`,
-      meta: item.code,
-    })),
-    // A linked class outside the first page (or unreadable to the viewer) must still show as linked.
-    ...[klass?.parent_class_id, klass?.next_class_id]
-      .filter((id): id is string => Boolean(id) && !otherClasses.some((item) => item.id === id))
-      .map((id) => ({ value: id, label: "Lớp đã liên kết" })),
-  ];
   const activeTeacherIds = new Set(
     (staff.data ?? []).filter((row) => row.ended_at === null).map((row) => row.teacher_id),
   );
@@ -303,11 +391,11 @@ export function ClassEditWizard({
     setActiveSection(current);
   }
 
-  function pickCourse(nextId: string) {
+  function pickCourse(nextId: string, picked: CourseOption | null) {
     // Re-picking the current course must not reset a class-specific price.
     if (nextId === values.course_id) return;
     setField("course_id", nextId);
-    const picked = courses.find((option) => option.id === nextId);
+    setPickedCourse(picked);
     if (picked) setField("default_unit_price", picked.default_unit_price);
   }
 
@@ -325,11 +413,24 @@ export function ClassEditWizard({
     setQuickOpen(false);
   }
 
-  function copyCourseSchedule() {
-    const source = otherClasses.find(
+  async function copyCourseSchedule() {
+    const params: ListClassesParams = { status: "all", course_id: values.course_id, per_page: 100 };
+    let candidates: Class[];
+    try {
+      const page = await queryClient.fetchQuery({
+        queryKey: classesKeys.list(params),
+        queryFn: () => listClasses(params),
+      });
+      candidates = page.items;
+    } catch (loadError) {
+      hvToast(apiErrorMessage(loadError, "Không tải được các lớp của khóa"), {
+        variant: "danger",
+      });
+      return;
+    }
+    const source = candidates.find(
       (item) =>
-        item.course?.id === values.course_id &&
-        activeScheduleRows(item.schedules, localTodayIso()).length > 0,
+        item.id !== classId && activeScheduleRows(item.schedules, localTodayIso()).length > 0,
     );
     if (!source) {
       hvToast("Chưa có lớp nào của khóa để sao chép lịch");
@@ -520,17 +621,14 @@ export function ClassEditWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.course_id)}>
                   <FieldLabel htmlFor="wiz-course">Khóa học</FieldLabel>
-                  <HvSelect
+                  <CourseOptionSelect
                     id="wiz-course"
-                    aria-label="Khóa học"
                     value={values.course_id}
-                    onValueChange={pickCourse}
-                    options={courseSelectOptions}
-                    sheetTitle="Chọn khóa học"
+                    onPick={pickCourse}
+                    leadOptions={courseLeadOptions}
+                    selectedOption={storedCourseOption}
                     placeholder="— Chọn khóa học —"
-                    searchNoun="khóa học"
                     aria-invalid={Boolean(errors.course_id)}
-                    disabled={courseOptions.isPending}
                   />
                   <FieldError errors={[errors.course_id]} />
                 </Field>
@@ -603,31 +701,25 @@ export function ClassEditWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.parent_class_id)}>
                   <FieldLabel htmlFor="wiz-prev">Lớp trước</FieldLabel>
-                  <HvSelect
+                  <ClassLinkSelect
                     id="wiz-prev"
-                    aria-label="Lớp trước"
+                    label="Lớp trước"
                     value={values.parent_class_id}
                     onValueChange={(next) => setField("parent_class_id", next)}
-                    options={linkOptions}
-                    sheetTitle="Chọn lớp trước"
-                    placeholder="— Không —"
-                    searchNoun="lớp"
-                    disabled={classList.isPending}
+                    classId={classId}
+                    enabled={open}
                   />
                   <FieldError errors={[errors.parent_class_id]} />
                 </Field>
                 <Field data-invalid={Boolean(errors.next_class_id)}>
                   <FieldLabel htmlFor="wiz-next">Lớp sau</FieldLabel>
-                  <HvSelect
+                  <ClassLinkSelect
                     id="wiz-next"
-                    aria-label="Lớp sau"
+                    label="Lớp sau"
                     value={values.next_class_id}
                     onValueChange={(next) => setField("next_class_id", next)}
-                    options={linkOptions}
-                    sheetTitle="Chọn lớp sau"
-                    placeholder="— Không —"
-                    searchNoun="lớp"
-                    disabled={classList.isPending}
+                    classId={classId}
+                    enabled={open}
                   />
                   <FieldError errors={[errors.next_class_id]} />
                 </Field>
@@ -744,7 +836,7 @@ export function ClassEditWizard({
                           type="button"
                           variant="outline"
                           size="xs"
-                          onClick={copyCourseSchedule}
+                          onClick={() => void copyCourseSchedule()}
                         >
                           Sao chép lịch khóa {course.name}
                         </HvButton>

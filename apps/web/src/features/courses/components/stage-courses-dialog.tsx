@@ -3,7 +3,7 @@ import { XIcon } from "lucide-react";
 import { HvButton, HvModal, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
 
-import { useCoursesList } from "../hooks/use-courses";
+import { useCoursePickerOptions } from "../hooks/use-course-picker-options";
 import { useSetStageCourses } from "../hooks/use-paths";
 import type { Stage } from "../schemas/paths-schemas";
 import { CoursePickerList } from "./course-picker-list";
@@ -23,8 +23,9 @@ interface StageCoursesDialogProps {
 export function StageCoursesDialog({ pathId, stage, open, onOpenChange }: StageCoursesDialogProps) {
   const setCourses = useSetStageCourses(pathId);
   // A stage keeps an archived course it already holds until an editor drops it,
-  // but only active courses can be added.
-  const catalog = useCoursesList({ status: "active", per_page: 100, sort: "name" }, open);
+  // but only active courses can be added. The picker's first page doubles as
+  // the check that the catalog loads at all.
+  const catalog = useCoursePickerOptions("", open);
   function save(courseIds: string[]) {
     setCourses.mutate(
       { stageId: stage.id, courseIds },
@@ -82,7 +83,6 @@ export function StageCoursesDialog({ pathId, stage, open, onOpenChange }: StageC
         ) : null}
         <CoursePickerList
           stage={stage}
-          courses={catalog.data?.items ?? []}
           onChange={save}
           disabled={catalog.isError || setCourses.isPending}
           stageNoun="chặng"

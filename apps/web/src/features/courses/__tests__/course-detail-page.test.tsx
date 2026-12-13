@@ -8,15 +8,17 @@ import {
   getLibraryStore,
   libraryHandlers,
   resetLibraryStore,
+  templateToan6,
   versionToan6Draft,
 } from "@/features/library/__tests__/library-handlers";
-import { API_URL, fail, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { CourseDetailPage } from "../pages/course-detail-page";
 import {
+  classToan6A,
   coursesHandlers,
   courseToan6,
   courseVan9,
@@ -413,11 +415,7 @@ describe("CourseDetailPage", () => {
       "true",
     );
 
-    // The picker stays disabled until the template list has loaded.
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Chương trình mẫu" })).toBeEnabled(),
-    );
-    await pickOption(user, screen, "Chương trình mẫu", "Toán 6 cơ bản");
+    await pickOption(user, screen, "Chương trình mẫu", /Toán 6 cơ bản/);
     await user.click(await screen.findByRole("button", { name: "Gắn v1" }));
 
     expect(await screen.findByText("Đã gắn chương trình mẫu")).toBeInTheDocument();
@@ -428,6 +426,46 @@ describe("CourseDetailPage", () => {
     await user.click(await screen.findByRole("button", { name: "Bỏ chương trình mẫu" }));
     expect(await screen.findByText("Đã bỏ chương trình mẫu")).toBeInTheDocument();
     expect(stored(courseVan9.id).default_template_version_id).toBeNull();
+  });
+
+  it("searches setup templates on the server and keeps a pick from past the first page", async () => {
+    const queries: (string | null)[] = [];
+    const many = Array.from({ length: 25 }, (_, index) => {
+      const n = String(index + 1).padStart(2, "0");
+      return {
+        ...templateToan6,
+        id: `80000000-0000-4000-8000-0000000003${n}`,
+        code: `MAU${n}`,
+        name: `Mẫu ${n}`,
+      };
+    });
+    server.use(
+      http.get(`${API_URL}/library/templates`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        queries.push(params.get("q"));
+        const q = (params.get("q") ?? "").toLowerCase();
+        const perPage = Number(params.get("per_page") ?? 20);
+        const matches = many.filter((t) => t.name.toLowerCase().includes(q));
+        return HttpResponse.json(
+          ok(matches.slice(0, perPage), listMeta(matches.length, 1, perPage)),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(`/courses/${courseVan9.id}?tab=setup`);
+    const picker = await screen.findByRole("combobox", { name: "Chương trình mẫu" });
+    // Nothing is fetched until the picker opens.
+    expect(queries).toHaveLength(0);
+
+    await user.click(picker);
+    const listbox = await screen.findByRole("listbox");
+    await within(listbox).findByRole("option", { name: /Mẫu 01/ });
+    expect(screen.getByText("Hiển thị 20 / 25 — gõ để thu hẹp")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Tìm chương trình" }), "24");
+    await waitFor(() => expect(queries.at(-1)).toBe("24"));
+    await user.click(await within(listbox).findByRole("option", { name: /Mẫu 24/ }));
+    await waitFor(() => expect(picker).toHaveTextContent("Mẫu 24"));
   });
 
   it("marks draft versions as unbindable and refuses them", async () => {
@@ -579,6 +617,42 @@ describe("CourseDetailPage", () => {
     expect(within(row).getByText("0 HV")).toBeInTheDocument();
     await user.click(within(row).getByText("Toán 6A"));
     expect(await screen.findByText("class-detail-stub")).toBeInTheDocument();
+  });
+
+  it("pages the classes tab and drops the page when switching tabs", async () => {
+    const user = userEvent.setup();
+    const requests: URLSearchParams[] = [];
+    const classes = Array.from({ length: 25 }, (_, index) => ({
+      ...classToan6A,
+      id: `c6000000-0000-4000-8000-${String(index + 100).padStart(12, "0")}`,
+      name: `Lớp ${String(index + 1).padStart(2, "0")}`,
+    }));
+    server.use(
+      http.get(`${API_URL}/classes`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        requests.push(params);
+        const page = Number(params.get("page") ?? "1");
+        const perPage = Number(params.get("per_page") ?? "20");
+        const items = classes.slice((page - 1) * perPage, page * perPage);
+        return HttpResponse.json(ok(items, listMeta(classes.length, page, perPage)));
+      }),
+    );
+    const { router } = renderPage(`/courses/${courseToan6.id}?tab=classes`);
+
+    await screen.findByRole("row", { name: /Lớp 01/ });
+    expect(requests.at(-1)!.get("course_id")).toBe(courseToan6.id);
+    expect(requests.at(-1)!.get("page")).toBe("1");
+    expect(screen.getByText("Hiển thị 1–20 / 25")).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: /Lớp 21/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+    expect(await screen.findByRole("row", { name: /Lớp 25/ })).toBeInTheDocument();
+    expect(requests.at(-1)!.get("page")).toBe("2");
+    expect(router.state.location.search).toBe("?tab=classes&page=2");
+
+    await user.click(screen.getByRole("tab", { name: "Báo cáo" }));
+    expect(router.state.location.search).toBe("?tab=report");
   });
 
   it("explains the operations tabs that have no screen yet", async () => {

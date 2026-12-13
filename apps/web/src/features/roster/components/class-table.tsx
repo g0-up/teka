@@ -36,6 +36,8 @@ interface ClassTableProps {
   canEdit?: (klass: Class) => boolean;
   /** Shown in place of the rows when `classes` is empty. */
   emptyLabel?: string;
+  /** Rows before this page, so STT keeps counting across pages. */
+  rowOffset?: number;
 }
 
 /**
@@ -49,6 +51,7 @@ export function ClassTable({
   onEdit,
   canEdit,
   emptyLabel,
+  rowOffset = 0,
 }: ClassTableProps) {
   // Detail pages return here with the list's filters intact.
   const backState = useBackState();
@@ -93,7 +96,9 @@ export function ClassTable({
                   onClick={() => onOpen(klass)}
                   className="cursor-pointer align-middle transition-colors hover:bg-cream-100"
                 >
-                  <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                  <td className={cn(bodyCell, "font-extrabold text-ink-500")}>
+                    {rowOffset + index + 1}
+                  </td>
                   <td className={bodyCell}>
                     <Link
                       to={`/classes/${klass.id}`}

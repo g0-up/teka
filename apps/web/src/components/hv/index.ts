@@ -79,3 +79,7 @@ export { HvTableScroll } from "./hv-table-scroll";
 export type { HvTableScrollProps } from "./hv-table-scroll";
 export { hvTableClasses } from "./hv-table-classes";
 export type { HvTableDensity } from "./hv-table-classes";
+export { HvPagination } from "./hv-pagination";
+export type { HvPaginationProps } from "./hv-pagination";
+export { pageWindow } from "./page-window";
+export type { PageWindowItem } from "./page-window";

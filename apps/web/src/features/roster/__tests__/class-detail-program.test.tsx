@@ -10,7 +10,7 @@ import {
   templateToan6,
   versionToan6Published,
 } from "@/features/library/__tests__/library-handlers";
-import { API_URL, fail, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -104,12 +104,12 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
       ).toBeInTheDocument();
 
       await user.click(within(card).getByRole("button", { name: "Thiết lập chương trình" }));
-      const templatePicker = within(card).getByRole("combobox", { name: "Chương trình mẫu" });
-      await waitFor(() => expect(templatePicker).toBeEnabled());
-      await user.click(templatePicker);
+      await user.click(within(card).getByRole("combobox", { name: "Chương trình mẫu" }));
       const listbox = await screen.findByRole("listbox");
-      // Only templates with a published version are offered.
-      expect(within(listbox).queryByRole("option", { name: /Văn 9/ })).not.toBeInTheDocument();
+      // A template without a published version is listed but cannot be picked.
+      const unpublished = await within(listbox).findByRole("option", { name: /Văn 9/ });
+      expect(unpublished).toHaveTextContent("Chưa phát hành");
+      expect(unpublished).toHaveAttribute("aria-disabled", "true");
       await user.click(within(listbox).getByRole("option", { name: /Toán 6 cơ bản/ }));
 
       const versionPicker = within(card).getByRole("combobox", { name: "Phiên bản" });
@@ -123,6 +123,48 @@ describe("ClassDetailPage — program, lineage and the read-through tabs", () =>
         "href",
         `/library/templates/${templateToan6.id}`,
       );
+    });
+
+    it("searches templates on the server and keeps a pick from past the first page", async () => {
+      const user = userEvent.setup();
+      const templates = Array.from({ length: 25 }, (_, index) => {
+        const n = String(index + 1).padStart(2, "0");
+        return { ...templateToan6, id: `80000000-0000-4000-8000-0000000001${n}`, name: `Mẫu ${n}` };
+      });
+      const queries: (string | null)[] = [];
+      server.use(
+        http.get(`${API_URL}/library/templates`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          queries.push(params.get("q"));
+          const q = params.get("q") ?? "";
+          const perPage = Number(params.get("per_page") ?? 20);
+          const matches = templates.filter((t) => t.name.includes(q));
+          return HttpResponse.json(
+            ok(matches.slice(0, perPage), listMeta(matches.length, 1, perPage)),
+          );
+        }),
+      );
+      renderPage();
+      const card = await screen.findByRole("region", { name: "Chương trình học" });
+      await user.click(await within(card).findByRole("button", { name: "Thiết lập chương trình" }));
+      expect(queries).toHaveLength(0);
+
+      const picker = within(card).getByRole("combobox", { name: "Chương trình mẫu" });
+      await user.click(picker);
+      const listbox = await screen.findByRole("listbox");
+      await within(listbox).findByRole("option", { name: /Mẫu 01/ });
+      expect(within(listbox).queryByRole("option", { name: /Mẫu 23/ })).not.toBeInTheDocument();
+
+      await user.type(screen.getByRole("searchbox", { name: "Tìm chương trình" }), "23");
+      await waitFor(() => expect(queries.at(-1)).toBe("23"));
+      await user.click(await within(listbox).findByRole("option", { name: /Mẫu 23/ }));
+
+      // The search resets on close, so the pick sits off the cached first page.
+      await waitFor(() => expect(picker).toHaveTextContent("Mẫu 23"));
+      await user.click(picker);
+      await within(await screen.findByRole("listbox")).findByRole("option", { name: /Mẫu 01/ });
+      expect(screen.queryByRole("option", { name: /Mẫu 23/ })).not.toBeInTheDocument();
+      expect(picker).toHaveTextContent("Mẫu 23");
     });
 
     it("applies the course's default version from one button", async () => {

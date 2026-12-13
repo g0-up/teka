@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 
 import { useTemplatesList } from "../hooks/use-library";
-import { useSearch } from "../hooks/use-search";
+import { useSearch } from "@/lib/hooks/use-search";
 import { templateStatus, templateStatusLabel, versionStatusVariant } from "../lib/library-labels";
 import type { ProgramTemplate } from "../schemas/library-schemas";
 import { TemplateDialog } from "./template-dialog";

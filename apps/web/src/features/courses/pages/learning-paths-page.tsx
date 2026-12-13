@@ -9,6 +9,7 @@ import {
   HvCard,
   HvConfirmDialog,
   HvPageHeader,
+  HvPagination,
   HvStateBlock,
   hvTableClasses,
   HvTableScroll,
@@ -16,6 +17,7 @@ import {
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { apiErrorMessage } from "@/lib/api/errors";
+import { useClampPage, usePageParams, withFirstPage } from "@/lib/hooks/use-page-params";
 import { cn } from "@/lib/utils";
 
 import { PathDialog } from "../components/path-dialog";
@@ -53,9 +55,10 @@ function courseCount(path: LearningPath): number {
 }
 
 /**
- * `/paths` — the prototype's "Lộ trình học" table. Paths load once and the
- * status filter works client-side so every option can show its count; each
- * row expands into its stages, which are managed in place.
+ * `/paths` — the prototype's "Lộ trình học" table. The status filter goes to
+ * the API and the table pages through the paths, returning to page 1 on a
+ * filter change; each option shows its count. Each row expands into its
+ * stages, which are managed in place.
  */
 export function LearningPathsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -68,12 +71,35 @@ export function LearningPathsPage() {
   const [editing, setEditing] = useState<LearningPath | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
 
-  const list = usePathsList({ per_page: 100, sort: "name" }, isResolved);
-  const all = list.data?.items ?? [];
-  const rows = status === "all" ? all : all.filter((path) => path.status === status);
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+  const list = usePathsList(
+    {
+      status: status === "all" ? undefined : status,
+      page,
+      per_page: perPage,
+      sort: "name",
+    },
+    isResolved,
+  );
+  const rows = list.data?.items ?? [];
+  const meta = list.data?.meta;
+  // Each status option shows the size of its whole set, whatever the page.
+  const allCount = usePathsList({ per_page: 1 }, isResolved);
+  const draftCount = usePathsList({ status: "draft", per_page: 1 }, isResolved);
+  const activeCount = usePathsList({ status: "active", per_page: 1 }, isResolved);
+  const archivedCount = usePathsList({ status: "archived", per_page: 1 }, isResolved);
+  const counts = {
+    all: allCount.data?.meta.total,
+    draft: draftCount.data?.meta.total,
+    active: activeCount.data?.meta.total,
+    archived: archivedCount.data?.meta.total,
+  };
+  useClampPage(meta, setPage);
+  // Rows before this page, read off the page on screen so STT keeps counting.
+  const rowOffset = meta ? (meta.page - 1) * meta.per_page : 0;
 
   function selectStatus(next: StatusFilter) {
-    const params = new URLSearchParams(searchParams);
+    const params = withFirstPage(new URLSearchParams(searchParams));
     if (next === "all") {
       params.delete("status");
     } else {
@@ -105,7 +131,7 @@ export function LearningPathsPage() {
         options={filters}
         value={status}
         onValueChange={selectStatus}
-        rows={list.data ? all : undefined}
+        counts={counts}
       />
 
       {!isResolved || list.isPending ? (
@@ -151,7 +177,9 @@ export function LearningPathsPage() {
                         className="cursor-pointer transition-colors hover:bg-cream-100"
                         onClick={() => toggle(path.id)}
                       >
-                        <td className={cn(bodyCell, "font-extrabold text-ink-500")}>{index + 1}</td>
+                        <td className={cn(bodyCell, "font-extrabold text-ink-500")}>
+                          {rowOffset + index + 1}
+                        </td>
                         <td className={cn(bodyCell, "font-extrabold text-ink-900")}>{path.name}</td>
                         <td className={bodyCell}>
                           <HvBadge variant={pathStatusVariant[path.status]} size="sm">
@@ -209,6 +237,16 @@ export function LearningPathsPage() {
           </HvTableScroll>
         </HvCard>
       )}
+
+      {list.isSuccess && meta && rows.length > 0 ? (
+        <HvPagination
+          meta={meta}
+          label="lộ trình học"
+          onPageChange={setPage}
+          onPerPageChange={setPerPage}
+          className="px-0"
+        />
+      ) : null}
 
       {canEdit ? (
         <>

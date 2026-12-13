@@ -330,7 +330,7 @@ describe("TemplateLessonPage", () => {
       await user.click(screen.getByRole("button", { name: "Thêm nội dung" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chọn từ ngân hàng nội dung" }));
       const picker = await screen.findByRole("dialog", { name: "Chọn từ ngân hàng nội dung" });
-      await user.click(within(picker).getByRole("checkbox", { name: "Video phân số" }));
+      await user.click(await within(picker).findByRole("checkbox", { name: "Video phân số" }));
       await user.click(within(picker).getByRole("button", { name: "Thêm 1 nội dung" }));
       expect(await screen.findByText("Đã thêm nội dung vào buổi học")).toBeInTheDocument();
 

@@ -10,6 +10,7 @@ import {
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { ApiError } from "@/lib/api/errors";
+import { withFirstPage } from "@/lib/hooks/use-page-params";
 import { localTodayIso } from "@/lib/utils";
 
 import { ClassChatPanel } from "../components/class-chat-panel";
@@ -56,7 +57,8 @@ export function ClassDetailPage() {
   }
 
   function selectTab(next: string) {
-    const params = new URLSearchParams(searchParams);
+    // The page belongs to the tab it was set on.
+    const params = withFirstPage(new URLSearchParams(searchParams));
     if (next === "info") {
       params.delete("tab");
     } else {

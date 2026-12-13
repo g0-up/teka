@@ -2,16 +2,18 @@ import { useState } from "react";
 import { Navigate } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 
-import { HvPageHeader, HvStateBlock, hvToast } from "@/components/hv";
+import { HvPageHeader, HvPagination, HvStateBlock, hvToast } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { currentMonth, useClassesList } from "@/features/roster";
 import { listClassSessions, sessionsKeys } from "@/features/sessions";
+import { useClampPage, usePageParams } from "@/lib/hooks/use-page-params";
 
 import { getCurriculum, listPlans } from "../api/teaching-api";
 import { PlanReviewPanel } from "../components/plan-review-panel";
 import { ReviewQueueTable, type ReviewQueueRow } from "../components/review-queue-table";
 import { toLessonPlan } from "../hooks/use-class-teaching";
 import { teachingKeys } from "../hooks/teaching-keys";
+import { usePendingPlanCount } from "../hooks/use-review-queue";
 import { usePlanAction } from "../hooks/use-teaching-mutations";
 import { nextLessonIndex } from "../lib/classbook-stats";
 import { transitionLessonPlanStatus, type LessonPlanAction } from "../lib/teaching-store";
@@ -30,9 +32,16 @@ export function LessonPlansPage() {
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
 
   const month = currentMonth();
-  const classesQuery = useClassesList({ status: "active", per_page: 100 });
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+  // The class list pages on the server, and the three per-class queries below
+  // fan out only for the classes on the current page.
+  const classesQuery = useClassesList({ status: "active", page, per_page: perPage });
   const classesPage = classesQuery.data;
   const classes = classesPage?.items ?? [];
+  useClampPage(classesPage?.meta, setPage);
+  // Center-wide, like the sidebar dot: the server counts pending plans for any
+  // lesson, so the header cannot promise they are all for the next one.
+  const pendingCount = usePendingPlanCount();
 
   // Held-session counts drive which lesson is "buổi tới" per class — the
   // same axis the teacher's next-plan card uses, cached under the same keys.
@@ -83,7 +92,6 @@ export function LessonPlansPage() {
     return { row, nextIndex, plan, lessonTitle, lessonNumber };
   });
 
-  const pendingCount = queue.filter((entry) => entry.row.status === "pending").length;
   const selected =
     queue.find((entry) => entry.row.classId === selectedClassId) ??
     queue.find((entry) => entry.row.status === "pending") ??
@@ -153,7 +161,7 @@ export function LessonPlansPage() {
         title="Duyệt giáo án"
         description={
           pendingCount > 0
-            ? `Còn ${pendingCount} giáo án buổi tới chờ duyệt — duyệt xong giáo viên mới lên lớp.`
+            ? `Còn ${pendingCount} giáo án chờ duyệt — duyệt xong giáo viên mới lên lớp.`
             : "Không có giáo án nào chờ duyệt."
         }
       />
@@ -171,11 +179,22 @@ export function LessonPlansPage() {
         <HvStateBlock state="empty" title="Chưa có lớp nào đang hoạt động." />
       ) : (
         <div className="flex flex-wrap items-start gap-4">
-          <ReviewQueueTable
-            rows={queue.map((entry) => entry.row)}
-            selectedClassId={selected?.row.classId}
-            onSelect={setSelectedClassId}
-          />
+          <div className="flex flex-[1.4] flex-col">
+            <ReviewQueueTable
+              rows={queue.map((entry) => entry.row)}
+              selectedClassId={selected?.row.classId}
+              onSelect={setSelectedClassId}
+            />
+            {classesPage ? (
+              <HvPagination
+                meta={classesPage.meta}
+                label="lớp"
+                onPageChange={setPage}
+                onPerPageChange={setPerPage}
+                className="px-0"
+              />
+            ) : null}
+          </div>
           {selected ? (
             <PlanReviewPanel
               // Selection change must reset the comment draft.

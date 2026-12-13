@@ -4,7 +4,7 @@ import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, makeClass, ok } from "@/test/msw/handlers";
 import {
   classWithSchedule,
   resetRosterStore,
@@ -70,9 +70,7 @@ describe("LessonPlansPage queue", () => {
     renderPage();
 
     expect(
-      await screen.findByText(
-        "Còn 1 giáo án buổi tới chờ duyệt — duyệt xong giáo viên mới lên lớp.",
-      ),
+      await screen.findByText("Còn 1 giáo án chờ duyệt — duyệt xong giáo viên mới lên lớp."),
     ).toBeInTheDocument();
     const row = await screen.findByRole("button", { name: /Bài 3\/6 · Số thập phân/ });
     expect(within(row).getByText("Toán 6A")).toBeInTheDocument();
@@ -84,6 +82,97 @@ describe("LessonPlansPage queue", () => {
     expect(screen.getByText("Hiểu số thập phân")).toBeInTheDocument();
     expect(screen.getByText("Luyện tập 30'")).toBeInTheDocument();
     expect(screen.getByText("Phiếu 12")).toBeInTheDocument();
+  });
+});
+
+describe("LessonPlansPage paging", () => {
+  /** 25 active classes served a page at a time, as the API does. */
+  function serveManyClasses() {
+    const classes = Array.from({ length: 25 }, (_, index) =>
+      makeClass({ name: `Lớp ${String(index + 1).padStart(2, "0")}` }),
+    );
+    server.use(
+      http.get(`${API_URL}/classes`, ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") ?? "1");
+        const perPage = Number(url.searchParams.get("per_page") ?? "20");
+        const items = classes.slice((page - 1) * perPage, page * perPage);
+        return HttpResponse.json(ok(items, listMeta(classes.length, page, perPage)));
+      }),
+    );
+    return classes;
+  }
+
+  /** Class ids whose curriculum, plans or sessions the page fetched. */
+  function recordFanOut() {
+    const requested = {
+      curriculum: new Set<string>(),
+      plans: new Set<string>(),
+      sessions: new Set<string>(),
+    };
+    const listener = ({ request }: { request: Request }) => {
+      const match = /\/classes\/([^/]+)\/(curriculum|lesson-plans|sessions)$/.exec(
+        new URL(request.url).pathname,
+      );
+      if (!match) return;
+      const [, classId, kind] = match;
+      const bucket =
+        kind === "curriculum"
+          ? requested.curriculum
+          : kind === "lesson-plans"
+            ? requested.plans
+            : requested.sessions;
+      bucket.add(classId!);
+    };
+    server.events.on("request:start", listener);
+    return { requested, stop: () => server.events.removeListener("request:start", listener) };
+  }
+
+  it("fans out per-class queries only for the classes on the current page", async () => {
+    const classes = serveManyClasses();
+    const fanOut = recordFanOut();
+    const user = userEvent.setup();
+    try {
+      renderPage();
+
+      await screen.findByRole("button", { name: /Lớp 01/ });
+      const firstPage = new Set(classes.slice(0, 20).map((klass) => klass.id));
+      await waitFor(() => {
+        expect(fanOut.requested.curriculum).toEqual(firstPage);
+        expect(fanOut.requested.plans).toEqual(firstPage);
+        expect(fanOut.requested.sessions).toEqual(firstPage);
+      });
+      expect(screen.queryByRole("button", { name: /Lớp 21/ })).not.toBeInTheDocument();
+      expect(screen.getByText("Hiển thị 1–20 / 25")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+      expect(await screen.findByRole("button", { name: /Lớp 21/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Lớp 01/ })).not.toBeInTheDocument();
+      const allClasses = new Set(classes.map((klass) => klass.id));
+      await waitFor(() => {
+        expect(fanOut.requested.curriculum).toEqual(allClasses);
+        expect(fanOut.requested.plans).toEqual(allClasses);
+        expect(fanOut.requested.sessions).toEqual(allClasses);
+      });
+    } finally {
+      fanOut.stop();
+    }
+  });
+
+  it("counts pending plans center-wide in the header, not only the visible rows", async () => {
+    const classes = serveManyClasses();
+    // One pending plan on a class past page 1, one for a lesson that is not
+    // the next one: neither shows a "Chờ duyệt" pill on page 1.
+    seedPlan(classes[24]!.id, 0, { status: "pending", submitted_by_name: "Cô Lan" });
+    seedPlan(classes[0]!.id, 4, { status: "pending", submitted_by_name: "Cô Lan" });
+    renderPage();
+
+    expect(
+      await screen.findByText("Còn 2 giáo án chờ duyệt — duyệt xong giáo viên mới lên lớp."),
+    ).toBeInTheDocument();
+    const table = screen.getByRole("region", { name: "Bảng hàng chờ duyệt" });
+    expect(within(table).queryByText("Chờ duyệt")).not.toBeInTheDocument();
   });
 });
 
@@ -179,7 +268,7 @@ describe("LessonPlansPage review actions", () => {
     expect(reopened.status).toBe("pending");
     expect(reopened.owner_comment).toBeNull();
     expect(
-      screen.getByText("Còn 1 giáo án buổi tới chờ duyệt — duyệt xong giáo viên mới lên lớp."),
+      screen.getByText("Còn 1 giáo án chờ duyệt — duyệt xong giáo viên mới lên lớp."),
     ).toBeInTheDocument();
   });
 

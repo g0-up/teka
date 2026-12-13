@@ -67,6 +67,32 @@ describe("CollectionsPage", () => {
     expect(new URLSearchParams(router.state.location.search).get("class_id")).toBe(classMath.id);
   });
 
+  it("reaches a class past the picker's first 20 by typing its name", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 25 }, (_, index) => ({
+      ...classMath,
+      id: `94000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      name: `Lớp ${String(index + 1).padStart(2, "0")}`,
+    }));
+    const queries: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/classes`, ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q");
+        queries.push(q);
+        const matches = many.filter((klass) => !q || klass.name.includes(q));
+        return HttpResponse.json(ok(matches.slice(0, 20), listMeta(matches.length)));
+      }),
+    );
+    const { router } = renderCollectionsPage(`/collections/${fixturePeriod.id}?view=class`);
+
+    await user.click(await screen.findByRole("combobox", { name: "Lớp Chọn lớp" }));
+    expect(screen.getByText("Hiển thị 20 / 25 — gõ để thu hẹp")).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Tìm lớp" }), "Lớp 24");
+    await waitFor(() => expect(queries).toContain("Lớp 24"));
+    await user.click(await screen.findByRole("option", { name: "Lớp 24" }));
+    expect(new URLSearchParams(router.state.location.search).get("class_id")).toBe(many[23]!.id);
+  });
+
   it("reaches the unpaid filter in one interaction and reduces the row set", async () => {
     const user = userEvent.setup();
     renderCollectionsPage();

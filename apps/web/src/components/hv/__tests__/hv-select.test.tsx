@@ -125,6 +125,65 @@ describe("HvSelect popover (sm and up)", () => {
     expect(screen.getByText('Không có mục nào khớp "zzz"')).toBeInTheDocument();
   });
 
+  it("in server mode reports every keystroke and leaves the options unfiltered", async () => {
+    const user = userEvent.setup();
+    const onSearchChange = vi.fn();
+    const { trigger } = renderSelect({ onSearchChange, total: 2 });
+    await user.click(trigger);
+
+    const search = await screen.findByRole("searchbox", { name: "Tìm lớp" });
+    await user.type(search, "zz");
+    expect(onSearchChange).toHaveBeenLastCalledWith("zz");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(screen.queryByText(/gõ để thu hẹp/)).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+  });
+
+  it("in server mode shows the capped total, the loading row and the empty note", async () => {
+    const user = userEvent.setup();
+    const base: HvSelectProps = {
+      labelId: "class-label",
+      sheetTitle: "Chọn lớp",
+      searchNoun: "lớp",
+      options: classes,
+      value: "",
+      onValueChange: vi.fn(),
+      onSearchChange: vi.fn(),
+      total: 134,
+    };
+    const view = (props: Partial<HvSelectProps>) => (
+      <>
+        <span id="class-label">Lớp</span>
+        <HvSelect {...base} {...props} />
+      </>
+    );
+    const { rerender } = render(view({}));
+    await user.click(screen.getByRole("combobox", { name: /^Lớp/ }));
+    expect(await screen.findByText("Hiển thị 2 / 134 — gõ để thu hẹp")).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+
+    rerender(view({ options: [], total: 0, loading: true }));
+    expect(screen.getByText("Đang tìm…")).toBeInTheDocument();
+    expect(screen.queryByText(/Không có lớp/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/gõ để thu hẹp/)).not.toBeInTheDocument();
+
+    rerender(view({ options: [], total: 0, loading: false }));
+    expect(screen.getByText("Không có lớp nào")).toBeInTheDocument();
+  });
+
+  it("names the trigger from selectedOption when the value is not loaded", () => {
+    renderSelect({
+      options: [],
+      value: "far",
+      selectedOption: { value: "far", label: "Anh 12Z" },
+    });
+    expect(screen.getByRole("combobox", { name: /Anh 12Z/ })).toHaveAttribute("data-value", "far");
+  });
+
   it("never shows the filter when searchThreshold is Infinity", async () => {
     const user = userEvent.setup();
     const { trigger } = renderSelect({ options: manyClasses, searchThreshold: Infinity });

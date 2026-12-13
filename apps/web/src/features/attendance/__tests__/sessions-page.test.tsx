@@ -46,11 +46,18 @@ function sixClasses(): Class[] {
 
 /**
  * Serves the six classes, honoring the `q` (name) and `weekday` filters like
- * the API does, and records each request's query string.
+ * the API does, and records each request's query string. `extra` classes are
+ * readable by id but never listed (past the first page, or archived).
  */
-function useSixClasses() {
+function useSixClasses(extra: Class[] = []) {
   const seen: URLSearchParams[] = [];
   server.use(
+    http.get(`${API_URL}/classes/:classId`, ({ params }) => {
+      const klass = [...sixClasses(), ...extra].find((row) => row.id === params.classId);
+      return klass
+        ? HttpResponse.json(ok(klass))
+        : HttpResponse.json(fail("NOT_FOUND", "Không tìm thấy lớp"), { status: 404 });
+    }),
     http.get(`${API_URL}/classes`, ({ request }) => {
       const params = new URL(request.url).searchParams;
       seen.push(params);
@@ -210,8 +217,8 @@ describe("SessionsPage", () => {
       path: "/sessions",
     });
 
-    // Neither listed class is the selection, so the picker shows its placeholder.
-    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    // Neither listed class is the selection; the picker still names it.
+    await screen.findByRole("combobox", { name: "Lớp Văn 6A" });
     expect(await classOptionNames(user)).toEqual(["Toán 6A", "Toán 7B"]);
     expect(new Set(sessionClassIds)).toEqual(new Set(["90000000-0000-4000-8000-000000000011"]));
   });
@@ -258,6 +265,44 @@ describe("SessionsPage", () => {
       "data-value",
       "90000000-0000-4000-8000-000000000011",
     );
+  });
+
+  it("selects a ?class_id= class beyond the picker's first page", async () => {
+    const farClass = {
+      ...fixtureClass,
+      id: "90000000-0000-4000-8000-000000000099",
+      name: "Anh 12Z",
+    };
+    useSixClasses([farClass]);
+    signInAs(testPrimaryTeacher);
+    renderWithProviders(<SessionsPage />, {
+      route: `/sessions?class_id=${farClass.id}`,
+      path: "/sessions",
+    });
+
+    expect(await screen.findByRole("combobox", { name: "Lớp Anh 12Z" })).toHaveAttribute(
+      "data-value",
+      farClass.id,
+    );
+  });
+
+  it("ignores a ?class_id= naming an archived class", async () => {
+    const archived: Class = {
+      ...fixtureClass,
+      id: "90000000-0000-4000-8000-000000000098",
+      name: "Cũ 5A",
+      status: "archived",
+    };
+    useSixClasses([archived]);
+    signInAs(testPrimaryTeacher);
+    renderWithProviders(<SessionsPage />, {
+      route: `/sessions?class_id=${archived.id}`,
+      path: "/sessions",
+    });
+
+    expect(
+      await screen.findByRole("combobox", { name: `Lớp ${fixtureClass.name}` }),
+    ).toHaveAttribute("data-value", fixtureClass.id);
   });
 
   it("ignores a ?class_id= not in the active list and falls back to the first class", async () => {

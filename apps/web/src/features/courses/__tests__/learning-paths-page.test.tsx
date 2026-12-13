@@ -4,11 +4,13 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, ok } from "@/test/msw/handlers";
+import { API_URL, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
+import { pickOption } from "@/test/pick-option";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { LearningPathsPage } from "../pages/learning-paths-page";
+import type { LearningPath } from "../schemas/paths-schemas";
 import { courseToan6, resetCoursesStore } from "./courses-handlers";
 import { getPathsStore, pathsHandlers, pathToan, resetPathsStore } from "./paths-handlers";
 
@@ -318,5 +320,88 @@ describe("LearningPathsPage", () => {
   it("shows the empty row when no path matches the filter", async () => {
     renderPage("/paths?status=archived");
     expect(await screen.findByText("Không có lộ trình nào ở trạng thái này.")).toBeInTheDocument();
+  });
+  describe("paging", () => {
+    /** 45 active paths served page by page; table requests are kept apart from the per-status counts. */
+    function servePagedPaths() {
+      const tableRequests: URLSearchParams[] = [];
+      const catalog: LearningPath[] = Array.from({ length: 45 }, (_, index) => ({
+        ...pathToan,
+        id: `d0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        code: `LT-${index + 1}`,
+        name: `Lộ trình ${index + 1}`,
+        status: "active",
+      }));
+      server.use(
+        http.get(`${API_URL}/paths`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          const status = params.get("status");
+          const perPage = Number(params.get("per_page") ?? "20");
+          if (perPage !== 1) tableRequests.push(params);
+          const matching = catalog.filter((path) => !status || path.status === status);
+          const page = Number(params.get("page") ?? "1");
+          const items = matching.slice((page - 1) * perPage, page * perPage);
+          return HttpResponse.json(ok(items, listMeta(matching.length, page, perPage)));
+        }),
+      );
+      return tableRequests;
+    }
+
+    it("asks for one page, shows the pager, and counts each status on the server", async () => {
+      const seen = servePagedPaths();
+      renderPage();
+      await screen.findByText("Lộ trình 1");
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(seen.at(-1)!.get("per_page")).toBe("20");
+      expect(seen.at(-1)!.has("status")).toBe(false);
+      expect(screen.getByText("Hiển thị 1–20 / 45")).toBeInTheDocument();
+      expect(
+        screen.getByRole("navigation", { name: "Phân trang lộ trình học" }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("radio", { name: /^Tất cả/ })).toHaveTextContent("45"),
+      );
+      expect(screen.getByRole("radio", { name: /^Nháp/ })).toHaveTextContent("0");
+    });
+
+    it("moves to page 3, numbering rows across pages", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedPaths();
+      const { router } = renderPage();
+      await screen.findByText("Lộ trình 1");
+
+      await user.click(screen.getByRole("button", { name: "Trang 3" }));
+
+      expect(await screen.findByText("Lộ trình 41")).toBeInTheDocument();
+      expect(within(pathRow("Lộ trình 41")).getByText("41")).toBeInTheDocument();
+      expect(seen.at(-1)!.get("page")).toBe("3");
+      expect(router.state.location.search).toContain("page=3");
+    });
+
+    it("sends the status filter to the API and returns to page 1", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedPaths();
+      const { router } = renderPage("/paths?page=2");
+      await screen.findByText("Lộ trình 21");
+
+      await user.click(screen.getByRole("radio", { name: /^Nháp/ }));
+
+      await waitFor(() => expect(seen.at(-1)!.get("status")).toBe("draft"));
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(router.state.location.search).toBe("?status=draft");
+    });
+
+    it("asks for 50 rows from the size select", async () => {
+      const user = userEvent.setup();
+      const seen = servePagedPaths();
+      const { router } = renderPage("/paths?page=2");
+      await screen.findByText("Lộ trình 21");
+
+      await pickOption(user, screen, /Số dòng/, "50");
+
+      await waitFor(() => expect(seen.at(-1)!.get("per_page")).toBe("50"));
+      expect(seen.at(-1)!.get("page")).toBe("1");
+      expect(router.state.location.search).toBe("?per_page=50");
+    });
   });
 });

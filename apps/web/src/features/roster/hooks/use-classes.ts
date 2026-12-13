@@ -10,6 +10,7 @@ import {
   getClassAvailability,
   getClassStats,
   listClasses,
+  getCourseOption,
   listCourseOptions,
   reassignTeacher,
   updateClass,
@@ -40,14 +41,27 @@ export function useClass(id: string | undefined) {
   });
 }
 
-/** Per-phase counts for the class list's status chips. */
-/** The center's active courses for the class dialog; fetched only while the dialog is open. */
-export function useCourseOptions(enabled: boolean) {
+/**
+ * The first page of active courses matching `q` for the course pickers;
+ * fetched only while `enabled` (the picker is open). Keyed under
+ * `courseOptions()` so a course write invalidates every search.
+ */
+export function useCourseOptions(q: string, enabled: boolean) {
   return useQuery({
-    queryKey: classesKeys.courseOptions(),
-    queryFn: listCourseOptions,
+    queryKey: [...classesKeys.courseOptions(), "list", q] as const,
+    queryFn: () => listCourseOptions(q),
     enabled,
     staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One course as a picker row, for the price hint of a course the loaded page may not hold. */
+export function useCourseOption(id: string | undefined) {
+  return useQuery({
+    queryKey: [...classesKeys.courseOptions(), "detail", id ?? ""] as const,
+    queryFn: () => getCourseOption(id ?? ""),
+    enabled: Boolean(id),
   });
 }
 
@@ -61,6 +75,7 @@ export function useClassRooms(excludeClassId: string, enabled: boolean) {
   });
 }
 
+/** Per-phase counts for the class list's status chips. */
 export function useClassStats(params: ClassStatsParams = {}) {
   return useQuery({
     queryKey: classesKeys.stats(params),

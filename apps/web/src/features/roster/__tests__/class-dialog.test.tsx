@@ -4,11 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, fail } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
 import { ClassDialog } from "../components/class-dialog";
+import type { CourseOption } from "../schemas/roster-schemas";
 import {
   classWithSchedule,
   courseOptionToan,
@@ -26,7 +27,9 @@ function renderDialog() {
 
 async function pickCourse(user: ReturnType<typeof userEvent.setup>, label: RegExp) {
   await user.click(screen.getByRole("combobox", { name: "Khóa học" }));
-  await user.click(within(await screen.findByRole("listbox")).getByRole("option", { name: label }));
+  await user.click(
+    await within(await screen.findByRole("listbox")).findByRole("option", { name: label }),
+  );
 }
 
 async function fillRequiredFields(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -78,8 +81,9 @@ describe("ClassDialog", () => {
 
     await user.click(combobox);
     const listbox = await screen.findByRole("listbox");
+    const toan = await within(listbox).findByRole("option", { name: /Toán 6 nền tảng/ });
     expect(within(listbox).getByRole("option", { name: "Không gắn khóa học" })).toBeInTheDocument();
-    await user.click(within(listbox).getByRole("option", { name: /Toán 6 nền tảng/ }));
+    await user.click(toan);
 
     expect(screen.getByLabelText("Học phí / buổi")).toHaveValue("180.000");
   });
@@ -141,5 +145,51 @@ describe("ClassDialog", () => {
 
     await waitFor(() => expect(getRosterStore().classes).toHaveLength(2));
     expect(getRosterStore().classes[1]!.course).toBeNull();
+  });
+
+  it("searches courses on the server and picks one past the first page, keeping its label", async () => {
+    const user = userEvent.setup();
+    const catalog: CourseOption[] = Array.from({ length: 25 }, (_, index) => {
+      const n = String(index + 1).padStart(2, "0");
+      return {
+        id: `90000000-0000-4000-8000-0000000003${n}`,
+        code: `KH-${n}`,
+        name: `Khóa ${n}`,
+        default_unit_price: 100000 + index * 1000,
+      };
+    });
+    const queries: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/courses`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        queries.push(params.get("q"));
+        const q = params.get("q") ?? "";
+        const perPage = Number(params.get("per_page") ?? 20);
+        const matches = catalog.filter((course) => course.name.includes(q));
+        return HttpResponse.json(
+          ok(matches.slice(0, perPage), listMeta(matches.length, 1, perPage)),
+        );
+      }),
+    );
+    renderDialog();
+    const combobox = await screen.findByRole("combobox", { name: "Khóa học" });
+    expect(queries).toHaveLength(0);
+
+    await user.click(combobox);
+    const listbox = await screen.findByRole("listbox");
+    await within(listbox).findByRole("option", { name: /Khóa 01/ });
+    expect(within(listbox).queryByRole("option", { name: /Khóa 25/ })).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Tìm khóa học" }), "25");
+    await waitFor(() => expect(queries.at(-1)).toBe("25"));
+    const match = await within(listbox).findByRole("option", { name: /Khóa 25/ });
+    expect(
+      within(listbox).queryByRole("option", { name: "Không gắn khóa học" }),
+    ).not.toBeInTheDocument();
+    await user.click(match);
+
+    expect(screen.getByLabelText("Học phí / buổi")).toHaveValue("124.000");
+    // The search resets on close; the pick stays named although it is off the first page.
+    await waitFor(() => expect(combobox).toHaveTextContent("Khóa 25"));
   });
 });

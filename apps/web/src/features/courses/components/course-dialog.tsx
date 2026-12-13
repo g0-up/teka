@@ -2,11 +2,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 
-import { HvModal, HvSelect } from "@/components/hv";
+import { HvModal, HvSelect, type HvSelectOption } from "@/components/hv";
 import { FormDialogFooter } from "@/components/shared/form-dialog-footer";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useTemplatesList, useVersions, versionStatusLabel } from "@/features/library";
+import {
+  toTemplateOption,
+  useTemplateOptions,
+  useVersions,
+  versionStatusLabel,
+} from "@/features/library";
 import { useCenterContext } from "@/features/center";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
@@ -295,7 +300,8 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
   const stored = course?.default_template ?? null;
   const storedVersionId = course?.default_template_version_id ?? null;
 
-  const templates = useTemplatesList({ per_page: 100, sort: "name" }, open && canPick);
+  const templates = useTemplateOptions(open && canPick);
+  const [picked, setPicked] = useState<HvSelectOption>();
   const versions = useVersions(canPick && templateId ? templateId : undefined);
   const choices = (versions.data ?? [])
     .filter((version) => version.status === "published" || version.id === storedVersionId)
@@ -315,6 +321,8 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
     const id = next === NO_TEMPLATE ? "" : next;
     // Picking "— Chưa gắn —" over an orphaned binding still clears its version.
     if (id === templateId && (id !== "" || versionId === "")) return;
+    const template = templates.templates.find((row) => row.id === id);
+    if (template) setPicked(toTemplateOption(template));
     form.setValue("template_id", id, { shouldDirty: true });
     // Returning to the stored template restores its version rather than the newest one.
     const version = id === stored?.template_id ? (storedVersionId ?? "") : "";
@@ -357,17 +365,19 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
     );
   }
 
-  const templateOptions = (templates.data?.items ?? []).map((template) => ({
-    value: template.id,
-    label: template.name,
-    meta: template.code,
-  }));
-  // Past the first page of templates the stored one may be missing from the list.
-  if (stored && !templateOptions.some((option) => option.value === stored.template_id)) {
-    templateOptions.push({ value: stored.template_id, label: stored.name, meta: stored.code });
+  const templateOptions = templates.templates.map(toTemplateOption);
+  const leadOptions: HvSelectOption[] = [];
+  if (!templates.searching) {
+    leadOptions.push({ value: NO_TEMPLATE, label: "— Chưa gắn —" });
+    if (orphaned) leadOptions.push({ value: ORPHAN_TEMPLATE, label: "Chương trình đã bị xoá" });
   }
-  const leadOptions = [{ value: NO_TEMPLATE, label: "— Chưa gắn —" }];
-  if (orphaned) leadOptions.push({ value: ORPHAN_TEMPLATE, label: "Chương trình đã bị xoá" });
+  // The stored or picked template may sit outside the current results.
+  const selectedTemplate =
+    picked?.value === templateId
+      ? picked
+      : stored?.template_id === templateId
+        ? { value: stored.template_id, label: stored.name, meta: stored.code }
+        : undefined;
 
   const versionPlaceholder = !templateId
     ? "—"
@@ -389,6 +399,9 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
           options={[...leadOptions, ...templateOptions]}
           sheetTitle="Chương trình mẫu"
           searchNoun="chương trình"
+          {...templates.selectProps}
+          total={templates.total === undefined ? undefined : templates.total + leadOptions.length}
+          selectedOption={selectedTemplate}
         />
         {orphaned ? (
           <FieldDescription className="text-[length:var(--text-2xs)] font-bold text-coral-600">

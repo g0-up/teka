@@ -1,8 +1,9 @@
 import { Link } from "react-router";
 
-import { HvCard, HvNotice, HvStateBlock, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { HvCard, HvPagination, HvStateBlock, hvTableClasses, HvTableScroll } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { useBackState } from "@/lib/hooks/use-back-state";
+import { useClampPage, usePageParams } from "@/lib/hooks/use-page-params";
 import { cn, formatPhoneLocal } from "@/lib/utils";
 
 import { useEnrollmentsList } from "../hooks/use-enrollments";
@@ -14,26 +15,36 @@ const headCell = hvTableClasses.headCell({ sticky: true });
 const bodyCell = hvTableClasses.cell();
 
 /**
- * Active enrollments of the class. The contact columns come from the
- * students list, which only members holding `students.list` may read; the
- * roster itself still renders for everyone who can open the class.
+ * Active enrollments of the class, one page at a time. The contact columns
+ * come from the students list, asked for exactly the students on this page,
+ * which only members holding `students.list` may read; the roster itself
+ * still renders for everyone who can open the class.
  */
 export function ClassStudentsTab({ klass }: { klass: Class }) {
   // The student page links back here, to this class tab.
   const backState = useBackState();
   const { has, isOwner } = useCenterContext();
-  const enrollments = useEnrollmentsList({ class_id: klass.id, active: true, per_page: 100 });
+  const { page, perPage, setPage, setPerPage } = usePageParams();
+  const enrollments = useEnrollmentsList({
+    class_id: klass.id,
+    active: true,
+    page,
+    per_page: perPage,
+  });
+  const meta = enrollments.data?.meta;
+  useClampPage(meta, setPage);
+  const rows = enrollments.data?.items ?? [];
+  const total = meta?.total ?? rows.length;
   const canReadStudents = has("students.list");
+  // A page never holds more ids than the page size (100 at most, the API's cap).
+  const studentIds = [...new Set(rows.map((enrollment) => enrollment.student_id))];
   const students = useStudentsList(
-    { class_id: klass.id, per_page: 100 },
-    { enabled: canReadStudents },
+    { ids: studentIds, per_page: perPage },
+    { enabled: canReadStudents && studentIds.length > 0 },
   );
   const contactByStudent = new Map(
     (students.data?.items ?? []).map((student) => [student.id, student] as const),
   );
-  const rows = enrollments.data?.items ?? [];
-  const total = enrollments.data?.meta.total ?? rows.length;
-  const truncated = rows.length < total;
 
   return (
     <div className="flex flex-col gap-3">
@@ -52,15 +63,6 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
         ) : null}
       </div>
 
-      {truncated ? (
-        <HvNotice tone="warning">
-          Đang hiển thị {rows.length}/{total} học viên.{" "}
-          <Link to={`/students?class_id=${klass.id}`} className="font-bold underline">
-            Xem tất cả
-          </Link>
-        </HvNotice>
-      ) : null}
-
       {enrollments.isPending ? (
         <HvStateBlock state="loading" title="Đang tải học viên" />
       ) : enrollments.isError ? (
@@ -76,47 +78,58 @@ export function ClassStudentsTab({ klass }: { klass: Class }) {
           title="Lớp chưa có học viên. Bật “Cần tuyển sinh” để đưa lớp vào danh sách tuyển sinh."
         />
       ) : (
-        <HvCard variant="flat" padding="none">
-          <HvTableScroll aria-label="Bảng học sinh của lớp">
-            <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
-              <thead>
-                <tr>
-                  <th className={headCell}>Học viên</th>
-                  <th className={headCell}>Phụ huynh</th>
-                  <th className={headCell}>Điện thoại</th>
-                  <th className={headCell}>Ngày vào lớp</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((enrollment) => {
-                  const student = contactByStudent.get(enrollment.student_id);
-                  return (
-                    <tr key={enrollment.id}>
-                      <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
-                        <Link
-                          to={`/students/${enrollment.student_id}`}
-                          state={backState}
-                          className="hover:text-mint-600"
-                        >
-                          {enrollment.student_name}
-                        </Link>
-                      </td>
-                      <td className={cn(bodyCell, "text-ink-500")}>
-                        {student?.contact_name ?? "—"}
-                      </td>
-                      <td className={cn(bodyCell, "text-ink-500")}>
-                        {student?.contact_phone ? formatPhoneLocal(student.contact_phone) : "—"}
-                      </td>
-                      <td className={cn(bodyCell, "text-ink-500")}>
-                        {formatFullDate(enrollment.started_on)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </HvTableScroll>
-        </HvCard>
+        <>
+          <HvCard variant="flat" padding="none">
+            <HvTableScroll aria-label="Bảng học sinh của lớp">
+              <table className="w-full min-w-[640px] border-collapse text-left text-[length:var(--text-body-sm)]">
+                <thead>
+                  <tr>
+                    <th className={headCell}>Học viên</th>
+                    <th className={headCell}>Phụ huynh</th>
+                    <th className={headCell}>Điện thoại</th>
+                    <th className={headCell}>Ngày vào lớp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((enrollment) => {
+                    const student = contactByStudent.get(enrollment.student_id);
+                    return (
+                      <tr key={enrollment.id}>
+                        <td className={cn(bodyCell, "font-extrabold text-ink-900")}>
+                          <Link
+                            to={`/students/${enrollment.student_id}`}
+                            state={backState}
+                            className="hover:text-mint-600"
+                          >
+                            {enrollment.student_name}
+                          </Link>
+                        </td>
+                        <td className={cn(bodyCell, "text-ink-500")}>
+                          {student?.contact_name ?? "—"}
+                        </td>
+                        <td className={cn(bodyCell, "text-ink-500")}>
+                          {student?.contact_phone ? formatPhoneLocal(student.contact_phone) : "—"}
+                        </td>
+                        <td className={cn(bodyCell, "text-ink-500")}>
+                          {formatFullDate(enrollment.started_on)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </HvTableScroll>
+          </HvCard>
+          {meta ? (
+            <HvPagination
+              meta={meta}
+              label="học viên của lớp"
+              onPageChange={setPage}
+              onPerPageChange={setPerPage}
+              className="px-0"
+            />
+          ) : null}
+        </>
       )}
     </div>
   );

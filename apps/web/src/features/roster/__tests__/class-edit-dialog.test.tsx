@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { API_URL, fail, ok, secondaryTeacher } from "@/test/msw/handlers";
+import { API_URL, fail, listMeta, ok, secondaryTeacher } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -14,6 +14,7 @@ import {
   classSchedule,
   classWithSchedule,
   courseOptionToan,
+  courseOptionVan,
   getRosterStore,
   resetRosterStore,
   rosterHandlers,
@@ -62,7 +63,7 @@ async function pickOption(
   await waitFor(() => expect(trigger).toBeEnabled());
   await user.click(trigger);
   await user.click(
-    within(await screen.findByRole("listbox")).getByRole("option", { name: option }),
+    await within(await screen.findByRole("listbox")).findByRole("option", { name: option }),
   );
 }
 
@@ -288,6 +289,82 @@ describe("ClassDialog edit mode (class wizard)", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(savedClass()?.next_class_id).toBe(classParentToan5.id);
     expect(savedClass(classParentToan5.id)?.parent_class_id).toBe(classWithSchedule.id);
+  });
+
+  it("searches every class for a link, leaving out the class itself, past the first page", async () => {
+    const others = Array.from({ length: 25 }, (_, index) => {
+      const n = String(index + 1).padStart(2, "0");
+      return {
+        ...classParentToan5,
+        id: `70000000-0000-4000-8000-0000000004${n}`,
+        code: `LOP${n}`,
+        name: `Lớp ${n}`,
+        status: index % 2 === 0 ? ("active" as const) : ("archived" as const),
+      };
+    });
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${API_URL}/classes`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        requests.push(params);
+        const q = (params.get("q") ?? "").toLowerCase();
+        const perPage = Number(params.get("per_page") ?? 20);
+        const matches = [classWithSchedule, ...others].filter(
+          (klass) => q === "" || klass.name.toLowerCase().includes(q),
+        );
+        return HttpResponse.json(
+          ok(matches.slice(0, perPage), listMeta(matches.length, 1, perPage)),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderWizard();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tên lớp *")).toHaveValue(classWithSchedule.name),
+    );
+    expect(requests).toHaveLength(0);
+
+    const next = screen.getByRole("combobox", { name: "Lớp sau" });
+    await user.click(next);
+    const listbox = await screen.findByRole("listbox");
+    await within(listbox).findByRole("option", { name: /Lớp 01/ });
+    expect(within(listbox).getByRole("option", { name: /Lớp 02/ })).toBeInTheDocument();
+    expect(within(listbox).queryByRole("option", { name: /Toán 6A/ })).not.toBeInTheDocument();
+    expect(within(listbox).queryByRole("option", { name: /Lớp 24/ })).not.toBeInTheDocument();
+    expect(requests[0]?.get("status")).toBe("all");
+    expect(requests[0]?.get("per_page")).toBe("20");
+
+    await user.type(screen.getByRole("searchbox", { name: "Tìm lớp" }), "24");
+    await waitFor(() => expect(requests.at(-1)?.get("q")).toBe("24"));
+    await user.click(await within(listbox).findByRole("option", { name: /Lớp 24/ }));
+
+    await waitFor(() => expect(next).toHaveTextContent("Lớp 24"));
+  });
+
+  it("names a stored course and linked class that sit outside the first page", async () => {
+    getRosterStore().classes.push({ ...classParentToan5 });
+    getRosterStore().classes[0]!.course = {
+      id: courseOptionVan.id,
+      code: courseOptionVan.code,
+      name: courseOptionVan.name,
+    };
+    getRosterStore().classes[0]!.next_class_id = classParentToan5.id;
+    server.use(
+      http.get(`${API_URL}/classes`, () => HttpResponse.json(ok([], listMeta(0)))),
+      http.get(`${API_URL}/courses`, () => HttpResponse.json(ok([], listMeta(0)))),
+    );
+    renderWizard();
+
+    const course = await screen.findByRole("combobox", { name: "Khóa học" });
+    await waitFor(() => expect(course).toHaveTextContent("Văn 9 luyện thi"));
+    expect(
+      await screen.findByText(/^Giá khóa Văn 9 luyện thi: 200\.000\s₫\/buổi/),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Lớp sau" })).toHaveTextContent(
+        classParentToan5.name,
+      ),
+    );
   });
 
   it("finds a free room for the chosen timetable", async () => {

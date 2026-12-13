@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Popover as PopoverPrimitive } from "radix-ui";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, Search } from "lucide-react";
 
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,22 @@ export interface HvSelectProps {
   /** Width overrides for the trigger (`w-full`, `w-[180px]`, `min-w-[230px] max-sm:w-full`…). */
   className?: string;
   align?: "start" | "end";
+  /**
+   * Server-search mode. When set, the filter input is always shown, the
+   * client-side filter is off, and every keystroke is reported here (the
+   * caller debounces, e.g. with `useSearch`, and refetches `options`). The
+   * text resets to "" when the list closes. Without it the select filters its
+   * loaded options locally, as before.
+   */
+  onSearchChange?: (query: string) => void;
+  /** Server mode: the results are being fetched; shows an inline spinner row. */
+  loading?: boolean;
+  /** Server mode: total matches; above `options.length` a footer asks to type to narrow. */
+  total?: number;
+  /** Renders the trigger for a `value` that is not in the current `options`. */
+  selectedOption?: HvSelectOption;
+  /** Reports open and close, e.g. to fetch options only while open. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 const DEFAULT_SEARCH_THRESHOLD = 5;
@@ -83,18 +99,30 @@ function isPrintableKey(event: React.KeyboardEvent): boolean {
  * reports an inline note when nothing matches. While hidden the query is
  * ignored, so a stale query never filters invisibly.
  */
-function useOptionSearch(options: HvSelectOption[], threshold: number, noun: string) {
-  const [query, setQuery] = React.useState("");
-  const showSearch = options.length > threshold;
+function useOptionSearch(
+  options: HvSelectOption[],
+  threshold: number,
+  noun: string,
+  server: { onSearchChange?: (query: string) => void; loading?: boolean },
+) {
+  const [query, setLocalQuery] = React.useState("");
+  const { onSearchChange, loading } = server;
+  const serverMode = onSearchChange !== undefined;
+  const showSearch = serverMode || options.length > threshold;
+  const setQuery = (next: string) => {
+    setLocalQuery(next);
+    onSearchChange?.(next);
+  };
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!showSearch || !q) return options;
+    if (serverMode || !showSearch || !q) return options;
     return options.filter((option) => option.label.toLowerCase().includes(q));
-  }, [options, query, showSearch]);
-  const emptyNote =
-    showSearch && query.trim() !== "" && filtered.length === 0
-      ? `Không có ${noun} nào khớp "${query}"`
-      : null;
+  }, [options, query, showSearch, serverMode]);
+  let emptyNote: string | null = null;
+  if (filtered.length === 0 && !(serverMode && loading)) {
+    if (showSearch && query.trim() !== "") emptyNote = `Không có ${noun} nào khớp "${query}"`;
+    else if (serverMode) emptyNote = `Không có ${noun} nào`;
+  }
   return { query, setQuery, filtered, showSearch, emptyNote };
 }
 
@@ -107,6 +135,9 @@ interface OptionListProps {
   searchNoun: string;
   searchThreshold: number;
   onPick: (value: string) => void;
+  onSearchChange?: (query: string) => void;
+  loading?: boolean;
+  total?: number;
   ref: React.Ref<HTMLDivElement>;
 }
 
@@ -126,13 +157,22 @@ function OptionList({
   searchNoun,
   searchThreshold,
   onPick,
+  onSearchChange,
+  loading,
+  total,
   ref,
 }: OptionListProps) {
   const { query, setQuery, filtered, showSearch, emptyNote } = useOptionSearch(
     options,
     searchThreshold,
     searchNoun,
+    { onSearchChange, loading },
   );
+  const serverMode = onSearchChange !== undefined;
+  const moreNote =
+    serverMode && total !== undefined && total > options.length
+      ? `Hiển thị ${options.length} / ${total} — gõ để thu hẹp`
+      : null;
   const listRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const selectedVisible = filtered.some((option) => option.value === value && !option.disabled);
@@ -243,10 +283,27 @@ function OptionList({
           );
         })}
       </div>
+      {serverMode && loading ? (
+        <div className="flex items-center gap-2 px-3 py-2.5 text-[length:var(--text-xs)] font-bold text-ink-500">
+          <LoaderCircle
+            className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          Đang tìm…
+        </div>
+      ) : null}
       {emptyNote ? (
         <div className="px-3 py-2.5">
           <p className="text-[length:var(--text-xs)] font-bold text-ink-500">{emptyNote}</p>
         </div>
+      ) : null}
+      {serverMode ? (
+        <p
+          aria-live="polite"
+          className="px-3 pt-1 pb-1.5 text-[length:var(--text-2xs)] font-bold text-ink-500 empty:hidden"
+        >
+          {moreNote}
+        </p>
       ) : null}
     </div>
   );
@@ -277,15 +334,29 @@ export function HvSelect({
   disabled,
   className,
   align = "start",
+  onSearchChange,
+  loading,
+  total,
+  selectedOption,
+  onOpenChange,
 }: HvSelectProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpenState] = React.useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+    // The list remounts with an empty filter on the next open, so the
+    // caller's query must follow, or reopening would show a stale result.
+    if (!next) onSearchChange?.("");
+  };
   const isSmUp = useMediaQuery("(min-width: 640px)");
   const generatedId = React.useId();
   const listboxId = `${generatedId}-listbox`;
   const triggerTextId = `${generatedId}-text`;
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const selected = options.find((option) => option.value === value);
+  const selected =
+    options.find((option) => option.value === value) ??
+    (value !== "" && selectedOption?.value === value ? selectedOption : undefined);
 
   const focusInitial = (event: Event) => {
     event.preventDefault();
@@ -348,6 +419,9 @@ export function HvSelect({
       searchNoun={searchNoun}
       searchThreshold={searchThreshold}
       onPick={pick}
+      onSearchChange={onSearchChange}
+      loading={loading}
+      total={total}
     />
   );
 

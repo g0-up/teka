@@ -517,11 +517,11 @@ describe("StudentsPage class filters", () => {
     expect(await classOptionNames(user)).toEqual(["Toán 6A", "Văn 6A", "Văn 8C"]);
     await user.type(screen.getByRole("searchbox", { name: "Tìm lớp học" }), "văn");
 
-    // The selected class drops out of the narrowed list, so the picker shows
-    // its placeholder while the URL keeps the selection.
-    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    // The selected class drops out of the narrowed list but stays selected,
+    // so the picker keeps its name while offering only the matches.
+    await waitFor(() => expect(seen.at(-1)!.get("q")).toBe("văn"));
     expect(await classOptionNames(user)).toEqual(["Văn 6A", "Văn 8C"]);
-    expect(seen.at(-1)!.get("q")).toBe("văn");
+    expect(classPicker()).toHaveAccessibleName("Lớp Toán 6A");
     expect(urlParams(router).get("class_q")).toBe("văn");
     expect(urlParams(router).get("tab")).toBe("by-class");
     expect(urlParams(router).get("class_id")).toBe(classWithSchedule.id);
@@ -541,9 +541,9 @@ describe("StudentsPage class filters", () => {
       within(await screen.findByRole("listbox")).getByRole("option", { name: "Sáng" }),
     );
 
-    await screen.findByRole("combobox", { name: "Lớp Chọn lớp" });
+    await waitFor(() => expect(seen.at(-1)!.get("shift")).toBe("morning"));
     expect(await classOptionNames(user)).toEqual(["Văn 6A"]);
-    expect(seen.at(-1)!.get("shift")).toBe("morning");
+    expect(classPicker()).toHaveAccessibleName("Lớp Toán 6A");
     expect(urlParams(router).get("shift")).toBe("morning");
   });
 
@@ -585,6 +585,84 @@ function asMember(permissions: string[]) {
     ),
   );
 }
+
+/**
+ * Adds `count` active classes after the fixture class and serves the class
+ * list one page at a time, so only the first page is ever listed. The detail
+ * read (`GET /classes/:id`) stays the shared roster handler over the store.
+ */
+function seedManyActiveClasses(count: number) {
+  const store = getRosterStore();
+  for (let index = 0; index < count; index += 1) {
+    store.classes.push({
+      ...classWithSchedule,
+      id: `70000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
+      name: `Lớp phụ ${String(index + 1).padStart(2, "0")}`,
+      code: `PHU${index + 1}`,
+      schedules: [],
+    });
+  }
+  server.use(
+    http.get(`${API_URL}/classes`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const page = Number(params.get("page") ?? "1");
+      const perPage = Number(params.get("per_page") ?? "20");
+      const q = params.get("q")?.toLowerCase() ?? "";
+      const active = store.classes.filter(
+        (klass) => klass.status === "active" && (!q || klass.name.toLowerCase().includes(q)),
+      );
+      const items = active.slice((page - 1) * perPage, page * perPage);
+      return HttpResponse.json(ok(items, listMeta(active.length, page, perPage)));
+    }),
+  );
+  return store.classes;
+}
+
+describe("StudentsPage class deep links", () => {
+  it("selects a ?class_id= class beyond the first page of active classes", async () => {
+    const classes = seedManyActiveClasses(24);
+    const farClass = classes.at(-1)!;
+    const studentRequests = captureRequests("/students");
+    renderStudentsPage(`/students?tab=by-class&class_id=${farClass.id}`);
+
+    expect(await screen.findByRole("combobox", { name: `Lớp ${farClass.name}` })).toHaveAttribute(
+      "data-value",
+      farClass.id,
+    );
+    await waitFor(() => expect(studentRequests.at(-1)?.get("class_id")).toBe(farClass.id));
+    // The roster never asked for the default class while the link was validated.
+    expect(studentRequests.every((params) => params.get("class_id") === farClass.id)).toBe(true);
+  });
+
+  it("falls back to the first active class when ?class_id= names an archived class", async () => {
+    const archived = {
+      ...classWithSchedule,
+      id: "70000000-0000-4000-8000-000000000098",
+      name: "Cũ 5A",
+      code: "CU5A",
+      status: "archived" as const,
+    };
+    getRosterStore().classes.push(archived);
+    const studentRequests = captureRequests("/students");
+    renderStudentsPage(`/students?tab=by-class&class_id=${archived.id}`);
+
+    expect(
+      await screen.findByRole("combobox", { name: `Lớp ${classWithSchedule.name}` }),
+    ).toHaveAttribute("data-value", classWithSchedule.id);
+    await waitFor(() => expect(studentRequests.at(-1)?.get("class_id")).toBe(classWithSchedule.id));
+    expect(studentRequests.some((params) => params.get("class_id") === archived.id)).toBe(false);
+  });
+
+  it("falls back to the first active class when ?class_id= names an unreadable class", async () => {
+    const studentRequests = captureRequests("/students");
+    renderStudentsPage("/students?tab=by-class&class_id=ffffffff-0000-4000-8000-000000000000");
+
+    expect(
+      await screen.findByRole("combobox", { name: `Lớp ${classWithSchedule.name}` }),
+    ).toHaveAttribute("data-value", classWithSchedule.id);
+    await waitFor(() => expect(studentRequests.at(-1)?.get("class_id")).toBe(classWithSchedule.id));
+  });
+});
 
 describe("StudentsPage permissions", () => {
   it("gives the owner every write action and the contacts tab", async () => {
@@ -700,27 +778,196 @@ describe("StudentsPage permissions", () => {
   });
 });
 
-describe("StudentsPage load more", () => {
-  it("loads the next page on demand and hides the button once every row is in", async () => {
-    const store = getRosterStore();
-    for (let index = store.students.length; index < 60; index++) {
-      store.students.push({
-        ...studentOnlyChild,
-        id: `50000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-        full_name: `Học sinh ${index}`,
+/** Pushes students "Học sinh 03" … up to `total` rows in all; `enrollIn` also enrolls them there. */
+function seedStudents(total: number, enrollIn?: string) {
+  const store = getRosterStore();
+  for (let index = store.students.length; index < total; index++) {
+    const id = `50000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`;
+    const fullName = `Học sinh ${String(index).padStart(2, "0")}`;
+    store.students.push({ ...studentOnlyChild, id, full_name: fullName });
+    if (enrollIn) {
+      store.enrollments.push({
+        ...enrollmentActive,
+        id: `80000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
+        student_id: id,
+        student_name: fullName,
+        class_id: enrollIn,
       });
     }
-    renderStudentsPage();
+  }
+}
 
-    const table = await screen.findByRole("table");
-    // Plain DOM count: role queries over a hundred-row table are slow.
-    const bodyRows = () => table.querySelectorAll("tbody tr").length;
-    expect(await screen.findByText("Đang hiện 50 / 60")).toBeInTheDocument();
-    expect(bodyRows()).toBe(50);
-    expect(within(pageTabs()).getByRole("tab", { name: "Tất cả (60)" })).toBeInTheDocument();
+/** Query strings of every `GET <path>` request made from now on. */
+function captureRequests(path: string) {
+  const seen: URLSearchParams[] = [];
+  server.events.on("request:start", ({ request }) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith(path)) {
+      seen.push(url.searchParams);
+    }
+  });
+  return seen;
+}
 
-    await userEvent.click(screen.getByRole("button", { name: "Xem thêm" }));
-    await waitFor(() => expect(bodyRows()).toBe(60));
-    expect(screen.queryByRole("button", { name: "Xem thêm" })).not.toBeInTheDocument();
+/** Plain DOM count: role queries over a long table are slow. */
+function bodyRowCount() {
+  return screen.getByRole("table").querySelectorAll("tbody tr").length;
+}
+
+/**
+ * Enrollments narrowed by `student_ids` like the API; the shared handler
+ * ignores that filter.
+ */
+function serveEnrollmentsByStudentIds() {
+  server.use(
+    http.get(`${API_URL}/enrollments`, ({ request }) => {
+      const url = new URL(request.url);
+      const classId = url.searchParams.get("class_id");
+      const ids = url.searchParams.get("student_ids")?.split(",");
+      const items = getRosterStore().enrollments.filter(
+        (enrollment) =>
+          (!classId || enrollment.class_id === classId) &&
+          !enrollment.ended_on &&
+          (!ids || ids.includes(enrollment.student_id)),
+      );
+      return HttpResponse.json(ok(items, listMeta(items.length)));
+    }),
+  );
+}
+
+describe("StudentsPage paging", () => {
+  it("pages the all tab 20 rows at a time and keeps the tab count on the total", async () => {
+    seedStudents(25);
+    const user = userEvent.setup();
+    const seen = captureRequests("/students");
+    const { router } = renderStudentsPage();
+
+    expect(await screen.findByText("Hiển thị 1–20 / 25")).toBeInTheDocument();
+    expect(bodyRowCount()).toBe(20);
+    expect(within(pageTabs()).getByRole("tab", { name: "Tất cả (25)" })).toBeInTheDocument();
+    expect(seen.at(-1)!.get("per_page")).toBe("20");
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+    expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
+    expect(bodyRowCount()).toBe(5);
+    expect(seen.at(-1)!.get("page")).toBe("2");
+    expect(urlParams(router).get("page")).toBe("2");
+    expect(within(pageTabs()).getByRole("tab", { name: "Tất cả (25)" })).toBeInTheDocument();
+  });
+
+  it("pages the unenrolled tab from the URL", async () => {
+    seedStudents(25);
+    const seen = captureRequests("/students");
+    renderStudentsPage("/students?tab=unenrolled&page=2");
+
+    // Two seeded students are unenrolled plus the 22 added ones.
+    expect(await screen.findByText("Hiển thị 21–24 / 24")).toBeInTheDocument();
+    expect(seen.at(-1)!.get("unenrolled")).toBe("true");
+    expect(seen.at(-1)!.get("page")).toBe("2");
+  });
+
+  it("drops the page on a tab switch", async () => {
+    seedStudents(25);
+    const user = userEvent.setup();
+    const seen = captureRequests("/students");
+    const { router } = renderStudentsPage("/students?page=2");
+
+    expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
+    await user.click(within(pageTabs()).getByRole("tab", { name: "Chưa vào lớp" }));
+
+    expect(await screen.findByText("Hiển thị 1–20 / 24")).toBeInTheDocument();
+    expect(urlParams(router).get("page")).toBeNull();
+    expect(urlParams(router).get("tab")).toBe("unenrolled");
+    expect(seen.at(-1)!.get("page")).toBe("1");
+  });
+
+  it("drops the page when the student search changes", async () => {
+    seedStudents(25);
+    const user = userEvent.setup();
+    const { router } = renderStudentsPage("/students?page=2");
+
+    expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Tìm theo tên học sinh" }), "học sinh");
+
+    await waitFor(() => expect(urlParams(router).get("q")).toBe("học sinh"));
+    expect(urlParams(router).get("page")).toBeNull();
+    expect(await screen.findByText("Hiển thị 1–20 / 22")).toBeInTheDocument();
+  });
+
+  it("returns to the last page when the URL runs past the end", async () => {
+    seedStudents(25);
+    const { router } = renderStudentsPage("/students?page=9");
+
+    expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
+    expect(urlParams(router).get("page")).toBe("2");
+  });
+
+  it("joins the by-class page to the enrollments of exactly its visible students", async () => {
+    seedStudents(25, classWithSchedule.id);
+    serveEnrollmentsByStudentIds();
+    const user = userEvent.setup();
+    const students = captureRequests("/students");
+    const enrollments = captureRequests("/enrollments");
+    renderStudentsPage(`/students?tab=by-class&class_id=${classWithSchedule.id}`);
+
+    // The older sibling and the 22 added students are enrolled in Toán 6A.
+    expect(await screen.findByText("Hiển thị 1–20 / 23")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+    expect(await screen.findByText("Hiển thị 21–23 / 23")).toBeInTheDocument();
+
+    expect(students.at(-1)!.get("class_id")).toBe(classWithSchedule.id);
+    expect(students.at(-1)!.get("page")).toBe("2");
+    const table = screen.getByRole("table");
+    const visibleIds = Array.from(table.querySelectorAll("tbody tr a[href^='/students/']")).map(
+      (link) => link.getAttribute("href")!.replace("/students/", ""),
+    );
+    expect(visibleIds).toHaveLength(3);
+    await waitFor(() =>
+      expect(enrollments.at(-1)!.get("student_ids")?.split(",")).toEqual(visibleIds),
+    );
+    expect(enrollments.at(-1)!.get("class_id")).toBe(classWithSchedule.id);
+    // The join lands: each visible row shows its enrollment start.
+    const lastRow = table.querySelectorAll("tbody tr")[2] as HTMLElement;
+    expect(await within(lastRow).findByText("05/01")).toBeInTheDocument();
+  });
+
+  it("drops the page when a class filter changes", async () => {
+    seedMoreClasses();
+    seedStudents(25, classWithSchedule.id);
+    const user = userEvent.setup();
+    const { router } = renderStudentsPage(
+      `/students?tab=by-class&class_id=${classWithSchedule.id}&page=2`,
+    );
+
+    expect(await screen.findByText("Hiển thị 21–23 / 23")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: /Ca học/ }));
+    await user.click(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: "Sáng" }),
+    );
+
+    await waitFor(() => expect(urlParams(router).get("shift")).toBe("morning"));
+    await waitFor(() => expect(urlParams(router).get("page")).toBeNull());
+    // The filter narrows only the picker; the selected class's roster stays.
+    expect(urlParams(router).get("class_id")).toBe(classWithSchedule.id);
+    expect(await screen.findByText("Hiển thị 1–20 / 23")).toBeInTheDocument();
+  });
+
+  it("drops the page when another class is picked", async () => {
+    seedMoreClasses();
+    seedStudents(25, classWithSchedule.id);
+    const user = userEvent.setup();
+    const { router } = renderStudentsPage(
+      `/students?tab=by-class&class_id=${classWithSchedule.id}&page=2`,
+    );
+
+    expect(await screen.findByText("Hiển thị 21–23 / 23")).toBeInTheDocument();
+    await user.click(await screen.findByRole("combobox", { name: /^Lớp/ }));
+    await user.click(await screen.findByRole("option", { name: /Văn 6A/ }));
+
+    await waitFor(() =>
+      expect(urlParams(router).get("class_id")).toBe("70000000-0000-4000-8000-000000000010"),
+    );
+    expect(urlParams(router).get("page")).toBeNull();
   });
 });

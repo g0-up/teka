@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 
 import { HvBadge, HvConfirmDialog, hvTableClasses, hvToast } from "@/components/hv";
 import { apiErrorMessage } from "@/lib/api/errors";
@@ -31,9 +30,8 @@ const copy = {
  * (`/library/exercises?q={code}`) lands with the search already filled.
  */
 export function ExercisesBank({ canEdit }: { canEdit: boolean }) {
-  const [searchParams] = useSearchParams();
-  const filters = useBankFilters(searchParams.get("q") ?? "");
-  const list = useExercisesList({ ...filters.params, per_page: 100, sort: "title" });
+  const filters = useBankFilters();
+  const list = useExercisesList({ ...filters.params, sort: "title" });
   const remove = useDeleteExercise();
   const setStatus = useSetExerciseStatus();
   const [creating, setCreating] = useState(false);

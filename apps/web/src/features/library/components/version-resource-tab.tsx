@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 import { useVersionDetail } from "../hooks/use-library";
-import { useSearch } from "../hooks/use-search";
+import { useSearch } from "@/lib/hooks/use-search";
 import type { TemplateLessonDetail, TemplateVersion } from "../schemas/library-schemas";
 
 const headCell = hvTableClasses.headCell({ sticky: true });

@@ -20,7 +20,14 @@ function isoDateInDays(days: number): string {
 }
 
 /** Ids the setup and the journey captured, so cleanup does not have to search for them. */
-const created: { classId?: string; newClassId?: string } = {};
+const created: { classId?: string; newClassId?: string; pageFillerIds: string[] } = {
+  pageFillerIds: [],
+};
+
+// One more than the default page size, all sharing a prefix the search can
+// isolate, so the paging step does not depend on how many classes the seed holds.
+const PAGE_FILLER_PREFIX = `Lớp trang e2e ${RUN_SUFFIX}`;
+const PAGE_FILLER_COUNT = 21;
 
 async function postJson<T>(
   request: APIRequestContext,
@@ -60,6 +67,7 @@ test.afterEach(async ({ request }) => {
   for (const [label, id] of [
     ["class", created.classId],
     ["new class", created.newClassId],
+    ...created.pageFillerIds.map((fillerId) => ["paging filler", fillerId] as const),
   ] as const) {
     if (!id) continue;
     const response = await request.delete(`/api/v1/classes/${id}`, { headers });
@@ -67,6 +75,7 @@ test.afterEach(async ({ request }) => {
       failures.push(`${label} ${id}: ${response.status()}`);
     }
   }
+  created.pageFillerIds = [];
   expect(failures, "cleanup left rows behind").toEqual([]);
 });
 
@@ -142,4 +151,46 @@ test("owner filters the class list, opens a class and creates one from Danh mụ
   await expect(editDialog).toBeHidden();
   await expect(page.getByRole("row").filter({ hasText: EDITED_CLASS_NAME })).toBeVisible();
   await expect(page).toHaveURL(/\/classes$/);
+});
+
+test("owner pages through the class list and a filter returns to page 1", async ({
+  page,
+  request,
+}) => {
+  const token = await apiLoginAsOwner(request);
+  const headers = { Authorization: `Bearer ${token}` };
+  for (let index = 1; index <= PAGE_FILLER_COUNT; index += 1) {
+    const filler = await postJson<{ id: string }>(request, headers, "/api/v1/classes", {
+      name: `${PAGE_FILLER_PREFIX} ${String(index).padStart(2, "0")}`,
+      start_date: isoDateInDays(30),
+      default_unit_price: 100000,
+      schedules: [{ weekday: 3, start_time: "08:00", duration_min: 90 }],
+    });
+    created.pageFillerIds.push(filler.id);
+  }
+
+  await loginAsOwner(page);
+  await page.goto("/classes");
+  await page.getByRole("searchbox", { name: "Tìm lớp học" }).fill(PAGE_FILLER_PREFIX);
+  const fillerRows = page.getByRole("row").filter({ hasText: PAGE_FILLER_PREFIX });
+  await expect(page.getByText(`Hiển thị 1–20 / ${PAGE_FILLER_COUNT}`)).toBeVisible();
+  await expect(fillerRows).toHaveCount(20);
+
+  const pager = page.getByRole("navigation", { name: "Phân trang lớp học" });
+  await pager.getByRole("button", { name: "Trang 2" }).click();
+  await expect(page).toHaveURL(/[?&]page=2(&|$)/);
+  await expect(page.getByText(`Hiển thị 21–21 / ${PAGE_FILLER_COUNT}`)).toBeVisible();
+  await expect(fillerRows).toHaveCount(1);
+  await expect(fillerRows.first()).toContainText(`${PAGE_FILLER_PREFIX} 21`);
+
+  // Below the sm breakpoint the numbered buttons collapse into "Trang x/y";
+  // the pager itself stays under the table.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(pager.getByText("Trang 2/2")).toBeVisible();
+  await expect(pager.getByRole("button", { name: "Trước" })).not.toHaveAttribute("aria-disabled");
+
+  // A filter change lands back on page 1.
+  await pickOption(page, "Ca học", "Sáng");
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(pager.getByText("Trang 1/2")).toBeVisible();
 });

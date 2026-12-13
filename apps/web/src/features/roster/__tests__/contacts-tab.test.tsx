@@ -12,6 +12,7 @@ import { StudentsPage } from "../pages/students-page";
 import {
   contactSingleChild,
   contactTwoChildren,
+  getRosterStore,
   resetRosterStore,
   rosterHandlers,
 } from "./roster-handlers";
@@ -50,6 +51,41 @@ function renderContactsTab(route = "/students?tab=contacts") {
   return renderWithProviders(<StudentsPage />, { route, path: "/students" });
 }
 
+/** Pushes contacts "Phụ huynh 02" … up to `total` contacts in all. */
+function seedContacts(total: number) {
+  const store = getRosterStore();
+  for (let index = store.contacts.length; index < total; index++) {
+    store.contacts.push({
+      ...contactSingleChild,
+      id: `40000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
+      full_name: `Phụ huynh ${String(index).padStart(2, "0")}`,
+      phone: `+8490000${String(index).padStart(4, "0")}`,
+    });
+  }
+}
+
+/** Query strings of every `GET /contacts` list request made from now on. */
+function captureContactListRequests() {
+  const seen: URLSearchParams[] = [];
+  server.events.on("request:start", ({ request }) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/contacts")) {
+      seen.push(url.searchParams);
+    }
+  });
+  return seen;
+}
+
+function urlParams(router: { state: { location: { search: string } } }) {
+  return new URLSearchParams(router.state.location.search);
+}
+
+function contactItemCount() {
+  return within(screen.getByRole("list", { name: "Danh sách người liên hệ" })).getAllByRole(
+    "listitem",
+  ).length;
+}
+
 async function contactRow(name: string) {
   const list = await screen.findByRole("list", { name: "Danh sách người liên hệ" });
   return (await within(list).findByText(name)).closest("li")!;
@@ -62,6 +98,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useAuthStore.getState().clearSession();
+  server.events.removeAllListeners("request:start");
 });
 
 describe("StudentsPage contacts tab", () => {
@@ -132,6 +169,45 @@ describe("StudentsPage contacts tab", () => {
       expect(within(list).queryByText(contactSingleChild.full_name)).not.toBeInTheDocument(),
     );
     expect(within(list).getByText(contactTwoChildren.full_name)).toBeInTheDocument();
+  });
+});
+
+describe("StudentsPage contacts tab paging", () => {
+  it("pages the contacts 20 at a time without touching the debt month", async () => {
+    seedContacts(25);
+    const user = userEvent.setup();
+    const seen = captureContactListRequests();
+    const { router } = renderContactsTab("/students?tab=contacts&month=2026-01");
+
+    expect(await screen.findByText("Hiển thị 1–20 / 25")).toBeInTheDocument();
+    expect(contactItemCount()).toBe(20);
+    expect(seen.at(-1)!.get("per_page")).toBe("20");
+
+    await user.click(screen.getByRole("button", { name: "Trang 2" }));
+
+    expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
+    expect(contactItemCount()).toBe(5);
+    expect(seen.at(-1)!.get("page")).toBe("2");
+    expect(urlParams(router).get("page")).toBe("2");
+    expect(urlParams(router).get("month")).toBe("2026-01");
+  });
+
+  it("returns to page 1 when the search changes", async () => {
+    seedContacts(25);
+    const user = userEvent.setup();
+    const seen = captureContactListRequests();
+    const { router } = renderContactsTab("/students?tab=contacts&page=2");
+
+    expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
+    await user.type(
+      screen.getByRole("searchbox", { name: "Tìm theo tên hoặc số điện thoại" }),
+      "phụ huynh",
+    );
+
+    expect(await screen.findByText("Hiển thị 1–20 / 23")).toBeInTheDocument();
+    expect(urlParams(router).get("page")).toBeNull();
+    expect(seen.at(-1)!.get("query")).toBe("phụ huynh");
+    expect(seen.at(-1)!.get("page")).toBe("1");
   });
 });
 

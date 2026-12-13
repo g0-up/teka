@@ -48,16 +48,31 @@ export async function listClasses(params: ListClassesParams = {}): Promise<Pagin
   return parseList(classSchema, res.data);
 }
 
+/** Rows per course-picker page; the picker asks the server to narrow by `q` past it. */
+export const COURSE_OPTIONS_PER_PAGE = 20;
+
 /**
- * `GET /courses?status=active` reduced to picker rows. Roster keeps its own
- * lookup so the class dialog can offer a course without importing the
- * courses feature; the full catalog lives there.
+ * `GET /courses?status=active` reduced to picker rows: the first page of
+ * matches for `q` (name or code), by name. Roster keeps its own lookup so the
+ * class dialog can offer a course without importing the courses feature; the
+ * full catalog lives there.
  */
-export async function listCourseOptions(): Promise<CourseOption[]> {
+export async function listCourseOptions(q = ""): Promise<Paginated<CourseOption>> {
   const res = await apiClient.get<unknown>("/courses", {
-    params: { status: "active", per_page: 100, sort: "name" },
+    params: {
+      status: "active",
+      q: q || undefined,
+      per_page: COURSE_OPTIONS_PER_PAGE,
+      sort: "name",
+    },
   });
-  return parseList(courseOptionSchema, res.data).items;
+  return parseList(courseOptionSchema, res.data);
+}
+
+/** `GET /courses/:id` as a picker row, for the price of a course outside the loaded page. */
+export async function getCourseOption(id: string): Promise<CourseOption> {
+  const res = await apiClient.get<unknown>(`/courses/${id}`);
+  return parseData(courseOptionSchema, res.data);
 }
 
 export interface ClassStatsParams {
