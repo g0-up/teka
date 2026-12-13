@@ -61,7 +61,8 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
   const save = useSetLessonMaterials(lesson.id, lesson.version_id, templateId);
   const [sorting, setSorting] = useState(false);
   const [order, setOrder] = useState<LessonMaterial[]>(lesson.materials);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Rows start expanded; the set holds the ones the user collapsed.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [creatingKind, setCreatingKind] = useState<MaterialKind | null>(null);
   const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -97,7 +98,7 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
   }
 
   function toggleExpand(id: string) {
-    setExpanded((current) => {
+    setCollapsed((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -220,7 +221,7 @@ export function LessonContents({ lesson, templateId, editable }: LessonContentsP
               total={rows.length}
               sorting={sorting}
               editable={editable}
-              expanded={expanded.has(material.id)}
+              expanded={!collapsed.has(material.id)}
               onToggleExpand={toggleExpand}
               onToggleShared={toggleShared}
               onMove={move}

@@ -296,12 +296,14 @@ describe("TemplateLessonPage", () => {
         within(content).queryByRole("button", { name: "Gỡ khỏi buổi" }),
       ).not.toBeInTheDocument();
 
-      const user = userEvent.setup();
-      await user.click(within(content).getByRole("button", { name: "Xem thêm Slide số tự nhiên" }));
       expect(within(content).getByRole("link", { name: "Mở liên kết" })).toHaveAttribute(
         "href",
         materialSlide.url,
       );
+
+      const user = userEvent.setup();
+      await user.click(within(content).getByRole("button", { name: "Thu gọn Slide số tự nhiên" }));
+      expect(within(content).queryByRole("link", { name: "Mở liên kết" })).not.toBeInTheDocument();
     });
 
     it("refreshes the content bank's usage column once a material is attached from the picker", async () => {
