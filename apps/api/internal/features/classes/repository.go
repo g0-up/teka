@@ -475,7 +475,7 @@ func (r *gormRepository) list(ctx context.Context, q *gorm.DB, filter ListFilter
 		return nil, 0, err
 	}
 	var rows []Class
-	err := q.Preload("Schedules", preloadSchedules).Preload("Course", "deleted_at IS NULL").Scopes(p.Scope).Find(&rows).Error
+	err := q.Preload("Schedules", preloadSchedules).Preload("Course", "deleted_at IS NULL").Scopes(p.Scope).Order("classes.id").Find(&rows).Error
 	if err != nil {
 		return nil, 0, err
 	}

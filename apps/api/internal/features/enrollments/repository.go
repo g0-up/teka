@@ -21,6 +21,9 @@ type ListFilter struct {
 	StudentID uuid.UUID
 	ClassID   uuid.UUID
 	Active    *bool
+	// StudentIDs, when non-empty, keeps only enrollments of those students —
+	// the join a paged student table makes for its visible page.
+	StudentIDs []uuid.UUID
 }
 
 // Row is an enrollment joined with the student and class names the list and
@@ -217,6 +220,9 @@ func (r *gormRepository) List(ctx context.Context, sc authctx.Scope, filter List
 	if filter.ClassID != uuid.Nil {
 		q = q.Where("enrollments.class_id = ?", filter.ClassID)
 	}
+	if len(filter.StudentIDs) > 0 {
+		q = q.Where("enrollments.student_id IN ?", filter.StudentIDs)
+	}
 	if filter.Active != nil {
 		if *filter.Active {
 			q = q.Where("enrollments.ended_on IS NULL")
@@ -230,7 +236,7 @@ func (r *gormRepository) List(ctx context.Context, sc authctx.Scope, filter List
 		return nil, 0, err
 	}
 	var rows []Row
-	if err := withNames(q).Scopes(p.Scope).Find(&rows).Error; err != nil {
+	if err := withNames(q).Scopes(p.Scope).Order("enrollments.id").Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil

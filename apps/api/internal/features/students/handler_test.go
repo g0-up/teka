@@ -196,6 +196,62 @@ func TestListRejectsMalformedFilters(t *testing.T) {
 	}
 }
 
+func TestListRejectsMalformedIDs(t *testing.T) {
+	r, _ := newStudentsHTTPTest(t)
+	token := mintToken(t, uuid.New())
+	tooMany := make([]string, 101)
+	for i := range tooMany {
+		tooMany[i] = uuid.NewString()
+	}
+	for _, raw := range []string{uuid.NewString() + ",nope", strings.Join(tooMany, ",")} {
+		w, env := do(t, r, http.MethodGet, "/api/v1/students?ids="+raw, "", token)
+		if w.Code != http.StatusUnprocessableEntity || env.Error == nil || env.Error.Fields["ids"] == "" {
+			t.Fatalf("ids=%.40s… must be 422 naming ids, got %d %+v", raw, w.Code, env)
+		}
+	}
+}
+
+func TestListFiltersByIDs(t *testing.T) {
+	r, repo := newStudentsHTTPTest(t)
+	owner := uuid.New()
+	token := mintToken(t, owner)
+	contactID := repo.addContact(owner)
+	create := func(name string) StudentResponse {
+		t.Helper()
+		w, env := do(t, r, http.MethodPost, "/api/v1/students",
+			`{"full_name":"`+name+`","contact_id":"`+contactID.String()+`"}`, token)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("create %s: got %d %+v", name, w.Code, env)
+		}
+		var s StudentResponse
+		if err := json.Unmarshal(env.Data, &s); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		return s
+	}
+	an, binh := create("Bé An"), create("Bé Bình")
+	create("Bé Chi")
+
+	list := func(query string) []StudentResponse {
+		t.Helper()
+		w, env := do(t, r, http.MethodGet, "/api/v1/students"+query, "", token)
+		if w.Code != http.StatusOK {
+			t.Fatalf("list %q: got %d %+v", query, w.Code, env)
+		}
+		var rows []StudentResponse
+		if err := json.Unmarshal(env.Data, &rows); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		return rows
+	}
+	if got := list("?ids=" + an.ID.String() + "," + binh.ID.String()); len(got) != 2 {
+		t.Fatalf("ids must keep exactly the named students, got %+v", got)
+	}
+	if got := list("?ids="); len(got) != 3 {
+		t.Fatalf("an empty ids is no filter, got %d rows", len(got))
+	}
+}
+
 func TestListIsTenantScoped(t *testing.T) {
 	r, repo := newStudentsHTTPTest(t)
 	owner := uuid.New()

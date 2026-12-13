@@ -16,12 +16,14 @@ import (
 // ListFilter narrows the student list. ClassID filters through open
 // enrollments — the attendance screen's view of a class roster. Unenrolled
 // keeps only students with no open enrollment in any class — the roster's
-// "Chưa ghi danh" tab.
+// "Chưa ghi danh" tab. IDs, when non-empty, keeps only those students — the
+// join a paged enrollment table makes for the students on its visible page.
 type ListFilter struct {
 	Query      string
 	ContactID  uuid.UUID
 	ClassID    uuid.UUID
 	Unenrolled bool
+	IDs        []uuid.UUID
 }
 
 // Row is a student joined with its contact's name and phone, so the roster
@@ -189,6 +191,9 @@ func (r *gormRepository) List(ctx context.Context, sc authctx.Scope, filter List
 			"JOIN enrollments ON enrollments.student_id = students.id"+
 				" AND enrollments.class_id = ? AND enrollments.ended_on IS NULL AND enrollments.deleted_at IS NULL",
 			filter.ClassID)
+	}
+	if len(filter.IDs) > 0 {
+		q = q.Where("students.id IN ?", filter.IDs)
 	}
 	if filter.Unenrolled {
 		q = q.Where("NOT EXISTS (SELECT 1 FROM enrollments" +

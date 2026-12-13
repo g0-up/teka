@@ -2,6 +2,7 @@ package enrollments
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/idset"
 	"teka/apps/api/internal/shared/pagination"
 	"teka/apps/api/internal/shared/response"
 	"teka/apps/api/internal/shared/validation"
@@ -69,6 +71,26 @@ func queryUUID(c *gin.Context, name string) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return parsed, true
+}
+
+// maxIDFilter caps an id-list filter at one full page, so the web can ask for
+// exactly the rows that join to the page it shows.
+const maxIDFilter = 100
+
+// queryIDs reads an optional comma-separated id list; an empty or absent
+// parameter means no filter. A malformed id or more than maxIDFilter ids
+// writes a 422 naming the parameter and returns ok=false.
+func queryIDs(c *gin.Context, name string) ([]uuid.UUID, bool) {
+	ids, err := idset.ParseList(c.Query(name), maxIDFilter)
+	if err != nil {
+		msg := "must be a comma-separated list of UUIDs"
+		if errors.Is(err, idset.ErrTooMany) {
+			msg = fmt.Sprintf("at most %d ids", maxIDFilter)
+		}
+		response.Err(c, apperror.Invalid("validation failed", map[string]string{name: msg}))
+		return nil, false
+	}
+	return ids, true
 }
 
 // create enrolls a student in a class.
@@ -146,6 +168,7 @@ func (h *Handler) enrollableStudents(c *gin.Context) {
 //	@Param			student_id	query		string	false	"filter by student"
 //	@Param			class_id	query		string	false	"filter by class"
 //	@Param			active		query		string	false	"true = open only, false = ended only"
+//	@Param			student_ids	query		string	false	"comma-separated student ids, at most 100; ANDed with the other filters"
 //	@Param			page		query		int		false	"page number"
 //	@Param			per_page	query		int		false	"page size (max 100)"
 //	@Param			sort		query		string	false	"started_on or created_at; - prefix for desc"
@@ -164,6 +187,9 @@ func (h *Handler) list(c *gin.Context) {
 		return
 	}
 	if filter.ClassID, ok = queryUUID(c, "class_id"); !ok {
+		return
+	}
+	if filter.StudentIDs, ok = queryIDs(c, "student_ids"); !ok {
 		return
 	}
 	switch c.Query("active") {

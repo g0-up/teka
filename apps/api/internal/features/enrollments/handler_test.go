@@ -293,6 +293,16 @@ func TestListRejectsMalformedFilters(t *testing.T) {
 			t.Fatalf("malformed %s must be 422 naming the field, got %d %+v", param, w.Code, env)
 		}
 	}
+	tooMany := make([]string, 101)
+	for i := range tooMany {
+		tooMany[i] = uuid.NewString()
+	}
+	for _, raw := range []string{"nope", strings.Join(tooMany, ",")} {
+		w, env := do(t, r, http.MethodGet, "/api/v1/enrollments?student_ids="+raw, "", token)
+		if w.Code != http.StatusUnprocessableEntity || env.Error == nil || env.Error.Fields["student_ids"] == "" {
+			t.Fatalf("student_ids=%.40s… must be 422 naming student_ids, got %d %+v", raw, w.Code, env)
+		}
+	}
 	w, env := do(t, r, http.MethodGet, "/api/v1/enrollments?active=maybe", "", token)
 	if w.Code != http.StatusUnprocessableEntity || env.Error == nil || env.Error.Fields["active"] == "" {
 		t.Fatalf("malformed active must be 422, got %d %+v", w.Code, env)
@@ -348,6 +358,12 @@ func TestListFiltersByActive(t *testing.T) {
 	}
 	if got := count("?student_id=" + open.String()); got != 1 {
 		t.Fatalf("student filter must narrow, got %d", got)
+	}
+	if got := count("?active=true&student_ids=" + open.String() + "," + departed.String()); got != 1 {
+		t.Fatalf("student_ids must AND with active, got %d", got)
+	}
+	if got := count("?student_ids=" + departed.String()); got != 1 {
+		t.Fatalf("student_ids must narrow to the named students, got %d", got)
 	}
 }
 

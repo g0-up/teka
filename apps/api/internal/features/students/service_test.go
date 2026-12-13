@@ -3,6 +3,7 @@ package students
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -102,6 +103,9 @@ func (f *fakeRepository) List(_ context.Context, sc authctx.Scope, filter ListFi
 			continue
 		}
 		if filter.ContactID != uuid.Nil && s.ContactID != filter.ContactID {
+			continue
+		}
+		if len(filter.IDs) > 0 && !slices.Contains(filter.IDs, s.ID) {
 			continue
 		}
 		out = append(out, f.row(s))

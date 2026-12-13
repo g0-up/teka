@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
@@ -662,4 +663,78 @@ func TestViewAllWidensEnrollmentReadsNotWrites(t *testing.T) {
 	ended, err := svc.End(ctx, scMember, own.ID, enrollments.EndRequest{EndedOn: "2026-02-01"})
 	require.NoError(t, err)
 	require.NotNil(t, ended.EndedOn)
+}
+
+// TestListByStudentIDsAndsWithClassAndActive pins the join a paged student
+// table makes for its visible page: open enrollments in one class, for the
+// named students only, never another center's rows.
+func TestListByStudentIDsAndsWithClassAndActive(t *testing.T) {
+	t.Parallel()
+	svc, db := newIntegrationService(t)
+	ctx := context.Background()
+
+	teacher, _ := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, teacher.ID)
+	stranger, _ := testutil.Teacher(t, db)
+	contact := testutil.Contact(t, db, teacher.ID)
+	class := testutil.Class(t, db, teacher.ID)
+	otherClass := testutil.Class(t, db, teacher.ID)
+	a := testutil.Student(t, db, teacher.ID, contact.ID)
+	b := testutil.Student(t, db, teacher.ID, contact.ID)
+	c := testutil.Student(t, db, teacher.ID, contact.ID)
+	ea := testutil.Enrollment(t, db, teacher.ID, a.ID, class.ID, date("2026-01-05"))
+	eb := testutil.Enrollment(t, db, teacher.ID, b.ID, class.ID, date("2026-01-05"))
+	testutil.Enrollment(t, db, teacher.ID, c.ID, class.ID, date("2026-01-05"))
+	testutil.Enrollment(t, db, teacher.ID, a.ID, otherClass.ID, date("2026-01-05"))
+	require.NoError(t, db.Exec("UPDATE enrollments SET ended_on = '2026-02-01' WHERE id = ?", eb.ID).Error)
+
+	active := true
+	rows, total, err := svc.List(ctx, sc, enrollments.ListFilter{
+		ClassID: class.ID, Active: &active, StudentIDs: []uuid.UUID{a.ID, b.ID},
+	}, listParams(t))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total, "class, active and student_ids all apply")
+	require.Equal(t, ea.ID, rows[0].ID)
+
+	scStranger := testutil.ScopeFor(t, db, stranger.ID)
+	_, total, err = svc.List(ctx, scStranger, enrollments.ListFilter{StudentIDs: []uuid.UUID{a.ID}}, listParams(t))
+	require.NoError(t, err)
+	require.EqualValues(t, 0, total, "another center's student ids match nothing")
+}
+
+func TestListPagesThroughTiedStartDatesWithoutRepeats(t *testing.T) {
+	t.Parallel()
+	svc, db := newIntegrationService(t)
+	ctx := context.Background()
+
+	teacher, _ := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, teacher.ID)
+	contact := testutil.Contact(t, db, teacher.ID)
+	class := testutil.Class(t, db, teacher.ID)
+	want := map[uuid.UUID]bool{}
+	for range 13 {
+		s := testutil.Student(t, db, teacher.ID, contact.ID)
+		want[testutil.Enrollment(t, db, teacher.ID, s.ID, class.ID, date("2026-01-05")).ID] = true
+	}
+
+	seen := map[uuid.UUID]bool{}
+	for page := 1; page <= 3; page++ {
+		rows, total, err := svc.List(ctx, sc, enrollments.ListFilter{ClassID: class.ID}, pageParams(t, page, 5))
+		require.NoError(t, err)
+		require.EqualValues(t, 13, total)
+		for _, r := range rows {
+			require.False(t, seen[r.ID], "enrollment %s repeats on page %d", r.ID, page)
+			seen[r.ID] = true
+		}
+	}
+	require.Equal(t, want, seen, "every enrollment appears exactly once across the pages")
+}
+
+// pageParams builds params for one page of the default sort.
+func pageParams(t *testing.T, page, perPage int) pagination.Params {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?page=%d&per_page=%d", page, perPage), nil)
+	return pagination.Parse(c, "-started_on", map[string]string{"started_on": "enrollments.started_on"})
 }

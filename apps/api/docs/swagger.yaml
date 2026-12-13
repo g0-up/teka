@@ -9147,6 +9147,11 @@ paths:
         in: query
         name: active
         type: string
+      - description: comma-separated student ids, at most 100; ANDed with the other
+          filters
+        in: query
+        name: student_ids
+        type: string
       - description: page number
         in: query
         name: page
@@ -14539,6 +14544,11 @@ paths:
         in: query
         name: unenrolled
         type: boolean
+      - description: comma-separated student ids, at most 100; ANDed with the other
+          filters
+        in: query
+        name: ids
+        type: string
       - description: page number
         in: query
         name: page
