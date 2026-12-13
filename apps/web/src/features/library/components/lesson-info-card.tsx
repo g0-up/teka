@@ -88,14 +88,38 @@ function ViewField({
         {label}
       </span>
       {value ? (
-        <p className="whitespace-pre-wrap text-[length:var(--text-body-sm)] text-ink-900">
-          {value}
+        <p className="whitespace-pre-wrap break-words text-[length:var(--text-body-sm)] text-ink-900">
+          {linkify(value)}
         </p>
       ) : (
         <p className="text-[length:var(--text-body-sm)] text-ink-500">Chưa có</p>
       )}
     </div>
   );
+}
+
+const URL_PATTERN = /(https?:\/\/[^\s<>"']+)/g;
+const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
+
+/** Plain text with its http(s) URLs turned into links that open in a new tab. */
+function linkify(text: string) {
+  return text.split(URL_PATTERN).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const href = part.replace(TRAILING_PUNCTUATION, "");
+    return (
+      <span key={index}>
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-mint-700 underline underline-offset-2 hover:text-mint-800"
+        >
+          {href}
+        </a>
+        {part.slice(href.length)}
+      </span>
+    );
+  });
 }
 
 function LessonInfoEditor({
