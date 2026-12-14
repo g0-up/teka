@@ -36,3 +36,6 @@ lefthook-local.yml
 
 # Merge artifacts
 *.orig
+
+# AgentKit plan-store markers (per-machine index state)
+plans/**/.agentkit-migrated
