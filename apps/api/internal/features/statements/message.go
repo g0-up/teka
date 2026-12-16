@@ -3,6 +3,7 @@ package statements
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // ChildSummary is one child's line in a parent-facing message: the class
@@ -43,12 +44,14 @@ func (in MessageInput) AmountToPay() int64 {
 // Build renders the Vietnamese-language parent statement message for in.
 // The amount still to pay is always the last line and is never dropped,
 // even when the message must collapse per-child detail to fit maxLen.
-// collapsed reports whether that collapse happened. The message carries no
+// collapsed reports whether that collapse happened. maxLen counts characters
+// (runes), not bytes: the channel limit is a character limit, and Vietnamese
+// text takes more than one byte for most letters. The message carries no
 // link: parents transfer using the payment details their center sends them
 // separately.
 func Build(in MessageInput, maxLen int) (text string, collapsed bool) {
 	full := render(in, false)
-	if maxLen <= 0 || len(full) <= maxLen {
+	if maxLen <= 0 || utf8.RuneCountInString(full) <= maxLen {
 		return full, false
 	}
 	return render(in, true), true

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func loadGolden(t *testing.T, name string) string {
@@ -354,5 +355,41 @@ func TestFormatSignedMoney(t *testing.T) {
 	}
 	if got := formatSignedMoney(-50000); got != "-50.000 đ" {
 		t.Errorf("formatSignedMoney(-50000) = %q", got)
+	}
+}
+
+// The limit is a character limit: Vietnamese text whose character count fits
+// must not collapse just because its UTF-8 encoding takes more bytes.
+func TestBuildMeasuresLengthInCharacters(t *testing.T) {
+	in := fiveChildrenInput()
+	full, _ := Build(in, 0)
+	chars := utf8.RuneCountInString(full)
+	if len(full) <= chars {
+		t.Fatalf("test setup invalid: text must take more bytes (%d) than characters (%d)", len(full), chars)
+	}
+
+	text, collapsed := Build(in, chars)
+	if collapsed {
+		t.Fatalf("expected no collapse for %d characters (%d bytes) under a %d-character limit", chars, len(full), chars)
+	}
+	if text != full {
+		t.Fatalf("text mismatch:\ngot:  %q\nwant: %q", text, full)
+	}
+}
+
+func TestBuildLengthBoundary(t *testing.T) {
+	in := fiveChildrenInput()
+	full, _ := Build(in, 0)
+	chars := utf8.RuneCountInString(full)
+
+	if _, collapsed := Build(in, chars); collapsed {
+		t.Fatalf("exactly maxLen characters must not collapse (maxLen %d)", chars)
+	}
+	text, collapsed := Build(in, chars-1)
+	if !collapsed {
+		t.Fatalf("one character over maxLen must collapse (maxLen %d)", chars-1)
+	}
+	if want := loadGolden(t, "collapsed"); text != want {
+		t.Fatalf("collapsed text mismatch:\ngot:  %q\nwant: %q", text, want)
 	}
 }
