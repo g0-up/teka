@@ -303,7 +303,7 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// billing for reconciliation).
 	attendanceSvc.SetReconciler(billingSvc)
 
-	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr)
+	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr, billingSvc)
 	payments.RegisterRoutes(v1, payments.NewHandler(paymentsSvc), authChain...)
 
 	// collections is read-only reporting over billing_periods/invoices/

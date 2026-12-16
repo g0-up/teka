@@ -205,6 +205,8 @@ type fakeRepository struct {
 	// gotNotBefore records the boundary the service resolved and passed to
 	// ReassignPlanned, so a test can assert it is teacher-local today.
 	gotNotBefore time.Time
+	// exclusiveLocks counts LockClass calls that asked for FOR UPDATE.
+	exclusiveLocks int
 }
 
 func newFakeRepository(classes *fakeClassSource) *fakeRepository {
@@ -244,7 +246,10 @@ func (f *fakeRepository) WithinTx(ctx context.Context, fn func(context.Context) 
 
 // LockClass reads the fixture class's status; the fake has no concurrency to
 // lock against, so only the status and center checks are faithful.
-func (f *fakeRepository) LockClass(_ context.Context, a authctx.Anchor, classID uuid.UUID, _ bool) (ClassLock, error) {
+func (f *fakeRepository) LockClass(_ context.Context, a authctx.Anchor, classID uuid.UUID, exclusive bool) (ClassLock, error) {
+	if exclusive {
+		f.exclusiveLocks++
+	}
 	c, ok := f.classes.rows[classID]
 	if !ok || c.class.CenterID != a.CenterID {
 		return ClassLock{}, ErrNotFound

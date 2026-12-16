@@ -242,8 +242,28 @@ func (f *fakeRepository) SessionCycleCovered(_ context.Context, _ authctx.Scope,
 	return false, nil
 }
 
-func (f *fakeRepository) StudentSnapshot(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (uuid.UUID, string, string, error) {
+func (f *fakeRepository) StudentSnapshot(_ context.Context, _ authctx.Anchor, _, _ uuid.UUID) (uuid.UUID, string, string, error) {
 	return uuid.UUID{}, "", "", ErrStudentNotFound
+}
+
+func (f *fakeRepository) InvoiceTarget(_ context.Context, _ authctx.Scope, _ uuid.UUID) (*InvoiceTarget, error) {
+	return nil, ErrInvoiceNotFound
+}
+
+func (f *fakeRepository) CatalogChargeItem(_ context.Context, _ authctx.Scope, _ uuid.UUID) (*CatalogItem, error) {
+	return nil, ErrCatalogItemNotFound
+}
+
+func (f *fakeRepository) LockAdjustment(_ context.Context, _ authctx.Anchor, _, _ uuid.UUID) (*InvoiceAdjustment, error) {
+	return nil, ErrAdjustmentNotFound
+}
+
+func (f *fakeRepository) AdjustmentReversed(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeRepository) SoftDeleteAdjustment(_ context.Context, _ authctx.Anchor, _ uuid.UUID) error {
+	return ErrAdjustmentNotFound
 }
 
 func (f *fakeRepository) SessionAttendance(_ context.Context, _ authctx.Scope, _ uuid.UUID) ([]attendance.Record, error) {

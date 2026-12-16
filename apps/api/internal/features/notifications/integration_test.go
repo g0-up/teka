@@ -83,7 +83,7 @@ func newDepsWithZaloAndRunCap(t *testing.T, db *gorm.DB, zaloSender notification
 	attendanceSvc := attendance.NewService(attendance.NewRepository(db), enrollmentsSvc, sessionsSvc, txMgr)
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
 	statementsSvc := statements.NewService(statements.NewRepository(db), txMgr)
-	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr)
+	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr, billingSvc)
 	notificationsSvc := notifications.NewService(notifications.NewRepository(db), txMgr, statementsSvc, zaloSender,
 		slog.New(slog.DiscardHandler), config.NotificationsConfig{
 			DefaultChannel: notifications.ChannelZaloManual,

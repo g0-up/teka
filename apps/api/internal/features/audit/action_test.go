@@ -104,6 +104,7 @@ var actionSnapshot = []struct {
 	{"POST", "/api/v1/classes", ActionSpec{Action: "class.create", EntityType: "class", IDParam: ""}},
 	{"PUT", "/api/v1/sessions/:id/scores", ActionSpec{Action: "session.scores.update", EntityType: "session", IDParam: "id"}},
 	{"POST", "/api/v1/invoices/:id/adjustments", ActionSpec{Action: "billing.adjustment.create", EntityType: "invoice", IDParam: "id"}},
+	{"DELETE", "/api/v1/invoices/:id/adjustments/:adjustmentId", ActionSpec{Action: "invoice.adjustment.remove", EntityType: "invoice", IDParam: "id"}},
 	{"POST", "/api/v1/billing-catalog", ActionSpec{Action: "billing_catalog.create", EntityType: "billing_catalog"}},
 	{"PUT", "/api/v1/billing-catalog/:id", ActionSpec{Action: "billing_catalog.update", EntityType: "billing_catalog", IDParam: "id"}},
 	{"DELETE", "/api/v1/billing-catalog/:id", ActionSpec{Action: "billing_catalog.delete", EntityType: "billing_catalog", IDParam: "id"}},

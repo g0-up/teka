@@ -160,28 +160,57 @@ definitions:
     properties:
       amount:
         type: integer
-      reason:
-        maxLength: 500
-        minLength: 3
+      catalog_item_id:
         type: string
-    required:
-    - amount
-    - reason
+      kind:
+        enum:
+        - adjustment
+        - other_charge
+        - discount
+        type: string
+      quantity:
+        type: integer
+      reason:
+        type: string
+      unit_amount:
+        type: integer
     type: object
   billing.AdjustmentResponse:
     properties:
       amount:
         type: integer
+      catalog_item_id:
+        type: string
       created_at:
         type: string
       id:
         type: string
       invoice_id:
         type: string
+      kind:
+        enum:
+        - adjustment
+        - other_charge
+        - discount
+        - refund
+        type: string
+      quantity:
+        type: integer
       reason:
+        type: string
+      reverses_adjustment_id:
         type: string
       source_session_id:
         type: string
+      unit_amount:
+        type: integer
+    type: object
+  billing.BlockingSessionsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/billing.UnconfirmedSession'
+        type: array
     type: object
   billing.CatalogItemResponse:
     properties:
@@ -529,6 +558,175 @@ definitions:
     - month
     - year
     type: object
+  billing.InvoiceAdjustmentGroups:
+    properties:
+      adjustment:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+      discount:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+      other_charge:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+      refund:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+    type: object
+  billing.InvoiceDetailAdjustment:
+    properties:
+      amount:
+        type: integer
+      catalog_item_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      invoice_id:
+        type: string
+      kind:
+        enum:
+        - adjustment
+        - other_charge
+        - discount
+        - refund
+        type: string
+      quantity:
+        type: integer
+      reason:
+        type: string
+      removable:
+        type: boolean
+      reversed:
+        type: boolean
+      reverses_adjustment_id:
+        type: string
+      source_session_id:
+        type: string
+      unit_amount:
+        type: integer
+    type: object
+  billing.InvoiceDetailLine:
+    properties:
+      absent_count:
+        type: integer
+      amount:
+        type: integer
+      billable_count:
+        type: integer
+      class_name:
+        type: string
+      enrollment_id:
+        type: string
+      id:
+        type: string
+      unit_price:
+        type: integer
+    type: object
+  billing.InvoiceDetailResponse:
+    properties:
+      adjustments:
+        $ref: '#/definitions/billing.InvoiceAdjustmentGroups'
+      can_discard:
+        type: boolean
+      can_edit:
+        type: boolean
+      can_issue:
+        type: boolean
+      contact_id:
+        type: string
+      contact_name:
+        type: string
+      created_at:
+        type: string
+      due_on:
+        format: date
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailLine'
+        type: array
+      period:
+        $ref: '#/definitions/billing.InvoicePeriodInfo'
+      status:
+        enum:
+        - draft
+        - issued
+        - partially_paid
+        - paid
+        - void
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+      teacher_id:
+        type: string
+      totals:
+        $ref: '#/definitions/billing.InvoiceDetailTotals'
+      updated_at:
+        type: string
+      void_reason:
+        type: string
+      voided_at:
+        type: string
+    type: object
+  billing.InvoiceDetailTotals:
+    properties:
+      adjustment_total:
+        type: integer
+      adjustments:
+        type: integer
+      discounts:
+        type: integer
+      other_charges:
+        type: integer
+      outstanding:
+        type: integer
+      paid:
+        type: integer
+      refunds:
+        type: integer
+      total_due:
+        type: integer
+      tuition:
+        type: integer
+    type: object
+  billing.InvoicePeriodInfo:
+    properties:
+      class_id:
+        type: string
+      class_name:
+        type: string
+      cycle_no:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - teacher_month
+        - class_cycle
+        type: string
+      label:
+        type: string
+      month:
+        type: integer
+      period_end:
+        format: date
+        type: string
+      period_start:
+        format: date
+        type: string
+      year:
+        type: integer
+    type: object
   billing.InvoiceResponse:
     properties:
       adjustment_total:
@@ -583,6 +781,7 @@ definitions:
         minimum: 1
         type: integer
     required:
+    - cycle_no
     - enrollment_ids
     type: object
   billing.PeriodResponse:
@@ -721,6 +920,18 @@ definitions:
         type: string
       student_name:
         type: string
+    type: object
+  billing.RemoveAdjustmentResponse:
+    properties:
+      invoice:
+        $ref: '#/definitions/billing.InvoiceResponse'
+      mode:
+        enum:
+        - deleted
+        - reversed
+        type: string
+      reversal:
+        $ref: '#/definitions/billing.AdjustmentResponse'
     type: object
   billing.SwitchPreviewResponse:
     properties:
@@ -3168,6 +3379,52 @@ definitions:
       total_due:
         type: integer
     type: object
+  payments.InvoicePaymentResponse:
+    properties:
+      allocated_at:
+        type: string
+      allocated_by:
+        enum:
+        - auto
+        - manual
+        type: string
+      allocation_id:
+        type: string
+      amount:
+        type: integer
+      is_reversal:
+        type: boolean
+      method:
+        enum:
+        - cash
+        - transfer
+        - other
+        type: string
+      payment_id:
+        type: string
+      received_on:
+        format: date
+        type: string
+      recorded_by:
+        type: string
+      recorded_by_name:
+        type: string
+      reference_code:
+        type: string
+      reversed:
+        type: boolean
+      reversed_at:
+        type: string
+      reverses_payment_id:
+        type: string
+    type: object
+  payments.InvoicePaymentsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/payments.InvoicePaymentResponse'
+        type: array
+    type: object
   payments.PaymentResponse:
     properties:
       allocations:
@@ -4861,6 +5118,54 @@ paths:
       security:
       - BearerAuth: []
       summary: Get billing period
+      tags:
+      - billing
+  /billing-periods/{id}/blocking-sessions:
+    get:
+      description: Pure read. Past sessions of the period's teacher, inside the period,
+        without confirmed attendance, minus the sessions a class cycle covers (the
+        cycle bills those, so they never block a month). This is the list a close
+        refuses with 409; GET /sessions/pending is the dashboard feed and still lists
+        cycle sessions. A class cycle id is 404.
+      parameters:
+      - description: billing period id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.BlockingSessionsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List the sessions blocking a billing period's close
       tags:
       - billing
   /billing-periods/{id}/close:
@@ -7423,9 +7728,11 @@ paths:
         session after its last one (first_session must then be empty). The cycle freezes
         its session count and the class price, and gets one draft invoice per enrollment_ids
         entry. 409 CYCLE_CLOSED_MONTH (details: dates, first_allowed) when a closed
-        monthly period already holds sessions on or after the first session; 409 CYCLE_ALREADY_EXISTS
-        when cycle_no is taken or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT
-        when the timetable has no session left; 409 CLASS_NOT_CYCLE.'
+        monthly period already holds sessions on or after the first session; cycle_no
+        is required and must be the draft''s cycle_no (GET /classes/{id}/cycles/draft):
+        409 CYCLE_ALREADY_EXISTS when it is not the next number — a repeated submit
+        — or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT when the
+        timetable has no session left; 409 CLASS_NOT_CYCLE.'
       parameters:
       - description: class id
         in: path
@@ -11300,6 +11607,51 @@ paths:
       summary: Discard a draft cycle invoice
       tags:
       - billing
+    get:
+      description: A class-cycle invoice is readable by the center owner and billing.view_all
+        holders only; a teacher-month invoice through the usual billing read scope.
+        Anything else is 404.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.InvoiceDetailResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get an invoice
+      tags:
+      - billing
   /invoices/{id}/adjustments:
     get:
       parameters:
@@ -11348,16 +11700,23 @@ paths:
     post:
       consumes:
       - application/json
-      description: Allowed while the invoice is draft, issued, or partially paid.
-        Refused on void and paid — a paid invoice's correction belongs on the next
-        period.
+      description: 'kind omitted or "adjustment": signed amount (non-zero) and reason
+        (3–500). "other_charge": catalog_item_id (name copied from the item, unit_amount
+        defaults to its price) or a free-form reason as the name (1–100); quantity
+        1–99 (default 1), unit_amount > 0; amount, if sent, must equal quantity ×
+        unit_amount. "discount": positive amount taken off, reason 3–500. "refund"
+        is refused. An invoice of a class cycle takes adjustments from the center
+        owner only (403 otherwise, checked before the body). Allowed while draft,
+        issued or partially paid; 409 on void or paid. Every typed kind, and every
+        kind on a cycle invoice, must keep the total at or above zero — and at or
+        above the amount paid once issued (409 ADJUSTMENT_EXCEEDS_TOTAL with details.max_decrease).'
       parameters:
       - description: invoice id
         in: path
         name: id
         required: true
         type: string
-      - description: signed amount and reason
+      - description: adjustment
         in: body
         name: request
         required: true
@@ -11384,6 +11743,15 @@ paths:
                 error:
                   $ref: '#/definitions/response.ErrorBody'
               type: object
+        "403":
+          description: class-cycle invoice and the caller is not the owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
         "404":
           description: Not Found
           schema:
@@ -11394,7 +11762,7 @@ paths:
                   $ref: '#/definitions/response.ErrorBody'
               type: object
         "409":
-          description: invoice is void or fully paid
+          description: invoice is void or fully paid, or ADJUSTMENT_EXCEEDS_TOTAL
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'
@@ -11413,7 +11781,79 @@ paths:
               type: object
       security:
       - BearerAuth: []
-      summary: Add a manual invoice adjustment
+      summary: Add an invoice adjustment
+      tags:
+      - billing
+  /invoices/{id}/adjustments/{adjustmentId}:
+    delete:
+      description: On a draft the row is deleted (mode "deleted"). Once issued the
+        row stays and an opposite-sign row linked by reverses_adjustment_id cancels
+        it (mode "reversed"), at most once. Same owner gate as adding on a class-cycle
+        invoice (403), same void/paid block (409) and the same total bounds (409 ADJUSTMENT_EXCEEDS_TOTAL).
+        A refund, a reversal, an attendance-reconciliation row or an already reversed
+        row is 409 ADJUSTMENT_NOT_REMOVABLE with details.reason.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: adjustment id
+        in: path
+        name: adjustmentId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.RemoveAdjustmentResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: class-cycle invoice and the caller is not the owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: invoice or adjustment
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: void or paid, ADJUSTMENT_EXCEEDS_TOTAL, or ADJUSTMENT_NOT_REMOVABLE
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Remove an invoice adjustment
       tags:
       - billing
   /invoices/{id}/due-date:
@@ -11570,6 +12010,54 @@ paths:
       summary: Issue a cycle invoice
       tags:
       - billing
+  /invoices/{id}/payments:
+    get:
+      description: 'Every allocation onto the invoice, oldest first, with its payment:
+        amount (negative on a reversal''s row), date, method, recorder, and whether
+        it was reversed. The invoice must be readable by the caller — a class-cycle
+        invoice by the center owner or a billing.view_all holder, a teacher-month
+        invoice through the billing read scope — else 404.'
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/payments.InvoicePaymentsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List an invoice's payments
+      tags:
+      - payments
   /invoices/{id}/void:
     post:
       consumes:

@@ -11,6 +11,33 @@ import (
 	"teka/apps/api/internal/shared/authctx"
 )
 
+// lockingStrengthKeyShare is the row lock a foreign-key check takes on the
+// referenced row: it blocks only FOR UPDATE, never another key-share, share
+// or non-key update of the row.
+const lockingStrengthKeyShare = "KEY SHARE"
+
+// ClassCycleFree holds the class row FOR KEY SHARE for the rest of the
+// caller's transaction, then reports whether the class has no live cycle,
+// frozen chains included. Opening, retiring or switching a class's cycles
+// takes the class FOR UPDATE, so none of them can interleave with the
+// caller's write once this returns true: such a write needs neither the
+// exclusive class lock nor SessionCountChanged. The check is a separate
+// statement after the lock so it sees a cycle committed while the lock
+// waited. A class gone from the center is free; the write answers for it.
+func (s *CycleService) ClassCycleFree(ctx context.Context, centerID, classID uuid.UUID) (bool, error) {
+	if _, err := s.repo.loadClass(ctx, centerID, classID, lockingStrengthKeyShare); err != nil {
+		if errors.Is(err, ErrClassNotFound) {
+			return true, nil
+		}
+		return false, apperror.Internal(err)
+	}
+	cycled, err := s.repo.hasLiveCycles(ctx, centerID, classID)
+	if err != nil {
+		return false, apperror.Internal(err)
+	}
+	return !cycled, nil
+}
+
 // SessionCountChanged keeps a cycle class's chain in step with a session
 // write — cancel, uncancel, delete or a new session — dated date. It runs
 // inside the session write's transaction, after it. A date inside a frozen

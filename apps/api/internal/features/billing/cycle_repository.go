@@ -130,6 +130,18 @@ func (r *gormCycleRepository) cycles(ctx context.Context, centerID uuid.UUID) *g
 		Where("billing_periods.center_id = ? AND billing_periods.deleted_at IS NULL", centerID)
 }
 
+// hasLiveCycles reports whether the class has any live cycle, of the active
+// chain or a frozen one.
+func (r *gormCycleRepository) hasLiveCycles(ctx context.Context, centerID, classID uuid.UUID) (bool, error) {
+	var found []uuid.UUID
+	err := r.cycles(ctx, centerID).
+		Model(&Cycle{}).
+		Where("billing_periods.class_id = ?", classID).
+		Limit(1).
+		Pluck("billing_periods.id", &found).Error
+	return len(found) > 0, err
+}
+
 // liveCycles lists the class's live cycles of every chain by number. With
 // lock set the rows are locked FOR UPDATE in that order.
 func (r *gormCycleRepository) liveCycles(ctx context.Context, centerID, classID uuid.UUID, lock bool) ([]Cycle, error) {

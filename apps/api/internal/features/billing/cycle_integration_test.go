@@ -209,6 +209,7 @@ func TestCycleLifecycleFromOpenToNext(t *testing.T) {
 	require.Len(t, draft.Students, 2)
 
 	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{
+		CycleNo:      ptr(1),
 		FirstSession: day(start), EnrollmentIDs: ids(an, binh),
 	})
 	require.NoError(t, err)
@@ -278,7 +279,7 @@ func TestCycleLifecycleFromOpenToNext(t *testing.T) {
 	requireCode(t, d.cycles.DeleteCycle(ctx, sc, c1.ID), billing.CodeCycleNotDeletable)
 
 	// Đợt 2 continues the chain from the session after Đợt 1's last.
-	next, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{EnrollmentIDs: ids(an)})
+	next, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(2), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 	c2 := next.Cycle
 	require.Equal(t, 2, c2.No)
@@ -288,9 +289,9 @@ func TestCycleLifecycleFromOpenToNext(t *testing.T) {
 	require.Equal(t, day(today.AddDate(0, 0, 9)), c2.DueOn)
 	require.Zero(t, c2.Passed)
 
-	_, err = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{EnrollmentIDs: ids(an)})
+	_, err = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(3), EnrollmentIDs: ids(an)})
 	requireCode(t, err, billing.CodeCycleAlreadyExists)
-	_, err = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(today), EnrollmentIDs: ids(an)})
+	_, err = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(3), FirstSession: day(today), EnrollmentIDs: ids(an)})
 	requireInvalid(t, err, "first_session")
 
 	list, err := d.cycles.List(ctx, sc, class.ID)
@@ -307,6 +308,16 @@ func TestCycleLifecycleFromOpenToNext(t *testing.T) {
 	var orphans int64
 	require.NoError(t, d.db.Model(&billing.Invoice{}).Where("period_id = ?", c2.ID).Count(&orphans).Error)
 	require.Zero(t, orphans, "the deleted cycle's drafts go with it")
+
+	// The deleted cycle stays as a soft-deleted row, yet its number is free.
+	reopened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(2), EnrollmentIDs: ids(an)})
+	require.NoError(t, err)
+	require.Equal(t, 2, reopened.Cycle.No)
+	require.NotEqual(t, c2.ID, reopened.Cycle.ID)
+	var numbered int64
+	require.NoError(t, d.db.Unscoped().Model(&billing.Cycle{}).
+		Where("class_id = ? AND cycle_no = 2", class.ID).Count(&numbered).Error)
+	require.EqualValues(t, 2, numbered, "the soft-deleted cycle 2 and the reopened one")
 }
 
 func invoiceOf(t *testing.T, invoices []billing.CycleInvoiceResponse, e *enrollments.Enrollment) billing.CycleInvoiceResponse {
@@ -343,6 +354,7 @@ func TestCycleChargeIgnoresAttendance(t *testing.T) {
 	}
 
 	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{
+		CycleNo:      ptr(1),
 		FirstSession: day(start), EnrollmentIDs: ids(present, absent),
 	})
 	require.NoError(t, err)
@@ -370,6 +382,7 @@ func TestCycleInvoiceResolvesAStudentAnchoredToAnotherTeacher(t *testing.T) {
 	lan := testutil.Enrollment(t, d.db, member.ID, student.ID, class.ID, start)
 
 	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{
+		CycleNo:      ptr(1),
 		FirstSession: day(start), EnrollmentIDs: ids(lan),
 	})
 	require.NoError(t, err)
@@ -379,6 +392,66 @@ func TestCycleInvoiceResolvesAStudentAnchoredToAnotherTeacher(t *testing.T) {
 	require.Equal(t, "Lan", inv.StudentName)
 	require.Equal(t, "PH Lan", inv.ContactName)
 	require.Equal(t, member.ID, storedCycle(t, d.db, opened.Cycle.ID).TeacherID)
+}
+
+// Opening a cycle late — after some of its dates have passed — and
+// submitting again opens nothing more: the request names the draft's
+// number, and once that cycle exists the number is no longer the next one.
+// Two submits racing each other open the cycle once.
+func TestRepeatedOpenSubmitOpensTheCycleOnce(t *testing.T) {
+	t.Parallel()
+	d := newCycleDeps(t)
+	ctx := context.Background()
+	_, owner := testutil.Teacher(t, d.db)
+	sc := testutil.ScopeFor(t, d.db, owner.ID)
+	start := hcmToday(t).AddDate(0, 0, -20)
+	class, _ := dailyCycleClass(t, d.db, owner.ID, start, 4)
+	an := enrol(t, d.db, owner.ID, class.ID, "An", start)
+	_, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
+	require.NoError(t, err)
+
+	draft, err := d.cycles.Draft(ctx, sc, class.ID, billing.CycleDraftQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 2, draft.CycleNo)
+	late, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(draft.CycleNo), EnrollmentIDs: ids(an)})
+	require.NoError(t, err)
+	require.Positive(t, late.Cycle.Passed, "the late cycle has dates behind it")
+	_, err = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(draft.CycleNo), EnrollmentIDs: ids(an)})
+	requireCode(t, err, billing.CodeCycleAlreadyExists)
+
+	draft, err = d.cycles.Draft(ctx, sc, class.ID, billing.CycleDraftQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 3, draft.CycleNo)
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	gate := make(chan struct{})
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-gate
+			_, errs[i] = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(draft.CycleNo), EnrollmentIDs: ids(an)})
+		}()
+	}
+	close(gate)
+	wg.Wait()
+	var opened int
+	for _, err := range errs {
+		if err == nil {
+			opened++
+			continue
+		}
+		requireCode(t, err, billing.CodeCycleAlreadyExists)
+	}
+	require.Equal(t, 1, opened)
+
+	list, err := d.cycles.List(ctx, sc, class.ID)
+	require.NoError(t, err)
+	require.Len(t, list.Cycles, 3)
+	var invoices int64
+	require.NoError(t, d.db.Model(&billing.Invoice{}).
+		Where("period_id IN (SELECT id FROM billing_periods WHERE class_id = ?)", class.ID).Count(&invoices).Error)
+	require.EqualValues(t, 3, invoices, "one draft invoice per opened cycle")
 }
 
 // Cycle money is the owner's and billing.view_all's alone. Teaching the
@@ -395,7 +468,7 @@ func TestCycleMoneyIsReadableByOwnerAndViewAllOnly(t *testing.T) {
 	start := today.AddDate(0, 0, -2)
 	class, _ := dailyCycleClass(t, d.db, owner.ID, start, 4)
 	an := enrol(t, d.db, owner.ID, class.ID, "An", start)
-	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start), EnrollmentIDs: ids(an)})
+	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 
 	// A handover ends the class's live main-teacher stint and starts the
@@ -451,7 +524,7 @@ func TestCycleMoneyIsReadableByOwnerAndViewAllOnly(t *testing.T) {
 	require.Len(t, detail.Invoices, 1)
 
 	// Reading money is not writing it: every write is the owner's.
-	_, err = d.cycles.Open(ctx, viewer, class.ID, billing.OpenCycleRequest{EnrollmentIDs: ids(an)})
+	_, err = d.cycles.Open(ctx, viewer, class.ID, billing.OpenCycleRequest{CycleNo: ptr(2), EnrollmentIDs: ids(an)})
 	requireCode(t, err, apperror.CodeForbidden)
 	requireCode(t, d.cycles.DeleteCycle(ctx, viewer, opened.Cycle.ID), apperror.CodeForbidden)
 	_, err = d.cycles.Issue(ctx, viewer, opened.Invoices[0].ID)
@@ -479,9 +552,9 @@ func TestCancelOnDateShiftsTheCyclesAndRefreshesTheirDates(t *testing.T) {
 	start := today.AddDate(0, 0, -2)
 	class, _ := dailyCycleClass(t, d.db, owner.ID, start, 4)
 	an := enrol(t, d.db, owner.ID, class.ID, "An", start)
-	first, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start), EnrollmentIDs: ids(an)})
+	first, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
-	second, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{EnrollmentIDs: ids(an)})
+	second, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(2), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 
 	cancelled := today.AddDate(0, 0, 1)
@@ -513,6 +586,17 @@ func TestCancelOnDateShiftsTheCyclesAndRefreshesTheirDates(t *testing.T) {
 	requireSpan(second.Cycle.ID, today.AddDate(0, 0, 2), today.AddDate(0, 0, 5))
 	require.Len(t, d.events.boundaryMoves(), 2)
 
+	// A stored session whose attendance is confirmed stays held: the
+	// refusal leaves the cycles where they were and records no move.
+	held := start.AddDate(0, 0, 1)
+	testutil.Session(t, d.db, owner.ID, class.ID, held, testutil.WithSessionAttendanceConfirmed(today))
+	_, err = d.sessions.CancelOnDate(ctx, sc, class.ID, sessions.CancelOnDateRequest{Date: day(held), Reason: "x"})
+	requireCode(t, err, apperror.CodeConflict)
+	require.ErrorIs(t, err, sessions.ErrAttendanceConfirmed)
+	requireSpan(first.Cycle.ID, start, today.AddDate(0, 0, 1))
+	requireSpan(second.Cycle.ID, today.AddDate(0, 0, 2), today.AddDate(0, 0, 5))
+	require.Len(t, d.events.boundaryMoves(), 2)
+
 	_, err = d.sessions.CancelOnDate(ctx, sc, class.ID, sessions.CancelOnDateRequest{Date: day(start.AddDate(0, 0, -1)), Reason: "x"})
 	requireInvalid(t, err, "date")
 
@@ -521,6 +605,49 @@ func TestCancelOnDateShiftsTheCyclesAndRefreshesTheirDates(t *testing.T) {
 	_, err = d.sessions.Cancel(ctx, sc, plain.ID, "nghỉ")
 	require.NoError(t, err)
 	require.Len(t, d.events.boundaryMoves(), 2, "a class without cycles records no move")
+}
+
+// A session write of a class without cycles holds the class only in key
+// share: it goes through while another transaction holds the class in
+// share, which an exclusive lock would wait on. A cycle class's write takes
+// the exclusive lock and waits.
+func TestSessionWritesLockTheClassExclusivelyOnlyWhenItHasCycles(t *testing.T) {
+	t.Parallel()
+	d := newCycleDeps(t)
+	ctx := context.Background()
+	_, owner := testutil.Teacher(t, d.db)
+	sc := testutil.ScopeFor(t, d.db, owner.ID)
+	today := hcmToday(t)
+	start := today.AddDate(0, 0, -2)
+	perSession := testutil.Class(t, d.db, owner.ID, testutil.WithClassStartDate(start))
+	plain := testutil.Session(t, d.db, owner.ID, perSession.ID, today.AddDate(0, 0, 1))
+	cycled, _ := dailyCycleClass(t, d.db, owner.ID, start, 4)
+	an := enrol(t, d.db, owner.ID, cycled.ID, "An", start)
+	_, err := d.cycles.Open(ctx, sc, cycled.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
+	require.NoError(t, err)
+
+	hold := func(classID uuid.UUID) {
+		t.Helper()
+		holder := d.db.Begin()
+		require.NoError(t, holder.Error)
+		t.Cleanup(func() { holder.Rollback() })
+		require.NoError(t, holder.Exec("SELECT 1 FROM classes WHERE id = ? FOR SHARE", classID).Error)
+	}
+	hold(perSession.ID)
+	hold(cycled.ID)
+
+	quick, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err = d.sessions.Cancel(quick, sc, plain.ID, "nghỉ")
+	require.NoError(t, err, "a class without cycles must not wait on a share holder")
+	_, err = d.sessions.Uncancel(quick, sc, plain.ID)
+	require.NoError(t, err)
+
+	brief, cancelBrief := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancelBrief()
+	_, err = d.sessions.CancelOnDate(brief, sc, cycled.ID, sessions.CancelOnDateRequest{Date: day(today.AddDate(0, 0, 1)), Reason: "nghỉ"})
+	require.Error(t, err, "a cycle class's write must wait for the exclusive class lock")
+	require.Equal(t, 0, len(d.events.boundaryMoves()), "the refused write moved no cycle")
 }
 
 // Đợt 1 can be opened only after the last session a closed month billed;
@@ -541,7 +668,7 @@ func TestFirstCycleStaysClearOfClosedMonths(t *testing.T) {
 	testutil.Session(t, d.db, owner.ID, class.ID, billed, testutil.WithSessionStatus(sessions.StatusHeld))
 	month := closedMonth(t, d.db, sc, start, billed)
 
-	_, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start), EnrollmentIDs: ids(an)})
+	_, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
 	details := closedDetails(t, err)
 	require.Equal(t, []string{day(billed)}, details.Dates)
 	require.Equal(t, day(start.AddDate(0, 0, 2)), *details.FirstAllowed)
@@ -552,12 +679,12 @@ func TestFirstCycleStaysClearOfClosedMonths(t *testing.T) {
 	require.Equal(t, []string{day(billed)}, draft.BlockingDates)
 	require.Equal(t, day(start.AddDate(0, 0, 2)), *draft.FirstAllowed)
 
-	later, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start.AddDate(0, 0, 2)), EnrollmentIDs: ids(an)})
+	later, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start.AddDate(0, 0, 2)), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 	require.NoError(t, d.cycles.DeleteCycle(ctx, sc, later.Cycle.ID), "no closed month holds a session of this chain")
 
 	setPeriodStatus(t, d.db, month, billing.PeriodOpen)
-	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start), EnrollmentIDs: ids(an)})
+	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 	require.Equal(t, 1, opened.Cycle.No, "a deleted cycle frees its number")
 
@@ -567,7 +694,7 @@ func TestFirstCycleStaysClearOfClosedMonths(t *testing.T) {
 
 	setPeriodStatus(t, d.db, month, billing.PeriodOpen)
 	require.NoError(t, d.cycles.DeleteCycle(ctx, sc, opened.Cycle.ID))
-	reopened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start), EnrollmentIDs: ids(an)})
+	reopened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 	require.Equal(t, 1, reopened.Cycle.No)
 }
@@ -583,7 +710,7 @@ func TestTimetableEditRefreshesCycleDates(t *testing.T) {
 	start := today.AddDate(0, 0, -2)
 	class, schedules := dailyCycleClass(t, d.db, owner.ID, start, 4)
 	an := enrol(t, d.db, owner.ID, class.ID, "An", start)
-	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{FirstSession: day(start), EnrollmentIDs: ids(an)})
+	opened, err := d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{CycleNo: ptr(1), FirstSession: day(start), EnrollmentIDs: ids(an)})
 	require.NoError(t, err)
 
 	dropped := today.AddDate(0, 0, 1)

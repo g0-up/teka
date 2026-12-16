@@ -9,15 +9,16 @@ import (
 // OpenCycleRequest is the body of POST /classes/{id}/cycles. FirstSession is
 // required for the first cycle of a chain and refused for a next cycle,
 // whose start is derived. SessionCount defaults to the class's config;
-// DueOn defaults to the first session plus the class's due days. CycleNo,
-// when sent, is the number the caller expects to open: a mismatch is 409,
-// so a repeated submit never opens a second cycle.
+// DueOn defaults to the first session plus the class's due days. CycleNo
+// is required: the number the caller expects to open, read from the draft's
+// cycle_no. A mismatch is 409, so a repeated submit never opens a second
+// cycle.
 type OpenCycleRequest struct {
 	FirstSession  string   `json:"first_session" binding:"omitempty,datetime=2006-01-02"`
 	EnrollmentIDs []string `json:"enrollment_ids" binding:"required,min=1,max=500"`
 	SessionCount  *int     `json:"session_count" binding:"omitempty,min=1,max=60"`
 	DueOn         string   `json:"due_on" binding:"omitempty,datetime=2006-01-02"`
-	CycleNo       *int     `json:"cycle_no" binding:"omitempty,min=1"`
+	CycleNo       *int     `json:"cycle_no" binding:"required,min=1"`
 }
 
 // CycleDraftQuery holds GET /classes/{id}/cycles/draft's inputs.

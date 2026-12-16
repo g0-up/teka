@@ -143,6 +143,28 @@ type Repository interface {
 	// ListAllocationsForPayments batches ListAllocations over several
 	// payments in one round trip — the list endpoint's N+1 guard.
 	ListAllocationsForPayments(ctx context.Context, sc authctx.Scope, paymentIDs []uuid.UUID) ([]AllocationRow, error)
+	// InvoicePayments lists every allocation onto invoiceID in sc's center
+	// with its payment, oldest first — a reversal's mirrored allocations
+	// included. Center-scoped only: the invoice read gate (InvoiceAccess)
+	// has already settled who may see the invoice's money.
+	InvoicePayments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoicePaymentRow, error)
+}
+
+// InvoicePaymentRow is one allocation onto an invoice joined with its
+// payment and the name of whoever recorded it.
+type InvoicePaymentRow struct {
+	AllocationID      uuid.UUID
+	PaymentID         uuid.UUID
+	Amount            int64
+	AllocatedBy       string
+	AllocatedAt       time.Time
+	ReceivedOn        time.Time
+	Method            string
+	ReferenceCode     *string
+	RecordedBy        *uuid.UUID
+	RecordedByName    *string
+	ReversesPaymentID *uuid.UUID
+	ReversedAt        *time.Time
 }
 
 type gormRepository struct {
@@ -730,4 +752,28 @@ func (r *gormRepository) VoidCarriedOnlyInvoice(ctx context.Context, sc authctx.
 		return false, res.Error
 	}
 	return res.RowsAffected == 1, nil
+}
+
+func (r *gormRepository) InvoicePayments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoicePaymentRow, error) {
+	rows := []InvoicePaymentRow{}
+	err := database.FromContext(ctx, r.db).
+		Table("payment_allocations pa").
+		Select(`pa.id AS allocation_id,
+			pa.payment_id AS payment_id,
+			pa.amount AS amount,
+			pa.allocated_by AS allocated_by,
+			pa.created_at AS allocated_at,
+			p.received_on AS received_on,
+			p.method AS method,
+			p.reference_code AS reference_code,
+			p.recorded_by AS recorded_by,
+			t.full_name AS recorded_by_name,
+			p.reverses_payment_id AS reverses_payment_id,
+			p.reversed_at AS reversed_at`).
+		Joins("JOIN payments p ON p.id = pa.payment_id AND p.center_id = pa.center_id").
+		Joins("LEFT JOIN teachers t ON t.id = p.recorded_by").
+		Where("pa.center_id = ? AND pa.invoice_id = ?", sc.CenterID, invoiceID).
+		Order("p.received_on, pa.created_at, pa.id").
+		Scan(&rows).Error
+	return rows, err
 }

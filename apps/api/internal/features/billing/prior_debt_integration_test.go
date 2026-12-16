@@ -48,7 +48,7 @@ func TestPreviewShowsLivePriorDebtUntilItIsPaid(t *testing.T) {
 	require.EqualValues(t, 500_000, preview.Totals.TotalPriorOutstanding)
 	require.EqualValues(t, 500_000, preview.Totals.TotalDue)
 
-	paymentsSvc := payments.NewService(payments.NewRepository(db), database.NewTxManager(db))
+	paymentsSvc := payments.NewService(payments.NewRepository(db), database.NewTxManager(db), svc)
 	_, err = paymentsSvc.Record(ctx, fx.scope, payments.RecordPaymentRequest{
 		ContactID: fx.contact, Amount: 500_000, Method: "cash", ReceivedOn: "2026-11-10",
 	})
@@ -107,7 +107,7 @@ func TestPreviewListsADepartedStudentWhoStillOwes(t *testing.T) {
 	}
 	require.Equal(t, asked, preview.Totals.TotalPriorOutstanding, "the review's earlier debt matches what the statements ask for")
 
-	paymentsSvc := payments.NewService(payments.NewRepository(db), database.NewTxManager(db))
+	paymentsSvc := payments.NewService(payments.NewRepository(db), database.NewTxManager(db), svc)
 	_, err = paymentsSvc.Record(ctx, fx.scope, payments.RecordPaymentRequest{
 		ContactID: fx.contact, Amount: 200_000, Method: "cash", ReceivedOn: "2026-11-10",
 	})

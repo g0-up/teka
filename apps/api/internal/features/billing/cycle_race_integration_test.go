@@ -73,6 +73,7 @@ func TestMonthCloseAndCycleOpenNeverBillASessionTwice(t *testing.T) {
 		closeMonth := func() { _, closeErr = d.billing.Close(ctx, sc, month.ID) }
 		openCycle := func() {
 			_, openErr = d.cycles.Open(ctx, sc, class.ID, billing.OpenCycleRequest{
+				CycleNo:      ptr(1),
 				FirstSession: day(start), EnrollmentIDs: ids(an),
 			})
 		}

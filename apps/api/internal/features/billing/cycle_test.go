@@ -1,16 +1,20 @@
 package billing
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"teka/apps/api/internal/config"
 	"teka/apps/api/internal/features/classes"
+	"teka/apps/api/internal/middleware"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/id"
@@ -335,5 +339,45 @@ func TestPreviousCycleStudentsStaysInTheChainAndSkipsVoid(t *testing.T) {
 	}
 	if len(previousCycleStudents([]Cycle{prev, cur}, rows, prev)) != 0 {
 		t.Error("the first cycle of a chain has no previous students")
+	}
+}
+
+// Opening a cycle names the number the draft offered: without it a repeated
+// submit would open the cycle after. The service refuses before reading.
+func TestOpenCycleRequiresTheCycleNumber(t *testing.T) {
+	owner := authctx.Scope{TeacherID: id.New(), CenterID: id.New(), IsOwner: true}
+	svc := &CycleService{}
+	zero := 0
+	for name, req := range map[string]OpenCycleRequest{
+		"missing": {EnrollmentIDs: []string{id.New().String()}},
+		"zero":    {CycleNo: &zero, EnrollmentIDs: []string{id.New().String()}},
+	} {
+		_, err := svc.Open(context.Background(), owner, id.New(), req)
+		appErr := apperror.From(err)
+		if appErr == nil || appErr.Code != apperror.CodeValidation || appErr.Fields["cycle_no"] == "" {
+			t.Errorf("%s: err = %v, want a cycle_no validation error", name, err)
+		}
+	}
+}
+
+func TestOpenCycleHTTPRejectsABodyWithoutCycleNo(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	owner := id.New()
+	r := gin.New()
+	RegisterCycleRoutes(r.Group("/api/v1"), NewCycleHandler(&CycleService{}),
+		middleware.RequireAuth(config.JWTConfig{Secret: catalogTestSecret, AccessTTL: 15 * time.Minute}),
+		middleware.ResolveScope(catalogScopeResolver{center: id.New(), owner: owner}))
+	h := catalogHTTP{r: r, owner: owner}
+	path := "/api/v1/classes/" + id.New().String() + "/cycles"
+	enrollment := id.New().String()
+	for name, body := range map[string]string{
+		"missing": `{"enrollment_ids":["` + enrollment + `"]}`,
+		"null":    `{"cycle_no":null,"enrollment_ids":["` + enrollment + `"]}`,
+		"zero":    `{"cycle_no":0,"enrollment_ids":["` + enrollment + `"]}`,
+	} {
+		code, env := h.do(t, owner, http.MethodPost, path, body)
+		if code != http.StatusUnprocessableEntity || env.Error == nil || env.Error.Fields["cycle_no"] == "" {
+			t.Errorf("%s: %d %+v, want 422 naming cycle_no", name, code, env.Error)
+		}
 	}
 }

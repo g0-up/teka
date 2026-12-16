@@ -49,7 +49,7 @@ func newIntegrationDeps(t *testing.T) (*payments.Service, *billing.Service, *gor
 	sessionsSvc := sessions.NewService(sessions.NewRepository(db), classesSvc, teachersSvc, enrollmentsSvc)
 	attendanceSvc := attendance.NewService(attendance.NewRepository(db), enrollmentsSvc, sessionsSvc, txMgr)
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
-	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr)
+	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr, billingSvc)
 	return paymentsSvc, billingSvc, db
 }
 

@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): forty steps now
-	// that the additive 000008-000044 sit on top of the migrations this test
+	// Roll back through 000005 (zalo_personal_mapping): forty-one steps now
+	// that the additive 000008-000045 sit on top of the migrations this test
 	// predates.
-	require.NoError(t, database.MigrateDown(m, 40))
+	require.NoError(t, database.MigrateDown(m, 41))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -4011,4 +4011,160 @@ func TestBillingCyclesRoundTrip(t *testing.T) {
 		VALUES (?, ?, ?, '2026-10-01', '2026-10-31')`, uuid.New(), f.teacherID, f.centerID).Error,
 		"null value", "down restores NOT NULL on year and month")
 	require.NoError(t, m.Migrate(44), "re-applying after a down must succeed")
+}
+
+// Invoice adjustments gain a kind. Rows written before keep working as plain
+// signed adjustments; a typed row must have the shape of its kind, a
+// reversal flips the sign rule and stays on the original's invoice, and a row
+// is reversed at most once. Down removes the typed rows and puts the
+// invoice's totals back to what its remaining rows add up to.
+func TestInvoiceAdjustmentKindsRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(44))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900004501")
+	other := seedTeachingParents(t, db, "+84900004502")
+
+	invoiceID, secondInvoiceID, legacyID := uuid.New(), uuid.New(), uuid.New()
+	for _, inv := range []struct {
+		id      uuid.UUID
+		student uuid.UUID
+	}{{invoiceID, f.studentID}, {secondInvoiceID, uuid.New()}} {
+		if inv.student != f.studentID {
+			require.NoError(t, db.Exec(
+				`INSERT INTO students (id, teacher_id, center_id, contact_id, full_name) VALUES (?, ?, ?, ?, 'Bé Bo')`,
+				inv.student, f.teacherID, f.centerID, f.contactID).Error)
+		}
+		require.NoError(t, db.Exec(`
+			INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+			                      current_charge, adjustment_total, total_due, paid_amount, status)
+			VALUES (?, ?, ?, ?, ?, ?, 'Bé An', 'Chị Hoa', 800000, -50000, 750000, 750000, 'paid')`,
+			inv.id, f.teacherID, f.centerID, f.periodID, inv.student, f.contactID).Error)
+	}
+	require.NoError(t, db.Exec(`
+		INSERT INTO invoice_adjustments (id, teacher_id, center_id, invoice_id, amount, reason)
+		VALUES (?, ?, ?, ?, -50000, 'giảm học phí')`, legacyID, f.teacherID, f.centerID, invoiceID).Error)
+	require.NoError(t, db.Exec(`
+		INSERT INTO invoice_adjustments (id, teacher_id, center_id, invoice_id, amount, reason)
+		VALUES (?, ?, ?, ?, -50000, 'giảm học phí')`, uuid.New(), f.teacherID, f.centerID, secondInvoiceID).Error)
+
+	require.NoError(t, m.Migrate(45))
+
+	var kind string
+	require.NoError(t, db.Raw(`SELECT kind FROM invoice_adjustments WHERE id = ?`, legacyID).Scan(&kind).Error)
+	require.Equal(t, "adjustment", kind, "an existing row becomes a plain adjustment")
+
+	itemID, otherItemID := uuid.New(), uuid.New()
+	require.NoError(t, db.Exec(
+		`INSERT INTO billing_catalog_items (id, center_id, kind, name, default_amount) VALUES (?, ?, 'other_charge', 'Giáo trình', 150000)`,
+		itemID, f.centerID).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO billing_catalog_items (id, center_id, kind, name, default_amount) VALUES (?, ?, 'other_charge', 'Giáo trình', 150000)`,
+		otherItemID, other.centerID).Error)
+
+	// insert writes one row on the first invoice; cols/vals list the typed
+	// columns after the common ones.
+	insert := func(amount int64, kind, cols, vals string, args ...any) (uuid.UUID, error) {
+		id := uuid.New()
+		base := []any{id, f.teacherID, f.centerID, invoiceID, amount, kind}
+		return id, db.Exec(`
+			INSERT INTO invoice_adjustments (id, teacher_id, center_id, invoice_id, amount, reason, kind`+cols+`)
+			VALUES (?, ?, ?, ?, ?, 'dòng thử', ?`+vals+`)`, append(base, args...)...).Error
+	}
+	const shape = "chk_invoice_adjustments_kind_shape"
+
+	chargeID, err := insert(300000, "other_charge", ", quantity, unit_amount, catalog_item_id", ", 2, 150000, ?", itemID)
+	require.NoError(t, err)
+	_, err = insert(150000, "other_charge", ", quantity, unit_amount", ", 1, 150000")
+	require.NoError(t, err, "a free-form charge needs no catalog item")
+	_, err = insert(200000, "other_charge", ", quantity, unit_amount", ", 2, 150000")
+	require.ErrorContains(t, err, shape, "amount must be quantity times unit")
+	_, err = insert(0, "other_charge", ", quantity, unit_amount", ", 0, 150000")
+	require.ErrorContains(t, err, shape, "quantity starts at 1")
+	_, err = insert(100*1000, "other_charge", ", quantity, unit_amount", ", 100, 1000")
+	require.ErrorContains(t, err, shape, "quantity stops at 99")
+	_, err = insert(0, "other_charge", ", quantity, unit_amount", ", 1, 0")
+	require.ErrorContains(t, err, shape, "unit must be above zero")
+	_, err = insert(150000, "other_charge", "", "")
+	require.ErrorContains(t, err, shape, "a charge carries quantity and unit")
+	_, err = insert(150000, "other_charge", ", quantity, unit_amount, catalog_item_id", ", 1, 150000, ?", otherItemID)
+	require.ErrorContains(t, err, "fk_invoice_adjustments_catalog_item", "a catalog item of another center is refused")
+
+	discountID, err := insert(-20000, "discount", "", "")
+	require.NoError(t, err)
+	_, err = insert(20000, "discount", "", "")
+	require.ErrorContains(t, err, shape, "a discount lowers the bill")
+	_, err = insert(-20000, "discount", ", quantity, unit_amount", ", 1, 20000")
+	require.ErrorContains(t, err, shape, "a discount has no quantity")
+	_, err = insert(-20000, "refund", "", "")
+	require.NoError(t, err)
+	_, err = insert(20000, "refund", "", "")
+	require.ErrorContains(t, err, shape, "a refund lowers the bill")
+	_, err = insert(-20000, "adjustment", ", quantity", ", 1")
+	require.ErrorContains(t, err, shape, "a plain adjustment has no typed field")
+	_, err = insert(-20000, "credit", "", "")
+	require.ErrorContains(t, err, "chk_invoice_adjustments_kind")
+
+	_, err = insert(-300000, "other_charge", ", quantity, unit_amount, reverses_adjustment_id", ", 2, 150000, ?", chargeID)
+	require.NoError(t, err, "a reversed charge is the same charge with the sign flipped")
+	_, err = insert(-300000, "other_charge", ", quantity, unit_amount, reverses_adjustment_id", ", 2, 150000, ?", chargeID)
+	require.ErrorContains(t, err, "uq_invoice_adjustments_reverses", "a row is reversed once")
+	_, err = insert(-20000, "discount", ", reverses_adjustment_id", ", ?", discountID)
+	require.ErrorContains(t, err, shape, "a reversed discount raises the bill again")
+	_, err = insert(20000, "discount", ", reverses_adjustment_id", ", ?", discountID)
+	require.NoError(t, err)
+	err = db.Exec(`
+		INSERT INTO invoice_adjustments (id, teacher_id, center_id, invoice_id, amount, reason, reverses_adjustment_id)
+		VALUES (?, ?, ?, ?, 50000, 'đảo', ?)`, uuid.New(), f.teacherID, f.centerID, secondInvoiceID, legacyID).Error
+	require.ErrorContains(t, err, "fk_invoice_adjustments_reverses", "a reversal stays on the original's invoice")
+
+	var recorder string
+	paymentID := uuid.New()
+	require.NoError(t, db.Exec(`
+		INSERT INTO payments (id, teacher_id, center_id, contact_id, amount, method, received_on, recorded_by)
+		VALUES (?, ?, ?, ?, 750000, 'cash', '2026-08-20', ?)`,
+		paymentID, f.teacherID, f.centerID, f.contactID, f.teacherID).Error)
+	require.NoError(t, db.Raw(`SELECT recorded_by FROM payments WHERE id = ?`, paymentID).Scan(&recorder).Error)
+	require.Equal(t, f.teacherID.String(), recorder)
+
+	// Bring the first invoice's stored totals in line with its rows so down
+	// has something to undo: -50000 + 300000 + 150000 - 300000 - 20000 - 20000 + 20000.
+	require.NoError(t, db.Exec(`
+		UPDATE invoices SET adjustment_total = 80000, total_due = 880000, status = 'partially_paid' WHERE id = ?`,
+		invoiceID).Error)
+
+	require.NoError(t, m.Migrate(44))
+
+	var rows []struct {
+		ID     uuid.UUID
+		Amount int64
+	}
+	require.NoError(t, db.Raw(`SELECT id, amount FROM invoice_adjustments WHERE invoice_id = ?`, invoiceID).Scan(&rows).Error)
+	require.Len(t, rows, 1, "down keeps only the plain adjustments")
+	require.Equal(t, legacyID, rows[0].ID)
+
+	var inv struct {
+		AdjustmentTotal int64
+		TotalDue        int64
+		Status          string
+	}
+	require.NoError(t, db.Raw(`SELECT adjustment_total, total_due, status FROM invoices WHERE id = ?`, invoiceID).Scan(&inv).Error)
+	require.EqualValues(t, -50000, inv.AdjustmentTotal)
+	require.EqualValues(t, 750000, inv.TotalDue)
+	require.Equal(t, "paid", inv.Status, "the status follows the restored total")
+
+	adjCols := nameSet(t, db,
+		`SELECT column_name FROM information_schema.columns WHERE table_name = 'invoice_adjustments'`)
+	for _, gone := range []string{"kind", "catalog_item_id", "quantity", "unit_amount", "reverses_adjustment_id"} {
+		require.False(t, adjCols[gone], "down must drop %s", gone)
+	}
+	payCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'payments'`)
+	require.False(t, payCols["recorded_by"], "down must drop recorded_by")
+	require.NoError(t, m.Migrate(45), "re-applying after a down must succeed")
 }

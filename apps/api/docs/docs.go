@@ -1636,6 +1636,88 @@ const docTemplate = `{
                 }
             }
         },
+        "/billing-periods/{id}/blocking-sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Pure read. Past sessions of the period's teacher, inside the period, without confirmed attendance, minus the sessions a class cycle covers (the cycle bills those, so they never block a month). This is the list a close refuses with 409; GET /sessions/pending is the dashboard feed and still lists cycle sessions. A class cycle id is 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "List the sessions blocking a billing period's close",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "billing period id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.BlockingSessionsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/billing-periods/{id}/close": {
             "post": {
                 "security": [
@@ -6473,7 +6555,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Center owner only. Without an active chain it opens cycle 1 on first_session, which must be a scheduled, non-cancelled session; otherwise it opens the successor of the latest cycle, starting on the first counted session after its last one (first_session must then be empty). The cycle freezes its session count and the class price, and gets one draft invoice per enrollment_ids entry. 409 CYCLE_CLOSED_MONTH (details: dates, first_allowed) when a closed monthly period already holds sessions on or after the first session; 409 CYCLE_ALREADY_EXISTS when cycle_no is taken or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT when the timetable has no session left; 409 CLASS_NOT_CYCLE.",
+                "description": "Center owner only. Without an active chain it opens cycle 1 on first_session, which must be a scheduled, non-cancelled session; otherwise it opens the successor of the latest cycle, starting on the first counted session after its last one (first_session must then be empty). The cycle freezes its session count and the class price, and gets one draft invoice per enrollment_ids entry. 409 CYCLE_CLOSED_MONTH (details: dates, first_allowed) when a closed monthly period already holds sessions on or after the first session; cycle_no is required and must be the draft's cycle_no (GET /classes/{id}/cycles/draft): 409 CYCLE_ALREADY_EXISTS when it is not the next number — a repeated submit — or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT when the timetable has no session left; 409 CLASS_NOT_CYCLE.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12997,6 +13079,86 @@ const docTemplate = `{
             }
         },
         "/invoices/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A class-cycle invoice is readable by the center owner and billing.view_all holders only; a teacher-month invoice through the usual billing read scope. Anything else is 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Get an invoice",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "invoice id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.InvoiceDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
@@ -13203,7 +13365,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Allowed while the invoice is draft, issued, or partially paid. Refused on void and paid — a paid invoice's correction belongs on the next period.",
+                "description": "kind omitted or \"adjustment\": signed amount (non-zero) and reason (3–500). \"other_charge\": catalog_item_id (name copied from the item, unit_amount defaults to its price) or a free-form reason as the name (1–100); quantity 1–99 (default 1), unit_amount \u003e 0; amount, if sent, must equal quantity × unit_amount. \"discount\": positive amount taken off, reason 3–500. \"refund\" is refused. An invoice of a class cycle takes adjustments from the center owner only (403 otherwise, checked before the body). Allowed while draft, issued or partially paid; 409 on void or paid. Every typed kind, and every kind on a cycle invoice, must keep the total at or above zero — and at or above the amount paid once issued (409 ADJUSTMENT_EXCEEDS_TOTAL with details.max_decrease).",
                 "consumes": [
                     "application/json"
                 ],
@@ -13213,7 +13375,7 @@ const docTemplate = `{
                 "tags": [
                     "billing"
                 ],
-                "summary": "Add a manual invoice adjustment",
+                "summary": "Add an invoice adjustment",
                 "parameters": [
                     {
                         "type": "string",
@@ -13223,7 +13385,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "signed amount and reason",
+                        "description": "adjustment",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -13269,6 +13431,24 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "403": {
+                        "description": "class-cycle invoice and the caller is not the owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -13288,7 +13468,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "invoice is void or fully paid",
+                        "description": "invoice is void or fully paid, or ADJUSTMENT_EXCEEDS_TOTAL",
                         "schema": {
                             "allOf": [
                                 {
@@ -13307,6 +13487,131 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "validation failed",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/invoices/{id}/adjustments/{adjustmentId}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "On a draft the row is deleted (mode \"deleted\"). Once issued the row stays and an opposite-sign row linked by reverses_adjustment_id cancels it (mode \"reversed\"), at most once. Same owner gate as adding on a class-cycle invoice (403), same void/paid block (409) and the same total bounds (409 ADJUSTMENT_EXCEEDS_TOTAL). A refund, a reversal, an attendance-reconciliation row or an already reversed row is 409 ADJUSTMENT_NOT_REMOVABLE with details.reason.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Remove an invoice adjustment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "invoice id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "adjustment id",
+                        "name": "adjustmentId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.RemoveAdjustmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "class-cycle invoice and the caller is not the owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "invoice or adjustment",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "void or paid, ADJUSTMENT_EXCEEDS_TOTAL, or ADJUSTMENT_NOT_REMOVABLE",
                         "schema": {
                             "allOf": [
                                 {
@@ -13591,6 +13896,88 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/invoices/{id}/payments": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every allocation onto the invoice, oldest first, with its payment: amount (negative on a reversal's row), date, method, recorder, and whether it was reversed. The invoice must be readable by the caller — a class-cycle invoice by the center owner or a billing.view_all holder, a teacher-month invoice through the billing read scope — else 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "List an invoice's payments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "invoice id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/payments.InvoicePaymentsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "allOf": [
                                 {
@@ -24355,18 +24742,29 @@ const docTemplate = `{
         },
         "billing.AdjustmentRequest": {
             "type": "object",
-            "required": [
-                "amount",
-                "reason"
-            ],
             "properties": {
                 "amount": {
                     "type": "integer"
                 },
-                "reason": {
+                "catalog_item_id": {
+                    "type": "string"
+                },
+                "kind": {
                     "type": "string",
-                    "maxLength": 500,
-                    "minLength": 3
+                    "enum": [
+                        "adjustment",
+                        "other_charge",
+                        "discount"
+                    ]
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "unit_amount": {
+                    "type": "integer"
                 }
             }
         },
@@ -24375,6 +24773,9 @@ const docTemplate = `{
             "properties": {
                 "amount": {
                     "type": "integer"
+                },
+                "catalog_item_id": {
+                    "type": "string"
                 },
                 "created_at": {
                     "type": "string"
@@ -24385,11 +24786,40 @@ const docTemplate = `{
                 "invoice_id": {
                     "type": "string"
                 },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "adjustment",
+                        "other_charge",
+                        "discount",
+                        "refund"
+                    ]
+                },
+                "quantity": {
+                    "type": "integer"
+                },
                 "reason": {
+                    "type": "string"
+                },
+                "reverses_adjustment_id": {
                     "type": "string"
                 },
                 "source_session_id": {
                     "type": "string"
+                },
+                "unit_amount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.BlockingSessionsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.UnconfirmedSession"
+                    }
                 }
             }
         },
@@ -24895,6 +25325,257 @@ const docTemplate = `{
                 }
             }
         },
+        "billing.InvoiceAdjustmentGroups": {
+            "type": "object",
+            "properties": {
+                "adjustment": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.InvoiceDetailAdjustment"
+                    }
+                },
+                "discount": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.InvoiceDetailAdjustment"
+                    }
+                },
+                "other_charge": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.InvoiceDetailAdjustment"
+                    }
+                },
+                "refund": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.InvoiceDetailAdjustment"
+                    }
+                }
+            }
+        },
+        "billing.InvoiceDetailAdjustment": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "catalog_item_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "adjustment",
+                        "other_charge",
+                        "discount",
+                        "refund"
+                    ]
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "removable": {
+                    "type": "boolean"
+                },
+                "reversed": {
+                    "type": "boolean"
+                },
+                "reverses_adjustment_id": {
+                    "type": "string"
+                },
+                "source_session_id": {
+                    "type": "string"
+                },
+                "unit_amount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.InvoiceDetailLine": {
+            "type": "object",
+            "properties": {
+                "absent_count": {
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "billable_count": {
+                    "type": "integer"
+                },
+                "class_name": {
+                    "type": "string"
+                },
+                "enrollment_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "unit_price": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.InvoiceDetailResponse": {
+            "type": "object",
+            "properties": {
+                "adjustments": {
+                    "$ref": "#/definitions/billing.InvoiceAdjustmentGroups"
+                },
+                "can_discard": {
+                    "type": "boolean"
+                },
+                "can_edit": {
+                    "type": "boolean"
+                },
+                "can_issue": {
+                    "type": "boolean"
+                },
+                "contact_id": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.InvoiceDetailLine"
+                    }
+                },
+                "period": {
+                    "$ref": "#/definitions/billing.InvoicePeriodInfo"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "issued",
+                        "partially_paid",
+                        "paid",
+                        "void"
+                    ]
+                },
+                "student_id": {
+                    "type": "string"
+                },
+                "student_name": {
+                    "type": "string"
+                },
+                "teacher_id": {
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/billing.InvoiceDetailTotals"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "void_reason": {
+                    "type": "string"
+                },
+                "voided_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "billing.InvoiceDetailTotals": {
+            "type": "object",
+            "properties": {
+                "adjustment_total": {
+                    "type": "integer"
+                },
+                "adjustments": {
+                    "type": "integer"
+                },
+                "discounts": {
+                    "type": "integer"
+                },
+                "other_charges": {
+                    "type": "integer"
+                },
+                "outstanding": {
+                    "type": "integer"
+                },
+                "paid": {
+                    "type": "integer"
+                },
+                "refunds": {
+                    "type": "integer"
+                },
+                "total_due": {
+                    "type": "integer"
+                },
+                "tuition": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.InvoicePeriodInfo": {
+            "type": "object",
+            "properties": {
+                "class_id": {
+                    "type": "string"
+                },
+                "class_name": {
+                    "type": "string"
+                },
+                "cycle_no": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "teacher_month",
+                        "class_cycle"
+                    ]
+                },
+                "label": {
+                    "type": "string"
+                },
+                "month": {
+                    "type": "integer"
+                },
+                "period_end": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "period_start": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "year": {
+                    "type": "integer"
+                }
+            }
+        },
         "billing.InvoiceResponse": {
             "type": "object",
             "properties": {
@@ -24946,6 +25627,7 @@ const docTemplate = `{
         "billing.OpenCycleRequest": {
             "type": "object",
             "required": [
+                "cycle_no",
                 "enrollment_ids"
             ],
             "properties": {
@@ -25157,6 +25839,24 @@ const docTemplate = `{
                 },
                 "student_name": {
                     "type": "string"
+                }
+            }
+        },
+        "billing.RemoveAdjustmentResponse": {
+            "type": "object",
+            "properties": {
+                "invoice": {
+                    "$ref": "#/definitions/billing.InvoiceResponse"
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "deleted",
+                        "reversed"
+                    ]
+                },
+                "reversal": {
+                    "$ref": "#/definitions/billing.AdjustmentResponse"
                 }
             }
         },
@@ -28569,6 +29269,74 @@ const docTemplate = `{
                 },
                 "total_due": {
                     "type": "integer"
+                }
+            }
+        },
+        "payments.InvoicePaymentResponse": {
+            "type": "object",
+            "properties": {
+                "allocated_at": {
+                    "type": "string"
+                },
+                "allocated_by": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "manual"
+                    ]
+                },
+                "allocation_id": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "is_reversal": {
+                    "type": "boolean"
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "other"
+                    ]
+                },
+                "payment_id": {
+                    "type": "string"
+                },
+                "received_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "recorded_by": {
+                    "type": "string"
+                },
+                "recorded_by_name": {
+                    "type": "string"
+                },
+                "reference_code": {
+                    "type": "string"
+                },
+                "reversed": {
+                    "type": "boolean"
+                },
+                "reversed_at": {
+                    "type": "string"
+                },
+                "reverses_payment_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "payments.InvoicePaymentsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/payments.InvoicePaymentResponse"
+                    }
                 }
             }
         },

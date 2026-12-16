@@ -11,6 +11,7 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	g.GET("", h.list)
 	g.GET("/:id", h.get)
 	g.GET("/:id/preview", h.preview)
+	g.GET("/:id/blocking-sessions", h.blockingSessions)
 	g.POST("/:id/draft", h.draft)
 	g.POST("/:id/close", h.close)
 
@@ -18,6 +19,8 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	invoices.POST("/:id/void", h.voidInvoice)
 	invoices.POST("/:id/adjustments", h.addAdjustment)
 	invoices.GET("/:id/adjustments", h.listAdjustments)
+	invoices.DELETE("/:id/adjustments/:adjustmentId", h.removeAdjustment)
+	invoices.GET("/:id", h.getInvoice)
 }
 
 // RegisterCycleRoutes mounts the class-cycle endpoints: reads and opening

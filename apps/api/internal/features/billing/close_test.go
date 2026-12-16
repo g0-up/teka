@@ -2,13 +2,18 @@ package billing
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"teka/apps/api/internal/config"
 	"teka/apps/api/internal/features/sessions"
+	"teka/apps/api/internal/middleware"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/id"
@@ -346,5 +351,101 @@ func TestVoidInvoiceGuards(t *testing.T) {
 	stranger := authctx.Scope{TeacherID: id.New(), CenterID: id.New()}
 	if _, err := svc.VoidInvoice(ctx, stranger, voidable.ID, "mistake"); apperror.From(err).Code != apperror.CodeNotFound {
 		t.Fatalf("cross-tenant void must be 404, got %v", err)
+	}
+}
+
+// BlockingSessions is Close's own gate as a read: the period's window cut at
+// the teacher's today, sorted like the 409 payload, [] rather than null
+// when nothing blocks, and 404 for a period the caller cannot read.
+func TestBlockingSessionsListsWhatCloseWouldRefuseOn(t *testing.T) {
+	ctx := context.Background()
+	teacherID := id.New()
+	early, late := id.New(), id.New()
+	var gotFrom, gotTo *time.Time
+	var gotBefore time.Time
+	items := []sessions.PendingSessionResponse{
+		{SessionID: late, ClassName: "B", SessionDate: "2026-02-12", Status: "planned"},
+		{SessionID: early, ClassName: "A", SessionDate: "2026-02-03", Status: "held"},
+	}
+	pending := &fakePendingSource{respond: func(from, to *time.Time, before time.Time) (*sessions.PendingResponse, error) {
+		gotFrom, gotTo, gotBefore = from, to, before
+		return &sessions.PendingResponse{Total: int64(len(items)), Items: items}, nil
+	}}
+	today := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)
+	svc, repo := newCloseTestService(pending, today.Add(9*time.Hour))
+	repo.setTimezone(teacherID, "UTC")
+	period := openPeriod(repo.previewFakeRepository, teacherID,
+		time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC), PeriodOpen)
+	sc := authctx.Scope{TeacherID: teacherID, CenterID: period.CenterID}
+
+	resp, err := svc.BlockingSessions(ctx, sc, period.ID)
+	if err != nil {
+		t.Fatalf("blocking sessions: %v", err)
+	}
+	if !gotFrom.Equal(period.PeriodStart) || !gotTo.Equal(today) || !gotBefore.Equal(today) {
+		t.Fatalf("window = %v..%v before %v, want period start..today before today", gotFrom, gotTo, gotBefore)
+	}
+	if len(resp.Items) != 2 || resp.Items[0].SessionID != early || resp.Items[1].SessionID != late {
+		t.Fatalf("items must be sorted by date, got %+v", resp.Items)
+	}
+
+	items = nil
+	resp, err = svc.BlockingSessions(ctx, sc, period.ID)
+	if err != nil {
+		t.Fatalf("blocking sessions: %v", err)
+	}
+	if resp.Items == nil || len(resp.Items) != 0 {
+		t.Fatalf("nothing blocking must be an empty list, got %#v", resp.Items)
+	}
+
+	stranger := authctx.Scope{TeacherID: id.New(), CenterID: period.CenterID}
+	if _, err := svc.BlockingSessions(ctx, stranger, period.ID); apperror.From(err).Code != apperror.CodeNotFound {
+		t.Fatalf("an unreadable period must be 404, got %v", err)
+	}
+}
+
+// The route serves the same list over HTTP: data.items, [] when nothing
+// blocks, and 404 for a period outside the caller's reach.
+func TestBlockingSessionsHTTP(t *testing.T) {
+	teacherID := id.New()
+	pendingID := id.New()
+	pending := &fakePendingSource{respond: func(_, _ *time.Time, _ time.Time) (*sessions.PendingResponse, error) {
+		return &sessions.PendingResponse{Total: 1, Items: []sessions.PendingSessionResponse{
+			{SessionID: pendingID, ClassName: "Toán 6", SessionDate: "2026-02-10", Status: "planned"},
+		}}, nil
+	}}
+	svc, repo := newCloseTestService(pending, time.Date(2026, 2, 15, 9, 0, 0, 0, time.UTC))
+	repo.setTimezone(teacherID, "UTC")
+	period := openPeriod(repo.previewFakeRepository, teacherID,
+		time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC), PeriodOpen)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	RegisterRoutes(r.Group("/api/v1"), NewHandler(svc),
+		middleware.RequireAuth(config.JWTConfig{Secret: catalogTestSecret, AccessTTL: 15 * time.Minute}),
+		middleware.ResolveScope(catalogScopeResolver{center: period.CenterID}))
+	h := catalogHTTP{r: r}
+
+	code, env := h.do(t, teacherID, http.MethodGet, "/api/v1/billing-periods/"+period.ID.String()+"/blocking-sessions", "")
+	if code != http.StatusOK || !env.Success {
+		t.Fatalf("blocking sessions: %d %+v", code, env.Error)
+	}
+	var body struct {
+		Items []UnconfirmedSession `json:"items"`
+	}
+	if err := json.Unmarshal(env.Data, &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Items) != 1 || body.Items[0].SessionID != pendingID || body.Items[0].SessionDate != "2026-02-10" {
+		t.Fatalf("items = %+v", body.Items)
+	}
+
+	code, env = h.do(t, id.New(), http.MethodGet, "/api/v1/billing-periods/"+period.ID.String()+"/blocking-sessions", "")
+	if code != http.StatusNotFound || env.Error == nil || env.Error.Code != apperror.CodeNotFound {
+		t.Fatalf("another teacher's period must be 404, got %d %+v", code, env.Error)
+	}
+	code, _ = h.do(t, teacherID, http.MethodGet, "/api/v1/billing-periods/not-a-uuid/blocking-sessions", "")
+	if code != http.StatusNotFound {
+		t.Fatalf("a malformed id must be 404, got %d", code)
 	}
 }

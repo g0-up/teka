@@ -93,6 +93,34 @@ func blockingSessions(ctx context.Context, pending PendingSource, a authctx.Anch
 	return mapUnconfirmedSessions(resp), nil
 }
 
+// BlockingSessions lists the sessions that would refuse closing the period
+// today: blockingSessions under the period's own anchor and timezone, as
+// Close runs it, so a client gates its close button on the server's list
+// instead of a feed of its own. A read; it locks nothing, so a session
+// confirmed or added a moment later is Close's own check to settle.
+func (s *Service) BlockingSessions(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (*BlockingSessionsResponse, error) {
+	period, err := s.repo.GetPeriodRead(ctx, sc, periodID)
+	if errors.Is(err, ErrPeriodNotFound) {
+		return nil, apperror.NotFound("billing period")
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	loc, err := s.teacherLocation(ctx, period.TeacherID)
+	if err != nil {
+		return nil, err
+	}
+	today := dateOnly(s.now().In(loc))
+	items, err := blockingSessions(ctx, s.pending, sc.AnchorTo(period.TeacherID), &period.Period, today)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	if items == nil {
+		items = []UnconfirmedSession{}
+	}
+	return &BlockingSessionsResponse{Items: items}, nil
+}
+
 // futureUnconfirmedSessions returns every session dated after today but
 // still inside the period without confirmed attendance — informational only
 // (Close does not block on these). before=period_end+1 day so a session

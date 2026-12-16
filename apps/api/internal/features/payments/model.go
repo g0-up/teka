@@ -45,8 +45,11 @@ type Payment struct {
 	Note              *string
 	ReversesPaymentID *uuid.UUID
 	ReversedAt        *time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// RecordedBy is the staff member who recorded the payment or its
+	// reversal; NULL on rows that predate the column.
+	RecordedBy *uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // TableName pins the table explicitly so a later model rename cannot silently

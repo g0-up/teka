@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"net/http"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -14,6 +18,7 @@ import (
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/id"
+	"teka/apps/api/internal/shared/validation"
 )
 
 // EnrollmentSource is the slice of the enrollments feature billing's
@@ -31,66 +36,95 @@ type EnrollmentSource interface {
 	ActiveOnClass(ctx context.Context, sc authctx.Scope, classID uuid.UUID, on time.Time) ([]enrollments.Enrollment, error)
 }
 
-// minAdjustmentReasonLen/maxAdjustmentReasonLen mirror AdjustmentRequest's
-// binding tags. AddAdjustment re-checks them explicitly (defense in depth
-// for a caller that bypasses Gin binding) before any adjustment ever reaches
-// the invoice_adjustments CHECK constraint.
+// minAdjustmentReasonLen/maxAdjustmentReasonLen bound the reason of a plain
+// adjustment and of a discount, before any row reaches the
+// invoice_adjustments CHECK constraint.
 const (
 	minAdjustmentReasonLen = 3
 	maxAdjustmentReasonLen = 500
 )
 
+// An other charge's quantity bounds, mirroring chk_invoice_adjustments_kind_shape.
+const (
+	minChargeQuantity = 1
+	maxChargeQuantity = 99
+)
+
+// Wire error codes of the invoice adjustment endpoints.
+const (
+	// CodeAdjustmentExceedsTotal: the change would take the invoice's total
+	// below zero, or below what has been paid once it is issued. Details
+	// carry AdjustmentLimitDetails.
+	CodeAdjustmentExceedsTotal = "ADJUSTMENT_EXCEEDS_TOTAL"
+	// CodeAdjustmentNotRemovable: the row cannot be removed. Details carry
+	// AdjustmentNotRemovableDetails.
+	CodeAdjustmentNotRemovable = "ADJUSTMENT_NOT_REMOVABLE"
+)
+
 // AddAdjustment posts one manual, signed correction to an invoice (R4):
-// negative reduces the bill, positive increases it. Allowed while the
-// invoice is draft, issued, or partially_paid; refused with 409 on void or
-// paid. Recomputes adjustment_total, total_due, and status in the same
-// transaction the adjustment row is created in.
+// negative reduces the bill, positive increases it. It is AddTypedAdjustment
+// with the plain kind.
 func (s *Service) AddAdjustment(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID, amount int64, reason string) (*AdjustmentResponse, *InvoiceResponse, error) {
-	if amount == 0 {
-		return nil, nil, apperror.Invalid("validation failed", map[string]string{"amount": "must not be zero"})
-	}
-	if err := validateAdjustmentReason(reason); err != nil {
+	return s.AddTypedAdjustment(ctx, sc, invoiceID, AdjustmentRequest{Amount: amount, Reason: reason})
+}
+
+// AddTypedAdjustment posts one adjustment of req.Kind (plain when empty) to
+// an invoice and recomputes its totals in the same transaction.
+//
+// Who may post is settled before the body is read: an invoice of a class
+// cycle is the center owner's alone, whatever the kind. A teacher-month
+// invoice stays under the billing.adjust_invoice write scope. Allowed while
+// the invoice is draft, issued or partially paid; refused with 409 on void
+// or paid. Every typed kind, and every kind on a cycle invoice, keeps the
+// total at or above zero — and at or above what has been paid once issued;
+// a plain adjustment on a teacher-month invoice keeps the bounds it always
+// had, none.
+func (s *Service) AddTypedAdjustment(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID, req AdjustmentRequest) (*AdjustmentResponse, *InvoiceResponse, error) {
+	target, err := s.adjustmentTarget(ctx, sc, invoiceID)
+	if err != nil {
 		return nil, nil, err
 	}
-
-	inv, err := s.repo.GetInvoiceForWrite(ctx, sc, invoiceID)
-	if errors.Is(err, ErrInvoiceNotFound) {
-		return nil, nil, apperror.NotFound("invoice")
-	}
+	adj, err := s.buildAdjustment(ctx, sc, req)
 	if err != nil {
-		return nil, nil, apperror.Internal(err)
+		return nil, nil, err
 	}
-	switch inv.Status {
-	case InvoiceVoid:
-		return nil, nil, apperror.Conflict("invoice is void; adjustments cannot be posted")
-	case InvoicePaid:
-		return nil, nil, apperror.Conflict("invoice is fully paid; post the adjustment on the next period instead")
+	inv, err := s.adjustableInvoice(ctx, sc, target, invoiceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	cycle := target.IsCycle()
+	if err := addBlocked(inv, cycle); err != nil {
+		return nil, nil, err
 	}
 
 	// The adjustment inherits the invoice's own anchors, never the acting
 	// caller's — an owner adjusting a member's invoice writes a row owned by
 	// the member, not by the owner.
-	adj := &InvoiceAdjustment{
-		ID:        id.New(),
-		TeacherID: inv.TeacherID,
-		CenterID:  inv.CenterID,
-		InvoiceID: invoiceID,
-		Amount:    amount,
-		Reason:    reason,
-	}
-	// GetInvoiceForWrite above already settled the write gate against the real
-	// sc; RecalcInvoiceTotals inherits the invoice's own anchor, never the
-	// acting caller's — an owner adjusting a member's invoice recalculates the
-	// member's row, not the owner's.
+	adj.ID = id.New()
+	adj.TeacherID = inv.TeacherID
+	adj.CenterID = inv.CenterID
+	adj.InvoiceID = invoiceID
 	invAnchor := sc.AnchorTo(inv.TeacherID)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		locked, err := s.repo.LockInvoice(txCtx, invAnchor, invoiceID)
+		if err != nil {
+			return err
+		}
+		if err := addBlocked(locked, cycle); err != nil {
+			return err
+		}
+		if adjustmentBounded(cycle, adj.Kind) {
+			if err := checkAdjustmentBound(locked, adj.Amount); err != nil {
+				return err
+			}
+		}
 		if err := s.repo.CreateAdjustment(txCtx, adj); err != nil {
 			return err
 		}
 		return s.repo.RecalcInvoiceTotals(txCtx, invAnchor, invoiceID)
 	})
 	if err != nil {
-		return nil, nil, apperror.Internal(err)
+		return nil, nil, mapAdjustmentErr(err)
 	}
 
 	updated, err := s.repo.GetInvoice(ctx, sc, invoiceID)
@@ -100,6 +134,346 @@ func (s *Service) AddAdjustment(ctx context.Context, sc authctx.Scope, invoiceID
 	adjResp := FromAdjustmentModel(adj)
 	invResp := FromInvoiceModel(updated)
 	return &adjResp, &invResp, nil
+}
+
+// RemoveAdjustment takes one adjustment off an invoice, under the same
+// gate as AddTypedAdjustment. On a draft the row is soft-deleted; once the
+// invoice is issued the row stays and an opposite-sign row linked by
+// reverses_adjustment_id cancels it — at most once. A refund, a reversal
+// and a row attendance reconciliation posted are never removed here.
+func (s *Service) RemoveAdjustment(ctx context.Context, sc authctx.Scope, invoiceID, adjustmentID uuid.UUID) (*RemoveAdjustmentResponse, error) {
+	target, err := s.adjustmentTarget(ctx, sc, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	inv, err := s.adjustableInvoice(ctx, sc, target, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	cycle := target.IsCycle()
+	if err := removeBlocked(inv); err != nil {
+		return nil, err
+	}
+
+	invAnchor := sc.AnchorTo(inv.TeacherID)
+	var reversal *InvoiceAdjustment
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		locked, err := s.repo.LockInvoice(txCtx, invAnchor, invoiceID)
+		if err != nil {
+			return err
+		}
+		if err := removeBlocked(locked); err != nil {
+			return err
+		}
+		adj, err := s.repo.LockAdjustment(txCtx, invAnchor, invoiceID, adjustmentID)
+		if err != nil {
+			return err
+		}
+		if reason := notRemovableReason(adj); reason != "" {
+			return errNotRemovable(reason)
+		}
+		reversed, err := s.repo.AdjustmentReversed(txCtx, invAnchor, adj.ID)
+		if err != nil {
+			return err
+		}
+		if reversed {
+			return errNotRemovable("already_reversed")
+		}
+		if adjustmentBounded(cycle, adj.Kind) {
+			if err := checkAdjustmentBound(locked, -adj.Amount); err != nil {
+				return err
+			}
+		}
+		if locked.Status == InvoiceDraft {
+			if err := s.repo.SoftDeleteAdjustment(txCtx, invAnchor, adj.ID); err != nil {
+				return err
+			}
+		} else {
+			reversal = reversalOf(adj)
+			if err := s.repo.CreateAdjustment(txCtx, reversal); err != nil {
+				return err
+			}
+		}
+		return s.repo.RecalcInvoiceTotals(txCtx, invAnchor, invoiceID)
+	})
+	if err != nil {
+		return nil, mapAdjustmentErr(err)
+	}
+
+	updated, err := s.repo.GetInvoice(ctx, sc, invoiceID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	out := &RemoveAdjustmentResponse{Mode: RemoveModeDeleted, Invoice: FromInvoiceModel(updated)}
+	if reversal != nil {
+		r := FromAdjustmentModel(reversal)
+		out.Mode = RemoveModeReversed
+		out.Reversal = &r
+	}
+	return out, nil
+}
+
+// adjustmentTarget loads the invoice with its period and applies the gate
+// that comes before anything else: a class cycle's invoice is the owner's
+// to change. A missing invoice is (nil, nil) so the caller can still answer
+// a malformed body with 422 first, as the endpoint always has.
+func (s *Service) adjustmentTarget(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*InvoiceTarget, error) {
+	target, err := s.repo.InvoiceTarget(ctx, sc, invoiceID)
+	if errors.Is(err, ErrInvoiceNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	if target.IsCycle() && !sc.IsOwner {
+		return nil, errCycleOwnerOnly()
+	}
+	return target, nil
+}
+
+// adjustableInvoice resolves the invoice the caller may change: a cycle
+// invoice already passed the owner gate, a teacher-month invoice goes
+// through the write scope — another teacher's is 404 unless the caller
+// writes center-wide.
+func (s *Service) adjustableInvoice(ctx context.Context, sc authctx.Scope, target *InvoiceTarget, invoiceID uuid.UUID) (*Invoice, error) {
+	if target == nil {
+		return nil, apperror.NotFound("invoice")
+	}
+	if target.IsCycle() {
+		return &target.Invoice, nil
+	}
+	inv, err := s.repo.GetInvoiceForWrite(ctx, sc, invoiceID)
+	if errors.Is(err, ErrInvoiceNotFound) {
+		return nil, apperror.NotFound("invoice")
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return inv, nil
+}
+
+// buildAdjustment validates req for its kind and returns the row to post,
+// without ids or anchors.
+func (s *Service) buildAdjustment(ctx context.Context, sc authctx.Scope, req AdjustmentRequest) (*InvoiceAdjustment, error) {
+	typed := req.CatalogItemID != nil || req.Quantity != nil || req.UnitAmount != nil
+	switch req.Kind {
+	case "", AdjustmentPlain:
+		if appErr := validation.Struct(plainAdjustmentInput{Amount: req.Amount, Reason: req.Reason}); appErr != nil {
+			return nil, appErr
+		}
+		if err := validateAdjustmentReason(req.Reason); err != nil {
+			return nil, err
+		}
+		if typed {
+			return nil, errInvalidField("kind", "must be other_charge to carry catalog_item_id, quantity or unit_amount")
+		}
+		return &InvoiceAdjustment{Kind: AdjustmentPlain, Amount: req.Amount, Reason: req.Reason}, nil
+	case AdjustmentOtherCharge:
+		return s.buildOtherCharge(ctx, sc, req)
+	case AdjustmentDiscount:
+		if typed {
+			return nil, errInvalidField("kind", "must be other_charge to carry catalog_item_id, quantity or unit_amount")
+		}
+		reason := strings.TrimSpace(req.Reason)
+		if err := validateAdjustmentReason(reason); err != nil {
+			return nil, err
+		}
+		if req.Amount <= 0 {
+			return nil, errInvalidField("amount", "must be greater than 0")
+		}
+		return &InvoiceAdjustment{Kind: AdjustmentDiscount, Amount: -req.Amount, Reason: reason}, nil
+	case AdjustmentRefund:
+		return nil, errInvalidField("kind", "refunds are recorded through the refund flow")
+	default:
+		return nil, errInvalidField("kind", "must be one of: adjustment, other_charge, discount")
+	}
+}
+
+// buildOtherCharge prices an other charge: quantity × unit, named by its
+// catalog item (snapshotted, so a later rename or removal of the item
+// leaves the row as billed) or by a free-form name.
+func (s *Service) buildOtherCharge(ctx context.Context, sc authctx.Scope, req AdjustmentRequest) (*InvoiceAdjustment, error) {
+	qty := minChargeQuantity
+	if req.Quantity != nil {
+		qty = *req.Quantity
+	}
+	if qty < minChargeQuantity || qty > maxChargeQuantity {
+		return nil, errInvalidField("quantity", fmt.Sprintf("must be between %d and %d", minChargeQuantity, maxChargeQuantity))
+	}
+
+	var (
+		name   string
+		unit   int64
+		itemID *uuid.UUID
+	)
+	if req.CatalogItemID != nil {
+		if strings.TrimSpace(req.Reason) != "" {
+			return nil, errInvalidField("reason", "must be empty when catalog_item_id is set; the item's name is used")
+		}
+		item, err := s.repo.CatalogChargeItem(ctx, sc, *req.CatalogItemID)
+		if errors.Is(err, ErrCatalogItemNotFound) {
+			return nil, errInvalidField("catalog_item_id", "must be an other-charge item of this center's catalog")
+		}
+		if err != nil {
+			return nil, apperror.Internal(err)
+		}
+		name = item.Name
+		itemID = &item.ID
+		switch {
+		case req.UnitAmount != nil:
+			unit = *req.UnitAmount
+		case item.DefaultAmount != nil:
+			unit = *item.DefaultAmount
+		default:
+			return nil, errInvalidField("unit_amount", "is required: the item has no default price")
+		}
+	} else {
+		name = strings.TrimSpace(req.Reason)
+		switch n := utf8.RuneCountInString(name); {
+		case n == 0:
+			return nil, errInvalidField("reason", "is required")
+		case n > CatalogNameMaxLen:
+			return nil, errInvalidField("reason", fmt.Sprintf("must be at most %d characters", CatalogNameMaxLen))
+		}
+		if req.UnitAmount == nil {
+			return nil, errInvalidField("unit_amount", "is required")
+		}
+		unit = *req.UnitAmount
+	}
+	if unit <= 0 {
+		return nil, errInvalidField("unit_amount", "must be greater than 0")
+	}
+	if unit > math.MaxInt64/maxChargeQuantity {
+		return nil, errInvalidField("unit_amount", "is too large")
+	}
+	amount := int64(qty) * unit
+	if req.Amount != 0 && req.Amount != amount {
+		return nil, errInvalidField("amount", "must equal quantity × unit_amount")
+	}
+	return &InvoiceAdjustment{
+		Kind:          AdjustmentOtherCharge,
+		Amount:        amount,
+		Reason:        name,
+		CatalogItemID: itemID,
+		Quantity:      &qty,
+		UnitAmount:    &unit,
+	}, nil
+}
+
+// adjustmentBounded reports whether a change of this kind must keep the
+// invoice's total within AdjustmentLimitDetails' bound. A plain adjustment
+// on a teacher-month invoice keeps the free hand it always had.
+func adjustmentBounded(cycle bool, kind string) bool {
+	return cycle || (kind != AdjustmentPlain && kind != "")
+}
+
+// checkAdjustmentBound refuses a delta that would take the invoice's total
+// below zero — or, once issued, below what has been paid. An increase is
+// always allowed.
+func checkAdjustmentBound(inv *Invoice, delta int64) error {
+	if delta >= 0 {
+		return nil
+	}
+	floor := int64(0)
+	if inv.Status != InvoiceDraft && inv.PaidAmount > 0 {
+		floor = inv.PaidAmount
+	}
+	total := inv.CurrentCharge + inv.AdjustmentTotal
+	if total+delta >= floor {
+		return nil
+	}
+	maxDecrease := max(total-floor, 0)
+	msg := "the change would take the invoice total below zero"
+	if floor > 0 {
+		msg = "the change would take the invoice total below the amount already paid"
+	}
+	return &DetailedError{
+		App:     apperror.New(CodeAdjustmentExceedsTotal, http.StatusConflict, msg),
+		Details: AdjustmentLimitDetails{MaxDecrease: maxDecrease},
+	}
+}
+
+func addBlocked(inv *Invoice, cycle bool) error {
+	switch inv.Status {
+	case InvoiceVoid:
+		return apperror.Conflict("invoice is void; adjustments cannot be posted")
+	case InvoicePaid:
+		if cycle {
+			return apperror.Conflict("invoice is fully paid; post the charge on the next cycle's invoice instead")
+		}
+		return apperror.Conflict("invoice is fully paid; post the adjustment on the next period instead")
+	}
+	return nil
+}
+
+func removeBlocked(inv *Invoice) error {
+	switch inv.Status {
+	case InvoiceVoid:
+		return apperror.Conflict("invoice is void; adjustments cannot be removed")
+	case InvoicePaid:
+		return apperror.Conflict("invoice is fully paid; adjustments cannot be removed")
+	}
+	return nil
+}
+
+// notRemovableReason names why adj can never be removed here, or "".
+func notRemovableReason(adj *InvoiceAdjustment) string {
+	switch {
+	case adj.Kind == AdjustmentRefund:
+		return "refund"
+	case adj.ReversesAdjustmentID != nil:
+		return "reversal"
+	case adj.SourceSessionID != nil:
+		return "attendance"
+	}
+	return ""
+}
+
+func errNotRemovable(reason string) error {
+	msg := map[string]string{
+		"refund":           "a refund is changed through the refund flow",
+		"reversal":         "a reversal cannot itself be removed",
+		"attendance":       "attendance reconciliation owns this adjustment",
+		"already_reversed": "the adjustment has already been reversed",
+	}[reason]
+	return &DetailedError{
+		App:     apperror.New(CodeAdjustmentNotRemovable, http.StatusConflict, msg),
+		Details: AdjustmentNotRemovableDetails{Reason: reason},
+	}
+}
+
+// reversalOf is the row cancelling adj on an issued invoice: the same kind,
+// name and pricing, the opposite sign.
+func reversalOf(adj *InvoiceAdjustment) *InvoiceAdjustment {
+	return &InvoiceAdjustment{
+		ID:                   id.New(),
+		TeacherID:            adj.TeacherID,
+		CenterID:             adj.CenterID,
+		InvoiceID:            adj.InvoiceID,
+		Kind:                 adj.Kind,
+		Amount:               -adj.Amount,
+		Reason:               adj.Reason,
+		CatalogItemID:        adj.CatalogItemID,
+		Quantity:             adj.Quantity,
+		UnitAmount:           adj.UnitAmount,
+		ReversesAdjustmentID: &adj.ID,
+	}
+}
+
+// mapAdjustmentErr turns repository sentinels raised inside the adjustment
+// transactions into the API contract; API errors pass through with their
+// details.
+func mapAdjustmentErr(err error) error {
+	var appErr *apperror.AppError
+	switch {
+	case errors.As(err, &appErr):
+		return err
+	case errors.Is(err, ErrInvoiceNotFound):
+		return apperror.NotFound("invoice")
+	case errors.Is(err, ErrAdjustmentNotFound):
+		return apperror.NotFound("adjustment")
+	}
+	return apperror.Internal(err)
 }
 
 // ListAdjustments returns invoiceID's adjustment audit trail (R4), 404 for a
@@ -354,7 +728,7 @@ func (s *Service) reconcileStudent(
 		return nil, nil
 	}
 
-	targetPeriod, targetInvoiceID, err := s.ensureAdjustmentTarget(ctx, a, period, studentID)
+	targetPeriod, targetInvoiceID, err := s.ensureAdjustmentTarget(ctx, a, period, sessionEnrollmentID, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -387,8 +761,9 @@ func (s *Service) reconcileStudent(
 // invoice a reconciliation delta lands on: the earliest already-open period
 // after the closed period p, or — if none exists yet — the current calendar
 // month (rolling forward past any month that turns out already closed),
-// with a draft invoice for the student ensured on it.
-func (s *Service) ensureAdjustmentTarget(ctx context.Context, a authctx.Anchor, p *Period, studentID uuid.UUID) (*Period, uuid.UUID, error) {
+// with a draft invoice for the student ensured on it. enrollmentID is the
+// edited session's enrollment, through which the student's names are read.
+func (s *Service) ensureAdjustmentTarget(ctx context.Context, a authctx.Anchor, p *Period, enrollmentID, studentID uuid.UUID) (*Period, uuid.UUID, error) {
 	target, err := s.resolveTargetPeriod(ctx, a, p)
 	if err != nil {
 		return nil, uuid.UUID{}, err
@@ -404,7 +779,7 @@ func (s *Service) ensureAdjustmentTarget(ctx context.Context, a authctx.Anchor, 
 		}
 	}
 
-	contactID, studentName, contactName, err := s.repo.StudentSnapshot(ctx, a, studentID)
+	contactID, studentName, contactName, err := s.repo.StudentSnapshot(ctx, a, enrollmentID, studentID)
 	if err != nil {
 		return nil, uuid.UUID{}, err
 	}

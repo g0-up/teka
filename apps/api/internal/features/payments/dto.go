@@ -108,3 +108,59 @@ func FromDetail(d PaymentDetail) PaymentResponse {
 		CreatedAt:         d.Payment.CreatedAt,
 	}
 }
+
+// InvoicePaymentResponse is one allocation of a payment onto the invoice.
+// Amount counts toward the invoice's paid amount: positive for a payment,
+// negative for the row of a reversal (IsReversal) that takes it back.
+// Reversed marks a payment a later reversal cancelled. RecordedBy and
+// RecordedByName are null on payments recorded before the recorder was
+// kept.
+type InvoicePaymentResponse struct {
+	AllocationID      uuid.UUID  `json:"allocation_id"`
+	PaymentID         uuid.UUID  `json:"payment_id"`
+	Amount            int64      `json:"amount"`
+	ReceivedOn        string     `json:"received_on" format:"date"`
+	Method            string     `json:"method" enums:"cash,transfer,other"`
+	ReferenceCode     *string    `json:"reference_code"`
+	AllocatedBy       string     `json:"allocated_by" enums:"auto,manual"`
+	AllocatedAt       time.Time  `json:"allocated_at"`
+	RecordedBy        *uuid.UUID `json:"recorded_by"`
+	RecordedByName    *string    `json:"recorded_by_name"`
+	IsReversal        bool       `json:"is_reversal"`
+	ReversesPaymentID *uuid.UUID `json:"reverses_payment_id"`
+	Reversed          bool       `json:"reversed"`
+	ReversedAt        *time.Time `json:"reversed_at"`
+}
+
+// InvoicePaymentsResponse is GET /invoices/:id/payments.
+type InvoicePaymentsResponse struct {
+	Items []InvoicePaymentResponse `json:"items"`
+}
+
+// FromInvoicePaymentRows maps the repository rows onto the wire shape.
+func FromInvoicePaymentRows(rows []InvoicePaymentRow) []InvoicePaymentResponse {
+	out := make([]InvoicePaymentResponse, 0, len(rows))
+	for _, r := range rows {
+		amount := r.Amount
+		if r.ReversesPaymentID != nil {
+			amount = -amount
+		}
+		out = append(out, InvoicePaymentResponse{
+			AllocationID:      r.AllocationID,
+			PaymentID:         r.PaymentID,
+			Amount:            amount,
+			ReceivedOn:        r.ReceivedOn.Format(dateLayout),
+			Method:            r.Method,
+			ReferenceCode:     r.ReferenceCode,
+			AllocatedBy:       r.AllocatedBy,
+			AllocatedAt:       r.AllocatedAt,
+			RecordedBy:        r.RecordedBy,
+			RecordedByName:    r.RecordedByName,
+			IsReversal:        r.ReversesPaymentID != nil,
+			ReversesPaymentID: r.ReversesPaymentID,
+			Reversed:          r.ReversedAt != nil,
+			ReversedAt:        r.ReversedAt,
+		})
+	}
+	return out
+}

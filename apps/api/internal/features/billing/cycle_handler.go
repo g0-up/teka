@@ -62,7 +62,7 @@ func (h *CycleHandler) listClassCycles(c *gin.Context) {
 // openCycle opens the class's first or next cycle.
 //
 //	@Summary		Open a tuition cycle
-//	@Description	Center owner only. Without an active chain it opens cycle 1 on first_session, which must be a scheduled, non-cancelled session; otherwise it opens the successor of the latest cycle, starting on the first counted session after its last one (first_session must then be empty). The cycle freezes its session count and the class price, and gets one draft invoice per enrollment_ids entry. 409 CYCLE_CLOSED_MONTH (details: dates, first_allowed) when a closed monthly period already holds sessions on or after the first session; 409 CYCLE_ALREADY_EXISTS when cycle_no is taken or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT when the timetable has no session left; 409 CLASS_NOT_CYCLE.
+//	@Description	Center owner only. Without an active chain it opens cycle 1 on first_session, which must be a scheduled, non-cancelled session; otherwise it opens the successor of the latest cycle, starting on the first counted session after its last one (first_session must then be empty). The cycle freezes its session count and the class price, and gets one draft invoice per enrollment_ids entry. 409 CYCLE_CLOSED_MONTH (details: dates, first_allowed) when a closed monthly period already holds sessions on or after the first session; cycle_no is required and must be the draft's cycle_no (GET /classes/{id}/cycles/draft): 409 CYCLE_ALREADY_EXISTS when it is not the next number — a repeated submit — or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT when the timetable has no session left; 409 CLASS_NOT_CYCLE.
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json

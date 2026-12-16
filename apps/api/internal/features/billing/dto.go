@@ -252,6 +252,13 @@ func buildPreviewResponse(compute *PeriodCompute, invoiceIDByStudent map[uuid.UU
 	return &PreviewResponse{Invoices: invoices, PriorOnly: priorOnly, Totals: totals}
 }
 
+// BlockingSessionsResponse is GET /billing-periods/{id}/blocking-sessions:
+// the sessions that would refuse the period's close right now, the very
+// list Close checks. Items is empty, never null, when nothing blocks.
+type BlockingSessionsResponse struct {
+	Items []UnconfirmedSession `json:"items"`
+}
+
 // UnconfirmedSession is one past-or-future session without confirmed
 // attendance, as reported both in a 409 close-blocked response and in a
 // successful close's future_unconfirmed_sessions warning.
@@ -336,39 +343,105 @@ func FromInvoiceModel(inv *Invoice) InvoiceResponse {
 	}
 }
 
-// AdjustmentRequest is POST /invoices/:id/adjustments's body: a signed manual
-// correction plus its mandatory reason. Reason mirrors the non-blank
-// discipline invoice_adjustments' CHECK enforces
-// (docs/schema_design.sql:351); Amount has no min/max tag — zero is rejected
-// by AddAdjustment itself with a field-specific message, and there is no
-// business ceiling on a correction's size.
+// AdjustmentRequest is POST /invoices/:id/adjustments's body. The handler
+// only decodes it; AddTypedAdjustment validates it once the invoice's
+// period kind has settled who may post at all.
+//
+//   - kind omitted or "adjustment": a signed correction — amount (non-zero)
+//     and reason (3–500 characters), exactly as before kinds existed.
+//   - "other_charge": either catalog_item_id (the item's name is copied into
+//     the row; unit_amount defaults to the item's price) or a free-form
+//     reason as the charge's name (1–100 characters). quantity defaults to
+//     1 (1–99), unit_amount must be positive, and amount, when sent, must
+//     equal quantity × unit_amount.
+//   - "discount": a positive amount taken off the bill, with a reason
+//     (3–500 characters).
 type AdjustmentRequest struct {
+	Kind          string     `json:"kind,omitempty" enums:"adjustment,other_charge,discount"`
+	Amount        int64      `json:"amount"`
+	Reason        string     `json:"reason"`
+	CatalogItemID *uuid.UUID `json:"catalog_item_id,omitempty"`
+	Quantity      *int       `json:"quantity,omitempty"`
+	UnitAmount    *int64     `json:"unit_amount,omitempty"`
+}
+
+// plainAdjustmentInput is the untyped adjustment's contract, validated with
+// the same binding rules — and so the same field messages — the endpoint
+// answered with before adjustment kinds existed.
+type plainAdjustmentInput struct {
 	Amount int64  `json:"amount" binding:"required"`
 	Reason string `json:"reason" binding:"required,min=3,max=500"`
 }
 
-// AdjustmentResponse is the public invoice_adjustments shape: one row of the
-// append-only audit trail R4 exposes via GET /invoices/:id/adjustments.
+// AdjustmentResponse is one invoice_adjustments row. Amount is signed as it
+// counts toward the invoice: a discount or a reversal of a charge is
+// negative. ReversesAdjustmentID is set on the row that cancels another on
+// an issued invoice.
 type AdjustmentResponse struct {
-	ID              uuid.UUID  `json:"id"`
-	InvoiceID       uuid.UUID  `json:"invoice_id"`
-	Amount          int64      `json:"amount"`
-	Reason          string     `json:"reason"`
-	SourceSessionID *uuid.UUID `json:"source_session_id"`
-	CreatedAt       time.Time  `json:"created_at"`
+	ID                   uuid.UUID  `json:"id"`
+	InvoiceID            uuid.UUID  `json:"invoice_id"`
+	Kind                 string     `json:"kind" enums:"adjustment,other_charge,discount,refund"`
+	Amount               int64      `json:"amount"`
+	Reason               string     `json:"reason"`
+	CatalogItemID        *uuid.UUID `json:"catalog_item_id"`
+	Quantity             *int       `json:"quantity"`
+	UnitAmount           *int64     `json:"unit_amount"`
+	SourceSessionID      *uuid.UUID `json:"source_session_id"`
+	ReversesAdjustmentID *uuid.UUID `json:"reverses_adjustment_id"`
+	CreatedAt            time.Time  `json:"created_at"`
 }
 
 // FromAdjustmentModel maps one invoice_adjustments row onto its wire
 // response.
 func FromAdjustmentModel(adj *InvoiceAdjustment) AdjustmentResponse {
-	return AdjustmentResponse{
-		ID:              adj.ID,
-		InvoiceID:       adj.InvoiceID,
-		Amount:          adj.Amount,
-		Reason:          adj.Reason,
-		SourceSessionID: adj.SourceSessionID,
-		CreatedAt:       adj.CreatedAt,
+	kind := adj.Kind
+	if kind == "" {
+		kind = AdjustmentPlain
 	}
+	return AdjustmentResponse{
+		ID:                   adj.ID,
+		InvoiceID:            adj.InvoiceID,
+		Kind:                 kind,
+		Amount:               adj.Amount,
+		Reason:               adj.Reason,
+		CatalogItemID:        adj.CatalogItemID,
+		Quantity:             adj.Quantity,
+		UnitAmount:           adj.UnitAmount,
+		SourceSessionID:      adj.SourceSessionID,
+		ReversesAdjustmentID: adj.ReversesAdjustmentID,
+		CreatedAt:            adj.CreatedAt,
+	}
+}
+
+// Values of RemoveAdjustmentResponse.Mode.
+const (
+	RemoveModeDeleted  = "deleted"
+	RemoveModeReversed = "reversed"
+)
+
+// RemoveAdjustmentResponse answers DELETE /invoices/:id/adjustments/:adjustmentId.
+// Mode "deleted": the invoice was a draft and the row is gone. Mode
+// "reversed": the invoice was issued, so Reversal is the opposite-sign row
+// now cancelling it. Invoice carries the recomputed totals either way.
+type RemoveAdjustmentResponse struct {
+	Mode     string              `json:"mode" enums:"deleted,reversed"`
+	Reversal *AdjustmentResponse `json:"reversal,omitempty"`
+	Invoice  InvoiceResponse     `json:"invoice"`
+}
+
+// AdjustmentLimitDetails is the 409 ADJUSTMENT_EXCEEDS_TOTAL payload: the
+// largest decrease the invoice can still take — down to zero on a draft,
+// down to what has been paid once issued.
+type AdjustmentLimitDetails struct {
+	MaxDecrease int64 `json:"max_decrease"`
+}
+
+// AdjustmentNotRemovableDetails is the 409 ADJUSTMENT_NOT_REMOVABLE
+// payload. Reason is "refund" (the refund flow owns it), "reversal" (the
+// row already cancels another), "attendance" (attendance reconciliation
+// owns it) or "already_reversed".
+type AdjustmentNotRemovableDetails struct {
+	Reason string `json:"reason" enums:"refund,reversal,attendance,already_reversed"`
 }
 
 // FromAdjustmentModels maps an invoice's adjustment audit trail onto its

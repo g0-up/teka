@@ -246,6 +246,7 @@ func (s *Service) Reverse(ctx context.Context, sc authctx.Scope, paymentID uuid.
 			ReceivedOn:        today(s.now()),
 			ReversesPaymentID: &original.ID,
 			Note:              &reason,
+			RecordedBy:        &sc.TeacherID,
 		}
 		if err := s.repo.CreatePayment(txCtx, reversal); err != nil {
 			return err

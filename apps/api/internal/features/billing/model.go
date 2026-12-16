@@ -137,23 +137,66 @@ type InvoiceLine struct {
 func (InvoiceLine) TableName() string { return "invoice_lines" }
 
 // InvoiceAdjustment is a manual correction to an invoice, always carrying a
-// reason (R4). Reversing one never deletes it — a counter-signed adjustment
-// is created instead; deleted_at exists only for a same-session data-entry
-// mistake made before any notification went out.
+// reason (R4). Removing one from a draft soft-deletes the row — nobody has
+// been billed yet. Once the invoice is issued a row is never deleted: an
+// opposite-sign row linked by ReversesAdjustmentID cancels it, at most once.
 type InvoiceAdjustment struct {
 	ID        uuid.UUID `gorm:"primaryKey"`
 	TeacherID uuid.UUID
 	// CenterID is inherited from the invoice this adjustment belongs to,
 	// never from whichever caller (possibly a center owner) recorded it.
-	CenterID        uuid.UUID
-	InvoiceID       uuid.UUID
+	CenterID  uuid.UUID
+	InvoiceID uuid.UUID
+	// Kind is one of the Adjustment* kinds. Reason carries the line's name:
+	// the free text of a plain adjustment or discount, the typed or catalog
+	// name of an other charge. Left empty it takes the column default,
+	// AdjustmentPlain.
+	Kind            string `gorm:"default:adjustment"`
 	Amount          int64
 	Reason          string
+	CatalogItemID   *uuid.UUID
+	Quantity        *int
+	UnitAmount      *int64
 	SourceSessionID *uuid.UUID
-	CreatedAt       time.Time
-	DeletedAt       gorm.DeletedAt
+	// ReversesAdjustmentID links a reversal row to the row it cancels on an
+	// issued invoice. A reversal has the original's kind and the opposite
+	// sign.
+	ReversesAdjustmentID *uuid.UUID
+	CreatedAt            time.Time
+	DeletedAt            gorm.DeletedAt
 }
+
+// Adjustment kinds — mirror chk_invoice_adjustments_kind.
+const (
+	// AdjustmentPlain is a signed correction with a reason; attendance
+	// reconciliation writes this kind too.
+	AdjustmentPlain = "adjustment"
+	// AdjustmentOtherCharge is a charge other than tuition: quantity × unit.
+	AdjustmentOtherCharge = "other_charge"
+	// AdjustmentDiscount is a fixed-amount reduction with a reason.
+	AdjustmentDiscount = "discount"
+	// AdjustmentRefund is money given back; the refund flow owns it.
+	AdjustmentRefund = "refund"
+)
 
 // TableName pins the table explicitly so a later model rename cannot silently
 // break the mapping.
 func (InvoiceAdjustment) TableName() string { return "invoice_adjustments" }
+
+// InvoiceTarget is an invoice read with the period it bills — what decides
+// who may read or change it. Year and Month are set on a teacher month;
+// CycleNo, ClassID and ClassName on a class cycle.
+type InvoiceTarget struct {
+	Invoice
+	PeriodKind  string
+	PeriodYear  *int
+	PeriodMonth *int
+	CycleNo     *int
+	ClassID     *uuid.UUID
+	ClassName   *string
+	PeriodStart time.Time
+	PeriodEnd   time.Time
+}
+
+// IsCycle reports whether the invoice bills a class cycle.
+func (t *InvoiceTarget) IsCycle() bool { return t.PeriodKind == PeriodKindClassCycle }

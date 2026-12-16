@@ -644,6 +644,12 @@ func (s *CycleService) Open(ctx context.Context, sc authctx.Scope, classID uuid.
 	if !sc.IsOwner {
 		return nil, errCycleOwnerOnly()
 	}
+	if req.CycleNo == nil {
+		return nil, errInvalidField("cycle_no", "is required")
+	}
+	if *req.CycleNo < 1 {
+		return nil, errInvalidField("cycle_no", "must be at least 1")
+	}
 	ids, err := parseEnrollmentIDs(req.EnrollmentIDs)
 	if err != nil {
 		return nil, err
@@ -682,7 +688,7 @@ func (s *CycleService) Open(ctx context.Context, sc authctx.Scope, classID uuid.
 		if err != nil {
 			return err
 		}
-		if req.CycleNo != nil && *req.CycleNo != plan.CycleNo {
+		if *req.CycleNo != plan.CycleNo {
 			return apperror.New(CodeCycleAlreadyExists, http.StatusConflict,
 				fmt.Sprintf("cycle %d of the class is already open; the next one is %d", *req.CycleNo, plan.CycleNo))
 		}

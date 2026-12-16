@@ -2,8 +2,8 @@ package payments
 
 import "github.com/gin-gonic/gin"
 
-// RegisterRoutes mounts the payment endpoints under /payments, all behind
-// authentication.
+// RegisterRoutes mounts the payment endpoints under /payments, and one
+// invoice's payments under /invoices, all behind authentication.
 func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	g := rg.Group("/payments", auth...)
 	g.POST("", h.record)
@@ -12,4 +12,6 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	g.PUT("/:id/allocations", h.reallocate)
 	g.POST("/:id/allocations/auto", h.autoAllocate)
 	g.POST("/:id/reverse", h.reverse)
+
+	rg.Group("/invoices", auth...).GET("/:id/payments", h.invoicePayments)
 }

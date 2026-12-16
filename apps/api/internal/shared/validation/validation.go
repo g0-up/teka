@@ -83,6 +83,17 @@ func BindError(err error) *apperror.AppError {
 	return apperror.BadRequest("invalid request body")
 }
 
+// Struct validates an already-decoded value against its binding tags and
+// reports failures exactly as BindError does for a bound body — for a
+// service that decides only after an authorization check which contract a
+// request must meet. Returns nil when v is valid.
+func Struct(v any) *apperror.AppError {
+	if err := binding.Validator.ValidateStruct(v); err != nil {
+		return BindError(err)
+	}
+	return nil
+}
+
 // Elements validates every element of a decoded JSON array body and keys
 // each failure by "<index>.<field>" ("2.label"), so a client can point at the
 // row that produced it. gin validates a slice body element by element too,

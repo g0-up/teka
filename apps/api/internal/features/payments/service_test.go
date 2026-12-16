@@ -171,6 +171,30 @@ func (f *fakeRepository) ListAllocationsForPayments(_ context.Context, sc authct
 	return out, nil
 }
 
+func (f *fakeRepository) InvoicePayments(_ context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoicePaymentRow, error) {
+	out := []InvoicePaymentRow{}
+	for _, a := range f.allocations {
+		if a.CenterID != sc.CenterID || a.InvoiceID != invoiceID {
+			continue
+		}
+		p := f.payments[a.PaymentID]
+		out = append(out, InvoicePaymentRow{
+			AllocationID:      a.ID,
+			PaymentID:         a.PaymentID,
+			Amount:            a.Amount,
+			AllocatedBy:       a.AllocatedBy,
+			AllocatedAt:       a.CreatedAt,
+			ReceivedOn:        p.ReceivedOn,
+			Method:            p.Method,
+			ReferenceCode:     p.ReferenceCode,
+			RecordedBy:        p.RecordedBy,
+			ReversesPaymentID: p.ReversesPaymentID,
+			ReversedAt:        p.ReversedAt,
+		})
+	}
+	return out, nil
+}
+
 func (f *fakeRepository) rowFor(a PaymentAllocation) AllocationRow {
 	inv := f.invoices[a.InvoiceID]
 	row := AllocationRow{
@@ -199,7 +223,7 @@ func (noopTx) WithinTx(ctx context.Context, fn func(ctx context.Context) error) 
 
 func newTestService() (*Service, *fakeRepository) {
 	repo := newFakeRepository()
-	return NewService(repo, noopTx{}), repo
+	return NewService(repo, noopTx{}, nil), repo
 }
 
 func addContact(repo *fakeRepository, teacherID uuid.UUID) uuid.UUID {

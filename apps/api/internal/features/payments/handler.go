@@ -193,6 +193,35 @@ func (h *Handler) get(c *gin.Context) {
 	response.OK(c, http.StatusOK, FromDetail(*detail))
 }
 
+// invoicePayments lists the payments allocated to one invoice.
+//
+//	@Summary		List an invoice's payments
+//	@Description	Every allocation onto the invoice, oldest first, with its payment: amount (negative on a reversal's row), date, method, recorder, and whether it was reversed. The invoice must be readable by the caller — a class-cycle invoice by the center owner or a billing.view_all holder, a teacher-month invoice through the billing read scope — else 404.
+//	@Tags			payments
+//	@Produce		json
+//	@Param			id	path		string	true	"invoice id"
+//	@Success		200	{object}	response.Envelope{data=InvoicePaymentsResponse}
+//	@Failure		401	{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		404	{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/invoices/{id}/payments [get]
+func (h *Handler) invoicePayments(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	invoiceID, ok := pathID(c, "id", "invoice")
+	if !ok {
+		return
+	}
+	items, err := h.svc.InvoicePayments(c.Request.Context(), sc, invoiceID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, InvoicePaymentsResponse{Items: items})
+}
+
 // reallocate overrides a payment's split with a teacher-supplied set of
 // amounts, replacing D8's automatic choice.
 //

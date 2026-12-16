@@ -109,12 +109,20 @@ const (
 
 // CycleBoundaryHook is billing's view of a write that adds or removes a
 // counted session of a class. *billing.CycleService satisfies it — declared
-// here because billing imports sessions. SessionCountChanged runs inside the
-// write's transaction, after the write, and may refuse it; the returned func
-// runs after the commit.
+// here because billing imports sessions. ClassCycleFree runs first, inside
+// the write's transaction: it holds the class against a cycle being opened
+// or retired and reports whether the class has no cycle at all, frozen
+// chains included. Only a class with cycles takes the exclusive class lock
+// and SessionCountChanged, which runs after the write in the same
+// transaction and may refuse it; the returned func runs after the commit.
 type CycleBoundaryHook interface {
+	ClassCycleFree(ctx context.Context, centerID, classID uuid.UUID) (bool, error)
 	SessionCountChanged(ctx context.Context, sc authctx.Scope, classID uuid.UUID, date time.Time, cause string) (func(), error)
 }
+
+// errClassHasCycles sends withCycleBoundary from the shared path to the
+// exclusive one; it never leaves the service.
+var errClassHasCycles = errors.New("class has tuition cycles")
 
 // SetCycleBoundaryHook wires billing's cycle hook in after both services
 // exist.
@@ -123,15 +131,33 @@ func (s *Service) SetCycleBoundaryHook(h CycleBoundaryHook) {
 }
 
 // withCycleBoundary runs write, a change to the counted sessions of the
-// class on date, under the class row lock with the cycle hook after it, in
-// one transaction. The class lock comes first, the order reconciliation
-// and the hook take theirs in.
+// class on date, in one transaction. A class without cycles — every
+// per-session class — writes under a key-share hold on the class only, so
+// its session writes never queue behind one another nor wait on the cycle
+// path. A class with cycles writes under the exclusive class row lock with
+// the cycle hook after it; the class lock comes first, the order
+// reconciliation and the hook take theirs in. The shared attempt rolls back
+// before writing when it finds cycles, so the exclusive retry never
+// upgrades a lock it already holds.
 func (s *Service) withCycleBoundary(ctx context.Context, sc authctx.Scope, a authctx.Anchor, classID uuid.UUID, date time.Time, cause string, write func(ctx context.Context) error) error {
 	if s.cycles == nil {
 		return write(ctx)
 	}
-	var publish func()
 	err := s.repo.WithinTx(ctx, func(ctx context.Context) error {
+		free, err := s.cycles.ClassCycleFree(ctx, a.CenterID, classID)
+		if err != nil {
+			return err
+		}
+		if !free {
+			return errClassHasCycles
+		}
+		return write(ctx)
+	})
+	if !errors.Is(err, errClassHasCycles) {
+		return err
+	}
+	var publish func()
+	err = s.repo.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := s.repo.LockClass(ctx, a, classID, true); err != nil {
 			return translate(err)
 		}

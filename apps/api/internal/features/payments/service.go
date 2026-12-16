@@ -23,19 +23,52 @@ type PaymentDetail struct {
 	UnallocatedAmount int64
 }
 
+// InvoiceAccess is the slice of billing the per-invoice payment read needs:
+// whether the caller may see this invoice's money at all. *billing.Service
+// satisfies it — a class cycle's invoice is the owner's and billing.view_all's
+// to read, a teacher month's follows the billing read scope. It returns nil
+// when readable and a 404 AppError otherwise. Declared here, by the consumer,
+// because billing already imports nothing from payments and must not start.
+type InvoiceAccess interface {
+	InvoicePaymentsReadable(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) error
+}
+
 // Service owns payment recording and the D8 auto-allocation flow.
 type Service struct {
-	repo Repository
-	tx   database.TxManager
+	repo     Repository
+	tx       database.TxManager
+	invoices InvoiceAccess
 	// now is overridden in tests so Reverse's "today" (the reversal row's
 	// received_on) is deterministic; production always gets time.Now. Same
 	// seam billing.Service uses for its Close cutoff.
 	now func() time.Time
 }
 
-// NewService builds the payments service.
-func NewService(repo Repository, tx database.TxManager) *Service {
-	return &Service{repo: repo, tx: tx, now: time.Now}
+// NewService builds the payments service. invoices gates the per-invoice
+// payment read; a nil value makes that read fail closed.
+func NewService(repo Repository, tx database.TxManager, invoices InvoiceAccess) *Service {
+	return &Service{repo: repo, tx: tx, invoices: invoices, now: time.Now}
+}
+
+// errInvoiceAccessUnwired is the per-invoice read with no InvoiceAccess
+// wired — a construction bug, surfaced as a 500 rather than an open read.
+var errInvoiceAccessUnwired = errors.New("payments: invoice access is not wired")
+
+// InvoicePayments lists the payments allocated to one invoice, oldest first,
+// after billing's invoice read gate: 404 when the caller may not see the
+// invoice's money.
+func (s *Service) InvoicePayments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoicePaymentResponse, error) {
+	if s.invoices == nil {
+		return nil, apperror.Internal(errInvoiceAccessUnwired)
+	}
+	if err := s.invoices.InvoicePaymentsReadable(ctx, sc, invoiceID); err != nil {
+		return nil, err
+	}
+	rows, err := s.repo.InvoicePayments(ctx, sc, invoiceID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return FromInvoicePaymentRows(rows), nil
 }
 
 // Record validates the contact, inserts the payment, allocates it across
@@ -74,6 +107,7 @@ func (s *Service) Record(ctx context.Context, sc authctx.Scope, req RecordPaymen
 		ReceivedOn:    receivedOn,
 		ReferenceCode: req.ReferenceCode,
 		Note:          req.Note,
+		RecordedBy:    &sc.TeacherID,
 	}
 
 	var unallocated int64

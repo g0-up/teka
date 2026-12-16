@@ -341,10 +341,14 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/billing-periods", authctx.PermBillingList, none()),
 	perm("GET", "/api/v1/billing-periods/:id", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/preview", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/billing-periods/:id/blocking-sessions", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/collections", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/collections/summary", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/collections/contact-balances", authctx.PermBillingViewAll, none()),
 	perm("GET", "/api/v1/invoices/:id/adjustments", authctx.PermBillingRead, none()),
+	// The invoice page. A class cycle's invoice then passes the cycle money
+	// gate in the service: the owner or billing.view_all, everyone else 404.
+	perm("GET", "/api/v1/invoices/:id", authctx.PermBillingRead, none()),
 	perm("POST", "/api/v1/billing-periods/:id/draft", authctx.PermBillingDraft,
 		req("billing.period.draft", "billing_period", "id")),
 	perm("POST", "/api/v1/billing-periods/:id/close", authctx.PermBillingClose,
@@ -353,6 +357,10 @@ var Specs = []Spec{
 		req("billing.invoice.void", "invoice", "id")),
 	perm("POST", "/api/v1/invoices/:id/adjustments", authctx.PermBillingAdjustInvoice,
 		req("billing.adjustment.create", "invoice", "id")),
+	// Adding and removing on a class cycle's invoice is further limited to
+	// the owner by the service, whatever the adjustment kind.
+	perm("DELETE", "/api/v1/invoices/:id/adjustments/:adjustmentId", authctx.PermBillingAdjustInvoice,
+		req("invoice.adjustment.remove", "invoice", "id")),
 	perm("GET", "/api/v1/billing-catalog", authctx.PermBillingRead, none()),
 	classified("POST", "/api/v1/billing-catalog", KindOwnerOnly, req("billing_catalog.create", "billing_catalog", "")),
 	classified("PUT", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.update", "billing_catalog", "id")),
@@ -379,6 +387,9 @@ var Specs = []Spec{
 	perm("POST", "/api/v1/payments", authctx.PermPaymentsCreate, req("payment.create", "payment", "")),
 	perm("GET", "/api/v1/payments", authctx.PermPaymentsList, none()),
 	perm("GET", "/api/v1/payments/:id", authctx.PermPaymentsRead, none()),
+	// One invoice's payments, behind the same invoice read gate as
+	// GET /invoices/:id.
+	perm("GET", "/api/v1/invoices/:id/payments", authctx.PermPaymentsList, none()),
 	perm("PUT", "/api/v1/payments/:id/allocations", authctx.PermPaymentsAllocate,
 		req("payment.reallocate", "payment", "id")),
 	perm("POST", "/api/v1/payments/:id/allocations/auto", authctx.PermPaymentsAllocate,
