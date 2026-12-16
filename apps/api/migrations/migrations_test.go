@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): forty-one steps now
-	// that the additive 000008-000045 sit on top of the migrations this test
+	// Roll back through 000005 (zalo_personal_mapping): forty-two steps now
+	// that the additive 000008-000046 sit on top of the migrations this test
 	// predates.
-	require.NoError(t, database.MigrateDown(m, 41))
+	require.NoError(t, database.MigrateDown(m, 42))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -4167,4 +4167,47 @@ func TestInvoiceAdjustmentKindsRoundTrip(t *testing.T) {
 	payCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'payments'`)
 	require.False(t, payCols["recorded_by"], "down must drop recorded_by")
 	require.NoError(t, m.Migrate(45), "re-applying after a down must succeed")
+}
+
+// A center's transfer line is one line of at most 200 characters, or unset;
+// a notification can remember the figures it printed. Down drops all four
+// columns and re-applying works.
+func TestCycleNoticeSupportRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(46))
+
+	db := openDB(t, url)
+	f := seedNotificationParents(t, db, "+84900004601")
+	setTransfer := func(v any) error {
+		return db.Exec(`UPDATE centers SET transfer_info = ? WHERE id = ?`, v, f.centerID).Error
+	}
+	require.NoError(t, setTransfer("VCB 0123456789 — Nguyễn Thị Hoa"))
+	require.NoError(t, setTransfer(strings.Repeat("đ", 200)), "200 characters fit, whatever their byte size")
+	require.ErrorContains(t, setTransfer(strings.Repeat("a", 201)), "chk_centers_transfer_info")
+	require.ErrorContains(t, setTransfer("dòng một\ndòng hai"), "chk_centers_transfer_info")
+	require.ErrorContains(t, setTransfer("dòng một\rdòng hai"), "chk_centers_transfer_info")
+	require.ErrorContains(t, setTransfer(""), "chk_centers_transfer_info", "an empty line is stored as NULL")
+	require.NoError(t, setTransfer(nil))
+
+	notifID := uuid.New()
+	require.NoError(t, db.Exec(
+		`INSERT INTO notifications (id, teacher_id, center_id, statement_id, channel, rendered_total_due, rendered_due_on)
+		 VALUES (?, ?, ?, ?, 'zalo_personal', 1500000, '2026-12-20')`,
+		notifID, f.teacherID, f.centerID, f.statementID).Error)
+
+	require.NoError(t, m.Migrate(45))
+	centerCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'centers'`)
+	for _, gone := range []string{"transfer_info", "transfer_info_updated_at"} {
+		require.False(t, centerCols[gone], "down must drop %s", gone)
+	}
+	notifCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'notifications'`)
+	for _, gone := range []string{"rendered_total_due", "rendered_due_on"} {
+		require.False(t, notifCols[gone], "down must drop %s", gone)
+	}
+	require.NoError(t, m.Migrate(46), "re-applying after a down must succeed")
 }

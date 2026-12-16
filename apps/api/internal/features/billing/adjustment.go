@@ -1,11 +1,13 @@
 package billing
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -214,9 +216,10 @@ func (s *Service) RemoveAdjustment(ctx context.Context, sc authctx.Scope, invoic
 }
 
 // adjustmentTarget loads the invoice with its period and applies the gate
-// that comes before anything else: a class cycle's invoice is the owner's
-// to change. A missing invoice is (nil, nil) so the caller can still answer
-// a malformed body with 422 first, as the endpoint always has.
+// that comes before anything else on an invoice write (adjust, remove,
+// void): a class cycle's invoice is the owner's to change. A missing
+// invoice is (nil, nil) so the caller can still answer a malformed body
+// with 422 first, as the endpoint always has.
 func (s *Service) adjustmentTarget(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*InvoiceTarget, error) {
 	target, err := s.repo.InvoiceTarget(ctx, sc, invoiceID)
 	if errors.Is(err, ErrInvoiceNotFound) {
@@ -476,15 +479,12 @@ func mapAdjustmentErr(err error) error {
 	return apperror.Internal(err)
 }
 
-// ListAdjustments returns invoiceID's adjustment audit trail (R4), 404 for a
-// missing or cross-tenant invoice.
+// ListAdjustments returns invoiceID's adjustment audit trail (R4) behind the
+// invoice money read gate: 404 for a missing or cross-tenant invoice, and
+// for a class cycle's invoice the caller may not read the money of.
 func (s *Service) ListAdjustments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]AdjustmentResponse, error) {
-	_, err := s.repo.GetInvoice(ctx, sc, invoiceID)
-	if errors.Is(err, ErrInvoiceNotFound) {
-		return nil, apperror.NotFound("invoice")
-	}
-	if err != nil {
-		return nil, apperror.Internal(err)
+	if _, err := s.readableInvoice(ctx, sc, invoiceID); err != nil {
+		return nil, err
 	}
 	rows, err := s.repo.ListAdjustments(ctx, sc, invoiceID)
 	if err != nil {
@@ -641,16 +641,9 @@ func (s *Service) reconcileStudent(
 	sessionID, sessionClassID uuid.UUID, sessionClassName string, sessionDate time.Time,
 	studentID, sessionEnrollmentID uuid.UUID,
 ) (*attendance.ReconciliationEntry, error) {
-	invoices, err := s.repo.ListInvoices(ctx, a, period.ID)
+	inv, err := s.studentInvoice(ctx, a, period.ID, studentID)
 	if err != nil {
 		return nil, err
-	}
-	var inv *Invoice
-	for i := range invoices {
-		if invoices[i].StudentID == studentID {
-			inv = &invoices[i]
-			break
-		}
 	}
 	if inv == nil || inv.Status == InvoiceVoid {
 		return nil, nil
@@ -661,11 +654,21 @@ func (s *Service) reconcileStudent(
 	// a second edit's transaction blocks here until the first commits and then
 	// reads an already_adj that already includes the first carry — otherwise
 	// both would read already_adj=0 and post the same delta twice, over-billing
-	// the parent. The lock is held for the rest of the enclosing tx.
-	locked, err := s.repo.LockInvoice(ctx, a, inv.ID)
+	// the parent. The open invoice a carry would land on, when it already
+	// exists, is locked in the same step: every other write to it (an
+	// adjustment added or removed, a payment) holds its row lock, so its
+	// totals recalculated below cannot miss a row committed meanwhile. Both
+	// locks are taken in invoice id order, the order payments locks in, and
+	// held for the rest of the enclosing tx.
+	carryTarget, err := s.existingCarryTarget(ctx, a, period, studentID)
 	if err != nil {
 		return nil, err
 	}
+	lockedRows, err := s.lockInvoicesInIDOrder(ctx, a, inv.ID, carryTarget)
+	if err != nil {
+		return nil, err
+	}
+	locked := lockedRows[inv.ID]
 	if locked.Status == InvoiceVoid {
 		// Voided concurrently between the unlocked ListInvoices read above and
 		// acquiring the lock — nothing to carry.
@@ -732,6 +735,13 @@ func (s *Service) reconcileStudent(
 	if err != nil {
 		return nil, err
 	}
+	if _, held := lockedRows[targetInvoiceID]; !held {
+		// The target was created just now, or appeared after the lookup
+		// above: lock it before writing to it all the same.
+		if _, err := s.repo.LockInvoice(ctx, a, targetInvoiceID); err != nil {
+			return nil, err
+		}
+	}
 
 	adj := &InvoiceAdjustment{
 		ID:              id.New(),
@@ -755,6 +765,61 @@ func (s *Service) reconcileStudent(
 		InvoiceID: targetInvoiceID,
 		Amount:    delta,
 	}, nil
+}
+
+// studentInvoice returns studentID's invoice in periodID, nil when the
+// student has none there.
+func (s *Service) studentInvoice(ctx context.Context, a authctx.Anchor, periodID, studentID uuid.UUID) (*Invoice, error) {
+	invoices, err := s.repo.ListInvoices(ctx, a, periodID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range invoices {
+		if invoices[i].StudentID == studentID {
+			return &invoices[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// existingCarryTarget returns the id of the invoice a carry out of the
+// closed period p would land on when that invoice already exists — the
+// student's invoice in the earliest open period after p — and the zero id
+// otherwise. It reads only: creating a missing target is left to
+// ensureAdjustmentTarget, once a carry is known to be due.
+func (s *Service) existingCarryTarget(ctx context.Context, a authctx.Anchor, p *Period, studentID uuid.UUID) (uuid.UUID, error) {
+	next, err := s.repo.NextOpenPeriod(ctx, a, p.PeriodEnd)
+	if err != nil || next == nil {
+		return uuid.UUID{}, err
+	}
+	inv, err := s.studentInvoice(ctx, a, next.ID, studentID)
+	if err != nil || inv == nil {
+		return uuid.UUID{}, err
+	}
+	return inv.ID, nil
+}
+
+// lockInvoicesInIDOrder locks each non-zero id in ascending id order — the
+// order payments takes its invoice locks in, so two transactions touching
+// the same pair never wait on each other in a cycle. A missing invoice
+// fails the whole call with ErrInvoiceNotFound.
+func (s *Service) lockInvoicesInIDOrder(ctx context.Context, a authctx.Anchor, ids ...uuid.UUID) (map[uuid.UUID]*Invoice, error) {
+	ordered := make([]uuid.UUID, 0, len(ids))
+	for _, invoiceID := range ids {
+		if invoiceID != uuid.Nil && !slices.Contains(ordered, invoiceID) {
+			ordered = append(ordered, invoiceID)
+		}
+	}
+	slices.SortFunc(ordered, func(x, y uuid.UUID) int { return bytes.Compare(x[:], y[:]) })
+	locked := make(map[uuid.UUID]*Invoice, len(ordered))
+	for _, invoiceID := range ordered {
+		inv, err := s.repo.LockInvoice(ctx, a, invoiceID)
+		if err != nil {
+			return nil, err
+		}
+		locked[invoiceID] = inv
+	}
+	return locked, nil
 }
 
 // ensureAdjustmentTarget resolves (creating if necessary) the period and

@@ -242,6 +242,22 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 				"after":  ev.After,
 			},
 		}, true
+	case centers.TransferInfoChanged:
+		// The request row cannot see the body; this row keeps the value a
+		// parent was told to pay to before and after the change.
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      "center.transfer_info.update",
+			EntityType:  "center",
+			EntityID:    ev.CenterID.String(),
+			Metadata: Metadata{
+				"before": ev.Before,
+				"after":  ev.After,
+			},
+		}, true
 	case centers.MemberOverridesChanged:
 		return Log{
 			ID:          id.New(),

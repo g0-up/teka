@@ -10,6 +10,7 @@ import { MemberList } from "../components/member-list";
 import { MemberPermissionsDialog } from "../components/member-permissions-dialog";
 import { RemoveMemberDialog } from "../components/remove-member-dialog";
 import { RenameCenterDialog } from "../components/rename-center-dialog";
+import { TransferInfoSection } from "../components/transfer-info-section";
 import { useCenter } from "../hooks/use-center";
 import type { CenterMember } from "../schemas/center-schemas";
 
@@ -132,6 +133,11 @@ export function CenterPage() {
             <ChevronRightIcon aria-hidden className="size-5 shrink-0 text-ink-400" />
           </Link>
         </HvCard>
+
+        <TransferInfoSection
+          transferInfo={center.transfer_info}
+          updatedAt={center.transfer_info_updated_at}
+        />
 
         <BillingCatalogSection />
 

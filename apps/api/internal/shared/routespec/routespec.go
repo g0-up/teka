@@ -174,6 +174,10 @@ var Specs = []Spec{
 		req("center.member.role_update", "teacher", "teacherId")),
 	classified("PUT", "/api/v1/centers/me/members/:teacherId/overrides", KindOwnerOnly,
 		req("center.member.overrides_update", "teacher", "teacherId")),
+	// The transfer line tells parents where to pay, so only the owner may
+	// change it; it is deliberately not part of the delegable PATCH.
+	classified("PUT", "/api/v1/centers/me/transfer-info", KindOwnerOnly,
+		req("center.transfer_info.update", "center", "")),
 	classified("POST", "/api/v1/classes/:id/staff", KindOwnerOnly, req("class.staff.assign", "class", "id")),
 	classified("DELETE", "/api/v1/classes/:id/staff/:staffId", KindOwnerOnly,
 		req("class.staff.remove", "class_staff", "staffId")),
@@ -416,6 +420,9 @@ var Specs = []Spec{
 	classified("GET", "/api/v1/billing-periods/:id/notifications/run", KindService, none()),
 	classified("POST", "/api/v1/billing-periods/:id/notifications/run/resume", KindService,
 		req("notification.run.resume", "billing_period", "id")),
+	// A cycle notice preview is gated like a cycle send (class-send gate
+	// plus the cycle money gate), which no single catalog key names.
+	classified("GET", "/api/v1/invoices/:id/notice-preview", KindService, none()),
 	perm("POST", "/api/v1/notifications/mark-sent", authctx.PermNotificationsMarkSent,
 		req("notification.mark_sent", "notification", "")),
 

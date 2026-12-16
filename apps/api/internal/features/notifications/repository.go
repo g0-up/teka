@@ -137,6 +137,12 @@ type Repository interface {
 	// revocation probe for a class-scoped run — the class counterpart of
 	// HoldsReportsSend.
 	ClassSendAllowed(ctx context.Context, centerID, teacherID, classID uuid.UUID) (bool, error)
+	// PeriodKind returns the billing period's kind in sc's center, "" when
+	// the period does not exist there. A class cycle sc may not read money
+	// for (neither the owner nor a billing.view_all holder) answers
+	// ErrPeriodNotFound, the same as a period in another center would to a
+	// caller that asked by id.
+	PeriodKind(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (string, error)
 	// PeriodTeacher returns the owning teacher of one billing period in
 	// centerID, or ErrPeriodNotFound. Backs the pre-send preview's
 	// cross-teacher check without a statements refresh.
@@ -191,6 +197,16 @@ type Repository interface {
 	// whichever teacher's consent artifact it is; this read never rewrites
 	// it. The caller must have passed the class-send gate first.
 	ZaloMappingsClass(ctx context.Context, sc authctx.Scope, classID uuid.UUID, contactIDs []uuid.UUID) (map[uuid.UUID]string, error)
+	// ZaloMappingsCycle is ZaloMappingsClass for a class cycle: a contact's
+	// mapping resolves when they hold a billed invoice of the cycle, whether
+	// or not the student is still enrolled, so a family that left owing is
+	// still reached. The caller must have passed the class-send gate and the
+	// cycle money gate first.
+	ZaloMappingsCycle(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, contactIDs []uuid.UUID) (map[uuid.UUID]string, error)
+	// UpdateRenderedFigures re-stamps a queued row with the figures its text
+	// was just re-rendered from (a resume renders again from live data).
+	// Never owner-bypassed.
+	UpdateRenderedFigures(ctx context.Context, a authctx.Anchor, id uuid.UUID, totalDue *int64, dueOn *time.Time) error
 	// MarkInterrupted moves every RunStatusRunning run to
 	// RunStatusInterrupted and returns how many moved. Called once at boot,
 	// with no tenant caller: a run still "running" when no process is sending
@@ -228,6 +244,23 @@ func readWide(sc authctx.Scope) bool {
 	return sc.CenterWideFor(authctx.PermNotificationsViewAll)
 }
 
+// periodKindCycle is billing_periods.kind for a class cycle.
+const periodKindCycle = "class_cycle"
+
+// cycleReadWide reports whether the caller may read class cycle money: the
+// owner and a billing.view_all holder. Everyone else is kept off a cycle's
+// runs and ledger, the class teacher included, whatever their notifications
+// or class standing.
+func cycleReadWide(sc authctx.Scope) bool {
+	return sc.CenterWideFor(authctx.PermBillingViewAll)
+}
+
+// notCycleRun is the runs predicate that hides class cycle runs from a
+// caller outside the cycle money gate.
+const notCycleRun = `NOT EXISTS (SELECT 1 FROM billing_periods cyc
+	WHERE cyc.id = notification_runs.billing_period_id
+	  AND cyc.center_id = notification_runs.center_id AND cyc.kind = ?)`
+
 // runsPeriodScoped binds a notification_runs-table query to sc's center,
 // further narrowed to runs on periods sc's own teacher owns unless sc sees
 // notifications center-wide (the owner, a notifications.view_all holder, or a
@@ -241,6 +274,9 @@ func (r *gormRepository) runsPeriodScoped(ctx context.Context, sc authctx.Scope)
 	if !readWide(sc) {
 		q = q.Where("notification_runs.billing_period_id IN (SELECT id FROM billing_periods WHERE teacher_id = ? AND center_id = ?)",
 			sc.TeacherID, sc.CenterID)
+	}
+	if !cycleReadWide(sc) {
+		q = q.Where(notCycleRun, periodKindCycle)
 	}
 	return q
 }
@@ -276,7 +312,9 @@ func (r *gormRepository) InsertBatch(ctx context.Context, rows []*Notification) 
 // — shows a period's full ledger to its own teacher and to callers who see
 // notifications center-wide (the owner, a notifications.view_all holder, or a
 // reports.send holder through the key it implies), delegated rows included,
-// and nothing to anyone else.
+// and nothing to anyone else. A class cycle's ledger additionally needs the
+// cycle money gate (the second boolean): its own teacher does not see it on
+// period ownership alone.
 const listByPeriodQuery = `
 	SELECT n.id AS id, n.statement_id AS statement_id, s.contact_id AS contact_id,
 	       c.full_name AS contact_name, c.phone AS phone,
@@ -287,6 +325,8 @@ const listByPeriodQuery = `
 	JOIN statements s ON s.id = n.statement_id AND s.center_id = n.center_id
 	JOIN contacts c   ON c.id = s.contact_id AND c.center_id = s.center_id
 	WHERE n.center_id = ? AND (? OR s.teacher_id = ?) AND s.period_id = ? AND n.deleted_at IS NULL
+	  AND (? OR NOT EXISTS (SELECT 1 FROM billing_periods cyc
+	                        WHERE cyc.id = s.period_id AND cyc.center_id = s.center_id AND cyc.kind = ?))
 	  AND (? = '' OR n.purpose = ?)
 	  AND (? = '' OR n.status = ?)
 	ORDER BY n.created_at DESC
@@ -296,7 +336,8 @@ func (r *gormRepository) ListByPeriod(ctx context.Context, sc authctx.Scope, per
 	var rows []ListRow
 	err := database.FromContext(ctx, r.db).
 		Raw(listByPeriodQuery,
-			sc.CenterID, readWide(sc), sc.TeacherID, periodID, filter.Purpose, filter.Purpose, filter.Status, filter.Status).
+			sc.CenterID, readWide(sc), sc.TeacherID, periodID, cycleReadWide(sc), periodKindCycle,
+			filter.Purpose, filter.Purpose, filter.Status, filter.Status).
 		Scan(&rows).Error
 	return rows, err
 }
@@ -367,6 +408,9 @@ func (r *gormRepository) LatestRunByPeriod(ctx context.Context, sc authctx.Scope
 		// already authorized this class, and period ownership carries no
 		// meaning for a class run (see the interface doc comment).
 		q = database.FromContext(ctx, r.db).Where("notification_runs.center_id = ?", sc.CenterID)
+		if !cycleReadWide(sc) {
+			q = q.Where(notCycleRun, periodKindCycle)
+		}
 	}
 	var run Run
 	err := runClassDimension(q, classID).
@@ -453,6 +497,23 @@ func (r *gormRepository) ClassSendAllowed(ctx context.Context, centerID, teacher
 	}
 	// Zero rows means the class is gone (deleted): nothing left to send for.
 	return len(rows) == 1 && rows[0].Allowed, nil
+}
+
+func (r *gormRepository) PeriodKind(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (string, error) {
+	var row struct{ Kind string }
+	res := database.FromContext(ctx, r.db).
+		Raw(`SELECT kind FROM billing_periods WHERE id = ? AND center_id = ? AND deleted_at IS NULL`, periodID, sc.CenterID).
+		Scan(&row)
+	if res.Error != nil {
+		return "", res.Error
+	}
+	if res.RowsAffected == 0 {
+		return "", nil
+	}
+	if row.Kind == periodKindCycle && !cycleReadWide(sc) {
+		return "", ErrPeriodNotFound
+	}
+	return row.Kind, nil
 }
 
 func (r *gormRepository) PeriodTeacher(ctx context.Context, centerID, periodID uuid.UUID) (uuid.UUID, error) {
@@ -636,6 +697,49 @@ func (r *gormRepository) ZaloMappingsClass(ctx context.Context, sc authctx.Scope
 		mappings[row.ID] = row.ZaloUserID
 	}
 	return mappings, nil
+}
+
+// billedInvoiceStatuses are the invoice statuses a parent has been billed
+// under: a draft is not, a void no longer is.
+var billedInvoiceStatuses = []string{"issued", "partially_paid", "paid"}
+
+func (r *gormRepository) ZaloMappingsCycle(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, contactIDs []uuid.UUID) (map[uuid.UUID]string, error) {
+	if len(contactIDs) == 0 {
+		return map[uuid.UUID]string{}, nil
+	}
+	var rows []struct {
+		ID         uuid.UUID
+		ZaloUserID string
+	}
+	err := database.FromContext(ctx, r.db).
+		Table("contacts").
+		Select("id, zalo_user_id").
+		Where("center_id = ? AND id IN ? AND zalo_user_id IS NOT NULL AND deleted_at IS NULL",
+			sc.CenterID, contactIDs).
+		Where(`EXISTS (
+			SELECT 1 FROM invoices i
+			WHERE i.contact_id = contacts.id AND i.center_id = contacts.center_id
+			  AND i.period_id = ? AND i.status IN ?)`, periodID, billedInvoiceStatuses).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	mappings := make(map[uuid.UUID]string, len(rows))
+	for _, row := range rows {
+		mappings[row.ID] = row.ZaloUserID
+	}
+	return mappings, nil
+}
+
+func (r *gormRepository) UpdateRenderedFigures(ctx context.Context, a authctx.Anchor, id uuid.UUID, totalDue *int64, dueOn *time.Time) error {
+	return r.anchored(ctx, a).
+		Model(&Notification{}).
+		Where("id = ? AND status = ? AND deleted_at IS NULL", id, StatusQueued).
+		Updates(map[string]any{
+			"rendered_total_due": totalDue,
+			"rendered_due_on":    dueOn,
+			"updated_at":         gorm.Expr("now()"),
+		}).Error
 }
 
 func (r *gormRepository) MarkInterrupted(ctx context.Context) (int64, error) {

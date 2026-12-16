@@ -7,7 +7,11 @@ import {
   catalogItemSchema,
   toCatalogItemPayload,
 } from "../schemas/billing-catalog-schemas";
-import { centerMeSchema, renameCenterInputSchema } from "../schemas/center-schemas";
+import {
+  centerMeSchema,
+  renameCenterInputSchema,
+  transferInfoInputSchema,
+} from "../schemas/center-schemas";
 import {
   buildCatalogTabs,
   centerPermissionsSchema,
@@ -28,6 +32,9 @@ describe("centerMeSchema", () => {
     }
     expect(me.center.is_owner).toBe(true);
     expect(me.members).toHaveLength(2);
+    // An API without the transfer line still parses, as "not set".
+    expect(me.center.transfer_info).toBeNull();
+    expect(me.center.transfer_info_updated_at).toBeNull();
   });
 
   it("parses the member-shaped GET /centers/me contract", () => {
@@ -48,6 +55,26 @@ describe("renameCenterInputSchema", () => {
   it("trims and requires a non-empty name", () => {
     expect(renameCenterInputSchema.parse({ name: "  Bình Minh  " }).name).toBe("Bình Minh");
     expect(renameCenterInputSchema.safeParse({ name: "   " }).success).toBe(false);
+  });
+});
+
+describe("transferInfoInputSchema", () => {
+  it("trims, allows a blank value to clear the line, and caps at 200 characters", () => {
+    expect(transferInfoInputSchema.parse({ transfer_info: "  VCB 0123  " }).transfer_info).toBe(
+      "VCB 0123",
+    );
+    expect(transferInfoInputSchema.parse({ transfer_info: "   " }).transfer_info).toBe("");
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "ă".repeat(200) }).success).toBe(
+      true,
+    );
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "ă".repeat(201) }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses a line break", () => {
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "VCB\n0123" }).success).toBe(false);
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "VCB\r0123" }).success).toBe(false);
   });
 });
 

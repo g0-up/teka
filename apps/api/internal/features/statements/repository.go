@@ -3,6 +3,7 @@ package statements
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -50,13 +51,21 @@ type PriorDebt struct {
 // caller's, so an owner acting on a member's period never reassigns the
 // member's rows to itself. Year/Month (a teacher month) or CycleNo (a class
 // cycle) label the period in a message; the other pair is NULL by the
-// billing_periods shape check.
+// billing_periods shape check. Kind is the period's billing_periods.kind;
+// ClassID is set on a class cycle only.
 type PeriodInfo struct {
 	Status    string
 	TeacherID uuid.UUID
 	Year      *int
 	Month     *int
 	CycleNo   *int
+	Kind      string
+	ClassID   *uuid.UUID
+}
+
+// IsCycle reports whether the period is a class cycle.
+func (p PeriodInfo) IsCycle() bool {
+	return p.Kind == periodKindCycle
 }
 
 // Repository is the persistence contract for statements; the service depends
@@ -173,6 +182,33 @@ type Repository interface {
 	// liveness filter: these are the class copy's message figures, and money
 	// stays as invoiced. a must anchor the period's own teacher/center.
 	PeriodClassInvoiceLines(ctx context.Context, a authctx.Anchor, periodID, classID uuid.UUID) ([]InvoiceLineRow, error)
+
+	// CycleTargets returns every contact holding at least one billed
+	// (issued, partially paid or paid) invoice in the class cycle periodID,
+	// with the sum of those invoices' total_due. Drafts and voids never
+	// count, and no enrollment filter applies: a student who has left the
+	// class but still owes stays a target. a must anchor the cycle's own
+	// teacher/center.
+	CycleTargets(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) ([]CycleTarget, error)
+	// CycleHeader reads what a cycle notice prints about the cycle itself:
+	// its class, numbers and dates, the cycle before it, the cycle teacher's
+	// timezone and the center's transfer line. ErrPeriodNotFound when
+	// periodID is not a live class cycle of a's center.
+	CycleHeader(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (CycleHeader, error)
+	// CycleWeekdays returns the weekdays (0 = Sunday) of classID's schedules
+	// in force at any point between from and to.
+	CycleWeekdays(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from, to time.Time) ([]int, error)
+	// CycleInvoices returns the cycle's billed invoices with their tuition
+	// line, ordered by contact then student. filter narrows them to one
+	// contact and can admit one extra invoice whatever its status (the draft
+	// an owner previews before issuing it); a void invoice is never returned.
+	CycleInvoices(ctx context.Context, a authctx.Anchor, periodID uuid.UUID, filter CycleInvoiceFilter) ([]CycleInvoiceRow, error)
+	// CycleAdjustments returns the live adjustment rows of the invoices,
+	// oldest first, reversals included.
+	CycleAdjustments(ctx context.Context, a authctx.Anchor, invoiceIDs []uuid.UUID) ([]CycleAdjustmentRow, error)
+	// InvoicePeriod resolves an invoice of sc's center to its period,
+	// contact and status. ErrInvoiceNotFound when there is none.
+	InvoicePeriod(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (InvoicePeriodRef, error)
 }
 
 // InvoiceLineRow is one invoice_lines row (or, for an invoice with none, one
@@ -227,7 +263,25 @@ func (r *gormRepository) writeScoped(ctx context.Context, sc authctx.Scope) *gor
 	if !sc.WriteWide() {
 		q = q.Where("statements.teacher_id = ?", sc.TeacherID)
 	}
-	return q
+	return hideCycleStatements(q, sc)
+}
+
+// cycleReadWide is the class-cycle money gate: the owner or a
+// billing.view_all holder. It is the same rule as billing's
+// CycleMoneyReadable, restated here because statements does not import
+// billing. A caller outside it sees no class cycle through statements at all.
+func cycleReadWide(sc authctx.Scope) bool {
+	return sc.CenterWideFor(authctx.PermBillingViewAll)
+}
+
+// hideCycleStatements drops the statements of class cycles from q for a
+// caller outside the cycle money gate.
+func hideCycleStatements(q *gorm.DB, sc authctx.Scope) *gorm.DB {
+	if cycleReadWide(sc) {
+		return q
+	}
+	return q.Where(`NOT EXISTS (SELECT 1 FROM billing_periods cyc
+		WHERE cyc.id = statements.period_id AND cyc.center_id = statements.center_id AND cyc.kind = ?)`, periodKindCycle)
 }
 
 // scopedRead is writeScoped's read-only sibling: the teacher filter is lifted
@@ -252,7 +306,7 @@ func (r *gormRepository) scopedRead(ctx context.Context, sc authctx.Scope) *gorm
 		q = q.Where("statements.teacher_id = ? OR (statements.class_id IS NOT NULL AND "+frag+")",
 			sc.TeacherID, sc.TeacherID, sc.CenterID, statementSendRoles)
 	}
-	return q
+	return hideCycleStatements(q, sc)
 }
 
 // withContact joins in the contact display fields ListByPeriod/GetByID
@@ -306,7 +360,7 @@ func (r *gormRepository) periodStatus(ctx context.Context, sc authctx.Scope, per
 	var rows []PeriodInfo
 	q := database.FromContext(ctx, r.db).
 		Table("billing_periods").
-		Select("status, teacher_id, year, month, cycle_no").
+		Select("status, teacher_id, year, month, cycle_no, kind, class_id").
 		Where("id = ? AND center_id = ? AND deleted_at IS NULL", periodID, sc.CenterID)
 	if !centerWide {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
@@ -316,6 +370,9 @@ func (r *gormRepository) periodStatus(ctx context.Context, sc authctx.Scope, per
 	}
 	if len(rows) == 0 {
 		return PeriodInfo{}, ErrPeriodNotFound
+	}
+	if rows[0].IsCycle() && !cycleReadWide(sc) {
+		return PeriodInfo{}, errCycleHidden
 	}
 	return rows[0], nil
 }

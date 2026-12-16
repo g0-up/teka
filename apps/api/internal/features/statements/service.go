@@ -119,33 +119,42 @@ func (s *Service) AuthorizeClassSend(ctx context.Context, sc authctx.Scope, clas
 // Authorization is the class-send gate, never period ownership: the period is
 // resolved center-wide because a class's students can be billed under any
 // teacher's period after a handoff, and it is the caller's active stint on
-// the class (or oversight) that entitles them to act. Targeting requires a
-// still-active class enrollment; the money written is the period's class
-// charges as invoiced (see the repository's class query doc comments).
-// Upserts land on the class partial unique — a class send never touches the
-// family row.
+// the class (or oversight) that entitles them to act. Upserts land on the
+// class partial unique — a class send never touches the family row.
+//
+// A teacher month must be closed; targeting requires a still-active class
+// enrollment and the money written is the period's class charges as
+// invoiced (see the repository's class query doc comments). A class cycle is
+// never closed: it needs classID to be the cycle's own class and at least
+// one issued invoice, targets every contact with a billed invoice of the
+// cycle (drafts never, and a student who has left still owes), and writes
+// the sum of those invoices' total_due.
 func (s *Service) GenerateForSendClass(ctx context.Context, sc authctx.Scope, periodID, classID uuid.UUID) (*GenerateResult, error) {
 	var result GenerateResult
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.AuthorizeClassSend(ctx, sc, classID); err != nil {
-			return err
-		}
-		info, err := s.repo.GetPeriodStatusCenter(ctx, sc, periodID)
+		info, err := s.classPeriod(ctx, sc, periodID, classID)
 		if err != nil {
-			return s.translate(err)
-		}
-		if info.Status != periodStatusClosed {
-			return apperror.Conflict("period is not closed")
+			return err
 		}
 		periodAnchor := sc.AnchorTo(info.TeacherID)
 
-		targets, err := s.repo.TargetContactsClass(ctx, periodAnchor, periodID, classID)
-		if err != nil {
-			return apperror.From(err)
-		}
-		totals, err := s.repo.ContactClassTotals(ctx, periodAnchor, periodID, classID)
-		if err != nil {
-			return apperror.From(err)
+		var targets []CycleTarget
+		if info.IsCycle() {
+			targets, err = s.repo.CycleTargets(ctx, periodAnchor, periodID)
+			if err != nil {
+				return apperror.From(err)
+			}
+			if len(targets) == 0 {
+				return apperror.Conflict("the cycle has no issued invoice to send")
+			}
+		} else {
+			if info.Status != periodStatusClosed {
+				return apperror.Conflict("period is not closed")
+			}
+			targets, err = s.monthClassTargets(ctx, periodAnchor, periodID, classID)
+			if err != nil {
+				return err
+			}
 		}
 
 		now := s.now()
@@ -163,7 +172,7 @@ func (s *Service) GenerateForSendClass(ctx context.Context, sc authctx.Scope, pe
 				ClassID:   &classRef,
 				TokenHash: tokenHash,
 				ExpiresAt: now.Add(statementTTL),
-				TotalDue:  totals[target.ContactID],
+				TotalDue:  target.TotalDue,
 			}
 
 			created, skippedRevoked, err := s.repo.UpsertStatement(ctx, periodAnchor, candidate)
@@ -194,6 +203,45 @@ func (s *Service) GenerateForSendClass(ctx context.Context, sc authctx.Scope, pe
 	return &result, nil
 }
 
+// monthClassTargets is a teacher month's class-copy candidate set, each with
+// its class total.
+func (s *Service) monthClassTargets(ctx context.Context, a authctx.Anchor, periodID, classID uuid.UUID) ([]CycleTarget, error) {
+	contacts, err := s.repo.TargetContactsClass(ctx, a, periodID, classID)
+	if err != nil {
+		return nil, apperror.From(err)
+	}
+	totals, err := s.repo.ContactClassTotals(ctx, a, periodID, classID)
+	if err != nil {
+		return nil, apperror.From(err)
+	}
+	out := make([]CycleTarget, 0, len(contacts))
+	for _, c := range contacts {
+		out = append(out, CycleTarget{TargetContact: c, TotalDue: totals[c.ContactID]})
+	}
+	return out, nil
+}
+
+// classPeriod resolves periodID for a class-scoped path behind the class
+// send gate. A class cycle outside the caller's money reach is a 404 before
+// the class gate runs, so its own class staff get the same answer as anyone
+// else; a cycle asked for under another class is a 404 too.
+func (s *Service) classPeriod(ctx context.Context, sc authctx.Scope, periodID, classID uuid.UUID) (PeriodInfo, error) {
+	info, lookupErr := s.repo.GetPeriodStatusCenter(ctx, sc, periodID)
+	if errors.Is(lookupErr, errCycleHidden) {
+		return PeriodInfo{}, s.translate(lookupErr)
+	}
+	if err := s.AuthorizeClassSend(ctx, sc, classID); err != nil {
+		return PeriodInfo{}, err
+	}
+	if lookupErr != nil {
+		return PeriodInfo{}, s.translate(lookupErr)
+	}
+	if info.IsCycle() && (info.ClassID == nil || *info.ClassID != classID) {
+		return PeriodInfo{}, apperror.NotFound("billing period")
+	}
+	return info, nil
+}
+
 func (s *Service) generate(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, oversight bool) (*GenerateResult, error) {
 	var result GenerateResult
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -204,6 +252,9 @@ func (s *Service) generate(ctx context.Context, sc authctx.Scope, periodID uuid.
 		info, err := lookup(ctx, sc, periodID)
 		if err != nil {
 			return s.translate(err)
+		}
+		if info.IsCycle() {
+			return errCycleNeedsClass()
 		}
 		if info.Status != periodStatusClosed {
 			return apperror.Conflict("period is not closed")
@@ -337,11 +388,8 @@ func (s *Service) List(ctx context.Context, sc authctx.Scope, periodID uuid.UUID
 // class send itself), then resolved center-wide like every class-scoped path
 // — see GenerateForSendClass.
 func (s *Service) ListClass(ctx context.Context, sc authctx.Scope, periodID, classID uuid.UUID, p pagination.Params) ([]Row, int64, error) {
-	if err := s.AuthorizeClassSend(ctx, sc, classID); err != nil {
+	if _, err := s.classPeriod(ctx, sc, periodID, classID); err != nil {
 		return nil, 0, err
-	}
-	if _, err := s.repo.GetPeriodStatusCenter(ctx, sc, periodID); err != nil {
-		return nil, 0, s.translate(err)
 	}
 	rows, total, err := s.repo.ListByPeriodClass(ctx, sc, periodID, classID, p)
 	if err != nil {
@@ -423,6 +471,10 @@ type ContactFigures struct {
 	TotalDue         int64
 	Outstanding      int64
 	PriorOutstanding int64
+	// Cycle is set on a class cycle's figures only: the notice input and
+	// what rendering it needs. Its TotalDue and Outstanding cover the
+	// contact's billed invoices of the cycle, with no prior debt.
+	Cycle *CycleFigures
 }
 
 // AmountToPay is what the family still has to pay: the prior debt plus this
@@ -548,13 +600,20 @@ func assemblePeriodFigures(rows []InvoiceLineRow, prior map[uuid.UUID]PriorDebt,
 // single-round-trip guarantee, but figures assembled from the class's own
 // lines only. Gated by AuthorizeClassSend and resolved center-wide, like
 // every class-scoped path.
+//
+// On a class cycle the figures are the cycle notice's: every billed invoice
+// of the cycle per contact, set in ContactFigures.Cycle.
 func (s *Service) PeriodFiguresClass(ctx context.Context, sc authctx.Scope, periodID, classID uuid.UUID) (map[uuid.UUID]ContactFigures, error) {
-	if err := s.AuthorizeClassSend(ctx, sc, classID); err != nil {
+	info, err := s.classPeriod(ctx, sc, periodID, classID)
+	if err != nil {
 		return nil, err
 	}
-	info, err := s.repo.GetPeriodStatusCenter(ctx, sc, periodID)
-	if err != nil {
-		return nil, s.translate(err)
+	if info.IsCycle() {
+		figures, _, err := s.cycleFigures(ctx, sc, periodID, info, CycleInvoiceFilter{})
+		if err != nil {
+			return nil, s.translate(err)
+		}
+		return figures, nil
 	}
 	periodAnchor := sc.AnchorTo(info.TeacherID)
 
@@ -639,6 +698,8 @@ func (s *Service) translate(err error) error {
 		return apperror.NotFound("billing period")
 	case errors.Is(err, ErrClassNotFound):
 		return apperror.NotFound("class")
+	case errors.Is(err, ErrInvoiceNotFound):
+		return apperror.NotFound("invoice")
 	default:
 		return apperror.From(err)
 	}

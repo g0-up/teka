@@ -18,6 +18,10 @@ export const centerSchema = z.object({
   id: z.string(),
   name: z.string(),
   is_owner: z.boolean(),
+  // The owner-only payment line printed on tuition notices. Defaulted so an
+  // older API still parses during rollout.
+  transfer_info: z.string().nullable().default(null),
+  transfer_info_updated_at: z.string().nullable().default(null),
 });
 
 /**
@@ -79,3 +83,31 @@ export const renameCenterInputSchema = z.object({
 });
 
 export type RenameCenterInput = z.infer<typeof renameCenterInputSchema>;
+
+/** `centers.MaxTransferInfoLen` — the server counts characters, not bytes. */
+export const TRANSFER_INFO_MAX_LENGTH = 200;
+
+/**
+ * `centers.TransferInfoRequest` — one line, at most 200 characters; a blank
+ * value clears the line so notices go out without it.
+ */
+export const transferInfoInputSchema = z.object({
+  transfer_info: z
+    .string()
+    .trim()
+    .refine((value) => !/[\r\n]/.test(value), "Thông tin chuyển khoản chỉ được nằm trên một dòng")
+    .refine(
+      (value) => Array.from(value).length <= TRANSFER_INFO_MAX_LENGTH,
+      `Thông tin chuyển khoản tối đa ${TRANSFER_INFO_MAX_LENGTH} ký tự`,
+    ),
+});
+
+export type TransferInfoInput = z.infer<typeof transferInfoInputSchema>;
+
+/** `centers.TransferInfoResponse` — `null` once the line is cleared. */
+export const transferInfoResponseSchema = z.object({
+  transfer_info: z.string().nullable(),
+  transfer_info_updated_at: z.string().nullable(),
+});
+
+export type TransferInfo = z.infer<typeof transferInfoResponseSchema>;

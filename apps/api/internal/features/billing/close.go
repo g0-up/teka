@@ -275,8 +275,11 @@ func (s *Service) Close(ctx context.Context, sc authctx.Scope, periodID uuid.UUI
 // The period may already be closed — that is the normal case. Refuses
 // (409) an invoice that still carries a payment: the payment must be
 // reversed first (plan 05), or voiding would leave allocated money pointing
-// at a void invoice.
+// at a void invoice. A class cycle's invoice is voided by the owner alone.
 func (s *Service) VoidInvoice(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID, reason string) (*InvoiceResponse, error) {
+	if _, err := s.adjustmentTarget(ctx, sc, invoiceID); err != nil {
+		return nil, err
+	}
 	// Re-validate the reason for parity with AddAdjustment: invoices.void_reason
 	// has no DB CHECK backstop, so a non-HTTP caller that skips Gin binding must
 	// not be able to persist an empty or over-long void reason.

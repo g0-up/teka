@@ -64,18 +64,19 @@ func classIDQuery(c *gin.Context) (*uuid.UUID, bool) {
 // bulkSend queues one notification per eligible contact in a billing period.
 //
 //	@Summary		Bulk-send statement notifications
-//	@Description	Regenerates/refreshes the period's statements, then queues one message per eligible contact: purpose=statement (or "statements") targets every contact with a non-void invoice; purpose=reminder further narrows to contacts with outstanding > 0. One row per contact, never one per child. With class_id in the body, sends that class's class-scoped statement copies instead — gated by class-send access (active sending-role stint or reports oversight) rather than the send-reports permission.
+//	@Description	Regenerates/refreshes the period's statements, then queues one message per eligible contact: purpose=statement (or "statements") targets every contact with a non-void invoice; purpose=reminder further narrows to contacts with outstanding > 0. One row per contact, never one per child. With class_id in the body, sends that class's class-scoped statement copies instead — gated by class-send access (active sending-role stint or reports oversight) rather than the send-reports permission. A class cycle period needs class_id (its own class), the cycle money gate (owner or billing.view_all; anyone else gets 404) and at least one issued invoice; it targets issued, partially paid and paid invoices only, never drafts, and contact_ids narrows it to those contacts (ids that are not targets are ignored; refused with 400 on any other period). A cycle notice that does not fit the message limit is refused with 422 NOTICE_TOO_LONG, error.details.longest_charges naming the lines to shorten.
 //	@Tags			notifications
 //	@Accept			json
 //	@Produce		json
 //	@Param			id		path		string				true	"billing period id"
-//	@Param			request	body		BulkSendRequest	true	"purpose, optional channel, optional class_id"
+//	@Param			request	body		BulkSendRequest	true	"purpose, optional channel, optional class_id, optional contact_ids"
 //	@Success		200		{object}	response.Envelope{data=BulkSendResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"caller lacks the send-reports permission, or their class role does not allow sending"
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
-//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"period is not closed"
-//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
+//	@Failure		400		{object}	response.Envelope{error=response.ErrorBody}	"contact_ids on a period that is not a class cycle"
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"period is not closed, a class cycle without class_id, or a cycle with no issued invoice"
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed, or NOTICE_TOO_LONG"
 //	@Security		BearerAuth
 //	@Router			/billing-periods/{id}/notifications/bulk [post]
 func (h *Handler) bulkSend(c *gin.Context) {
@@ -272,4 +273,48 @@ func (h *Handler) list(c *gin.Context) {
 		return
 	}
 	response.OK(c, http.StatusOK, rows)
+}
+
+// noticePreview renders the class cycle notice of one invoice without
+// sending anything.
+//
+//	@Summary		Preview an invoice's class cycle notice
+//	@Description	Renders, without writing anything, the notice the invoice's contact would receive now: this invoice (a draft included) plus the contact's other issued invoices of the same class cycle. Reports the character count, the optional lines dropped to fit (contact, thanks, greeting), too_long with the longest charge names when even the trimmed text does not fit (such a notice cannot be sent), and when the center's transfer line last changed. Gated like a cycle send: the class-send gate on the cycle's class and the cycle money gate (owner or billing.view_all); a caller outside the money gate gets 404.
+//	@Tags			notifications
+//	@Produce		json
+//	@Param			id		path		string	true	"invoice id"
+//	@Param			purpose	query		string	false	"statements (default) or reminder"
+//	@Success		200		{object}	response.Envelope{data=NoticePreviewResponse}
+//	@Failure		400		{object}	response.Envelope{error=response.ErrorBody}	"unknown purpose"
+//	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"the caller's class role does not allow sending"
+//	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"not a class cycle invoice, or the invoice is void"
+//	@Security		BearerAuth
+//	@Router			/invoices/{id}/notice-preview [get]
+func (h *Handler) noticePreview(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	invoiceID, ok := pathID(c, "id", "invoice")
+	if !ok {
+		return
+	}
+	purpose := c.Query("purpose")
+	switch purpose {
+	case "", purposeStatementSingular, PurposeStatements, PurposeReminder:
+	default:
+		response.Err(c, apperror.BadRequest("purpose must be statements or reminder"))
+		return
+	}
+	if purpose == "" {
+		purpose = PurposeStatements
+	}
+	preview, err := h.svc.NoticePreview(c.Request.Context(), sc, invoiceID, purpose)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, preview)
 }

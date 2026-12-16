@@ -299,7 +299,7 @@ func (h *Handler) close(c *gin.Context) {
 // can no longer be re-drafted. The period may already be closed.
 //
 //	@Summary		Void an invoice
-//	@Description	Only an issued or partially-paid invoice with paid_amount=0 can be voided. A paid invoice's payment must be reversed first.
+//	@Description	Only an issued or partially-paid invoice with paid_amount=0 can be voided. A paid invoice's payment must be reversed first. A class cycle's invoice is voided by the center owner alone.
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json
@@ -307,6 +307,7 @@ func (h *Handler) close(c *gin.Context) {
 //	@Param			request	body		VoidInvoiceRequest	true	"reason"
 //	@Success		200		{object}	response.Envelope{data=InvoiceResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"a class cycle's invoice and the caller is not the owner"
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"invoice not issued/partially paid, or has a recorded payment"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"

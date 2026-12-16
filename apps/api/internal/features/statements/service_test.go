@@ -227,6 +227,32 @@ func (f *fakeRepository) PeriodClassInvoiceLines(_ context.Context, _ authctx.An
 	return f.classPeriodInvoiceRows[classPeriodKey{periodID: periodID, classID: classID}], nil
 }
 
+// The cycle reads are exercised against Postgres; the fake knows no cycle.
+
+func (f *fakeRepository) CycleTargets(context.Context, authctx.Anchor, uuid.UUID) ([]CycleTarget, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) CycleHeader(context.Context, authctx.Anchor, uuid.UUID) (CycleHeader, error) {
+	return CycleHeader{}, ErrPeriodNotFound
+}
+
+func (f *fakeRepository) CycleWeekdays(context.Context, authctx.Anchor, uuid.UUID, time.Time, time.Time) ([]int, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) CycleInvoices(context.Context, authctx.Anchor, uuid.UUID, CycleInvoiceFilter) ([]CycleInvoiceRow, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) CycleAdjustments(context.Context, authctx.Anchor, []uuid.UUID) ([]CycleAdjustmentRow, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) InvoicePeriod(context.Context, authctx.Scope, uuid.UUID) (InvoicePeriodRef, error) {
+	return InvoicePeriodRef{}, ErrInvoiceNotFound
+}
+
 // --- tests ---
 
 func TestGenerateOpenPeriodIsConflict(t *testing.T) {

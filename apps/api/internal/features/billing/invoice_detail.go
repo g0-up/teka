@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 )
@@ -95,8 +96,11 @@ type InvoiceDetailResponse struct {
 	CanEdit     bool                    `json:"can_edit"`
 	CanIssue    bool                    `json:"can_issue"`
 	CanDiscard  bool                    `json:"can_discard"`
-	CreatedAt   time.Time               `json:"created_at"`
-	UpdatedAt   time.Time               `json:"updated_at"`
+	// NoticeState tells whether the parent was told this cycle's current
+	// figures; null on a teacher month. See NoticeState* for the values.
+	NoticeState *string   `json:"notice_state" enums:"not_sent,sent,changed_after_send"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // InvoiceDetail returns one invoice with everything its page shows. A class
@@ -116,7 +120,114 @@ func (s *Service) InvoiceDetail(ctx context.Context, sc authctx.Scope, invoiceID
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
-	return buildInvoiceDetail(target, lines, adjs, invoiceEditable(sc, target)), nil
+	out := buildInvoiceDetail(target, lines, adjs, invoiceEditable(sc, target))
+	if target.IsCycle() {
+		state, err := s.cycleNoticeState(ctx, sc, target)
+		if err != nil {
+			return nil, err
+		}
+		out.NoticeState = &state
+	}
+	return out, nil
+}
+
+// Notice states of a cycle invoice.
+const (
+	// NoticeStateNotSent: no cycle notice reached the parent yet, or the
+	// invoice is still a draft.
+	NoticeStateNotSent = "not_sent"
+	// NoticeStateSent: the latest delivered notice printed the contact's
+	// current total and due date.
+	NoticeStateSent = "sent"
+	// NoticeStateChangedAfterSend: the total or due date moved after the
+	// latest delivered notice; an updated notice is due.
+	NoticeStateChangedAfterSend = "changed_after_send"
+)
+
+// CycleNoticeFigures is the latest delivered cycle notice's printed figures
+// next to the contact's current ones. A notice prints one grand total per
+// contact (siblings included) and the earliest due date, so the current side
+// sums the contact's billed invoices of the cycle the same way.
+type CycleNoticeFigures struct {
+	Sent             bool
+	RenderedTotalDue int64
+	RenderedDueOn    *time.Time
+	CurrentTotalDue  int64
+	CurrentDueOn     *time.Time
+}
+
+// State compares by value, not by timestamp: adding and then removing the
+// same charge leaves a delivered notice current.
+func (f CycleNoticeFigures) State() string {
+	if !f.Sent {
+		return NoticeStateNotSent
+	}
+	if f.RenderedTotalDue == f.CurrentTotalDue && sameDate(f.RenderedDueOn, f.CurrentDueOn) {
+		return NoticeStateSent
+	}
+	return NoticeStateChangedAfterSend
+}
+
+func sameDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Format(time.DateOnly) == b.Format(time.DateOnly)
+}
+
+func (s *Service) cycleNoticeState(ctx context.Context, sc authctx.Scope, t *InvoiceTarget) (string, error) {
+	if t.Status == InvoiceDraft {
+		return NoticeStateNotSent, nil
+	}
+	figures, err := s.repo.CycleNoticeFigures(ctx, sc, t.PeriodID, t.ContactID)
+	if err != nil {
+		return "", apperror.Internal(err)
+	}
+	return figures.State(), nil
+}
+
+// billedCycleStatuses are the invoice statuses a cycle notice prints.
+var billedCycleStatuses = []string{InvoiceIssued, InvoicePartiallyPaid, InvoicePaid}
+
+func (r *gormRepository) CycleNoticeFigures(ctx context.Context, sc authctx.Scope, periodID, contactID uuid.UUID) (*CycleNoticeFigures, error) {
+	db := database.FromContext(ctx, r.db)
+	// Only a row the sender reported as sent or delivered counts: a queued
+	// or failed notice never reached the parent. Rows rendered before the
+	// figures were stored carry none and cannot be compared.
+	var last []struct {
+		RenderedTotalDue int64
+		RenderedDueOn    *time.Time
+	}
+	err := db.Raw(`SELECT n.rendered_total_due, n.rendered_due_on
+		FROM notifications n
+		JOIN statements s ON s.id = n.statement_id AND s.center_id = n.center_id
+		WHERE n.center_id = ? AND s.period_id = ? AND s.contact_id = ?
+		  AND s.class_id IS NOT NULL
+		  AND n.status IN ('sent', 'delivered')
+		  AND n.rendered_total_due IS NOT NULL
+		ORDER BY n.sent_at DESC NULLS LAST, n.created_at DESC, n.id DESC
+		LIMIT 1`, sc.CenterID, periodID, contactID).Scan(&last).Error
+	if err != nil {
+		return nil, err
+	}
+	var current struct {
+		TotalDue int64
+		DueOn    *time.Time
+	}
+	err = db.Raw(`SELECT COALESCE(SUM(total_due), 0) AS total_due, MIN(due_on) AS due_on
+		FROM invoices
+		WHERE center_id = ? AND period_id = ? AND contact_id = ? AND status IN ?`,
+		sc.CenterID, periodID, contactID, billedCycleStatuses).Scan(&current).Error
+	if err != nil {
+		return nil, err
+	}
+	out := &CycleNoticeFigures{CurrentTotalDue: current.TotalDue, CurrentDueOn: current.DueOn}
+	if len(last) > 0 {
+		out.Sent = true
+		out.RenderedTotalDue = last[0].RenderedTotalDue
+		out.RenderedDueOn = last[0].RenderedDueOn
+	}
+	return out, nil
 }
 
 // InvoicePaymentsReadable reports whether sc may read the payments of

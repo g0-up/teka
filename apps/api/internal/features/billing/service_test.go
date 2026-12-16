@@ -250,6 +250,10 @@ func (f *fakeRepository) InvoiceTarget(_ context.Context, _ authctx.Scope, _ uui
 	return nil, ErrInvoiceNotFound
 }
 
+func (f *fakeRepository) CycleNoticeFigures(_ context.Context, _ authctx.Scope, _, _ uuid.UUID) (*CycleNoticeFigures, error) {
+	return &CycleNoticeFigures{}, nil
+}
+
 func (f *fakeRepository) CatalogChargeItem(_ context.Context, _ authctx.Scope, _ uuid.UUID) (*CatalogItem, error) {
 	return nil, ErrCatalogItemNotFound
 }

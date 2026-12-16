@@ -319,6 +319,11 @@ type Repository interface {
 	// billing.view_all's to read), a teacher month's goes through the
 	// teacher-narrowed invoice reads and writes.
 	InvoiceTarget(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*InvoiceTarget, error)
+	// CycleNoticeFigures compares what the latest delivered cycle notice to
+	// contactID told the parent with the contact's billed invoices of the
+	// cycle now. It authorizes nothing; the caller has already passed the
+	// cycle money gate.
+	CycleNoticeFigures(ctx context.Context, sc authctx.Scope, periodID, contactID uuid.UUID) (*CycleNoticeFigures, error)
 	// CatalogChargeItem loads a live other-charge item of sc's center;
 	// ErrCatalogItemNotFound for a missing, deleted, other-kind or other
 	// center's item.
@@ -327,8 +332,9 @@ type Repository interface {
 	// ErrAdjustmentNotFound when it is missing, removed, or on another
 	// invoice. a is the invoice's own anchor, the write gate already settled.
 	LockAdjustment(ctx context.Context, a authctx.Anchor, invoiceID, adjustmentID uuid.UUID) (*InvoiceAdjustment, error)
-	// AdjustmentReversed reports whether a reversal row already cancels
-	// adjustmentID.
+	// AdjustmentReversed reports whether a reversal row of adjustmentID was
+	// ever written, soft-deleted or not — the same reach as the unique index
+	// that allows one reversal per row.
 	AdjustmentReversed(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) (bool, error)
 	// SoftDeleteAdjustment removes one adjustment of a draft invoice.
 	SoftDeleteAdjustment(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) error
@@ -1198,8 +1204,11 @@ func (r *gormRepository) LockAdjustment(ctx context.Context, a authctx.Anchor, i
 
 func (r *gormRepository) AdjustmentReversed(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) (bool, error) {
 	var n int64
+	// The bare table, not the soft-deleting model: the unique index on
+	// reverses_adjustment_id spans soft-deleted rows too, so a reversal that
+	// was ever written blocks a second one either way.
 	err := database.FromContext(ctx, r.db).
-		Model(&InvoiceAdjustment{}).
+		Table("invoice_adjustments").
 		Where("invoice_adjustments.center_id = ? AND invoice_adjustments.reverses_adjustment_id = ?", a.CenterID, adjustmentID).
 		Count(&n).Error
 	return n > 0, err

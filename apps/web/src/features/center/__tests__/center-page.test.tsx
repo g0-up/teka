@@ -23,6 +23,7 @@ import {
   mockBillingCatalog,
   mockCenterMe,
   mockCenterPermissions,
+  mockSetTransferInfo,
 } from "./center-handlers";
 
 function renderCenter(route = "/center") {
@@ -339,6 +340,98 @@ describe("CenterPage — regular member", () => {
     expect(screen.queryByRole("button", { name: /^Xoá / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /quyền gửi báo cáo/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Số điện thoại")).not.toBeInTheDocument();
+    expect(screen.queryByText("Thông tin chuyển khoản")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sửa thông tin chuyển khoản" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("CenterPage — transfer information", () => {
+  beforeEach(() => {
+    mockBillingCatalog();
+    mockInvites([]);
+  });
+
+  function mockOwner(transferInfo: string | null, updatedAt: string | null = null) {
+    return mockCenterMe(
+      makeCenterMeOwner({
+        center: { transfer_info: transferInfo, transfer_info_updated_at: updatedAt },
+        members: [selfMember(true)],
+      }),
+    );
+  }
+
+  async function openDialog() {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Sửa thông tin chuyển khoản" }));
+    return { user, input: await screen.findByLabelText("Thông tin chuyển khoản") };
+  }
+
+  it("says the line is missing until the owner sets one", async () => {
+    mockOwner(null);
+    renderCenter();
+
+    expect(await screen.findByText("Chưa có")).toBeInTheDocument();
+    expect(screen.queryByText(/Cập nhật lúc/)).not.toBeInTheDocument();
+  });
+
+  it("shows the saved line and when it was last changed", async () => {
+    mockOwner("VCB 0123456789 - Trung tâm Bình Minh", "2026-12-15T02:00:00Z");
+    renderCenter();
+
+    expect(await screen.findByText("VCB 0123456789 - Trung tâm Bình Minh")).toBeInTheDocument();
+    expect(screen.getByText(/Cập nhật lúc \d{2}\/12\/2026/)).toBeInTheDocument();
+  });
+
+  it("saves a trimmed line and shows it without a refetch", async () => {
+    const me = mockOwner(null);
+    const put = mockSetTransferInfo();
+    renderCenter();
+    const { user, input } = await openDialog();
+
+    await user.type(input, "  ACB 999888777 - Cô Lan  ");
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+
+    expect(await screen.findByText("Đã lưu thông tin chuyển khoản")).toBeInTheDocument();
+    expect(put.bodies).toEqual([{ transfer_info: "ACB 999888777 - Cô Lan" }]);
+    expect(await screen.findByText("ACB 999888777 - Cô Lan")).toBeInTheDocument();
+    expect(screen.getByText(/Cập nhật lúc/)).toBeInTheDocument();
+    expect(me.calls).toBe(1);
+  });
+
+  it("clears the line with a blank value", async () => {
+    mockOwner("VCB 0123456789");
+    const put = mockSetTransferInfo();
+    renderCenter();
+    const { user, input } = await openDialog();
+
+    expect(input).toHaveValue("VCB 0123456789");
+    await user.clear(input);
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+
+    expect(await screen.findByText("Đã xoá thông tin chuyển khoản")).toBeInTheDocument();
+    expect(put.bodies).toEqual([{ transfer_info: "" }]);
+    expect(await screen.findByText("Chưa có")).toBeInTheDocument();
+  });
+
+  it("shows the server's field error and keeps the dialog open", async () => {
+    mockOwner(null);
+    mockSetTransferInfo({
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "invalid transfer information",
+      fields: { transfer_info: "must be at most 200 characters" },
+    });
+    renderCenter();
+    const { user, input } = await openDialog();
+
+    await user.type(input, "VCB 0123456789");
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+
+    expect(await screen.findByText("must be at most 200 characters")).toBeInTheDocument();
+    expect(screen.getByLabelText("Thông tin chuyển khoản")).toBeInTheDocument();
+    expect(screen.getByText("Chưa có")).toBeInTheDocument();
   });
 });
 

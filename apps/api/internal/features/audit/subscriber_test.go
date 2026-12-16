@@ -14,6 +14,7 @@ import (
 
 	"teka/apps/api/internal/features/auth"
 	"teka/apps/api/internal/features/billing"
+	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/middleware"
@@ -279,6 +280,39 @@ func TestMemberJoinedMapping(t *testing.T) {
 	}
 	if row.IP != "1.2.3.4" || row.UserAgent != "ua" || !row.OccurredAt.Equal(at) {
 		t.Errorf("row missing request context: %+v", row)
+	}
+}
+
+// TestTransferInfoChangedMapping proves a transfer line change is recorded
+// against the center with both the previous and the new value.
+func TestTransferInfoChangedMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	centerID := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	actorID := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), centers.TransferInfoChanged{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID,
+		Before: "", After: "VCB 0123456789 Trung tam A",
+	})
+
+	row := repo.batch(0)[0]
+	if row.Action != "center.transfer_info.update" || row.EntityType != "center" || row.EntityID != centerID.String() {
+		t.Errorf("row wrong: %+v", row)
+	}
+	if row.CenterID == nil || *row.CenterID != centerID {
+		t.Errorf("center = %v, want %v", row.CenterID, centerID)
+	}
+	if row.ActorUserID == nil || *row.ActorUserID != actorID {
+		t.Errorf("actor = %v, want %v", row.ActorUserID, actorID)
+	}
+	if row.Metadata["before"] != "" || row.Metadata["after"] != "VCB 0123456789 Trung tam A" {
+		t.Errorf("metadata = %v", row.Metadata)
+	}
+	if !row.OccurredAt.Equal(at) {
+		t.Errorf("occurred at = %v, want %v", row.OccurredAt, at)
 	}
 }
 

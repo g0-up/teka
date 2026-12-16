@@ -83,6 +83,7 @@ var actionSnapshot = []struct {
 	{"POST", "/api/v1/billing-periods", ActionSpec{Action: "billing.period.create", EntityType: "billing_period", IDParam: ""}},
 	{"POST", "/api/v1/auth/forgot-password", ActionSpec{Action: "auth.password_reset_request", EntityType: "user", IDParam: ""}},
 	{"PUT", "/api/v1/centers/me/members/:teacherId/overrides", ActionSpec{Action: "center.member.overrides_update", EntityType: "teacher", IDParam: "teacherId"}},
+	{"PUT", "/api/v1/centers/me/transfer-info", ActionSpec{Action: "center.transfer_info.update", EntityType: "center", IDParam: ""}},
 	{"PUT", "/api/v1/classes/:id", ActionSpec{Action: "class.update", EntityType: "class", IDParam: "id"}},
 	{"DELETE", "/api/v1/me/zalo", ActionSpec{Action: "zalo.unlink", EntityType: "zalo_account", IDParam: ""}},
 	{"PUT", "/api/v1/classes/:id/teacher", ActionSpec{Action: "class.teacher.reassign", EntityType: "class", IDParam: "id"}},

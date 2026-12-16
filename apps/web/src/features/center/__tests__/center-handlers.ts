@@ -20,6 +20,8 @@ import type {
   CenterMeMember,
   CenterMeOwner,
   CenterMember,
+  TransferInfo,
+  TransferInfoInput,
 } from "../schemas/center-schemas";
 import type { CenterPermissions, MemberPermissions } from "../schemas/permission-schemas";
 
@@ -37,12 +39,18 @@ export function makeMember(overrides: Partial<CenterMember> = {}): CenterMember 
 }
 
 /** `centers.MeResponse` — the owner's read model. */
-export function makeCenterMeOwner(overrides: Partial<CenterMeOwner> = {}): CenterMeOwner {
+export function makeCenterMeOwner(
+  overrides: Partial<Omit<CenterMeOwner, "center">> & {
+    center?: Partial<CenterMeOwner["center"]>;
+  } = {},
+): CenterMeOwner {
   return {
     center: {
       id: "30000000-0000-4000-8000-000000000001",
       name: "Trung Tâm Bình Minh",
       is_owner: true,
+      transfer_info: null,
+      transfer_info_updated_at: null,
       ...overrides.center,
     },
     members: overrides.members ?? [makeMember({ is_owner: true })],
@@ -207,6 +215,38 @@ export function mockBillingCatalog(initial: CatalogItem[] = []) {
       if (!record.items.some((item) => item.id === id)) return catalogNotFound();
       record.items = record.items.filter((item) => item.id !== id);
       return HttpResponse.json(ok({ deleted: true }));
+    }),
+  );
+  return record;
+}
+
+/**
+ * `PUT /centers/me/transfer-info`: echoes the trimmed value back the way the
+ * server does (blank clears to null) unless `failure` scripts an error, and
+ * records every body it receives.
+ */
+export function mockSetTransferInfo(failure?: {
+  status: number;
+  code: string;
+  message: string;
+  fields?: Record<string, string>;
+}): { bodies: TransferInfoInput[] } {
+  const record = { bodies: [] as TransferInfoInput[] };
+  server.use(
+    http.put(`${API_URL}/centers/me/transfer-info`, async ({ request }) => {
+      const body = (await request.json()) as TransferInfoInput;
+      record.bodies.push(body);
+      if (failure) {
+        return HttpResponse.json(fail(failure.code, failure.message, failure.fields), {
+          status: failure.status,
+        });
+      }
+      const value = body.transfer_info.trim();
+      const saved: TransferInfo = {
+        transfer_info: value === "" ? null : value,
+        transfer_info_updated_at: "2026-12-16T09:30:00Z",
+      };
+      return HttpResponse.json(ok(saved));
     }),
   );
   return record;

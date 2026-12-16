@@ -191,10 +191,12 @@ func TestTypedAdjustmentSequencesKeepTheInvoiceWhole(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// On a class cycle's invoice the owner alone adds or removes: a member
-// holding billing.adjust_invoice — the class's own teacher here — gets 403
-// for every kind and on removal. Reading the invoice or its payments is the
-// owner's and billing.view_all's; the class teacher gets 404.
+// On a class cycle's invoice the owner alone adds, removes, voids, issues,
+// re-dates or discards: a member holding the matching write key — the
+// class's own teacher here — gets 403 on every one of them. Reading the
+// invoice, its adjustment trail or its payments is the owner's and
+// billing.view_all's; the class teacher gets 404. A cycle id is never a
+// teacher month, so the period-by-id reads answer 404 even to the owner.
 func TestCycleInvoiceGates(t *testing.T) {
 	t.Parallel()
 	fx := newCycleInvoiceFixture(t)
@@ -203,9 +205,11 @@ func TestCycleInvoiceGates(t *testing.T) {
 	svc := fx.d.billing
 	grant(t, db, fx.member, fx.owner.CenterID, authctx.PermBillingRead)
 	grant(t, db, fx.member, fx.owner.CenterID, authctx.PermBillingAdjustInvoice)
+	grant(t, db, fx.member, fx.owner.CenterID, authctx.PermBillingVoidInvoice)
 	grant(t, db, fx.member, fx.owner.CenterID, authctx.PermPaymentsList)
 	adjuster := testutil.ScopeFor(t, db, fx.member)
 	require.True(t, adjuster.Has(authctx.PermBillingAdjustInvoice))
+	require.True(t, adjuster.Has(authctx.PermBillingVoidInvoice))
 	require.True(t, adjuster.Has(authctx.PermBillingRead))
 
 	for name, req := range map[string]billing.AdjustmentRequest{
@@ -234,7 +238,23 @@ func TestCycleInvoiceGates(t *testing.T) {
 
 	_, err = svc.InvoiceDetail(ctx, adjuster, fx.invoiceID)
 	requireCode(t, err, apperror.CodeNotFound)
+	_, err = svc.ListAdjustments(ctx, adjuster, fx.invoiceID)
+	requireCode(t, err, apperror.CodeNotFound)
 	_, err = fx.payments.InvoicePayments(ctx, adjuster, fx.invoiceID)
+	requireCode(t, err, apperror.CodeNotFound)
+
+	_, err = svc.VoidInvoice(ctx, adjuster, fx.invoiceID, "lập nhầm hoá đơn")
+	requireCode(t, err, apperror.CodeForbidden)
+	_, err = fx.d.cycles.Issue(ctx, adjuster, fx.invoiceID)
+	requireCode(t, err, apperror.CodeForbidden)
+	_, err = fx.d.cycles.SetDueDate(ctx, adjuster, fx.invoiceID, billing.UpdateDueDateRequest{DueOn: day(hcmToday(t))})
+	requireCode(t, err, apperror.CodeForbidden)
+	requireCode(t, fx.d.cycles.DiscardInvoice(ctx, adjuster, fx.invoiceID), apperror.CodeForbidden)
+	require.Equal(t, billing.InvoicePartiallyPaid, storedMoney(t, db, fx.invoiceID).Status)
+
+	_, err = svc.GetPeriod(ctx, fx.owner, fx.cycleID)
+	requireCode(t, err, apperror.CodeNotFound)
+	_, err = svc.BlockingSessions(ctx, fx.owner, fx.cycleID)
 	requireCode(t, err, apperror.CodeNotFound)
 
 	_, secretary := testutil.Secretary(t, db, fx.owner.CenterID)
@@ -251,6 +271,11 @@ func TestCycleInvoiceGates(t *testing.T) {
 		require.Equal(t, sc.IsOwner, detail.CanEdit)
 		require.Equal(t, sc.IsOwner, detail.Adjustments.OtherCharges[0].Removable)
 
+		trail, err := svc.ListAdjustments(ctx, sc, fx.invoiceID)
+		require.NoError(t, err)
+		require.Len(t, trail, 1)
+		require.Equal(t, charge.ID, trail[0].ID)
+
 		paid, err := fx.payments.InvoicePayments(ctx, sc, fx.invoiceID)
 		require.NoError(t, err)
 		require.Len(t, paid, 1)
@@ -264,11 +289,45 @@ func TestCycleInvoiceGates(t *testing.T) {
 	// The view_all holder reads but never writes.
 	_, _, err = svc.AddTypedAdjustment(ctx, viewer, fx.invoiceID, billing.AdjustmentRequest{Amount: -1, Reason: "sửa nhầm"})
 	requireCode(t, err, apperror.CodeForbidden)
+	_, err = svc.VoidInvoice(ctx, viewer, fx.invoiceID, "lập nhầm hoá đơn")
+	requireCode(t, err, apperror.CodeForbidden)
+
+	// The owner passes the gate and meets the invoice's own rule: a paid
+	// invoice is not voided until its payment is reversed.
+	_, err = svc.VoidInvoice(ctx, fx.owner, fx.invoiceID, "lập nhầm hoá đơn")
+	requireCode(t, err, apperror.CodeConflict)
+	require.Equal(t, billing.InvoicePartiallyPaid, storedMoney(t, db, fx.invoiceID).Status)
 
 	// Another center sees nothing.
 	_, stranger := testutil.Teacher(t, db)
-	_, err = svc.InvoiceDetail(ctx, testutil.ScopeFor(t, db, stranger.ID), fx.invoiceID)
+	strangerScope := testutil.ScopeFor(t, db, stranger.ID)
+	_, err = svc.InvoiceDetail(ctx, strangerScope, fx.invoiceID)
 	requireCode(t, err, apperror.CodeNotFound)
+	_, err = svc.ListAdjustments(ctx, strangerScope, fx.invoiceID)
+	requireCode(t, err, apperror.CodeNotFound)
+	_, err = svc.VoidInvoice(ctx, strangerScope, fx.invoiceID, "lập nhầm hoá đơn")
+	requireCode(t, err, apperror.CodeNotFound)
+}
+
+// The owner voids an issued, unpaid cycle invoice; the class teacher holding
+// billing.void_invoice could not, and the invoice was untouched by the try.
+func TestOwnerVoidsAnUnpaidCycleInvoice(t *testing.T) {
+	t.Parallel()
+	fx := newCycleInvoiceFixture(t)
+	ctx := context.Background()
+	db := fx.d.db
+	grant(t, db, fx.member, fx.owner.CenterID, authctx.PermBillingVoidInvoice)
+	_, err := fx.d.cycles.Issue(ctx, fx.owner, fx.invoiceID)
+	require.NoError(t, err)
+
+	_, err = fx.d.billing.VoidInvoice(ctx, testutil.ScopeFor(t, db, fx.member), fx.invoiceID, "lập nhầm hoá đơn")
+	requireCode(t, err, apperror.CodeForbidden)
+	require.Equal(t, billing.InvoiceIssued, storedMoney(t, db, fx.invoiceID).Status)
+
+	voided, err := fx.d.billing.VoidInvoice(ctx, fx.owner, fx.invoiceID, "lập nhầm hoá đơn")
+	require.NoError(t, err)
+	require.Equal(t, billing.InvoiceVoid, voided.Status)
+	require.Equal(t, billing.InvoiceVoid, storedMoney(t, db, fx.invoiceID).Status)
 }
 
 // Discarding a draft cycle invoice discards its adjustments with it: a draft
@@ -306,6 +365,33 @@ func TestDiscardedDraftTakesItsAdjustmentsAndCanBeReAdded(t *testing.T) {
 	require.Zero(t, m.AdjustmentTotal)
 	require.Zero(t, m.LiveRows)
 	requireWhole(t, m, "re-added")
+}
+
+// One reversal per row holds even when the reversal row was soft-deleted
+// behind the service's back: a second removal is a 409, never a unique
+// index violation surfacing as a 500.
+func TestRemovalWhoseReversalWasSoftDeletedIsAConflict(t *testing.T) {
+	t.Parallel()
+	fx := newCycleInvoiceFixture(t)
+	ctx := context.Background()
+	db := fx.d.db
+	svc := fx.d.billing
+
+	charge, _, err := svc.AddTypedAdjustment(ctx, fx.owner, fx.invoiceID, billing.AdjustmentRequest{
+		Kind: billing.AdjustmentOtherCharge, Reason: "Giáo trình", UnitAmount: ptr(int64(50_000)),
+	})
+	require.NoError(t, err)
+	_, err = fx.d.cycles.Issue(ctx, fx.owner, fx.invoiceID)
+	require.NoError(t, err)
+	out, err := svc.RemoveAdjustment(ctx, fx.owner, fx.invoiceID, charge.ID)
+	require.NoError(t, err)
+	require.NotNil(t, out.Reversal)
+	require.NoError(t, db.Exec(`UPDATE invoice_adjustments SET deleted_at = now() WHERE id = ?`, out.Reversal.ID).Error)
+	before := storedMoney(t, db, fx.invoiceID)
+
+	_, err = svc.RemoveAdjustment(ctx, fx.owner, fx.invoiceID, charge.ID)
+	requireCode(t, err, billing.CodeAdjustmentNotRemovable)
+	require.Equal(t, before, storedMoney(t, db, fx.invoiceID))
 }
 
 // Removing from an issued invoice writes one opposite-sign row of the same

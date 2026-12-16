@@ -2225,7 +2225,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Regenerates/refreshes the period's statements, then queues one message per eligible contact: purpose=statement (or \"statements\") targets every contact with a non-void invoice; purpose=reminder further narrows to contacts with outstanding \u003e 0. One row per contact, never one per child. With class_id in the body, sends that class's class-scoped statement copies instead — gated by class-send access (active sending-role stint or reports oversight) rather than the send-reports permission.",
+                "description": "Regenerates/refreshes the period's statements, then queues one message per eligible contact: purpose=statement (or \"statements\") targets every contact with a non-void invoice; purpose=reminder further narrows to contacts with outstanding \u003e 0. One row per contact, never one per child. With class_id in the body, sends that class's class-scoped statement copies instead — gated by class-send access (active sending-role stint or reports oversight) rather than the send-reports permission. A class cycle period needs class_id (its own class), the cycle money gate (owner or billing.view_all; anyone else gets 404) and at least one issued invoice; it targets issued, partially paid and paid invoices only, never drafts, and contact_ids narrows it to those contacts (ids that are not targets are ignored; refused with 400 on any other period). A cycle notice that does not fit the message limit is refused with 422 NOTICE_TOO_LONG, error.details.longest_charges naming the lines to shorten.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2245,7 +2245,7 @@
                         "required": true
                     },
                     {
-                        "description": "purpose, optional channel, optional class_id",
+                        "description": "purpose, optional channel, optional class_id, optional contact_ids",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -2267,6 +2267,24 @@
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/notifications.BulkSendResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "contact_ids on a period that is not a class cycle",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
                                         }
                                     }
                                 }
@@ -2328,7 +2346,7 @@
                         }
                     },
                     "409": {
-                        "description": "period is not closed",
+                        "description": "period is not closed, a class cycle without class_id, or a cycle with no issued invoice",
                         "schema": {
                             "allOf": [
                                 {
@@ -2346,7 +2364,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation failed",
+                        "description": "validation failed, or NOTICE_TOO_LONG",
                         "schema": {
                             "allOf": [
                                 {
@@ -4588,6 +4606,111 @@
                     },
                     "422": {
                         "description": "unknown or non-assignable key",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/centers/me/transfer-info": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trimmed; an empty value clears it. One line, at most 200 characters. The update time is returned and shown in every notice preview.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "centers"
+                ],
+                "summary": "Set the transfer information printed in cycle notices (owner-only)",
+                "parameters": [
+                    {
+                        "description": "transfer line",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/centers.TransferInfoRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/centers.TransferInfoResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "not the owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "missing, multi-line or longer than 200 characters",
                         "schema": {
                             "allOf": [
                                 {
@@ -13908,6 +14031,148 @@
                 }
             }
         },
+        "/invoices/{id}/notice-preview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Renders, without writing anything, the notice the invoice's contact would receive now: this invoice (a draft included) plus the contact's other issued invoices of the same class cycle. Reports the character count, the optional lines dropped to fit (contact, thanks, greeting), too_long with the longest charge names when even the trimmed text does not fit (such a notice cannot be sent), and when the center's transfer line last changed. Gated like a cycle send: the class-send gate on the cycle's class and the cycle money gate (owner or billing.view_all); a caller outside the money gate gets 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Preview an invoice's class cycle notice",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "invoice id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "statements (default) or reminder",
+                        "name": "purpose",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/notifications.NoticePreviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "unknown purpose",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "the caller's class role does not allow sending",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "not a class cycle invoice, or the invoice is void",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/invoices/{id}/payments": {
             "get": {
                 "security": [
@@ -13997,7 +14262,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only an issued or partially-paid invoice with paid_amount=0 can be voided. A paid invoice's payment must be reversed first.",
+                "description": "Only an issued or partially-paid invoice with paid_amount=0 can be voided. A paid invoice's payment must be reversed first. A class cycle's invoice is voided by the center owner alone.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14047,6 +14312,24 @@
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "a class cycle's invoice and the caller is not the owner",
                         "schema": {
                             "allOf": [
                                 {
@@ -25460,6 +25743,15 @@
                         "$ref": "#/definitions/billing.InvoiceDetailLine"
                     }
                 },
+                "notice_state": {
+                    "description": "NoticeState tells whether the parent was told this cycle's current\nfigures; null on a teacher month. See NoticeState* for the values.",
+                    "type": "string",
+                    "enum": [
+                        "not_sent",
+                        "sent",
+                        "changed_after_send"
+                    ]
+                },
                 "period": {
                     "$ref": "#/definitions/billing.InvoicePeriodInfo"
                 },
@@ -25960,6 +26252,13 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "transfer_info": {
+                    "description": "TransferInfo is the payment instruction printed in cycle notices;\nnull when unset. Only the owner's read model carries it.",
+                    "type": "string"
+                },
+                "transfer_info_updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -26346,6 +26645,28 @@
                 },
                 "teacher": {
                     "$ref": "#/definitions/centers.MemberResponse"
+                }
+            }
+        },
+        "centers.TransferInfoRequest": {
+            "type": "object",
+            "required": [
+                "transfer_info"
+            ],
+            "properties": {
+                "transfer_info": {
+                    "type": "string"
+                }
+            }
+        },
+        "centers.TransferInfoResponse": {
+            "type": "object",
+            "properties": {
+                "transfer_info": {
+                    "type": "string"
+                },
+                "transfer_info_updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -28861,6 +29182,14 @@
                 "class_id": {
                     "type": "string"
                 },
+                "contact_ids": {
+                    "description": "ContactIDs narrows a class cycle send to these contacts, intersected\nwith the cycle's own targets: ids that are not a target are ignored.\nSending one invoice's notice passes its contact here. Refused on any\nother period.",
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "purpose": {
                     "type": "string",
                     "enum": [
@@ -28956,6 +29285,73 @@
                 "ids": {
                     "type": "array",
                     "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "notifications.NoticePreviewResponse": {
+            "type": "object",
+            "properties": {
+                "amount_to_pay": {
+                    "type": "integer"
+                },
+                "char_count": {
+                    "description": "CharCount counts characters (not bytes) of Text.",
+                    "type": "integer"
+                },
+                "class_id": {
+                    "type": "string"
+                },
+                "contact_id": {
+                    "type": "string"
+                },
+                "due_on": {
+                    "description": "DueOn is the earliest due date over the previewed invoices, as\nYYYY-MM-DD; null when none carries one.",
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "invoice_status": {
+                    "description": "InvoiceStatus is the previewed invoice's own status; a draft previews\nbut cannot be sent until it is issued.",
+                    "type": "string"
+                },
+                "longest_charges": {
+                    "description": "LongestCharges names the longest charge and discount lines when\nTooLong is set; empty otherwise.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_length": {
+                    "description": "MaxLength is the message limit Text was fitted to.",
+                    "type": "integer"
+                },
+                "period_id": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "too_long": {
+                    "description": "TooLong means the text does not fit even without the optional lines;\nsuch a notice cannot be sent until a charge name is shortened.",
+                    "type": "boolean"
+                },
+                "total_due": {
+                    "type": "integer"
+                },
+                "transfer_info_updated_at": {
+                    "description": "TransferInfoUpdatedAt is when the center's transfer line last changed,\nso a recent change is visible before sending. Null when never set.",
+                    "type": "string"
+                },
+                "trimmed": {
+                    "description": "Trimmed lists the optional lines dropped to fit, in drop order:\n\"contact\", \"thanks\", \"greeting\".",
+                    "type": "array",
                     "items": {
                         "type": "string"
                     }

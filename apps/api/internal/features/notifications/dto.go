@@ -36,6 +36,11 @@ type BulkSendRequest struct {
 	Purpose string     `json:"purpose" binding:"required,oneof=statement statements reminder"`
 	Channel string     `json:"channel" binding:"omitempty,oneof=zalo_manual zalo_zns sms zalo_personal"`
 	ClassID *uuid.UUID `json:"class_id"`
+	// ContactIDs narrows a class cycle send to these contacts, intersected
+	// with the cycle's own targets: ids that are not a target are ignored.
+	// Sending one invoice's notice passes its contact here. Refused on any
+	// other period.
+	ContactIDs []uuid.UUID `json:"contact_ids" binding:"omitempty,max=500"`
 }
 
 // BulkSendRow is one contact's queued notification, with everything a
@@ -163,6 +168,43 @@ type SendPreviewResponse struct {
 	// statement dimension already sent this period, so a send now may reach
 	// parents twice. Informational only.
 	OverlapWarning *string `json:"overlap_warning,omitempty"`
+}
+
+// NoticePreviewResponse is the GET /invoices/{id}/notice-preview body: the
+// class cycle notice the invoice's contact would receive now, built from this
+// invoice (even while it is a draft) and the contact's other billed invoices
+// of the cycle. Nothing is written.
+type NoticePreviewResponse struct {
+	InvoiceID uuid.UUID `json:"invoice_id"`
+	PeriodID  uuid.UUID `json:"period_id"`
+	ClassID   uuid.UUID `json:"class_id"`
+	ContactID uuid.UUID `json:"contact_id"`
+	// InvoiceStatus is the previewed invoice's own status; a draft previews
+	// but cannot be sent until it is issued.
+	InvoiceStatus string `json:"invoice_status"`
+	Purpose       string `json:"purpose"`
+	Text          string `json:"text"`
+	// CharCount counts characters (not bytes) of Text.
+	CharCount int `json:"char_count"`
+	// MaxLength is the message limit Text was fitted to.
+	MaxLength int `json:"max_length"`
+	// Trimmed lists the optional lines dropped to fit, in drop order:
+	// "contact", "thanks", "greeting".
+	Trimmed []string `json:"trimmed"`
+	// TooLong means the text does not fit even without the optional lines;
+	// such a notice cannot be sent until a charge name is shortened.
+	TooLong bool `json:"too_long"`
+	// LongestCharges names the longest charge and discount lines when
+	// TooLong is set; empty otherwise.
+	LongestCharges []string `json:"longest_charges"`
+	// TransferInfoUpdatedAt is when the center's transfer line last changed,
+	// so a recent change is visible before sending. Null when never set.
+	TransferInfoUpdatedAt *time.Time `json:"transfer_info_updated_at"`
+	TotalDue              int64      `json:"total_due"`
+	AmountToPay           int64      `json:"amount_to_pay"`
+	// DueOn is the earliest due date over the previewed invoices, as
+	// YYYY-MM-DD; null when none carries one.
+	DueOn *string `json:"due_on"`
 }
 
 // fromListRow maps a ledger row onto its wire DTO, masking the phone by the

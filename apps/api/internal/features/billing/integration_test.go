@@ -1477,6 +1477,91 @@ func TestConcurrentReconcileSameStudentDoesNotDoubleCount(t *testing.T) {
 	require.EqualValues(t, -200_000, targetInvoice.AdjustmentTotal, "the target invoice's adjustment_total must reflect a single carry")
 }
 
+// An adjustment added to the open invoice a carry lands on, while that
+// carry is being posted, is never lost: both writers queue on the target
+// invoice's row, and its totals count every row either of them wrote.
+func TestTypedAdjustmentRacingAReconciliationKeepsTheTargetWhole(t *testing.T) {
+	t.Parallel()
+	svc, _, _, _, db := newIntegrationDeps(t)
+	fx := seedClosedJanuaryFixture(t, db, svc)
+	ctx := context.Background()
+
+	require.NoError(t, db.Model(&attendance.Record{}).
+		Where("id = ?", fx.record1.ID).Update("billable", false).Error)
+	first, err := svc.ReconcileSession(ctx, fx.scope, fx.session1.ID)
+	require.NoError(t, err)
+	require.Len(t, first.Adjustments, 1)
+	targetID := first.Adjustments[0].InvoiceID
+	require.NoError(t, db.Model(&attendance.Record{}).
+		Where("session_id = ?", fx.session2.ID).Update("billable", false).Error)
+
+	// Hold the target row so the reconciliation and the adjustment both
+	// queue behind it, then release them together.
+	blocker := db.Begin()
+	require.NoError(t, blocker.Error)
+	released := false
+	t.Cleanup(func() {
+		if !released {
+			blocker.Rollback()
+		}
+	})
+	require.NoError(t, blocker.Exec(`SELECT id FROM invoices WHERE id = ? FOR UPDATE`, targetID).Error)
+
+	var (
+		wg           sync.WaitGroup
+		carried      attendance.Reconciliation
+		reconcileErr error
+		addErr       error
+	)
+	unit := int64(500_000)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		carried, reconcileErr = svc.ReconcileSession(context.Background(), fx.scope, fx.session2.ID)
+	}()
+	go func() {
+		defer wg.Done()
+		_, _, addErr = svc.AddTypedAdjustment(context.Background(), fx.scope, targetID, billing.AdjustmentRequest{
+			Kind: billing.AdjustmentOtherCharge, Reason: "Giáo trình", UnitAmount: &unit,
+		})
+	}()
+	waitForLockWaiters(t, db, 2)
+	released = true
+	require.NoError(t, blocker.Rollback().Error)
+	wg.Wait()
+
+	require.NoError(t, reconcileErr)
+	require.NoError(t, addErr)
+	require.Len(t, carried.Adjustments, 1)
+	require.Equal(t, targetID, carried.Adjustments[0].InvoiceID)
+	require.EqualValues(t, -100_000, carried.Adjustments[0].Amount)
+
+	m := storedMoney(t, db, targetID)
+	require.EqualValues(t, 3, m.LiveRows)
+	require.EqualValues(t, -100_000-100_000+500_000, m.LiveSum)
+	require.Equal(t, m.LiveSum, m.AdjustmentTotal, "adjustment_total must count every row either writer committed (%+v)", m)
+	require.Equal(t, m.CurrentCharge+m.AdjustmentTotal, m.TotalDue, "%+v", m)
+}
+
+// waitForLockWaiters blocks until n backends of this test's database are
+// waiting on a lock, failing the test after a generous bound.
+func waitForLockWaiters(t *testing.T, db *gorm.DB, n int64) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		var waiting int64
+		require.NoError(t, db.Raw(`SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting).Error)
+		if waiting >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of %d backends reached the lock wait", waiting, n)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // TestReconcileSessionCreatesNextPeriodAndDraftInvoiceThenCloseKeepsAdjustment
 // proves ensureAdjustmentTarget's fallback (Architecture step 2): when no
 // already-open period exists after the closed one, reconciliation creates

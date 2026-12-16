@@ -2,8 +2,8 @@ package notifications
 
 import "github.com/gin-gonic/gin"
 
-// RegisterRoutes mounts the notification endpoints under /billing-periods
-// and /notifications, all behind authentication and center-scope resolution.
+// RegisterRoutes mounts the notification endpoints under /billing-periods,
+// /invoices and /notifications, all behind authentication and center-scope resolution.
 func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	periods := rg.Group("/billing-periods", auth...)
 	periods.POST("/:id/notifications/bulk", h.bulkSend)
@@ -11,6 +11,9 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	periods.GET("/:id/notifications/preview", h.sendPreview)
 	periods.GET("/:id/notifications/run", h.runSnapshot)
 	periods.POST("/:id/notifications/run/resume", h.resumeRun)
+
+	invoices := rg.Group("/invoices", auth...)
+	invoices.GET("/:id/notice-preview", h.noticePreview)
 
 	g := rg.Group("/notifications", auth...)
 	g.POST("/mark-sent", h.markSent)

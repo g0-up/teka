@@ -16,12 +16,18 @@ import (
 // one live center at registration (their personal center); joining another
 // center retires the empty personal one (soft delete).
 type Center struct {
-	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
-	Name      string
-	OwnerID   uuid.UUID `gorm:"type:uuid"`
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt gorm.DeletedAt
+	ID      uuid.UUID `gorm:"type:uuid;primaryKey"`
+	Name    string
+	OwnerID uuid.UUID `gorm:"type:uuid"`
+	// TransferInfo is the owner's payment instruction printed in cycle
+	// notices; NULL means none is set and the notice omits the line.
+	TransferInfo *string
+	// TransferInfoUpdatedAt is when TransferInfo last changed, shown in every
+	// notice preview so a recent edit is visible before a send.
+	TransferInfoUpdatedAt *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	DeletedAt             gorm.DeletedAt
 }
 
 // TableName pins the table name explicitly.
