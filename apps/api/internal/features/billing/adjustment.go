@@ -168,7 +168,8 @@ func adjustmentReason(sessionDate time.Time, className string, period *Period) s
 // date falls inside an already-closed billing period and, if so, carries
 // each affected student's resulting money delta onto the next open period's
 // invoice (PRD R4, D7). Returns an empty Reconciliation (not an error) when
-// the session's date is still inside an open period, has no closed period at
+// a class cycle covers the session (the cycle, not a month, bills it), the
+// session's date is still inside an open period, has no closed period at
 // all, or has no attendance recorded yet.
 func (s *Service) ReconcileSession(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (attendance.Reconciliation, error) {
 	classID, className, sessionDate, sessionAnchor, err := s.repo.SessionMeta(ctx, sc, sessionID)
@@ -177,6 +178,13 @@ func (s *Service) ReconcileSession(ctx context.Context, sc authctx.Scope, sessio
 	}
 	if err != nil {
 		return attendance.Reconciliation{}, apperror.From(err)
+	}
+	covered, err := s.repo.SessionCycleCovered(ctx, sc, sessionID)
+	if err != nil {
+		return attendance.Reconciliation{}, apperror.From(err)
+	}
+	if covered {
+		return attendance.Reconciliation{}, nil
 	}
 
 	// Every anchored query downstream uses the session's own derived anchor,

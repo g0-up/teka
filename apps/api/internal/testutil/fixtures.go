@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"teka/apps/api/internal/features/attendance"
+	"teka/apps/api/internal/features/billing"
 	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/features/contacts"
@@ -433,6 +434,19 @@ func WithClassCourse(courseID uuid.UUID) ClassOption {
 	return func(c *classes.Class) { c.CourseID = &courseID }
 }
 
+// WithClassCycleTuition makes the fixture class collect tuition by cycle of
+// sessionCount sessions, due dueDays after a cycle's first session, with a
+// reminder when remindAt sessions are left. The class keeps its unit price,
+// which the cycle model needs to be positive.
+func WithClassCycleTuition(sessionCount, dueDays, remindAt int) ClassOption {
+	return func(c *classes.Class) {
+		c.TuitionModel = classes.TuitionCycle
+		c.CycleSessionCount = &sessionCount
+		c.CycleDueDays = &dueDays
+		c.CycleRemindAt = &remindAt
+	}
+}
+
 // Class inserts a classes row for the teacher directly (bypassing the
 // service). Defaults: active, opens 2026-01-05, 100 000 đồng per session.
 func Class(t *testing.T, db *gorm.DB, teacherID uuid.UUID, opts ...ClassOption) *classes.Class {
@@ -607,4 +621,116 @@ func AttendanceRecord(t *testing.T, db *gorm.DB, teacherID, sessionID, studentID
 		t.Fatalf("insert fixture attendance record for session %s: %v", sessionID, err)
 	}
 	return r
+}
+
+// CycleOption customizes a fixture class cycle before insertion.
+type CycleOption func(c *billing.Cycle)
+
+// WithCycleCoverageUntil closes the fixture cycle's chain on d: sessions
+// after d fall back to the monthly close.
+func WithCycleCoverageUntil(d time.Time) CycleOption {
+	return func(c *billing.Cycle) { c.CoverageUntil = &d }
+}
+
+// WithCycleSpan sets the dates of the fixture cycle's own sessions.
+func WithCycleSpan(start, end time.Time) CycleOption {
+	return func(c *billing.Cycle) { c.PeriodStart, c.PeriodEnd = start, end }
+}
+
+// WithCycleTerms sets the fixture cycle's session count, unit price and due
+// date.
+func WithCycleTerms(sessionCount int, unitPrice int64, dueOn time.Time) CycleOption {
+	return func(c *billing.Cycle) { c.SessionCount, c.UnitPrice, c.DueOn = sessionCount, unitPrice, dueOn }
+}
+
+// Cycle inserts a class-cycle billing_periods row directly (bypassing any
+// service), numbered cycleNo, in a chain anchored on anchorStart. The class's
+// own teacher and center label the row. Defaults: 8 sessions at the class's
+// unit price, due on anchorStart, spanning anchorStart to 27 days later, open
+// coverage (no coverage_until).
+func Cycle(t *testing.T, db *gorm.DB, classID uuid.UUID, cycleNo int, anchorStart time.Time, opts ...CycleOption) *billing.Cycle {
+	t.Helper()
+	var class classes.Class
+	if err := db.Select("id", "teacher_id", "center_id", "default_unit_price").Take(&class, "id = ?", classID).Error; err != nil {
+		t.Fatalf("load class %s for fixture cycle: %v", classID, err)
+	}
+	c := &billing.Cycle{
+		ID:           id.New(),
+		TeacherID:    class.TeacherID,
+		CenterID:     class.CenterID,
+		Kind:         billing.PeriodKindClassCycle,
+		ClassID:      classID,
+		CycleNo:      cycleNo,
+		SessionCount: 8,
+		UnitPrice:    class.DefaultUnitPrice,
+		DueOn:        anchorStart,
+		AnchorStart:  anchorStart,
+		PeriodStart:  anchorStart,
+		PeriodEnd:    anchorStart.AddDate(0, 0, 27),
+		Status:       billing.PeriodOpen,
+	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	if err := db.Create(c).Error; err != nil {
+		t.Fatalf("insert fixture cycle %d of class %s: %v", cycleNo, classID, err)
+	}
+	return c
+}
+
+// CycleInvoice inserts an invoice of cycle for the enrollment's student
+// directly (bypassing any service), with one line billing every session of
+// the cycle at its unit price and the cycle's due date. Student and contact
+// names are snapshotted from their live rows, as the close does. Pass
+// billing.InvoiceIssued for a debt payments can settle.
+func CycleInvoice(t *testing.T, db *gorm.DB, cycle *billing.Cycle, enrollment *enrollments.Enrollment, status string) *billing.Invoice {
+	t.Helper()
+	var who struct {
+		ContactID   uuid.UUID
+		StudentName string
+		ContactName string
+		ClassName   string
+	}
+	if err := db.Raw(`
+		SELECT s.contact_id, s.full_name AS student_name, c.full_name AS contact_name, cl.name AS class_name
+		FROM students s
+		JOIN contacts c ON c.id = s.contact_id
+		JOIN classes cl ON cl.id = ?
+		WHERE s.id = ?`, cycle.ClassID, enrollment.StudentID).Scan(&who).Error; err != nil {
+		t.Fatalf("resolve names for fixture cycle invoice: %v", err)
+	}
+	charge := int64(cycle.SessionCount) * cycle.UnitPrice
+	dueOn := cycle.DueOn
+	inv := &billing.Invoice{
+		ID:            id.New(),
+		TeacherID:     cycle.TeacherID,
+		CenterID:      cycle.CenterID,
+		PeriodID:      cycle.ID,
+		StudentID:     enrollment.StudentID,
+		ContactID:     who.ContactID,
+		StudentName:   who.StudentName,
+		ContactName:   who.ContactName,
+		CurrentCharge: charge,
+		TotalDue:      charge,
+		Status:        status,
+		DueOn:         &dueOn,
+	}
+	if err := db.Create(inv).Error; err != nil {
+		t.Fatalf("insert fixture cycle invoice: %v", err)
+	}
+	line := &billing.InvoiceLine{
+		ID:            id.New(),
+		TeacherID:     cycle.TeacherID,
+		CenterID:      cycle.CenterID,
+		InvoiceID:     inv.ID,
+		EnrollmentID:  enrollment.ID,
+		ClassName:     who.ClassName,
+		BillableCount: cycle.SessionCount,
+		UnitPrice:     cycle.UnitPrice,
+		Amount:        charge,
+	}
+	if err := db.Create(line).Error; err != nil {
+		t.Fatalf("insert fixture cycle invoice line: %v", err)
+	}
+	return inv
 }

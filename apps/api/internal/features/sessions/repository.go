@@ -86,7 +86,9 @@ type Repository interface {
 	// gate — billing's period close runs it anchored on the period's own
 	// teacher, never the acting caller's, so an owner closing a member's period
 	// only ever blocks on that member's own unconfirmed sessions. Shares
-	// ListPending's predicate and query builder; only the scoping differs.
+	// ListPending's predicate and query builder; the scoping differs, and it
+	// leaves out sessions a class cycle covers (the cycle bills them, so they
+	// never block a month's close).
 	ListPendingAnchored(ctx context.Context, a authctx.Anchor, before time.Time, from, to *time.Time, limit int) ([]PendingRow, int64, error)
 	// ReassignPlanned moves this class's future planned sessions to newTeacherID
 	// on the context's transaction and returns how many moved. Only

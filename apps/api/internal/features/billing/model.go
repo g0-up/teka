@@ -11,7 +11,17 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/features/billing/invoicestatus"
+)
+
+// Billing period kinds — mirrors billing_periods.kind CHECK. A teacher month
+// is the monthly close; a class cycle is one prepaid block of a class that
+// collects by cycle (see Cycle). Every query with a monthly meaning pins
+// PeriodKindTeacherMonth; queries keyed by a period id see both kinds.
+const (
+	PeriodKindTeacherMonth = cyclecover.KindTeacherMonth
+	PeriodKindClassCycle   = cyclecover.KindClassCycle
 )
 
 // Billing period status values — mirrors billing_periods.status CHECK.
@@ -31,7 +41,10 @@ const (
 )
 
 // Period is one teacher's calendar month close. At most one row per
-// (teacher_id, year, month) among non-deleted rows.
+// (teacher_id, year, month) among live teacher-month rows. It maps only the
+// teacher-month shape of billing_periods: every query that loads a Period
+// pins kind = teacher_month, so Year and Month are never NULL here. Class
+// cycles in the same table load through Cycle.
 type Period struct {
 	ID        uuid.UUID `gorm:"primaryKey"`
 	TeacherID uuid.UUID
@@ -86,8 +99,11 @@ type Invoice struct {
 	Status          string
 	VoidReason      *string
 	VoidedAt        *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// DueOn is the payment deadline of a class-cycle invoice (a DATE
+	// column); monthly invoices leave it NULL.
+	DueOn     *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // TableName pins the table explicitly so a later model rename cannot silently

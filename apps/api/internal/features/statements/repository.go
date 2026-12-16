@@ -48,12 +48,15 @@ type PriorDebt struct {
 // GetPeriodStatus's result. TeacherID is what Generate/PeriodFigures anchor
 // their periodAnchor on: the period's own teacher, never necessarily the
 // caller's, so an owner acting on a member's period never reassigns the
-// member's rows to itself. Year and Month label the period in a message.
+// member's rows to itself. Year/Month (a teacher month) or CycleNo (a class
+// cycle) label the period in a message; the other pair is NULL by the
+// billing_periods shape check.
 type PeriodInfo struct {
 	Status    string
 	TeacherID uuid.UUID
-	Year      int
-	Month     int
+	Year      *int
+	Month     *int
+	CycleNo   *int
 }
 
 // Repository is the persistence contract for statements; the service depends
@@ -190,8 +193,9 @@ type InvoiceLineRow struct {
 	AdjustmentTotal int64
 	TotalDue        int64
 	PaidAmount      int64
-	PeriodYear      int
-	PeriodMonth     int
+	PeriodYear      *int
+	PeriodMonth     *int
+	PeriodCycleNo   *int
 
 	LineID        *uuid.UUID
 	EnrollmentID  *uuid.UUID
@@ -302,7 +306,7 @@ func (r *gormRepository) periodStatus(ctx context.Context, sc authctx.Scope, per
 	var rows []PeriodInfo
 	q := database.FromContext(ctx, r.db).
 		Table("billing_periods").
-		Select("status, teacher_id, year, month").
+		Select("status, teacher_id, year, month, cycle_no").
 		Where("id = ? AND center_id = ? AND deleted_at IS NULL", periodID, sc.CenterID)
 	if !centerWide {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
@@ -380,7 +384,9 @@ func (r *gormRepository) ContactOutstanding(ctx context.Context, a authctx.Ancho
 
 // priorOutstandingByContactQuery resolves the current period first (cur),
 // anchored on center and teacher, then sums the billed invoices of every
-// period of that same teacher starting before it. Binding the anchor on cur
+// month of that same teacher starting before it. Earlier class cycles are
+// not prior debt: a cycle invoice is collected on its own due date, never
+// folded into a monthly statement. Binding the anchor on cur
 // rather than on the invoices means a foreign periodID yields no rows at
 // all. Payments are still allocated FIFO across every invoice of the
 // contact in the center, so this figure only drops once FIFO reaches this
@@ -391,6 +397,7 @@ const priorOutstandingByContactQuery = `
 	FROM billing_periods cur
 	JOIN billing_periods bp ON bp.center_id = cur.center_id AND bp.teacher_id = cur.teacher_id
 	                       AND bp.period_start < cur.period_start
+	                       AND bp.kind = 'teacher_month'
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
@@ -596,7 +603,7 @@ const periodInvoiceLinesQuery = `
 	       i.contact_name AS contact_name, s.display_note AS display_note,
 	       i.current_charge AS current_charge,
 	       i.adjustment_total AS adjustment_total, i.total_due AS total_due, i.paid_amount AS paid_amount,
-	       bp.year AS period_year, bp.month AS period_month,
+	       bp.year AS period_year, bp.month AS period_month, bp.cycle_no AS period_cycle_no,
 	       il.id AS line_id, il.enrollment_id AS enrollment_id, il.class_name AS class_name,
 	       il.billable_count AS billable_count, il.absent_count AS absent_count,
 	       il.unit_price AS unit_price, il.amount AS line_amount
@@ -626,7 +633,7 @@ const periodClassInvoiceLinesQuery = `
 	       i.contact_name AS contact_name, s.display_note AS display_note,
 	       i.current_charge AS current_charge,
 	       i.adjustment_total AS adjustment_total, i.total_due AS total_due, i.paid_amount AS paid_amount,
-	       bp.year AS period_year, bp.month AS period_month,
+	       bp.year AS period_year, bp.month AS period_month, bp.cycle_no AS period_cycle_no,
 	       il.id AS line_id, il.enrollment_id AS enrollment_id, il.class_name AS class_name,
 	       il.billable_count AS billable_count, il.absent_count AS absent_count,
 	       il.unit_price AS unit_price, il.amount AS line_amount,

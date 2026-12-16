@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): thirty-eight steps
-	// now that the additive 000008-000042 sit on top of the migrations this
-	// test predates.
-	require.NoError(t, database.MigrateDown(m, 38))
+	// Roll back through 000005 (zalo_personal_mapping): forty steps now
+	// that the additive 000008-000044 sit on top of the migrations this test
+	// predates.
+	require.NoError(t, database.MigrateDown(m, 40))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -3886,4 +3886,129 @@ func TestClassTuitionConfigRoundTrip(t *testing.T) {
 		require.False(t, cols[gone], "down must drop %s", gone)
 	}
 	require.NoError(t, m.Migrate(42), "re-applying after a down must succeed")
+}
+
+// The center's billing catalog keeps one live entry per name and kind, case
+// and surrounding spaces aside, and an entry can never carry a price that
+// contradicts its kind: an other charge needs a positive default amount, a
+// refund reason has none. A soft-deleted name can be reused.
+func TestBillingCatalogItemsRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(43))
+
+	db := openDB(t, url)
+	f := seedNotificationParents(t, db, "+84900004301")
+	insert := func(kind, name string, amount any) error {
+		return db.Exec(
+			`INSERT INTO billing_catalog_items (center_id, kind, name, default_amount) VALUES (?, ?, ?, ?)`,
+			f.centerID, kind, name, amount).Error
+	}
+
+	require.NoError(t, insert("other_charge", "Giáo trình", 150000))
+	require.NoError(t, insert("refund_reason", "Giáo trình", nil), "the same name may exist under the other kind")
+	require.ErrorContains(t, insert("other_charge", "GIÁO TRÌNH", 90000), "uq_billing_catalog_items_name")
+	require.ErrorContains(t, insert("other_charge", "Đồng phục", nil), "chk_billing_catalog_items_amount")
+	require.ErrorContains(t, insert("other_charge", "Đồng phục", 0), "chk_billing_catalog_items_amount")
+	require.ErrorContains(t, insert("refund_reason", "Chuyển lớp", 1000), "chk_billing_catalog_items_amount")
+	require.ErrorContains(t, insert("discount", "Anh em", nil), "chk_billing_catalog_items_kind")
+	require.ErrorContains(t, insert("refund_reason", "   ", nil), "chk_billing_catalog_items_name")
+
+	require.NoError(t, db.Exec(
+		`UPDATE billing_catalog_items SET deleted_at = now() WHERE kind = 'other_charge' AND name = 'Giáo trình'`).Error)
+	require.NoError(t, insert("other_charge", "giáo trình", 120000), "a soft-deleted name is free again")
+
+	require.NoError(t, m.Migrate(42))
+	tables := nameSet(t, db, `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`)
+	require.False(t, tables["billing_catalog_items"], "down must drop the table")
+	require.NoError(t, m.Migrate(43), "re-applying after a down must succeed")
+}
+
+// A billing period is either a teacher's month or a class's cycle, never a
+// mix: a month keeps its year and month and no cycle field, a cycle carries
+// every cycle field, no year or month, and stays open. Each kind has its own
+// uniqueness, a cycle can only point at a class of its own center, and the
+// months that existed before keep working unchanged.
+func TestBillingCyclesRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(43))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900004401")
+	other := seedTeachingParents(t, db, "+84900004402")
+	require.NoError(t, m.Migrate(44))
+
+	var kind string
+	require.NoError(t, db.Raw(`SELECT kind FROM billing_periods WHERE id = ?`, f.periodID).Scan(&kind).Error)
+	require.Equal(t, "teacher_month", kind, "an existing period becomes a teacher month")
+
+	// insertCycle adds a cycle of the class; extraCols/extraVals append
+	// columns that a well-formed cycle must not set.
+	insertCycle := func(classID uuid.UUID, cycleNo int, extraCols, extraVals string) (uuid.UUID, error) {
+		id := uuid.New()
+		return id, db.Exec(`
+			INSERT INTO billing_periods (id, teacher_id, center_id, kind, class_id, cycle_no, session_count,
+			                             unit_price, due_on, anchor_start, period_start, period_end`+extraCols+`)
+			VALUES (?, ?, ?, 'class_cycle', ?, ?, 8, 150000, '2026-09-08', '2026-09-01', '2026-09-01', '2026-09-30'`+extraVals+`)`,
+			id, f.teacherID, f.centerID, classID, cycleNo).Error
+	}
+	cycleID, err := insertCycle(f.classID, 1, "", "")
+	require.NoError(t, err)
+	_, err = insertCycle(f.classID, 1, "", "")
+	require.ErrorContains(t, err, "uq_billing_periods_cycle")
+	_, err = insertCycle(f.classID, 2, ", year, month", ", 2026, 9")
+	require.ErrorContains(t, err, "chk_billing_periods_kind_shape")
+	_, err = insertCycle(f.classID, 2, ", status", ", 'closed'")
+	require.ErrorContains(t, err, "chk_billing_periods_kind_shape", "a cycle is never closed")
+	_, err = insertCycle(other.classID, 2, "", "")
+	require.ErrorContains(t, err, "fk_billing_periods_class_center", "a cycle stays inside its center")
+	_, err = insertCycle(f.classID, 0, "", "")
+	require.ErrorContains(t, err, "chk_billing_periods_cycle_values")
+	_, err = insertCycle(f.classID, 2, ", coverage_until", ", '2026-08-31'")
+	require.ErrorContains(t, err, "chk_billing_periods_cycle_values", "coverage cannot end before the anchor")
+
+	require.ErrorContains(t, db.Exec(`
+		INSERT INTO billing_periods (id, teacher_id, center_id, year, month, period_start, period_end)
+		VALUES (?, ?, ?, 2026, 8, '2026-08-01', '2026-08-31')`, uuid.New(), f.teacherID, f.centerID).Error,
+		"uq_billing_periods", "one month per teacher still holds")
+	require.ErrorContains(t, db.Exec(`
+		INSERT INTO billing_periods (id, teacher_id, center_id, year, month, period_start, period_end, class_id)
+		VALUES (?, ?, ?, 2026, 9, '2026-09-01', '2026-09-30', ?)`, uuid.New(), f.teacherID, f.centerID, f.classID).Error,
+		"chk_billing_periods_kind_shape", "a month carries no cycle field")
+	require.ErrorContains(t, db.Exec(`
+		INSERT INTO billing_periods (id, teacher_id, center_id, kind, year, month, period_start, period_end)
+		VALUES (?, ?, ?, 'class_month', 2026, 9, '2026-09-01', '2026-09-30')`, uuid.New(), f.teacherID, f.centerID).Error,
+		"chk_billing_periods_kind")
+
+	require.NoError(t, db.Exec(`
+		INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+		                      current_charge, total_due, status, due_on)
+		VALUES (?, ?, ?, ?, ?, ?, 'Bé Na', 'Chị Hoa', 1200000, 1200000, 'issued', '2026-09-08')`,
+		uuid.New(), f.teacherID, f.centerID, cycleID, f.studentID, f.contactID).Error)
+
+	require.NoError(t, m.Migrate(43))
+	var periods, cycleInvoices int64
+	require.NoError(t, db.Raw(`SELECT count(*) FROM billing_periods`).Scan(&periods).Error)
+	require.EqualValues(t, 2, periods, "down keeps the months and drops the cycles")
+	require.NoError(t, db.Raw(`SELECT count(*) FROM invoices WHERE period_id = ?`, cycleID).Scan(&cycleInvoices).Error)
+	require.Zero(t, cycleInvoices)
+	cols := nameSet(t, db,
+		`SELECT column_name FROM information_schema.columns WHERE table_name = 'billing_periods'`)
+	for _, gone := range []string{"kind", "class_id", "cycle_no", "session_count", "unit_price", "due_on", "anchor_start", "coverage_until"} {
+		require.False(t, cols[gone], "down must drop %s", gone)
+	}
+	require.ErrorContains(t, db.Exec(`
+		INSERT INTO billing_periods (id, teacher_id, center_id, period_start, period_end)
+		VALUES (?, ?, ?, '2026-10-01', '2026-10-31')`, uuid.New(), f.teacherID, f.centerID).Error,
+		"null value", "down restores NOT NULL on year and month")
+	require.NoError(t, m.Migrate(44), "re-applying after a down must succeed")
 }

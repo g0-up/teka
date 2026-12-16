@@ -70,10 +70,10 @@ func mapUnconfirmedSessions(resp *sessions.PendingResponse) []UnconfirmedSession
 
 // blockingSessions returns every past session in the period without
 // confirmed attendance — the R4 hard block. before=today (the same cutoff
-// ListPending resolves for the dashboard) so this call is byte-identical to
-// what the dashboard's own feed would return over the same from/to window;
-// that agreement is what plan 03's contract promises and this package's
-// integration tests assert. a must be the period's own anchor, never the
+// ListPending resolves for the dashboard) so this call returns what the
+// dashboard's own feed would over the same from/to window, minus the
+// sessions a class cycle covers: the cycle bills those, so they never block
+// a teacher month. a must be the period's own anchor, never the
 // acting caller's — this is a date-range search with no id anchor, so an
 // owner's caller scope would otherwise widen it to every unconfirmed session
 // in the center.

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/classscope"
 )
@@ -72,9 +73,10 @@ type Repository interface {
 	// every session within [from, to] whose attendance was actually
 	// confirmed — one grouped query, center-scoped — into billable, absent,
 	// and present counts. This is billing's sole entry point for pricing a
-	// period: billing calls this once per period, anchored on the period's
-	// own teacher, and joins its own metadata on the result; it never
-	// aggregates attendance_records itself.
+	// teacher month: billing calls this once per period, anchored on the
+	// period's own teacher, and joins its own metadata on the result; it never
+	// aggregates attendance_records itself. A session a class cycle covers
+	// (cyclecover.Covered) is left out: the cycle bills it, never the month.
 	TallyByEnrollment(ctx context.Context, a authctx.Anchor, from, to time.Time) ([]EnrollmentTally, error)
 }
 
@@ -240,7 +242,8 @@ func (r *gormRepository) TallyByEnrollment(ctx context.Context, a authctx.Anchor
 		Where("class_sessions.deleted_at IS NULL").
 		Where("class_sessions.status = 'held'").
 		Where("class_sessions.attendance_confirmed_at IS NOT NULL").
-		Where("class_sessions.session_date BETWEEN ? AND ?", from, to)
+		Where("class_sessions.session_date BETWEEN ? AND ?", from, to).
+		Where("NOT " + cyclecover.Covered("class_sessions.class_id", "class_sessions.session_date"))
 	q = r.anchoredTally(q, a)
 	err := q.Group("attendance_records.enrollment_id").
 		Find(&rows).Error

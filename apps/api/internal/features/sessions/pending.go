@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/shared/authctx"
 )
@@ -96,7 +97,7 @@ func fromPendingRow(row *PendingRow, today time.Time) PendingSessionResponse {
 // whole feed at two statements regardless of result size — never a per-row
 // roster lookup.
 func (r *gormRepository) ListPending(ctx context.Context, sc authctx.Scope, before time.Time, from, to *time.Time, limit int) ([]PendingRow, int64, error) {
-	return r.listPending(func() *gorm.DB { return r.readScopedFeed(ctx, sc) }, before, from, to, limit)
+	return r.listPending(func() *gorm.DB { return r.readScopedFeed(ctx, sc) }, before, from, to, limit, false)
 }
 
 // ListPendingAnchored is ListPending's Anchor sibling: an unconditional
@@ -104,16 +105,20 @@ func (r *gormRepository) ListPending(ctx context.Context, sc authctx.Scope, befo
 // period-close gate calls it anchored on the period's own teacher, never the
 // acting caller's — a visibility key or a stint the anchor's teacher holds
 // on someone else's class must never widen what this reports as blocking.
+// Unlike ListPending it leaves out every session a class cycle covers
+// (cyclecover.Covered): the cycle bills it, so its attendance can never
+// block closing a teacher month. The dashboard feed keeps showing them.
 func (r *gormRepository) ListPendingAnchored(ctx context.Context, a authctx.Anchor, before time.Time, from, to *time.Time, limit int) ([]PendingRow, int64, error) {
-	return r.listPending(func() *gorm.DB { return r.anchoredFeed(ctx, a) }, before, from, to, limit)
+	return r.listPending(func() *gorm.DB { return r.anchoredFeed(ctx, a) }, before, from, to, limit, true)
 }
 
 // listPending is ListPending/ListPendingAnchored's shared query builder and
 // execution. scopeFn must return a fresh, unexecuted query on every call
 // (never a memoized *gorm.DB) — base() below invokes it twice, once for
 // Count and once for Find, and reusing one built query across both would
-// accumulate the second call's joins onto the first.
-func (r *gormRepository) listPending(scopeFn func() *gorm.DB, before time.Time, from, to *time.Time, limit int) ([]PendingRow, int64, error) {
+// accumulate the second call's joins onto the first. excludeCycleCovered
+// drops sessions a class cycle covers; only the close gate sets it.
+func (r *gormRepository) listPending(scopeFn func() *gorm.DB, before time.Time, from, to *time.Time, limit int, excludeCycleCovered bool) ([]PendingRow, int64, error) {
 	base := func() *gorm.DB {
 		q := scopeFn().Model(&Session{}).
 			Where("class_sessions.session_date < ?", before).
@@ -130,6 +135,9 @@ func (r *gormRepository) listPending(scopeFn func() *gorm.DB, before time.Time, 
 		}
 		if to != nil {
 			q = q.Where("class_sessions.session_date <= ?", *to)
+		}
+		if excludeCycleCovered {
+			q = q.Where("NOT " + cyclecover.Covered("class_sessions.class_id", "class_sessions.session_date"))
 		}
 		return q
 	}

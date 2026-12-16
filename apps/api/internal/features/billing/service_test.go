@@ -233,6 +233,10 @@ func (f *fakeRepository) SessionMeta(_ context.Context, _ authctx.Scope, _ uuid.
 	return uuid.UUID{}, "", time.Time{}, authctx.Anchor{}, ErrSessionNotFound
 }
 
+func (f *fakeRepository) SessionCycleCovered(_ context.Context, _ authctx.Scope, _ uuid.UUID) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeRepository) StudentSnapshot(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (uuid.UUID, string, string, error) {
 	return uuid.UUID{}, "", "", ErrStudentNotFound
 }

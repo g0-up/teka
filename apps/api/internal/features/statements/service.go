@@ -297,9 +297,24 @@ func withPriorDebtors(billed []TargetContact, prior map[uuid.UUID]PriorDebt) []T
 	return append(out, extra...)
 }
 
-// periodLabel renders a period as the MM/YYYY label messages print.
+// periodLabel renders a period as the label messages print: MM/YYYY for a
+// teacher month, "Đợt n" for a class cycle.
 func periodLabel(info PeriodInfo) string {
-	return fmt.Sprintf("%02d/%d", info.Month, info.Year)
+	return formatPeriodLabel(info.Year, info.Month, info.CycleNo)
+}
+
+// formatPeriodLabel is periodLabel over the raw billing_periods columns. A
+// row carries either year and month or a cycle number (the table's shape
+// check); a row with neither renders empty rather than a fake "00/0".
+func formatPeriodLabel(year, month, cycleNo *int) string {
+	switch {
+	case cycleNo != nil:
+		return fmt.Sprintf("Đợt %d", *cycleNo)
+	case year != nil && month != nil:
+		return fmt.Sprintf("%02d/%d", *month, *year)
+	default:
+		return ""
+	}
 }
 
 // List returns a page of one period's statements, center-scoped by sc with
@@ -583,7 +598,7 @@ func assembleClassFigures(rows []InvoiceLineRow) map[uuid.UUID]ContactFigures {
 				cf = &ContactFigures{
 					ContactID:   row.ContactID,
 					ContactName: row.ContactName,
-					PeriodLabel: fmt.Sprintf("%02d/%d", row.PeriodMonth, row.PeriodYear),
+					PeriodLabel: formatPeriodLabel(row.PeriodYear, row.PeriodMonth, row.PeriodCycleNo),
 				}
 				byContact[row.ContactID] = cf
 			}

@@ -378,7 +378,8 @@ func (s *Service) ListUnconfirmedInWindow(ctx context.Context, sc authctx.Scope,
 // own teacher, never the acting caller's, so an owner closing a member's
 // period only ever blocks on that member's own unconfirmed sessions. Shares
 // every predicate and the limit/response-building rules with
-// ListUnconfirmedInWindow; only the scoping differs. It skips
+// ListUnconfirmedInWindow; the scoping differs, and it leaves out sessions a
+// class cycle covers, which never block a month's close. It skips
 // teacherLocation on purpose — an Anchor carries no "resolve the caller's own
 // timezone" step, since `before` here always arrives already resolved by the
 // caller (see billing's Close, which resolves it from the period's own

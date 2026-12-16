@@ -11,6 +11,7 @@ import (
 
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/attendance"
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/features/billing/invoicestatus"
 	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
@@ -289,6 +290,11 @@ type Repository interface {
 	// so a post-close reconciliation posts the adjustment on the class
 	// teacher's billing, never the assistant's.
 	SessionMeta(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (classID uuid.UUID, className string, sessionDate time.Time, sessionAnchor authctx.Anchor, err error)
+	// SessionCycleCovered reports whether a class cycle of the session's
+	// class covers its date (cyclecover.Covered) — such a session is billed
+	// by the cycle, never by a teacher month, so a post-close attendance
+	// edit on it reconciles nothing here. Center-scoped like SessionMeta.
+	SessionCycleCovered(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (bool, error)
 	// StudentSnapshot resolves one student's live contact id and
 	// student/contact display names, used by ensureAdjustmentTarget to seed a
 	// brand-new draft invoice's name snapshots. a is the target
@@ -317,17 +323,25 @@ func NewRepository(db *gorm.DB, attendanceSvc AttendanceSource) Repository {
 // further narrowed to one teacher's own rows unless the caller sees billing
 // center-wide (the owner, or a billing.view_all holder). Columns are
 // table-qualified because callers join enrollments, students, contacts, and
-// classes, which carry the same center_id/teacher_id column names.
+// classes, which carry the same center_id/teacher_id column names. Like
+// every Period query it sees teacher months only (monthlyPeriods).
 func (r *gormRepository) readScoped(ctx context.Context, sc authctx.Scope) *gorm.DB {
-	q := database.FromContext(ctx, r.db).Where("billing_periods.center_id = ?", sc.CenterID)
+	q := monthlyPeriods(database.FromContext(ctx, r.db)).Where("billing_periods.center_id = ?", sc.CenterID)
 	return r.readNarrow(q, sc, "billing_periods.teacher_id")
+}
+
+// monthlyPeriods pins a billing_periods query to teacher months. Class
+// cycles share the table but have no year or month and are never listed,
+// drafted, closed, locked or matched by date as a month.
+func monthlyPeriods(db *gorm.DB) *gorm.DB {
+	return db.Where("billing_periods.kind = ?", PeriodKindTeacherMonth)
 }
 
 // writeScoped is readScoped's WRITE sibling: only the owner reaches another
 // teacher's period. billing.view_all is a visibility key — it widens reads
 // and nothing else — so lock, close, draft, and void resolve through here.
 func (r *gormRepository) writeScoped(ctx context.Context, sc authctx.Scope) *gorm.DB {
-	q := database.FromContext(ctx, r.db).Where("billing_periods.center_id = ?", sc.CenterID)
+	q := monthlyPeriods(database.FromContext(ctx, r.db)).Where("billing_periods.center_id = ?", sc.CenterID)
 	if !sc.WriteWide() {
 		q = q.Where("billing_periods.teacher_id = ?", sc.TeacherID)
 	}
@@ -363,9 +377,10 @@ func (r *gormRepository) invoiceWriteScoped(ctx context.Context, sc authctx.Scop
 // anchored returns a billing_periods query unconditionally filtered to a —
 // no permission branch, since the caller has already resolved whose rows to
 // touch (their own via sc.Self(), a target row's teacher via sc.AnchorTo, or
-// a plain Anchor literal when there is no caller scope in hand).
+// a plain Anchor literal when there is no caller scope in hand). Teacher
+// months only (monthlyPeriods).
 func (r *gormRepository) anchored(ctx context.Context, a authctx.Anchor) *gorm.DB {
-	return database.FromContext(ctx, r.db).
+	return monthlyPeriods(database.FromContext(ctx, r.db)).
 		Where("billing_periods.center_id = ? AND billing_periods.teacher_id = ?", a.CenterID, a.TeacherID)
 }
 
@@ -506,7 +521,7 @@ const classInvoiceLinesExist = `EXISTS (
 	  AND e.class_id = ?)`
 
 func (r *gormRepository) ListPeriodsClassRead(ctx context.Context, sc authctx.Scope, classID uuid.UUID, p pagination.Params) ([]PeriodWithTeacher, int64, error) {
-	q := database.FromContext(ctx, r.db).Model(&Period{}).
+	q := monthlyPeriods(database.FromContext(ctx, r.db)).Model(&Period{}).
 		Where("billing_periods.center_id = ?", sc.CenterID).
 		Where(classInvoiceLinesExist, InvoiceVoid, classID)
 	var total int64
@@ -651,8 +666,10 @@ func (r *gormRepository) IsCenterPlaceholder(ctx context.Context, sc authctx.Sco
 }
 
 // priorDebtsQuery resolves the current period (cur) under the
-// anchor first, then sums the billed invoices of every earlier period of
-// that same teacher, so a foreign periodID yields no rows at all. Payments
+// anchor first, then sums the billed invoices of every earlier month of
+// that same teacher, so a foreign periodID yields no rows at all. Earlier
+// class cycles are not prior debt: a cycle invoice is collected on its own
+// due date, never folded into a monthly statement. Payments
 // are still allocated FIFO across every invoice of the contact in the
 // center; this figure only drops once FIFO reaches this teacher's invoices.
 // The contact is the invoices' own, as statements group it; names come from
@@ -667,6 +684,7 @@ const priorDebtsQuery = `
 	FROM billing_periods cur
 	JOIN billing_periods bp ON bp.center_id = cur.center_id AND bp.teacher_id = cur.teacher_id
 	                       AND bp.period_start < cur.period_start
+	                       AND bp.kind = 'teacher_month'
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	JOIN students s         ON s.id = i.student_id AND s.center_id = i.center_id
 	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
@@ -928,7 +946,8 @@ func (r *gormRepository) AdjustmentsBySourcePeriod(ctx context.Context, a authct
 		Select("COALESCE(SUM(invoice_adjustments.amount), 0)").
 		Joins("JOIN invoices ON invoices.id = invoice_adjustments.invoice_id AND invoices.center_id = invoice_adjustments.center_id").
 		Joins("JOIN class_sessions ON class_sessions.id = invoice_adjustments.source_session_id AND class_sessions.center_id = invoice_adjustments.center_id").
-		Joins("JOIN billing_periods ON billing_periods.id = ? AND billing_periods.center_id = invoice_adjustments.center_id", periodID).
+		Joins("JOIN billing_periods ON billing_periods.id = ? AND billing_periods.center_id = invoice_adjustments.center_id AND billing_periods.kind = ?",
+			periodID, PeriodKindTeacherMonth).
 		Where("invoice_adjustments.center_id = ? AND invoices.student_id = ? AND invoice_adjustments.deleted_at IS NULL", a.CenterID, studentID).
 		Where("invoice_adjustments.teacher_id = ?", a.TeacherID).
 		Where("class_sessions.session_date BETWEEN billing_periods.period_start AND billing_periods.period_end")
@@ -1028,6 +1047,19 @@ func (r *gormRepository) LiveBillableCounts(ctx context.Context, enrollmentIDs [
 		}
 	}
 	return out, nil
+}
+
+func (r *gormRepository) SessionCycleCovered(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (bool, error) {
+	q := database.FromContext(ctx, r.db).
+		Table("class_sessions").
+		Where("class_sessions.id = ? AND class_sessions.deleted_at IS NULL", sessionID).
+		Where(cyclecover.Covered("class_sessions.class_id", "class_sessions.session_date"))
+	q = r.centerScoped(q, sc, "class_sessions.center_id")
+	var n int64
+	if err := q.Count(&n).Error; err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (r *gormRepository) SessionMeta(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (uuid.UUID, string, time.Time, authctx.Anchor, error) {

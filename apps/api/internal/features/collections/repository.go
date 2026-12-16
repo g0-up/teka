@@ -61,12 +61,13 @@ func readWide(sc authctx.Scope) bool {
 // the key it implies) matches any teacher's period in the center (this
 // feature is read-only end to end — Goal 2's "read debt" lives here),
 // mirroring the widening rule every other scoped query in this package
-// applies.
+// applies. Only teacher months qualify: the collection board is a monthly
+// view, and a class cycle's invoices are collected on their own due date.
 func (r *gormRepository) PeriodExists(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (bool, error) {
 	var count int64
 	q := database.FromContext(ctx, r.db).
 		Table("billing_periods").
-		Where("id = ? AND center_id = ? AND deleted_at IS NULL", periodID, sc.CenterID)
+		Where("id = ? AND center_id = ? AND deleted_at IS NULL AND kind = 'teacher_month'", periodID, sc.CenterID)
 	if !readWide(sc) {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
 	}
@@ -416,14 +417,15 @@ func (r *gormRepository) PeriodSummary(ctx context.Context, sc authctx.Scope, pe
 // teacher, so one family can owe on several periods in the same month; this
 // collapses them into one row. It reads v_contact_balance exactly like the
 // collection board — draft invoices of an open period count, void ones do
-// not — and drops families whose sum is zero. Center-wide by construction:
-// the service admits only billing.view_all callers.
+// not — and drops families whose sum is zero. Teacher months only: a class
+// cycle has no month. Center-wide by construction: the service admits only
+// billing.view_all callers.
 func (r *gormRepository) ContactOutstandingByMonth(ctx context.Context, sc authctx.Scope, year, month int) ([]ContactOutstanding, error) {
 	rows := []ContactOutstanding{}
 	err := database.FromContext(ctx, r.db).
 		Table("v_contact_balance AS vcb").
 		Select("vcb.contact_id, SUM(vcb.outstanding) AS outstanding").
-		Joins("JOIN billing_periods bp ON bp.id = vcb.period_id AND bp.center_id = vcb.center_id AND bp.deleted_at IS NULL").
+		Joins("JOIN billing_periods bp ON bp.id = vcb.period_id AND bp.center_id = vcb.center_id AND bp.deleted_at IS NULL AND bp.kind = 'teacher_month'").
 		Where("vcb.center_id = ? AND bp.year = ? AND bp.month = ?", sc.CenterID, year, month).
 		Group("vcb.contact_id").
 		Having("SUM(vcb.outstanding) <> 0").
