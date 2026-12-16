@@ -9,6 +9,7 @@ import {
   type HvSegmentedOption,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { TuitionConfigCard } from "@/features/tuition";
 import { ApiError } from "@/lib/api/errors";
 import { withFirstPage } from "@/lib/hooks/use-page-params";
 import { localTodayIso } from "@/lib/utils";
@@ -21,10 +22,12 @@ import { ClassHomeworkTab } from "../components/class-homework-tab";
 import { ClassInfoTab } from "../components/class-info-tab";
 import { ClassSessionsTab } from "../components/class-sessions-tab";
 import { ClassStudentsTab } from "../components/class-students-tab";
-import { useClass } from "../hooks/use-classes";
+import { useClass, useUpdateClass } from "../hooks/use-classes";
 import { canWriteClass } from "../lib/class-permissions";
+import { activeScheduleRows } from "../lib/schedule-diff";
+import { toClassUpdateInput, type Class } from "../schemas/roster-schemas";
 
-const tabs = ["info", "students", "sessions", "chat", "homework", "documents"] as const;
+const tabs = ["info", "students", "sessions", "tuition", "chat", "homework", "documents"] as const;
 type Tab = (typeof tabs)[number];
 
 const tabSchema = z.enum(tabs).catch("info");
@@ -33,6 +36,7 @@ const tabOptions: HvSegmentedOption<string>[] = [
   { value: "info", label: "Thông tin" },
   { value: "students", label: "Học viên" },
   { value: "sessions", label: "Buổi học" },
+  { value: "tuition", label: "Học phí" },
   { value: "chat", label: "Chat" },
   { value: "homework", label: "Bài tập" },
   { value: "documents", label: "Tài liệu" },
@@ -40,7 +44,45 @@ const tabOptions: HvSegmentedOption<string>[] = [
 
 const TAB_ID_BASE = "class-detail";
 
-/** `/classes/:id` — header and the six tabs of a class. */
+interface ClassTuitionTabProps {
+  klass: Class;
+  today: string;
+  isOwner: boolean;
+  /** May edit the class itself, so may change a per-session price. */
+  canEditClass: boolean;
+}
+
+/**
+ * The "Học phí" tab. The owner configures the setting through the tuition
+ * endpoint; a class editor changes only the price, through the class update.
+ */
+function ClassTuitionTab({ klass, today, isOwner, canEditClass }: ClassTuitionTabProps) {
+  const updateClass = useUpdateClass(klass.id);
+  const weekdays = activeScheduleRows(klass.schedules, today).map((row) => row.weekday);
+
+  return (
+    <TuitionConfigCard
+      classId={klass.id}
+      classTitle={klass.name}
+      tuition={klass.tuition}
+      defaultUnitPrice={klass.default_unit_price}
+      weekdays={weekdays}
+      scheduled={klass.study_mode === "scheduled"}
+      canConfigure={isOwner}
+      onSavePrice={
+        canEditClass
+          ? (price) =>
+              updateClass.mutateAsync({
+                ...toClassUpdateInput(klass, {}),
+                default_unit_price: price,
+              })
+          : undefined
+      }
+    />
+  );
+}
+
+/** `/classes/:id` — header and the tabs of a class. */
 export function ClassDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -135,6 +177,13 @@ export function ClassDetailPage() {
           <ClassStudentsTab klass={klass.data} />
         ) : tab === "sessions" ? (
           <ClassSessionsTab klass={klass.data} today={today} />
+        ) : tab === "tuition" ? (
+          <ClassTuitionTab
+            klass={klass.data}
+            today={today}
+            isOwner={isOwner}
+            canEditClass={canWrite && has("classes.edit")}
+          />
         ) : tab === "chat" ? (
           <ClassChatPanel
             klass={klass.data}

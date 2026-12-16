@@ -48,6 +48,7 @@ export const classMath: Class = {
   room: "",
   study_mode: "scheduled",
   next_class_id: null,
+  tuition: { model: "per_session", session_count: null, due_days: null, remind_at: null },
 };
 
 export const classEnglish: Class = {
@@ -74,6 +75,7 @@ export const classEnglish: Class = {
   room: "",
   study_mode: "scheduled",
   next_class_id: null,
+  tuition: { model: "per_session", session_count: null, due_days: null, remind_at: null },
 };
 
 /** No sessions fell in the fixture period — never produces a collections/invoice row. */
@@ -101,6 +103,7 @@ export const classEmpty: Class = {
   room: "",
   study_mode: "scheduled",
   next_class_id: null,
+  tuition: { model: "per_session", session_count: null, due_days: null, remind_at: null },
 };
 
 // --- Contacts ---

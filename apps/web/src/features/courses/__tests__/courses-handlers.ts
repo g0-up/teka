@@ -102,6 +102,7 @@ export const classToan6A: Class = {
   room: "",
   study_mode: "scheduled",
   next_class_id: null,
+  tuition: { model: "per_session", session_count: null, due_days: null, remind_at: null },
 };
 
 interface CoursesStore {

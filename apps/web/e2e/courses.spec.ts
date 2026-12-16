@@ -109,7 +109,7 @@ test("owner creates a course, prices it, opens a class on it and stops it once t
   const classDialog = page.getByRole("dialog");
   await classDialog.getByLabel("Tên lớp").fill(CLASS_NAME);
   await pickOption(page, "Khóa học", new RegExp(RUN_CODE));
-  await expect(classDialog.getByLabel("Học phí / buổi")).toHaveValue("150.000");
+  await expect(classDialog.getByLabel("Học phí mỗi buổi (₫)")).toHaveValue("150.000");
   await classDialog.getByRole("button", { name: "T2" }).click();
   await classDialog.getByLabel("Giờ học khung 1").fill("18:00");
   await classDialog.getByLabel("Thời lượng (phút)").fill("90");

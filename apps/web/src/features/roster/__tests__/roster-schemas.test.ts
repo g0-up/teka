@@ -20,6 +20,7 @@ function dialogInput(slots: ClassDialogInput["slots"]): ClassDialogInput {
     slots,
     duration_min: 90,
     course_id: "",
+    tuition: { model: "per_session", session_count: null, due_days: null, remind_at: null },
   };
 }
 
@@ -28,7 +29,6 @@ function wizardInput(overrides: Partial<ClassWizardInput>): ClassWizardInput {
     name: "Toán 9C",
     course_id: "90000000-0000-4000-8000-000000000001",
     code: "TOAN9C",
-    default_unit_price: 150_000,
     tags: [],
     parent_class_id: "",
     next_class_id: "",

@@ -13,6 +13,8 @@ import {
   versionToan6Published,
 } from "@/features/library/__tests__/library-handlers";
 import type { Session } from "@/features/sessions";
+import type { CreateClassTuitionInput, UpdateClassTuitionInput } from "@/features/tuition";
+import { tuitionPreviewHandlers } from "@/features/tuition/__tests__/tuition-handlers";
 import { localTodayIso } from "@/lib/utils";
 import {
   API_URL,
@@ -119,6 +121,7 @@ export const classWithSchedule: Class = {
   room: "",
   study_mode: "scheduled",
   next_class_id: null,
+  tuition: { model: "per_session", session_count: null, due_days: null, remind_at: null },
 };
 
 /** A second, ended class the lineage card can point at as the parent. */
@@ -745,13 +748,14 @@ export const rosterHandlers = [
   http.post(`${API_URL}/classes`, async ({ request }) => {
     const body = (await request.json()) as Omit<
       Class,
-      "id" | "status" | "schedules" | "created_at" | "code" | "tags" | "note" | "phase"
+      "id" | "status" | "schedules" | "created_at" | "code" | "tags" | "note" | "phase" | "tuition"
     > & {
       schedules: Omit<Schedule, "id">[];
       code?: string;
       tags?: string[];
       note?: string;
       course_id?: string;
+      tuition?: CreateClassTuitionInput;
     };
     const klass: Class = {
       id: nextId("class-"),
@@ -788,6 +792,12 @@ export const rosterHandlers = [
       room: "",
       study_mode: "scheduled",
       next_class_id: null,
+      tuition: {
+        model: body.tuition?.model ?? "per_session",
+        session_count: body.tuition?.session_count ?? null,
+        due_days: body.tuition?.due_days ?? null,
+        remind_at: body.tuition?.remind_at ?? null,
+      },
     };
     store.classes.push(klass);
     return HttpResponse.json(ok(klass), { status: 201 });
@@ -821,6 +831,23 @@ export const rosterHandlers = [
         { status: 422 },
       );
     }
+    // A cycle prices its sessions up front: the price and the timetable
+    // requirement change only through the tuition setting.
+    if (klass.tuition.model === "cycle" && body.default_unit_price !== klass.default_unit_price) {
+      return HttpResponse.json(fail("TUITION_PRICE_LOCKED", "price locked by cycle tuition"), {
+        status: 409,
+      });
+    }
+    if (
+      klass.tuition.model === "cycle" &&
+      body.study_mode !== undefined &&
+      body.study_mode !== "scheduled"
+    ) {
+      return HttpResponse.json(
+        fail("TUITION_STUDY_MODE_LOCKED", "cycle tuition needs a scheduled class"),
+        { status: 409 },
+      );
+    }
     klass.name = body.name;
     klass.start_date = body.start_date;
     klass.end_date = orNull(body.end_date);
@@ -847,6 +874,33 @@ export const rosterHandlers = [
     syncNextLinks();
     return HttpResponse.json(ok(withStudentCount(klass)));
   }),
+  http.put(`${API_URL}/classes/:id/tuition`, async ({ params, request }) => {
+    const klass = store.classes.find((item) => item.id === params.id);
+    if (!klass) {
+      return HttpResponse.json(fail("NOT_FOUND", "class not found"), { status: 404 });
+    }
+    const body = (await request.json()) as UpdateClassTuitionInput;
+    if (body.model === "cycle" && klass.study_mode !== "scheduled") {
+      return HttpResponse.json(
+        fail("TUITION_CYCLE_NEEDS_SCHEDULE", "cycle tuition needs a scheduled class", {
+          model: "cycle tuition needs a scheduled class",
+        }),
+        { status: 409 },
+      );
+    }
+    klass.default_unit_price = body.default_unit_price;
+    klass.tuition =
+      body.model === "cycle"
+        ? {
+            model: "cycle",
+            session_count: body.session_count ?? null,
+            due_days: body.due_days ?? null,
+            remind_at: body.remind_at ?? null,
+          }
+        : { model: "per_session", session_count: null, due_days: null, remind_at: null };
+    return HttpResponse.json(ok(withStudentCount(klass)));
+  }),
+  ...tuitionPreviewHandlers,
   http.get(`${API_URL}/courses`, () => {
     const items = [courseOptionToan, courseOptionVan];
     return HttpResponse.json(ok(items, listMeta(items.length)));

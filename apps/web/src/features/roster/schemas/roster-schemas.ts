@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import {
+  classTuitionSchema,
+  defaultClassTuition,
+  toCreateClassTuitionInput,
+  tuitionModels,
+  validateTuitionFields,
+  type TuitionFieldsValue,
+} from "@/features/tuition";
 import { vnPhonePattern } from "@/lib/forms/zod-helpers";
 
 /**
@@ -255,6 +263,8 @@ export const classSchema = z.object({
   study_mode: z.enum(["scheduled", "self_paced"]).default("scheduled"),
   /** The live class that continues this one (its `parent_class_id` points here); null when none. */
   next_class_id: z.string().nullable().default(null),
+  /** How the class collects tuition; the price stays in `default_unit_price`. */
+  tuition: classTuitionSchema.default(defaultClassTuition),
 });
 
 export type Class = z.infer<typeof classSchema>;
@@ -286,6 +296,15 @@ export const classCreateInputSchema = z.object({
   schedules: z.array(scheduleInputSchema).min(1, "Chọn ít nhất một buổi trong tuần"),
   /** A live course of the center; absent means no course. */
   course_id: z.string().optional(),
+  /** `classes.CreateTuitionRequest`; absent means per-session. Only the owner may send a cycle. */
+  tuition: z
+    .object({
+      model: z.enum(tuitionModels),
+      session_count: z.number().int().optional(),
+      due_days: z.number().int().optional(),
+      remind_at: z.number().int().optional(),
+    })
+    .optional(),
 });
 
 export type ClassCreateInput = z.infer<typeof classCreateInputSchema>;
@@ -405,13 +424,13 @@ export function toClassWizardUpdateInput(
     name: values.name,
     start_date: values.start_date || klass.start_date,
     end_date: values.end_date,
-    default_unit_price: values.default_unit_price,
+    // The price is edited on the class's tuition tab; the full-replace body carries the stored one.
+    default_unit_price: klass.default_unit_price,
   };
   let changed =
     input.name !== klass.name ||
     input.start_date !== klass.start_date ||
-    input.end_date !== (klass.end_date ?? "") ||
-    input.default_unit_price !== klass.default_unit_price;
+    input.end_date !== (klass.end_date ?? "");
   const patch = <K extends keyof ClassUpdateInput>(
     key: K,
     next: ClassUpdateInput[K],
@@ -515,7 +534,6 @@ export const classWizardInputSchema = z
     /** `""` only for a class that has never had a course; the wizard offers no way back to blank. */
     course_id: z.string(),
     code: z.union([classCodeField, z.literal("")]),
-    default_unit_price: z.number().int().min(0, "Học phí không được âm"),
     tags: classTagsField,
     parent_class_id: z.string(),
     next_class_id: z.string(),
@@ -605,21 +623,46 @@ export type ClassAvailability = z.infer<typeof classAvailabilitySchema>;
  * add noise) applied to every generated row. `toClassCreateInput`
  * reassembles the wire shape that `POST /classes` expects.
  */
-export const classDialogInputSchema = z.object({
-  name: z.string().trim().min(1, "Bắt buộc nhập tên lớp").max(100, "Tối đa 100 ký tự"),
-  start_date: dateField,
-  end_date: z.union([dateField, z.literal("")]).optional(),
-  default_unit_price: z.number().int().min(0, "Học phí không được âm"),
-  slots: classSlotsField,
-  duration_min: z.number().int().min(1, "Thời lượng phải lớn hơn 0"),
-  /** Picked course id; `""` means the class stays unattached. */
-  course_id: z.string(),
-});
+export const classDialogInputSchema = z
+  .object({
+    name: z.string().trim().min(1, "Bắt buộc nhập tên lớp").max(100, "Tối đa 100 ký tự"),
+    start_date: dateField,
+    end_date: z.union([dateField, z.literal("")]).optional(),
+    default_unit_price: z.number().int(),
+    slots: classSlotsField,
+    duration_min: z.number().int().min(1, "Thời lượng phải lớn hơn 0"),
+    /** Picked course id; `""` means the class stays unattached. */
+    course_id: z.string(),
+    /** The tuition field group beside the price; per-session unless the owner picks a cycle. */
+    tuition: z.object({
+      model: z.enum(tuitionModels),
+      session_count: z.number().int().nullable(),
+      due_days: z.number().int().nullable(),
+      remind_at: z.number().int().nullable(),
+    }),
+  })
+  .superRefine((values, ctx) => {
+    const errors = validateTuitionFields(toDialogTuitionValue(values));
+    for (const [key, message] of Object.entries(errors)) {
+      ctx.addIssue({
+        code: "custom",
+        path: key === "default_unit_price" ? [key] : ["tuition", key],
+        message,
+      });
+    }
+  });
 
 export type ClassDialogInput = z.infer<typeof classDialogInputSchema>;
 
+/** The create form's price and tuition group as the shared tuition field group. */
+export function toDialogTuitionValue(
+  values: Pick<ClassDialogInput, "default_unit_price" | "tuition">,
+): TuitionFieldsValue {
+  return { ...values.tuition, default_unit_price: values.default_unit_price };
+}
+
 export function toClassCreateInput(values: ClassDialogInput): ClassCreateInput {
-  const { slots, duration_min, course_id, ...rest } = values;
+  const { slots, duration_min, course_id, tuition, ...rest } = values;
   // One wire row per (weekday, time) pair; two slots naming the same pair
   // would otherwise duplicate a session generator server-side.
   const seen = new Set<string>();
@@ -637,7 +680,11 @@ export function toClassCreateInput(values: ClassDialogInput): ClassCreateInput {
       });
     }
   }
-  return course_id === "" ? { ...rest, schedules } : { ...rest, schedules, course_id };
+  const input: ClassCreateInput = { ...rest, schedules };
+  if (course_id !== "") input.course_id = course_id;
+  const tuitionInput = toCreateClassTuitionInput(toDialogTuitionValue({ ...values, tuition }));
+  if (tuitionInput) input.tuition = tuitionInput;
+  return input;
 }
 
 /** `enrollments.EnrollmentResponse`. `unit_price` is integer đồng. */

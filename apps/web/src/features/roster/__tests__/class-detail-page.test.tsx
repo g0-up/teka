@@ -252,7 +252,15 @@ describe("ClassDetailPage", () => {
   it("opens on the Thông tin tab with every tab enabled", async () => {
     renderPage();
     await screen.findByRole("heading", { level: 1, name: "Toán 6A" });
-    for (const name of ["Thông tin", "Học viên", "Buổi học", "Chat", "Bài tập", "Tài liệu"]) {
+    for (const name of [
+      "Thông tin",
+      "Học viên",
+      "Buổi học",
+      "Học phí",
+      "Chat",
+      "Bài tập",
+      "Tài liệu",
+    ]) {
       expect(screen.getByRole("tab", { name })).toBeEnabled();
     }
     expect(screen.getByRole("tab", { name: "Thông tin" })).toHaveAttribute("aria-selected", "true");
@@ -588,6 +596,77 @@ describe("ClassDetailPage", () => {
       expect(seen).toHaveLength(1);
       expect(seen[0]!.get("to")).toBe("2028-06-30");
       expect(seen[0]!.get("readonly")).toBe("true");
+    });
+  });
+
+  describe("Học phí tab", () => {
+    const priceLabel = "Học phí mỗi buổi (₫)";
+
+    /** A member who may edit classes, teaching this one as its giao_vien. */
+    const classEditorCenterHandler = http.get(`${API_URL}/centers/me`, () =>
+      HttpResponse.json(
+        ok({ center_name: "Trung Tâm Bình Minh", permissions: ["classes.read", "classes.edit"] }),
+      ),
+    );
+
+    it("lets the owner switch the class to cycles and keeps the class in step", async () => {
+      const user = userEvent.setup();
+      renderPage(`/classes/${classWithSchedule.id}?tab=tuition`);
+      const card = await screen.findByRole("region", { name: "Học phí của lớp" });
+      expect(screen.getByRole("tab", { name: "Học phí" })).toHaveAttribute("aria-selected", "true");
+      expect(
+        within(card).getByText(/Quy trình giữ như hiện tại: Chốt sổ, Gửi thông báo, Thu tiền/),
+      ).toBeInTheDocument();
+
+      await user.click(within(card).getByRole("radio", { name: /Theo đợt · thu trước/ }));
+      await user.type(within(card).getByLabelText("Số buổi mỗi đợt"), "12");
+      expect(await within(card).findByText(/Đợt 1 gồm 12 buổi/)).toBeInTheDocument();
+      await user.click(within(card).getByRole("button", { name: "Lưu cấu hình" }));
+
+      expect(await screen.findByText("Đã lưu. Toán 6A thu theo đợt 12 buổi.")).toBeInTheDocument();
+      expect(getRosterStore().classes[0]!.tuition).toEqual({
+        model: "cycle",
+        session_count: 12,
+        due_days: 7,
+        remind_at: 3,
+      });
+      await waitFor(() =>
+        expect(within(card).getByRole("radio", { name: /Theo đợt · thu trước/ })).toBeChecked(),
+      );
+    });
+
+    it("lets a class editor change the per-session price through the class update", async () => {
+      const user = userEvent.setup();
+      getRosterStore().classes[0]!.my_staff_roles = ["giao_vien"];
+      server.use(classEditorCenterHandler);
+      renderPage(`/classes/${classWithSchedule.id}?tab=tuition`);
+      const card = await screen.findByRole("region", { name: "Học phí của lớp" });
+      await within(card).findByText(
+        "Bạn sửa được học phí mỗi buổi. Đổi cách thu cần vai Chủ trung tâm.",
+      );
+      expect(within(card).getByRole("radio", { name: /Theo đợt · thu trước/ })).toBeDisabled();
+
+      const price = within(card).getByLabelText(priceLabel);
+      await user.clear(price);
+      await user.type(price, "180000");
+      await user.click(within(card).getByRole("button", { name: "Lưu cấu hình" }));
+
+      await waitFor(() => expect(getRosterStore().classes[0]!.default_unit_price).toBe(180000));
+      const saved = getRosterStore().classes[0]!;
+      expect(saved.name).toBe(classWithSchedule.name);
+      expect(saved.tuition.model).toBe("per_session");
+      expect(
+        await screen.findByText("Đã lưu. Toán 6A thu theo buổi, chốt sổ cuối tháng."),
+      ).toBeInTheDocument();
+    });
+
+    it("shows the setting read-only to a member who cannot edit the class", async () => {
+      server.use(memberCenterHandler);
+      renderPage(`/classes/${classWithSchedule.id}?tab=tuition`);
+      const card = await screen.findByRole("region", { name: "Học phí của lớp" });
+      await within(card).findByText(/Sửa cấu hình học phí cần vai Chủ trung tâm/);
+      expect(within(card).getByLabelText(priceLabel)).toBeDisabled();
+      expect(within(card).queryByRole("button", { name: "Lưu cấu hình" })).not.toBeInTheDocument();
     });
   });
 });
