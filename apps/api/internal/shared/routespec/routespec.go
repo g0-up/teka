@@ -351,6 +351,10 @@ var Specs = []Spec{
 		req("billing.invoice.void", "invoice", "id")),
 	perm("POST", "/api/v1/invoices/:id/adjustments", authctx.PermBillingAdjustInvoice,
 		req("billing.adjustment.create", "invoice", "id")),
+	perm("GET", "/api/v1/billing-catalog", authctx.PermBillingRead, none()),
+	classified("POST", "/api/v1/billing-catalog", KindOwnerOnly, req("billing_catalog.create", "billing_catalog", "")),
+	classified("PUT", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.update", "billing_catalog", "id")),
+	classified("DELETE", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.delete", "billing_catalog", "id")),
 
 	// Payments.
 	perm("POST", "/api/v1/payments", authctx.PermPaymentsCreate, req("payment.create", "payment", "")),

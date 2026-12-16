@@ -284,6 +284,7 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// case reuses — so it is constructed after all three.
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
 	billing.RegisterRoutes(v1, billing.NewHandler(billingSvc), authChain...)
+	billing.RegisterCatalogRoutes(v1, billing.NewCatalogHandler(billing.NewCatalogService(billing.NewCatalogRepository(db))), authChain...)
 
 	// attendance.Confirm carries a post-close attendance edit's money delta
 	// onto the next open period through billingSvc, which can only be wired in

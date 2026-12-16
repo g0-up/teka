@@ -183,6 +183,24 @@ definitions:
       source_session_id:
         type: string
     type: object
+  billing.CatalogItemResponse:
+    properties:
+      created_at:
+        type: string
+      default_amount:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - other_charge
+        - refund_reason
+        type: string
+      name:
+        type: string
+      updated_at:
+        type: string
+    type: object
   billing.CloseResponse:
     properties:
       issued_count:
@@ -211,6 +229,21 @@ definitions:
         items:
           $ref: '#/definitions/billing.UnconfirmedSession'
         type: array
+    type: object
+  billing.CreateCatalogItemRequest:
+    properties:
+      default_amount:
+        example: 150000
+        type: integer
+      kind:
+        enum:
+        - other_charge
+        - refund_reason
+        example: other_charge
+        type: string
+      name:
+        example: Giáo trình
+        type: string
     type: object
   billing.EnsurePeriodRequest:
     properties:
@@ -399,6 +432,15 @@ definitions:
       session_id:
         type: string
       status:
+        type: string
+    type: object
+  billing.UpdateCatalogItemRequest:
+    properties:
+      default_amount:
+        example: 150000
+        type: integer
+      name:
+        example: Giáo trình
         type: string
     type: object
   billing.VoidInvoiceRequest:
@@ -3828,6 +3870,266 @@ paths:
       summary: Reset password
       tags:
       - auth
+  /billing-catalog:
+    get:
+      description: Live items of the caller's center, ordered by kind then name. Without
+        kind both lists are returned. other_charge items carry a default amount in
+        đồng; refund_reason items have default_amount null.
+      parameters:
+      - description: other_charge or refund_reason
+        enum:
+        - other_charge
+        - refund_reason
+        in: query
+        name: kind
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/billing.CatalogItemResponse'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: unknown kind
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List billing catalog items
+      tags:
+      - billing
+    post:
+      consumes:
+      - application/json
+      description: Center owner only. The name is trimmed and inner spaces folded;
+        it must be unique within its list, case aside (409 CATALOG_NAME_TAKEN). default_amount
+        is required and above 0 for other_charge, and must be null for refund_reason.
+      parameters:
+      - description: item
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.CreateCatalogItemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CatalogItemResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: CATALOG_NAME_TAKEN
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: validation failed
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Create billing catalog item
+      tags:
+      - billing
+  /billing-catalog/{id}:
+    delete:
+      description: 'Center owner only. Soft delete: the item leaves the list and its
+        name becomes free; invoices and refunds that used it keep their own copy of
+        the name.'
+      parameters:
+      - description: catalog item id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  type: object
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Delete billing catalog item
+      tags:
+      - billing
+    put:
+      consumes:
+      - application/json
+      description: Center owner only. The kind cannot change. Same name and amount
+        rules as create. Invoices and refunds that used the item keep their own copy
+        of its name.
+      parameters:
+      - description: catalog item id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: new name and default amount
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.UpdateCatalogItemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CatalogItemResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: CATALOG_NAME_TAKEN
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: validation failed
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Update billing catalog item
+      tags:
+      - billing
   /billing-periods:
     get:
       parameters:

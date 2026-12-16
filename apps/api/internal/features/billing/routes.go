@@ -19,3 +19,13 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	invoices.POST("/:id/adjustments", h.addAdjustment)
 	invoices.GET("/:id/adjustments", h.listAdjustments)
 }
+
+// RegisterCatalogRoutes mounts the center billing catalog under
+// /billing-catalog behind authentication and center-scope resolution.
+func RegisterCatalogRoutes(rg *gin.RouterGroup, h *CatalogHandler, auth ...gin.HandlerFunc) {
+	g := rg.Group("/billing-catalog", auth...)
+	g.GET("", h.list)
+	g.POST("", h.create)
+	g.PUT("/:id", h.update)
+	g.DELETE("/:id", h.delete)
+}
