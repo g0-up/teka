@@ -223,6 +223,15 @@ export function resetAttendanceStore() {
   store = seedAttendanceStore();
 }
 
+/** Switches the fixture class to cycle tuition; `staffRoles` replaces the caller's class roles. */
+export function switchToCycleTuition(staffRoles: string[] = []) {
+  store.classes = store.classes.map((klass) => ({
+    ...klass,
+    tuition: { model: "cycle", session_count: 8, due_days: 3, remind_at: 2 },
+    my_staff_roles: staffRoles,
+  }));
+}
+
 let idCounter = 0;
 function nextId(prefix: string) {
   idCounter += 1;

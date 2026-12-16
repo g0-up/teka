@@ -140,11 +140,7 @@ export const UX_ROUTES: readonly UxRoute[] = [
   { name: "library-exercises", path: "/library/exercises", auth: "owner" },
   { name: "billing", path: currentBillingPath, auth: "owner" },
   { name: "invoice", path: firstInvoicePath, auth: "owner" },
-  {
-    name: "collections",
-    path: async (page) => `/collections/${await currentBillingPeriodId(page)}`,
-    auth: "owner",
-  },
+  { name: "collections", path: "/collections", auth: "owner" },
   {
     name: "notifications",
     path: async (page) => `/notifications/${await currentBillingPeriodId(page)}`,

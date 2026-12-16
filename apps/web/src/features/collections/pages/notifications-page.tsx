@@ -96,7 +96,7 @@ const ledgerChannelLabels: Record<NotificationRow["channel"], string> = {
   sms: "SMS",
 };
 
-/** One read-only ledger line for the plain-member view (D8): who, how, when, status. */
+/** One read-only ledger line for the plain-member view: who, how, when, status. */
 function LedgerRow({ row }: { row: NotificationRow }) {
   const status = ledgerStatusMeta[row.status];
   return (

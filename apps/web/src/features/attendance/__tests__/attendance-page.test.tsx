@@ -2,7 +2,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { http, HttpResponse } from "msw";
+
 import { useAuthStore } from "@/features/auth";
+import { API_URL, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
@@ -14,6 +17,7 @@ import {
   sessionConfirmed,
   sessionInClosedPeriod,
   sessionUnconfirmedPast,
+  switchToCycleTuition,
 } from "./attendance-handlers";
 
 interface CapturedRequest {
@@ -303,5 +307,76 @@ describe("AttendancePage", () => {
     expect(router.state.location.search).toBe("?weekday=4");
     expect(screen.queryByText(/Điểm danh chưa được lưu/)).not.toBeInTheDocument();
     expect(within(studentRow(/Học sinh 1$/)).getByRole("radio", { name: "Vắng" })).toBeChecked();
+  });
+});
+
+describe("AttendancePage — a cycle class's session that never took place", () => {
+  async function notHeldNotice() {
+    const title = await screen.findByText("Lớp thu học phí theo đợt");
+    return title.closest<HTMLElement>("[role=note]")!;
+  }
+
+  it("offers 'Lớp không học buổi này' on an unconfirmed session and cancels it with the cycle note", async () => {
+    switchToCycleTuition();
+    const user = userEvent.setup();
+    signInAs(testPrimaryTeacher);
+    const { router } = renderWithProviders(<AttendancePage />, {
+      route: `/sessions/${sessionUnconfirmedPast.id}/attendance`,
+      path: "/sessions/:id/attendance",
+      extraRoutes: [{ path: "/sessions", element: <div /> }],
+    });
+
+    const notice = await notHeldNotice();
+    await user.click(within(notice).getByRole("button", { name: "Lớp không học buổi này" }));
+    const dialog = await screen.findByRole("dialog", { name: "Huỷ buổi học" });
+    expect(
+      within(dialog).getByText("Đợt học phí của lớp không tính buổi này và lùi thêm một buổi."),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Lý do huỷ"), "Nghỉ lễ");
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận huỷ" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/sessions"));
+    const cancels = capturedRequests.filter(
+      (r) => r.method === "POST" && r.url.endsWith(`/sessions/${sessionUnconfirmedPast.id}/cancel`),
+    );
+    expect(cancels).toHaveLength(1);
+  });
+
+  it("offers it to the class's giáo viên", async () => {
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: [] })),
+      ),
+    );
+    switchToCycleTuition(["giao_vien"]);
+    renderAttendancePage(sessionUnconfirmedPast.id);
+
+    expect(await notHeldNotice()).toBeInTheDocument();
+  });
+
+  it("keeps it from a confirmed session, a per-session class, and a member who may not cancel", async () => {
+    switchToCycleTuition();
+    const confirmed = renderAttendancePage(sessionConfirmed.id);
+    await screen.findByRole("button", { name: "Huỷ buổi học" });
+    expect(screen.queryByText("Lớp thu học phí theo đợt")).toBeNull();
+    confirmed.unmount();
+
+    resetAttendanceStore();
+    const perSession = renderAttendancePage(sessionUnconfirmedPast.id);
+    await screen.findByRole("button", { name: "Huỷ buổi học" });
+    expect(screen.queryByText("Lớp thu học phí theo đợt")).toBeNull();
+    perSession.unmount();
+
+    server.use(
+      http.get(`${API_URL}/centers/me`, () =>
+        HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: [] })),
+      ),
+    );
+    switchToCycleTuition(["tro_giang"]);
+    renderAttendancePage(sessionUnconfirmedPast.id);
+    await screen.findAllByRole("radiogroup");
+    // The confirm bar leaves its loading label once the class's roles land.
+    await waitFor(() => expect(screen.queryByText("Đang tải…")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Lớp không học buổi này" })).toBeNull();
   });
 });

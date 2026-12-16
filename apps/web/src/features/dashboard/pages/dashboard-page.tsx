@@ -3,6 +3,7 @@ import { useAuthStore } from "@/features/auth";
 
 import { ClassOverviewCards } from "../components/class-overview-cards";
 import { DashboardStats } from "../components/dashboard-stats";
+import { EndingSoonCyclesCard } from "../components/ending-soon-cycles-card";
 import { PendingAttendanceAlert } from "../components/pending-attendance-alert";
 
 /** Time-of-day salutation, prototype-style ("Chào buổi tối, …!"). */
@@ -19,7 +20,7 @@ function greetingLabel(hour: number): string {
   return "Chào buổi tối";
 }
 
-/** The prototype's "Tổng quan" screen: greeting, pending-attendance banner, stats, class grid. */
+/** The prototype's "Tổng quan" screen: greeting, pending-attendance banner, stats, cycles ending soon, class grid. */
 export function DashboardPage() {
   const teacher = useAuthStore((state) => state.user);
   // Computed at render, not module load, so an SPA session left open across
@@ -43,6 +44,7 @@ export function DashboardPage() {
           requirement (PRD R2 AC 3). */}
       <PendingAttendanceAlert className="mt-[18px]" />
       <DashboardStats className="mt-[18px]" />
+      <EndingSoonCyclesCard className="mt-[18px]" />
       <ClassOverviewCards className="mt-[26px]" />
     </div>
   );

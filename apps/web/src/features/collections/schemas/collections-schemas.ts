@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { periodSchema } from "@/features/billing";
+import { cycleSummarySchema } from "@/features/tuition";
+
 /** `collections.ContactBalanceRow`/`ClassCollectionRow.payment_status` (`apps/api/internal/features/collections/model.go`). */
 export const paymentStatusSchema = z.enum(["unpaid", "partial", "paid"]);
 
@@ -12,6 +15,8 @@ export const contactChildInvoiceRowSchema = z.object({
   total_due: z.number(),
   paid_amount: z.number(),
   outstanding: z.number(),
+  // Always null on a month invoice; optional so an older payload still validates.
+  due_on: z.string().nullable().optional(),
 });
 
 export type ContactChildInvoiceRow = z.infer<typeof contactChildInvoiceRowSchema>;
@@ -86,7 +91,12 @@ export const allocatedBySchema = z.enum(["auto", "manual"]);
 
 export type AllocatedBy = z.infer<typeof allocatedBySchema>;
 
-/** `payments.AllocationResponse`. */
+/**
+ * `payments.AllocationResponse`. The invoice figures are null on a cycle
+ * invoice when the caller is neither the owner nor a `billing.view_all`
+ * holder: they may record the payment but not read the cycle's money.
+ * `amount` is always there.
+ */
 export const allocationResponseSchema = z.object({
   invoice_id: z.string(),
   student_id: z.string(),
@@ -94,17 +104,17 @@ export const allocationResponseSchema = z.object({
   period_id: z.string(),
   amount: z.number(),
   allocated_by: allocatedBySchema,
-  total_due: z.number(),
-  paid_amount: z.number(),
-  outstanding: z.number(),
+  total_due: z.number().nullable(),
+  paid_amount: z.number().nullable(),
+  outstanding: z.number().nullable(),
 });
 
 export type AllocationResponse = z.infer<typeof allocationResponseSchema>;
 
 /**
  * `payments.PaymentResponse`. There is no allocation *preview* endpoint on
- * the real API — `POST /payments` always auto-allocates via the D8 rule
- * (oldest debt first) and returns the resulting split directly on this
+ * the real API — `POST /payments` always auto-allocates (oldest debt
+ * first) and returns the resulting split directly on this
  * response; a preview is this same shape requested, then optionally
  * corrected through `PUT /payments/:id/allocations`.
  */
@@ -118,6 +128,8 @@ export const paymentResponseSchema = z.object({
   note: z.string().nullable().optional(),
   reverses_payment_id: z.string().nullable().optional(),
   reversed_at: z.string().nullable().optional(),
+  // The invoice the payment was aimed at; absent on payments recorded without one.
+  target_invoice_id: z.string().nullable().optional(),
   allocations: z.array(allocationResponseSchema),
   unallocated_amount: z.number(),
   created_at: z.string(),
@@ -133,6 +145,13 @@ export const recordPaymentInputSchema = z.object({
   received_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày phải theo định dạng YYYY-MM-DD"),
   reference_code: z.string().trim().max(50, "Tối đa 50 ký tự").optional(),
   note: z.string().trim().max(1000, "Tối đa 1000 ký tự").optional(),
+  /** Paid first; whatever is left follows the oldest-first order. */
+  target_invoice_id: z.string().min(1).optional(),
+  /**
+   * The target's outstanding as the screen showed it. The API refuses with
+   * 409 `TARGET_OUTSTANDING_CHANGED` instead of writing when it moved.
+   */
+  expect_target_outstanding: z.number().int().nonnegative().optional(),
 });
 
 export type RecordPaymentInput = z.infer<typeof recordPaymentInputSchema>;
@@ -318,3 +337,92 @@ export const sendPreviewSchema = z.object({
 });
 
 export type SendPreview = z.infer<typeof sendPreviewSchema>;
+
+/** `GET /collections/outstanding?kind=` and each row's `period_kind`. */
+export const invoiceKindSchema = z.enum(["teacher_month", "class_cycle"]);
+
+export type InvoiceKind = z.infer<typeof invoiceKindSchema>;
+
+/** Whether the parent was told about the invoice; null on month invoices. */
+export const noticeStateSchema = z.enum(["not_sent", "sent", "changed_after_send"]);
+
+export type NoticeState = z.infer<typeof noticeStateSchema>;
+
+/**
+ * `collections.OutstandingRow` — one issued invoice with money left (or paid,
+ * under `status=paid`). Drafts and voided invoices never appear.
+ */
+export const outstandingRowSchema = z.object({
+  invoice_id: z.string(),
+  student_id: z.string(),
+  student_name: z.string(),
+  contact_id: z.string(),
+  contact_name: z.string(),
+  // Null unless the caller may read contact phones.
+  phone: z.string().nullable(),
+  // Null on a month invoice that spans several classes.
+  class_id: z.string().nullable(),
+  class_name: z.string().nullable(),
+  period_id: z.string(),
+  period_kind: invoiceKindSchema,
+  /** "Đợt N" or "Tháng M/YYYY". */
+  period_label: z.string(),
+  cycle_no: z.number().int().nullable(),
+  period_year: z.number().int().nullable(),
+  period_month: z.number().int().nullable(),
+  total_due: z.number(),
+  paid_amount: z.number(),
+  outstanding: z.number(),
+  // Null on month invoices, which have no due date.
+  due_on: z.string().nullable(),
+  overdue: z.boolean(),
+  days_overdue: z.number().int(),
+  status: z.enum(["issued", "partially_paid", "paid"]),
+  payment_status: paymentStatusSchema,
+  notice_state: noticeStateSchema.nullable(),
+});
+
+export type OutstandingRow = z.infer<typeof outstandingRowSchema>;
+
+/**
+ * `collections.CollectionCycle` — a cycle with money still to collect, or the
+ * running cycle of its class. Only the owner and `billing.view_all` holders
+ * may read these; everyone else gets 404.
+ */
+export const collectionCycleSchema = z.object({
+  id: z.string(),
+  class_id: z.string(),
+  class_name: z.string(),
+  no: z.number().int(),
+  label: z.string(),
+  session_count: z.number().int(),
+  first: z.string().nullable(),
+  last: z.string().nullable(),
+  passed: z.number().int(),
+  remaining: z.number().int(),
+  due_on: z.string(),
+  running: z.boolean(),
+  /** Latest cycle of a live chain whose remaining sessions reached the class's reminder count. */
+  ending_soon: z.boolean(),
+  frozen: z.boolean(),
+  invoices: cycleSummarySchema.shape.invoices,
+});
+
+export type CollectionCycle = z.infer<typeof collectionCycleSchema>;
+
+/**
+ * `billing.PeriodResponse` as `GET /billing-periods` lists it: month periods
+ * only, center-wide for oversight callers, so the teacher's name tells two
+ * periods of the same month apart.
+ */
+export const collectionPeriodSchema = periodSchema.extend({
+  teacher_id: z.string(),
+  teacher_name: z.string().optional(),
+});
+
+export type CollectionPeriod = z.infer<typeof collectionPeriodSchema>;
+
+/** `error.details` of a 409 `TARGET_OUTSTANDING_CHANGED`. */
+export const targetOutstandingChangedSchema = z.object({
+  current_outstanding: z.number().int().nonnegative(),
+});

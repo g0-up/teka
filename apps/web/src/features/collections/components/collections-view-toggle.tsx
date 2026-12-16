@@ -1,19 +1,19 @@
 import { HvSegmented, type HvSegmentedOption } from "@/components/hv";
 
-import type { CollectionsView } from "../types/collections-types";
+import type { CollectionsGrouping } from "../types/collections-types";
 
 export interface CollectionsViewToggleProps {
-  value: CollectionsView;
-  onChange: (view: CollectionsView) => void;
+  value: CollectionsGrouping;
+  onChange: (grouping: CollectionsGrouping) => void;
 }
 
-const options: readonly HvSegmentedOption<CollectionsView>[] = [
+const options: readonly HvSegmentedOption<CollectionsGrouping>[] = [
   { value: "contact", label: "Theo phụ huynh" },
   { value: "class", label: "Theo lớp" },
 ];
 
 /**
- * Switches how the same collections board is grouped. Both views share one
+ * Switches how one month's collections are grouped. Both groupings share one
  * content area, so this is a mode switch (radio group), not a set of tabs.
  */
 export function CollectionsViewToggle({ value, onChange }: CollectionsViewToggleProps) {
