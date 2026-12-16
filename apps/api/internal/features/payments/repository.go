@@ -39,6 +39,22 @@ type AllocationRow struct {
 	AllocatedBy string
 	TotalDue    int64
 	PaidAmount  int64
+	// PeriodKind is the invoice's billing period kind: teacher_month or
+	// class_cycle.
+	PeriodKind string
+	// MoneyHidden is set by the service, never read from the database: the
+	// invoice is a class cycle's and the caller may not read cycle money,
+	// so the response withholds its total, paid and outstanding.
+	MoneyHidden bool `gorm:"-"`
+}
+
+// TargetInvoice is the state of a payment's chosen invoice when it is not
+// among the contact's candidates: enough to tell a stale guard (409) from
+// an invoice that cannot take the payment at all (422).
+type TargetInvoice struct {
+	Status     string
+	TotalDue   int64
+	PaidAmount int64
 }
 
 // InvoiceRow is the slice of an invoice row Reallocate's validation and
@@ -80,6 +96,10 @@ type Repository interface {
 	// caller already having resolved contactID inside their own center is
 	// the gate; see invoiceCenterScoped.
 	CandidateInvoices(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]Candidate, error)
+	// ContactInvoice reads one invoice of contactID in sc's center, unlocked,
+	// or reports it absent. Record uses it only to explain why a chosen
+	// invoice is not among the candidates; keyed like CandidateInvoices.
+	ContactInvoice(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID) (*TargetInvoice, bool, error)
 	// InvoicesByIDs loads every invoice in ids, FOR UPDATE, for Reallocate's
 	// validation and write path — the same lock discipline CandidateInvoices
 	// uses so a reallocation can never race a concurrent payment for the same
@@ -355,6 +375,18 @@ func (r *gormRepository) CandidateInvoices(ctx context.Context, sc authctx.Scope
 	return rows, nil
 }
 
+func (r *gormRepository) ContactInvoice(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID) (*TargetInvoice, bool, error) {
+	var rows []TargetInvoice
+	err := r.invoiceCenterScoped(ctx, sc).
+		Select("status, total_due, paid_amount").
+		Where("contact_id = ? AND id = ?", contactID, invoiceID).
+		Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, false, err
+	}
+	return &rows[0], true, nil
+}
+
 // insertAllocationsOnConflict merges an insert into an existing
 // (payment_id, invoice_id) row by adding to its amount instead of failing
 // uq_payment_allocations. Record's and Reallocate's inserts never actually
@@ -486,7 +518,13 @@ const allocationRowSelect = `pa.payment_id AS payment_id,
 	pa.amount AS amount,
 	pa.allocated_by AS allocated_by,
 	i.total_due AS total_due,
-	i.paid_amount AS paid_amount`
+	i.paid_amount AS paid_amount,
+	bp.kind AS period_kind`
+
+// allocationRowJoins joins the invoice and its billing period onto
+// payment_allocations for allocationRowSelect.
+const allocationRowJoins = `JOIN invoices i ON i.id = pa.invoice_id AND i.center_id = pa.center_id
+	JOIN billing_periods bp ON bp.id = i.period_id AND bp.center_id = i.center_id`
 
 // allocationsQuery is the shared base ListAllocations and AllocationsOf join
 // onto payment_allocations for one payment; each caller narrows to its own
@@ -496,7 +534,7 @@ func (r *gormRepository) allocationsQuery(ctx context.Context, centerID, payment
 	return database.FromContext(ctx, r.db).
 		Table("payment_allocations pa").
 		Select(allocationRowSelect).
-		Joins("JOIN invoices i ON i.id = pa.invoice_id AND i.center_id = pa.center_id").
+		Joins(allocationRowJoins).
 		Where("pa.center_id = ? AND pa.payment_id = ?", centerID, paymentID)
 }
 
@@ -521,7 +559,7 @@ func (r *gormRepository) ListAllocationsForPayments(ctx context.Context, sc auth
 	q := database.FromContext(ctx, r.db).
 		Table("payment_allocations pa").
 		Select(allocationRowSelect).
-		Joins("JOIN invoices i ON i.id = pa.invoice_id AND i.center_id = pa.center_id").
+		Joins(allocationRowJoins).
 		Where("pa.center_id = ? AND pa.payment_id IN ?", sc.CenterID, paymentIDs)
 	q = r.readNarrow(q, sc, "pa.teacher_id")
 	var rows []AllocationRow

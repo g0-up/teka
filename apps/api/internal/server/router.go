@@ -308,7 +308,7 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 
 	// collections is read-only reporting over billing_periods/invoices/
 	// payments — no writes, so no transaction manager.
-	collectionsSvc := collections.NewService(collections.NewRepository(db))
+	collectionsSvc := collections.NewService(collections.NewRepository(db), cycleSvc)
 	collections.RegisterRoutes(v1, collections.NewHandler(collectionsSvc), authChain...)
 
 	statements.RegisterRoutes(v1, statements.NewHandler(statementsSvc), authChain...)

@@ -723,3 +723,71 @@ func TestRebuildDryRunWritesNothing(t *testing.T) {
 	applied, _ := l.rebuild(true)
 	require.Equal(t, dry, applied, "the dry run reports exactly what --apply then does")
 }
+
+// A contact whose old-model split needs fixing also pays class cycles. A
+// payment recorded for cycle 2 while cycle 1 is unpaid keeps its money on
+// cycle 2 through the rebuild. A payment whose chosen cycle was voided since
+// is replayed oldest invoice first and reported. The ledger and the true
+// debt hold across monthly and cycle invoices alike.
+func TestRebuildKeepsAPaymentOnItsChosenCycle(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	f := seedOldModelPayment(l)
+	l.settle()
+	l.migrate()
+
+	class := testutil.Class(l.t, l.db, l.owner, testutil.WithClassStartDate(date("2026-12-07")),
+		testutil.WithClassCycleTuition(4, 7, 1))
+	student := testutil.Student(l.t, l.db, l.owner, f.contact)
+	enrollment := testutil.Enrollment(l.t, l.db, l.owner, student.ID, class.ID, date("2026-12-07"))
+	cycleInvoice := func(no int, start time.Time) uuid.UUID {
+		c := testutil.Cycle(l.t, l.db, class.ID, no, date("2026-12-07"),
+			testutil.WithCycleSpan(start, start.AddDate(0, 0, 21)),
+			testutil.WithCycleTerms(4, 100_000, start.AddDate(0, 0, 7)))
+		return testutil.CycleInvoice(l.t, l.db, c, enrollment, billing.InvoiceIssued).ID
+	}
+	cycle1 := cycleInvoice(1, date("2026-12-07"))
+	cycle2 := cycleInvoice(2, date("2027-01-04"))
+	cycle3 := cycleInvoice(3, date("2027-02-01"))
+
+	svc := payments.NewService(payments.NewRepository(l.db), database.NewTxManager(l.db), nil)
+	ctx := context.Background()
+	targeted, err := svc.Record(ctx, l.sc, payments.RecordPaymentRequest{
+		ContactID: f.contact, Amount: 400_000, Method: payments.MethodCash, ReceivedOn: "2026-12-20",
+		TargetInvoiceID: &cycle2,
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{cycle2: 400_000}, l.split(targeted.Payment.ID))
+
+	orphaned, err := svc.Record(ctx, l.sc, payments.RecordPaymentRequest{
+		ContactID: f.contact, Amount: 100_000, Method: payments.MethodCash, ReceivedOn: "2026-12-21",
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{f.oct: 100_000}, l.split(orphaned.Payment.ID))
+	// The payment named cycle 3, which was voided before it took any money.
+	require.NoError(t, l.db.Exec(`UPDATE payments SET target_invoice_id = ? WHERE id = ?`,
+		cycle3, orphaned.Payment.ID).Error)
+	l.voidInvoice(cycle3)
+
+	summary, seen := l.rebuild(true)
+
+	require.Equal(t, map[uuid.UUID]int64{f.oct: 500_000, f.nov: 500_000}, l.split(f.payment))
+	require.Equal(t, map[uuid.UUID]int64{cycle2: 400_000}, l.split(targeted.Payment.ID),
+		"the payment stays on the cycle it was recorded for while cycle 1 is unpaid")
+	require.Equal(t, map[uuid.UUID]int64{f.nov: 100_000}, l.split(orphaned.Payment.ID),
+		"a payment whose chosen cycle is void follows the default order")
+	require.Equal(t, billing.InvoicePaid, l.invoiceState(cycle2).Status)
+	require.Equal(t, billing.InvoiceIssued, l.invoiceState(cycle1).Status)
+	l.requireTrueDebt(f.contact, 800_000)
+	assertLedgerInvariant(t, l.db, l.sc.CenterID)
+
+	res := seen[f.contact]
+	require.Equal(t, payments.RebuildChanged, res.Outcome)
+	require.Equal(t, []uuid.UUID{orphaned.Payment.ID}, res.UntargetedPayments)
+	require.Equal(t, 1, summary.UntargetedPayments)
+	require.Zero(t, summary.Mismatched)
+
+	again, _ := l.rebuild(true)
+	require.Zero(t, again.Changed, "a second run finds nothing to move")
+	require.Equal(t, 1, again.UntargetedPayments)
+}

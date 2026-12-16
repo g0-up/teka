@@ -15,12 +15,34 @@ func TestReplayPaymentsSettlesOlderPeriodsFirstAndLeavesTheRestUnallocated(t *te
 	first := Payment{ID: uuid.New(), Amount: 700_000}
 	second := Payment{ID: uuid.New(), Amount: 1_000_000}
 
-	planned := replayPayments([]RebuildInvoice{nov, carried, oct}, []Payment{first, second})
+	planned, untargeted := replayPayments([]RebuildInvoice{nov, carried, oct}, []Payment{first, second})
+	require.Empty(t, untargeted)
 
 	require.Equal(t, map[uuid.UUID]int64{oct.ID: 500_000, nov.ID: 200_000}, planned[first.ID],
 		"the replay starts from nothing paid, whatever the invoices currently hold")
 	require.Equal(t, map[uuid.UUID]int64{nov.ID: 800_000}, planned[second.ID],
 		"the 200k nothing can take stays unallocated; a zero-due invoice takes nothing")
+}
+
+// A payment recorded for a chosen invoice settles it first on replay too.
+// One whose chosen invoice is no longer billed follows the default order
+// and is reported.
+func TestReplayPaymentsKeepsAChosenInvoiceFirst(t *testing.T) {
+	cycle1 := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), TotalDue: 600_000}
+	cycle2 := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), TotalDue: 600_000}
+	voided := uuid.New()
+	targeted := Payment{ID: uuid.New(), Amount: 600_000, TargetInvoiceID: &cycle2.ID}
+	orphaned := Payment{ID: uuid.New(), Amount: 200_000, TargetInvoiceID: &voided}
+	plain := Payment{ID: uuid.New(), Amount: 100_000}
+
+	planned, untargeted := replayPayments([]RebuildInvoice{cycle1, cycle2}, []Payment{targeted, orphaned, plain})
+
+	require.Equal(t, map[uuid.UUID]int64{cycle2.ID: 600_000}, planned[targeted.ID],
+		"the chosen invoice takes the money even though an older one is unpaid")
+	require.Equal(t, map[uuid.UUID]int64{cycle1.ID: 200_000}, planned[orphaned.ID],
+		"a payment whose chosen invoice is gone falls back to the oldest debt")
+	require.Equal(t, map[uuid.UUID]int64{cycle1.ID: 100_000}, planned[plain.ID])
+	require.Equal(t, []uuid.UUID{orphaned.ID}, untargeted)
 }
 
 func TestDiffSplitsListsOnlyChangedSlicesInReplayOrder(t *testing.T) {

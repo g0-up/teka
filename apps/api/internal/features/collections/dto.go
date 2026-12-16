@@ -23,13 +23,14 @@ type ContactBalanceRow struct {
 }
 
 // ContactChildInvoiceRow is one child's invoice nested under its contact's
-// balance row.
+// balance row. DueOn is the invoice's due date; a teacher month has none.
 type ContactChildInvoiceRow struct {
 	InvoiceID   uuid.UUID `json:"invoice_id"`
 	StudentName string    `json:"student_name"`
 	TotalDue    int64     `json:"total_due"`
 	PaidAmount  int64     `json:"paid_amount"`
 	Outstanding int64     `json:"outstanding"`
+	DueOn       *string   `json:"due_on" format:"date"`
 }
 
 // ClassCollectionRow is one invoice line for the requested class — the

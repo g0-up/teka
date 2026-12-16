@@ -2,11 +2,15 @@ package payments
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/id"
@@ -25,6 +29,11 @@ type fakeInvoice struct {
 	PeriodID    uuid.UUID
 	TotalDue    int64
 	PaidAmount  int64
+	// ContactID, Status and PeriodKind feed ContactInvoice and the cycle
+	// money mask; tests that need neither leave them empty.
+	ContactID  uuid.UUID
+	Status     string
+	PeriodKind string
 }
 
 type fakeRepository struct {
@@ -209,8 +218,17 @@ func (f *fakeRepository) rowFor(a PaymentAllocation) AllocationRow {
 		row.PeriodID = inv.PeriodID
 		row.TotalDue = inv.TotalDue
 		row.PaidAmount = inv.PaidAmount
+		row.PeriodKind = inv.PeriodKind
 	}
 	return row
+}
+
+func (f *fakeRepository) ContactInvoice(_ context.Context, _ authctx.Scope, contactID, invoiceID uuid.UUID) (*TargetInvoice, bool, error) {
+	inv, ok := f.invoices[invoiceID]
+	if !ok || inv.ContactID != contactID {
+		return nil, false, nil
+	}
+	return &TargetInvoice{Status: inv.Status, TotalDue: inv.TotalDue, PaidAmount: inv.PaidAmount}, true, nil
 }
 
 // --- noopTx ---
@@ -437,5 +455,240 @@ func TestListPaymentsScopedToTeacherAndBatchesAllocations(t *testing.T) {
 	}
 	if len(details[0].Allocations) != 1 {
 		t.Fatalf("allocations = %+v, want 1", details[0].Allocations)
+	}
+}
+
+// addCandidateAt is addCandidate with the invoice's period start and contact
+// recorded, so the default order and ContactInvoice both see it.
+func addCandidateAt(repo *fakeRepository, contactID uuid.UUID, periodStart string, inv fakeInvoice) uuid.UUID {
+	invoiceID := id.New()
+	inv.ContactID = contactID
+	if inv.Status == "" {
+		inv.Status = "issued"
+	}
+	repo.invoices[invoiceID] = &inv
+	repo.candidates[contactID] = append(repo.candidates[contactID], Candidate{
+		InvoiceID:   invoiceID,
+		PeriodStart: mustParseDate(periodStart),
+		TotalDue:    inv.TotalDue,
+		PaidAmount:  inv.PaidAmount,
+	})
+	return invoiceID
+}
+
+func targetedRequest(contactID uuid.UUID, amount int64, target *uuid.UUID, expect *int64) RecordPaymentRequest {
+	return RecordPaymentRequest{
+		ContactID:               contactID,
+		Amount:                  amount,
+		Method:                  MethodTransfer,
+		ReceivedOn:              "2026-12-16",
+		TargetInvoiceID:         target,
+		ExpectTargetOutstanding: expect,
+	}
+}
+
+func allocatedTo(repo *fakeRepository) map[uuid.UUID]int64 {
+	out := map[uuid.UUID]int64{}
+	for _, a := range repo.allocations {
+		out[a.InvoiceID] += a.Amount
+	}
+	return out
+}
+
+func TestRecordWithTargetPaysTargetFirstThenOldestDebt(t *testing.T) {
+	svc, repo := newTestService()
+	teacherID := id.New()
+	contactID := addContact(repo, teacherID)
+	older := addCandidateAt(repo, contactID, "2026-10-01", fakeInvoice{StudentName: "An", TotalDue: 300_000})
+	middle := addCandidateAt(repo, contactID, "2026-11-01", fakeInvoice{StudentName: "An", TotalDue: 200_000})
+	newer := addCandidateAt(repo, contactID, "2026-12-01", fakeInvoice{StudentName: "An", TotalDue: 400_000})
+	expect := int64(400_000)
+
+	detail, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 500_000, &newer, &expect))
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{newer: 400_000, older: 100_000}, allocatedTo(repo))
+	require.NotContains(t, allocatedTo(repo), middle)
+	require.Zero(t, detail.UnallocatedAmount)
+	for _, a := range repo.allocations {
+		require.Equal(t, AllocatedAuto, a.AllocatedBy, "a targeted payment's rows are still automatic")
+	}
+	require.Equal(t, &newer, repo.payments[detail.Payment.ID].TargetInvoiceID, "the target is stored for a rebuild")
+}
+
+func TestRecordWithoutTargetKeepsTheDefaultOrder(t *testing.T) {
+	svc, repo := newTestService()
+	teacherID := id.New()
+	contactID := addContact(repo, teacherID)
+	older := addCandidateAt(repo, contactID, "2026-10-01", fakeInvoice{TotalDue: 300_000})
+	addCandidateAt(repo, contactID, "2026-12-01", fakeInvoice{TotalDue: 400_000})
+
+	detail, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 250_000, nil, nil))
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{older: 250_000}, allocatedTo(repo))
+	require.Nil(t, repo.payments[detail.Payment.ID].TargetInvoiceID)
+}
+
+func TestRecordRejectsATargetThatCannotTakeThePayment(t *testing.T) {
+	teacherID := id.New()
+	cases := map[string]func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID{
+		"unknown invoice": func(*fakeRepository, uuid.UUID) uuid.UUID { return id.New() },
+		"another contact's invoice": func(repo *fakeRepository, _ uuid.UUID) uuid.UUID {
+			return addCandidateAt(repo, addContact(repo, teacherID), "2026-12-01", fakeInvoice{TotalDue: 100_000})
+		},
+		"a settled invoice without a guard": func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID {
+			invoiceID := id.New()
+			repo.invoices[invoiceID] = &fakeInvoice{ContactID: contactID, Status: "paid", TotalDue: 100_000, PaidAmount: 100_000}
+			return invoiceID
+		},
+	}
+	for name, target := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, repo := newTestService()
+			contactID := addContact(repo, teacherID)
+			addCandidateAt(repo, contactID, "2026-10-01", fakeInvoice{TotalDue: 300_000})
+			targetID := target(repo, contactID)
+
+			_, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 100_000, &targetID, nil))
+			appErr := apperror.From(err)
+			require.Equal(t, http.StatusUnprocessableEntity, appErr.Status)
+			require.NotEmpty(t, appErr.Fields["target_invoice_id"])
+			require.Empty(t, repo.payments, "nothing is written")
+			require.Empty(t, repo.allocations)
+		})
+	}
+}
+
+func TestRecordRefusesAStaleExpectedOutstanding(t *testing.T) {
+	teacherID := id.New()
+	cases := map[string]struct {
+		setup   func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID
+		current int64
+	}{
+		"the target owes a different amount": {
+			setup: func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID {
+				return addCandidateAt(repo, contactID, "2026-12-01", fakeInvoice{TotalDue: 400_000, PaidAmount: 150_000})
+			},
+			current: 250_000,
+		},
+		"the target was settled meanwhile": {
+			setup: func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID {
+				invoiceID := id.New()
+				repo.invoices[invoiceID] = &fakeInvoice{ContactID: contactID, Status: "paid", TotalDue: 400_000, PaidAmount: 400_000}
+				return invoiceID
+			},
+			current: 0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, repo := newTestService()
+			contactID := addContact(repo, teacherID)
+			targetID := tc.setup(repo, contactID)
+			expect := int64(400_000)
+
+			_, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 400_000, &targetID, &expect))
+			var detailed *DetailedError
+			require.True(t, errors.As(err, &detailed), "got %v", err)
+			require.Equal(t, http.StatusConflict, detailed.App.Status)
+			require.Equal(t, CodeTargetOutstandingChanged, detailed.App.Code)
+			require.Equal(t, TargetOutstandingDetails{CurrentOutstanding: tc.current}, detailed.ErrorDetails())
+			require.Empty(t, repo.payments, "nothing is written")
+			require.Empty(t, repo.allocations)
+		})
+	}
+}
+
+func TestRecordAcceptsAMatchingExpectedOutstanding(t *testing.T) {
+	svc, repo := newTestService()
+	teacherID := id.New()
+	contactID := addContact(repo, teacherID)
+	target := addCandidateAt(repo, contactID, "2026-12-01", fakeInvoice{TotalDue: 400_000, PaidAmount: 150_000})
+	expect := int64(250_000)
+
+	_, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 250_000, &target, &expect))
+	require.NoError(t, err)
+	require.Equal(t, map[uuid.UUID]int64{target: 250_000}, allocatedTo(repo))
+}
+
+func TestRecordRejectsAnExpectedOutstandingWithoutTarget(t *testing.T) {
+	svc, repo := newTestService()
+	teacherID := id.New()
+	contactID := addContact(repo, teacherID)
+	expect := int64(0)
+
+	_, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 100_000, nil, &expect))
+	appErr := apperror.From(err)
+	require.Equal(t, http.StatusUnprocessableEntity, appErr.Status)
+	require.NotEmpty(t, appErr.Fields["expect_target_outstanding"])
+	require.Empty(t, repo.payments)
+}
+
+// A class cycle invoice's money is the owner's and billing.view_all's to
+// read: anyone else still sees the allocation's amount but not the
+// invoice's total, paid and outstanding. Teacher-month rows are unchanged,
+// and the unallocated remainder counts every row.
+func TestPaymentReadsHideCycleMoneyOutsideTheCycleGate(t *testing.T) {
+	teacherID := id.New()
+	roles := map[string]struct {
+		sc     func(authctx.Scope) authctx.Scope
+		hidden bool
+	}{
+		"owner": {sc: func(sc authctx.Scope) authctx.Scope { sc.IsOwner = true; return sc }},
+		"billing.view_all holder": {sc: func(sc authctx.Scope) authctx.Scope {
+			sc.Perms = authctx.PermSet{authctx.PermBillingViewAll: {}}
+			return sc
+		}},
+		"teacher without billing.view_all": {sc: func(sc authctx.Scope) authctx.Scope {
+			sc.Perms = authctx.PermSet{authctx.PermPaymentsViewAll: {}, authctx.PermBillingRead: {}}
+			return sc
+		}, hidden: true},
+	}
+	for name, role := range roles {
+		t.Run(name, func(t *testing.T) {
+			svc, repo := newTestService()
+			contactID := addContact(repo, teacherID)
+			month := addCandidateAt(repo, contactID, "2026-11-01",
+				fakeInvoice{StudentName: "An", TotalDue: 100_000, PeriodKind: cyclecover.KindTeacherMonth})
+			cycle := addCandidateAt(repo, contactID, "2026-12-01",
+				fakeInvoice{StudentName: "An", TotalDue: 300_000, PeriodKind: cyclecover.KindClassCycle})
+			sc := role.sc(scopeFor(teacherID))
+
+			recorded, err := svc.Record(context.Background(), sc, targetedRequest(contactID, 450_000, nil, nil))
+			require.NoError(t, err)
+			got, err := svc.Get(context.Background(), sc, recorded.Payment.ID)
+			require.NoError(t, err)
+			listed, _, err := svc.List(context.Background(), sc, ListFilter{}, pagination.Params{Page: 1, PerPage: 20})
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+
+			for _, d := range []PaymentDetail{*recorded, *got, listed[0]} {
+				resp := FromDetail(d)
+				require.EqualValues(t, 50_000, resp.UnallocatedAmount, "unallocated counts every row")
+				require.Len(t, resp.Allocations, 2)
+				for _, a := range resp.Allocations {
+					switch a.InvoiceID {
+					case month:
+						require.EqualValues(t, 100_000, a.Amount)
+						require.NotNil(t, a.TotalDue)
+						require.EqualValues(t, 100_000, *a.TotalDue)
+						require.EqualValues(t, 0, *a.Outstanding)
+					case cycle:
+						require.EqualValues(t, 300_000, a.Amount, "the slice's own amount always shows")
+						if role.hidden {
+							require.Nil(t, a.TotalDue)
+							require.Nil(t, a.PaidAmount)
+							require.Nil(t, a.Outstanding)
+						} else {
+							require.NotNil(t, a.TotalDue)
+							require.EqualValues(t, 300_000, *a.TotalDue)
+							require.EqualValues(t, 300_000, *a.PaidAmount)
+							require.EqualValues(t, 0, *a.Outstanding)
+						}
+					default:
+						t.Fatalf("unexpected invoice %s", a.InvoiceID)
+					}
+				}
+			}
+		})
 	}
 }

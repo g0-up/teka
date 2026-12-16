@@ -280,6 +280,42 @@ definitions:
           $ref: '#/definitions/billing.UnconfirmedSession'
         type: array
     type: object
+  billing.CollectionCycle:
+    properties:
+      class_id:
+        type: string
+      class_name:
+        type: string
+      due_on:
+        format: date
+        type: string
+      ending_soon:
+        type: boolean
+      first:
+        format: date
+        type: string
+      frozen:
+        type: boolean
+      id:
+        type: string
+      invoices:
+        $ref: '#/definitions/billing.CycleInvoiceStats'
+      label:
+        type: string
+      last:
+        format: date
+        type: string
+      "no":
+        type: integer
+      passed:
+        type: integer
+      remaining:
+        type: integer
+      running:
+        type: boolean
+      session_count:
+        type: integer
+    type: object
   billing.CreateCatalogItemRequest:
     properties:
       default_amount:
@@ -1999,6 +2035,9 @@ definitions:
     type: object
   collections.ContactChildInvoiceRow:
     properties:
+      due_on:
+        format: date
+        type: string
       invoice_id:
         type: string
       outstanding:
@@ -2015,6 +2054,71 @@ definitions:
       contact_id:
         type: string
       outstanding:
+        type: integer
+    type: object
+  collections.OutstandingRow:
+    properties:
+      class_id:
+        type: string
+      class_name:
+        type: string
+      contact_id:
+        type: string
+      contact_name:
+        type: string
+      cycle_no:
+        type: integer
+      days_overdue:
+        type: integer
+      due_on:
+        format: date
+        type: string
+      invoice_id:
+        type: string
+      notice_state:
+        enum:
+        - not_sent
+        - sent
+        - changed_after_send
+        type: string
+      outstanding:
+        type: integer
+      overdue:
+        type: boolean
+      paid_amount:
+        type: integer
+      payment_status:
+        enum:
+        - unpaid
+        - partial
+        - paid
+        type: string
+      period_id:
+        type: string
+      period_kind:
+        enum:
+        - teacher_month
+        - class_cycle
+        type: string
+      period_label:
+        type: string
+      period_month:
+        type: integer
+      period_year:
+        type: integer
+      phone:
+        type: string
+      status:
+        enum:
+        - issued
+        - partially_paid
+        - paid
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+      total_due:
         type: integer
     type: object
   collections.SummaryResponse:
@@ -3579,6 +3683,13 @@ definitions:
         type: integer
       contact_id:
         type: string
+      expect_target_outstanding:
+        description: |-
+          ExpectTargetOutstanding is what the caller saw still owed on the
+          target. When the locked invoice owes a different amount the payment
+          is refused with 409 and nothing is written. Requires TargetInvoiceID.
+        minimum: 0
+        type: integer
       method:
         enum:
         - cash
@@ -3592,6 +3703,12 @@ definitions:
         type: string
       reference_code:
         maxLength: 50
+        type: string
+      target_invoice_id:
+        description: |-
+          TargetInvoiceID names an invoice of the contact to settle first; the
+          rest of the amount follows the default order. It must be an issued or
+          partially paid invoice of the contact with money still owed.
         type: string
     required:
     - amount
@@ -3607,6 +3724,11 @@ definitions:
         type: string
     required:
     - reason
+    type: object
+  payments.TargetOutstandingDetails:
+    properties:
+      current_outstanding:
+        type: integer
     type: object
   response.Envelope:
     properties:
@@ -10356,6 +10478,158 @@ paths:
       summary: List monthly outstanding balances per contact
       tags:
       - collections
+  /collections/cycles:
+    get:
+      description: Every cycle of the center with an issued invoice not fully collected,
+        plus the running cycle of each class, by class name then cycle number. invoices
+        sums the cycle's invoices (total_due, total_paid, total_remaining over billed
+        ones). Owner and billing.view_all holders only; anyone else gets 404.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/billing.CollectionCycle'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller lacks billing.read
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: caller outside the cycle money gate
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List class cycles to collect
+      tags:
+      - collections
+  /collections/outstanding:
+    get:
+      description: One row per billed invoice (issued, partially paid, or paid) across
+        classes, cycles and months, overdue first, then by due date (months, which
+        have none, last), student name and id. Without status only invoices with money
+        left are listed; status=paid lists settled ones; an invoice with nothing due
+        is never listed as debt. Class cycle invoices are listed for the owner and
+        billing.view_all holders only; anyone else reads the teacher months of their
+        own teacher, so kind=class_cycle answers an empty page. Phone is null, and
+        q does not match phones, unless the caller may see contacts' phones.
+      parameters:
+      - description: the cycle's class, or a class a month bills
+        in: query
+        name: class_id
+        type: string
+      - description: one billing period (month or cycle)
+        in: query
+        name: period_id
+        type: string
+      - description: teacher_month or class_cycle
+        in: query
+        name: kind
+        type: string
+      - description: unpaid, partial, or paid
+        in: query
+        name: status
+        type: string
+      - description: 'true: only overdue cycle invoices; false: only the others'
+        in: query
+        name: overdue
+        type: boolean
+      - description: substring match on student name, contact name, or phone
+        in: query
+        name: q
+        type: string
+      - description: page number
+        in: query
+        name: page
+        type: integer
+      - description: page size (max 100)
+        in: query
+        name: per_page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/collections.OutstandingRow'
+                  type: array
+                meta:
+                  $ref: '#/definitions/response.Meta'
+              type: object
+        "400":
+          description: malformed class_id or period_id
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller lacks billing.read
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: validation failed
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List outstanding invoices
+      tags:
+      - collections
   /contacts:
     get:
       description: Paginated; query matches full_name or phone case-insensitively.
@@ -16061,10 +16335,17 @@ paths:
     post:
       consumes:
       - application/json
-      description: Allocates the amount across the contact's outstanding invoices
+      description: 'Allocates the amount across the contact''s outstanding invoices
         in one pass, oldest billing period first, ties broken by earlier class start
-        date then invoice id. Any amount that could not be placed is returned as unallocated_amount,
-        never lost.
+        date then invoice id. With target_invoice_id that invoice is paid first and
+        the rest follows the same order; the target must be an outstanding issued
+        or partially paid invoice of the contact (422 on target_invoice_id otherwise).
+        expect_target_outstanding needs a target: when the target''s outstanding amount
+        under lock differs, nothing is written and the answer is 409 TARGET_OUTSTANDING_CHANGED
+        with details.current_outstanding. Any amount that could not be placed is returned
+        as unallocated_amount, never lost. An allocation''s invoice figures are null
+        for a class cycle invoice when the caller is neither the owner nor a billing.view_all
+        holder.'
       parameters:
       - description: payment fields
         in: body
@@ -16101,6 +16382,20 @@ paths:
             - properties:
                 error:
                   $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: TARGET_OUTSTANDING_CHANGED
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/payments.TargetOutstandingDetails'
+                    type: object
               type: object
         "422":
           description: validation failed

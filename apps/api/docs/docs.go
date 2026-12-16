@@ -10754,6 +10754,265 @@ const docTemplate = `{
                 }
             }
         },
+        "/collections/cycles": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every cycle of the center with an issued invoice not fully collected, plus the running cycle of each class, by class name then cycle number. invoices sums the cycle's invoices (total_due, total_paid, total_remaining over billed ones). Owner and billing.view_all holders only; anyone else gets 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "collections"
+                ],
+                "summary": "List class cycles to collect",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/billing.CollectionCycle"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "caller lacks billing.read",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "caller outside the cycle money gate",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/collections/outstanding": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One row per billed invoice (issued, partially paid, or paid) across classes, cycles and months, overdue first, then by due date (months, which have none, last), student name and id. Without status only invoices with money left are listed; status=paid lists settled ones; an invoice with nothing due is never listed as debt. Class cycle invoices are listed for the owner and billing.view_all holders only; anyone else reads the teacher months of their own teacher, so kind=class_cycle answers an empty page. Phone is null, and q does not match phones, unless the caller may see contacts' phones.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "collections"
+                ],
+                "summary": "List outstanding invoices",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "the cycle's class, or a class a month bills",
+                        "name": "class_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "one billing period (month or cycle)",
+                        "name": "period_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "teacher_month or class_cycle",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "unpaid, partial, or paid",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true: only overdue cycle invoices; false: only the others",
+                        "name": "overdue",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "substring match on student name, contact name, or phone",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "page size (max 100)",
+                        "name": "per_page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/collections.OutstandingRow"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/definitions/response.Meta"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "malformed class_id or period_id",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "caller lacks billing.read",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "validation failed",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/contacts": {
             "get": {
                 "security": [
@@ -21114,7 +21373,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.",
+                "description": "Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. With target_invoice_id that invoice is paid first and the rest follows the same order; the target must be an outstanding issued or partially paid invoice of the contact (422 on target_invoice_id otherwise). expect_target_outstanding needs a target: when the target's outstanding amount under lock differs, nothing is written and the answer is 409 TARGET_OUTSTANDING_CHANGED with details.current_outstanding. Any amount that could not be placed is returned as unallocated_amount, never lost. An allocation's invoice figures are null for a class cycle invoice when the caller is neither the owner nor a billing.view_all holder.",
                 "consumes": [
                     "application/json"
                 ],
@@ -21185,6 +21444,36 @@ const docTemplate = `{
                                     "properties": {
                                         "error": {
                                             "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "TARGET_OUTSTANDING_CHANGED",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.ErrorBody"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "details": {
+                                                            "$ref": "#/definitions/payments.TargetOutstandingDetails"
+                                                        }
+                                                    }
+                                                }
+                                            ]
                                         }
                                     }
                                 }
@@ -25196,6 +25485,59 @@ const docTemplate = `{
                 }
             }
         },
+        "billing.CollectionCycle": {
+            "type": "object",
+            "properties": {
+                "class_id": {
+                    "type": "string"
+                },
+                "class_name": {
+                    "type": "string"
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "ending_soon": {
+                    "type": "boolean"
+                },
+                "first": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "frozen": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invoices": {
+                    "$ref": "#/definitions/billing.CycleInvoiceStats"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "last": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "no": {
+                    "type": "integer"
+                },
+                "passed": {
+                    "type": "integer"
+                },
+                "remaining": {
+                    "type": "integer"
+                },
+                "running": {
+                    "type": "boolean"
+                },
+                "session_count": {
+                    "type": "integer"
+                }
+            }
+        },
         "billing.CreateCatalogItemRequest": {
             "type": "object",
             "properties": {
@@ -27592,6 +27934,10 @@ const docTemplate = `{
         "collections.ContactChildInvoiceRow": {
             "type": "object",
             "properties": {
+                "due_on": {
+                    "type": "string",
+                    "format": "date"
+                },
                 "invoice_id": {
                     "type": "string"
                 },
@@ -27616,6 +27962,100 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "outstanding": {
+                    "type": "integer"
+                }
+            }
+        },
+        "collections.OutstandingRow": {
+            "type": "object",
+            "properties": {
+                "class_id": {
+                    "type": "string"
+                },
+                "class_name": {
+                    "type": "string"
+                },
+                "contact_id": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "cycle_no": {
+                    "type": "integer"
+                },
+                "days_overdue": {
+                    "type": "integer"
+                },
+                "due_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "notice_state": {
+                    "type": "string",
+                    "enum": [
+                        "not_sent",
+                        "sent",
+                        "changed_after_send"
+                    ]
+                },
+                "outstanding": {
+                    "type": "integer"
+                },
+                "overdue": {
+                    "type": "boolean"
+                },
+                "paid_amount": {
+                    "type": "integer"
+                },
+                "payment_status": {
+                    "type": "string",
+                    "enum": [
+                        "unpaid",
+                        "partial",
+                        "paid"
+                    ]
+                },
+                "period_id": {
+                    "type": "string"
+                },
+                "period_kind": {
+                    "type": "string",
+                    "enum": [
+                        "teacher_month",
+                        "class_cycle"
+                    ]
+                },
+                "period_label": {
+                    "type": "string"
+                },
+                "period_month": {
+                    "type": "integer"
+                },
+                "period_year": {
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "issued",
+                        "partially_paid",
+                        "paid"
+                    ]
+                },
+                "student_id": {
+                    "type": "string"
+                },
+                "student_name": {
+                    "type": "string"
+                },
+                "total_due": {
                     "type": "integer"
                 }
             }
@@ -29825,6 +30265,11 @@ const docTemplate = `{
                 "contact_id": {
                     "type": "string"
                 },
+                "expect_target_outstanding": {
+                    "description": "ExpectTargetOutstanding is what the caller saw still owed on the\ntarget. When the locked invoice owes a different amount the payment\nis refused with 409 and nothing is written. Requires TargetInvoiceID.",
+                    "type": "integer",
+                    "minimum": 0
+                },
                 "method": {
                     "type": "string",
                     "enum": [
@@ -29843,6 +30288,10 @@ const docTemplate = `{
                 "reference_code": {
                     "type": "string",
                     "maxLength": 50
+                },
+                "target_invoice_id": {
+                    "description": "TargetInvoiceID names an invoice of the contact to settle first; the\nrest of the amount follows the default order. It must be an issued or\npartially paid invoice of the contact with money still owed.",
+                    "type": "string"
                 }
             }
         },
@@ -29856,6 +30305,14 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 1000,
                     "minLength": 3
+                }
+            }
+        },
+        "payments.TargetOutstandingDetails": {
+            "type": "object",
+            "properties": {
+                "current_outstanding": {
+                    "type": "integer"
                 }
             }
         },

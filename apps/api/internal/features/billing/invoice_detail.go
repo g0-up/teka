@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/shared/apperror"
@@ -190,42 +191,95 @@ func (s *Service) cycleNoticeState(ctx context.Context, sc authctx.Scope, t *Inv
 var billedCycleStatuses = []string{InvoiceIssued, InvoicePartiallyPaid, InvoicePaid}
 
 func (r *gormRepository) CycleNoticeFigures(ctx context.Context, sc authctx.Scope, periodID, contactID uuid.UUID) (*CycleNoticeFigures, error) {
-	db := database.FromContext(ctx, r.db)
+	key := NoticeKey{PeriodID: periodID, ContactID: contactID}
+	figures, err := LoadCycleNoticeFigures(database.FromContext(ctx, r.db), sc.CenterID, []NoticeKey{key})
+	if err != nil {
+		return nil, err
+	}
+	out := figures[key]
+	return &out, nil
+}
+
+// NoticeKey is one contact's notice of one cycle: a cycle notice is sent per
+// contact, siblings included.
+type NoticeKey struct {
+	PeriodID  uuid.UUID
+	ContactID uuid.UUID
+}
+
+// LoadCycleNoticeFigures reads the figures behind the notice state of each
+// (cycle, contact) of the center in keys. A key with no billed invoice and
+// no delivered notice reads as the zero figures (not sent).
+func LoadCycleNoticeFigures(db *gorm.DB, centerID uuid.UUID, keys []NoticeKey) (map[NoticeKey]CycleNoticeFigures, error) {
+	out := make(map[NoticeKey]CycleNoticeFigures, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	periodIDs := make([]uuid.UUID, 0, len(keys))
+	contactIDs := make([]uuid.UUID, 0, len(keys))
+	for _, k := range keys {
+		periodIDs = append(periodIDs, k.PeriodID)
+		contactIDs = append(contactIDs, k.ContactID)
+	}
 	// Only a row the sender reported as sent or delivered counts: a queued
 	// or failed notice never reached the parent. Rows rendered before the
-	// figures were stored carry none and cannot be compared.
+	// figures were stored carry none and cannot be compared. The IN pair
+	// reads a superset of keys; rows outside keys are dropped below.
 	var last []struct {
+		PeriodID         uuid.UUID
+		ContactID        uuid.UUID
 		RenderedTotalDue int64
 		RenderedDueOn    *time.Time
 	}
-	err := db.Raw(`SELECT n.rendered_total_due, n.rendered_due_on
+	err := db.Raw(`SELECT DISTINCT ON (s.period_id, s.contact_id)
+		       s.period_id, s.contact_id, n.rendered_total_due, n.rendered_due_on
 		FROM notifications n
 		JOIN statements s ON s.id = n.statement_id AND s.center_id = n.center_id
-		WHERE n.center_id = ? AND s.period_id = ? AND s.contact_id = ?
+		WHERE n.center_id = ? AND s.period_id IN ? AND s.contact_id IN ?
 		  AND s.class_id IS NOT NULL
 		  AND n.status IN ('sent', 'delivered')
 		  AND n.rendered_total_due IS NOT NULL
-		ORDER BY n.sent_at DESC NULLS LAST, n.created_at DESC, n.id DESC
-		LIMIT 1`, sc.CenterID, periodID, contactID).Scan(&last).Error
+		ORDER BY s.period_id, s.contact_id, n.sent_at DESC NULLS LAST, n.created_at DESC, n.id DESC`,
+		centerID, periodIDs, contactIDs).Scan(&last).Error
 	if err != nil {
 		return nil, err
 	}
-	var current struct {
-		TotalDue int64
-		DueOn    *time.Time
+	var current []struct {
+		PeriodID  uuid.UUID
+		ContactID uuid.UUID
+		TotalDue  int64
+		DueOn     *time.Time
 	}
-	err = db.Raw(`SELECT COALESCE(SUM(total_due), 0) AS total_due, MIN(due_on) AS due_on
+	err = db.Raw(`SELECT period_id, contact_id, COALESCE(SUM(total_due), 0) AS total_due, MIN(due_on) AS due_on
 		FROM invoices
-		WHERE center_id = ? AND period_id = ? AND contact_id = ? AND status IN ?`,
-		sc.CenterID, periodID, contactID, billedCycleStatuses).Scan(&current).Error
+		WHERE center_id = ? AND period_id IN ? AND contact_id IN ? AND status IN ?
+		GROUP BY period_id, contact_id`,
+		centerID, periodIDs, contactIDs, billedCycleStatuses).Scan(&current).Error
 	if err != nil {
 		return nil, err
 	}
-	out := &CycleNoticeFigures{CurrentTotalDue: current.TotalDue, CurrentDueOn: current.DueOn}
-	if len(last) > 0 {
-		out.Sent = true
-		out.RenderedTotalDue = last[0].RenderedTotalDue
-		out.RenderedDueOn = last[0].RenderedDueOn
+	wanted := make(map[NoticeKey]bool, len(keys))
+	for _, k := range keys {
+		wanted[k] = true
+		out[k] = CycleNoticeFigures{}
+	}
+	for _, c := range current {
+		k := NoticeKey{PeriodID: c.PeriodID, ContactID: c.ContactID}
+		if !wanted[k] {
+			continue
+		}
+		f := out[k]
+		f.CurrentTotalDue, f.CurrentDueOn = c.TotalDue, c.DueOn
+		out[k] = f
+	}
+	for _, l := range last {
+		k := NoticeKey{PeriodID: l.PeriodID, ContactID: l.ContactID}
+		if !wanted[k] {
+			continue
+		}
+		f := out[k]
+		f.Sent, f.RenderedTotalDue, f.RenderedDueOn = true, l.RenderedTotalDue, l.RenderedDueOn
+		out[k] = f
 	}
 	return out, nil
 }
@@ -369,11 +423,19 @@ func periodInfo(t *InvoiceTarget) InvoicePeriodInfo {
 		PeriodStart: t.PeriodStart.Format(time.DateOnly),
 		PeriodEnd:   t.PeriodEnd.Format(time.DateOnly),
 	}
-	switch {
-	case t.IsCycle() && t.CycleNo != nil:
-		info.Label = fmt.Sprintf("Đợt %d", *t.CycleNo)
-	case t.PeriodYear != nil && t.PeriodMonth != nil:
-		info.Label = fmt.Sprintf("Tháng %d/%d", *t.PeriodMonth, *t.PeriodYear)
-	}
+	info.Label = PeriodLabel(t.PeriodKind, t.CycleNo, t.PeriodYear, t.PeriodMonth)
 	return info
+}
+
+// PeriodLabel is a period's Vietnamese display name: "Đợt N" for a class
+// cycle, "Tháng M/YYYY" for a teacher month; empty when the numbers are
+// missing.
+func PeriodLabel(kind string, cycleNo, year, month *int) string {
+	switch {
+	case kind == PeriodKindClassCycle && cycleNo != nil:
+		return fmt.Sprintf("Đợt %d", *cycleNo)
+	case year != nil && month != nil:
+		return fmt.Sprintf("Tháng %d/%d", *month, *year)
+	}
+	return ""
 }

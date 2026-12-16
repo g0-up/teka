@@ -401,3 +401,33 @@ func (r *gormCycleRepository) deleteDraftInvoices(ctx context.Context, centerID 
 	}
 	return nil
 }
+
+// cycleClassRow is a class of the center that has live cycles, deleted or
+// not: a deleted class's unpaid cycle invoices are still owed.
+type cycleClassRow struct {
+	ID      uuid.UUID
+	Name    string
+	Deleted bool
+}
+
+// cycleClasses lists the center's classes that have a live cycle, by name.
+func (r *gormCycleRepository) cycleClasses(ctx context.Context, centerID uuid.UUID) ([]cycleClassRow, error) {
+	var out []cycleClassRow
+	err := r.conn(ctx).Raw(`SELECT cl.id, cl.name, cl.deleted_at IS NOT NULL AS deleted
+		FROM classes cl
+		WHERE cl.center_id = ?
+		  AND EXISTS (SELECT 1 FROM billing_periods bp
+		              WHERE bp.class_id = cl.id AND bp.center_id = cl.center_id
+		                AND bp.kind = ? AND bp.deleted_at IS NULL)
+		ORDER BY cl.name, cl.id`, centerID, PeriodKindClassCycle).Scan(&out).Error
+	return out, err
+}
+
+// centerCycles lists every live cycle of the center by class and number.
+func (r *gormCycleRepository) centerCycles(ctx context.Context, centerID uuid.UUID) ([]Cycle, error) {
+	var out []Cycle
+	err := r.cycles(ctx, centerID).
+		Order("billing_periods.class_id, billing_periods.cycle_no").
+		Find(&out).Error
+	return out, err
+}

@@ -12,4 +12,6 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 
 	m := rg.Group("/collections", auth...)
 	m.GET("/contact-balances", h.contactBalances)
+	m.GET("/outstanding", h.outstanding)
+	m.GET("/cycles", h.cycles)
 }

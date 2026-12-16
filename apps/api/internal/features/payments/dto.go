@@ -19,6 +19,14 @@ type RecordPaymentRequest struct {
 	ReceivedOn    string    `json:"received_on" binding:"required,datetime=2006-01-02"`
 	ReferenceCode *string   `json:"reference_code" binding:"omitempty,max=50"`
 	Note          *string   `json:"note" binding:"omitempty,max=1000"`
+	// TargetInvoiceID names an invoice of the contact to settle first; the
+	// rest of the amount follows the default order. It must be an issued or
+	// partially paid invoice of the contact with money still owed.
+	TargetInvoiceID *uuid.UUID `json:"target_invoice_id"`
+	// ExpectTargetOutstanding is what the caller saw still owed on the
+	// target. When the locked invoice owes a different amount the payment
+	// is refused with 409 and nothing is written. Requires TargetInvoiceID.
+	ExpectTargetOutstanding *int64 `json:"expect_target_outstanding" binding:"omitempty,gte=0"`
 }
 
 // ReallocationLine is one invoice's new amount in a ReallocateRequest.
@@ -42,7 +50,10 @@ type ReverseRequest struct {
 }
 
 // AllocationResponse is one invoice's slice of a payment, plus that invoice's
-// money fields after the allocation was applied. Every payment read response
+// money fields after the allocation was applied. TotalDue, PaidAmount and
+// Outstanding are null on a class cycle's invoice when the caller may not
+// read cycle money (neither the owner nor a billing.view_all holder); the
+// slice's own Amount is always shown. Every payment read response
 // carries this breakdown — the frontend must never reimplement the D8
 // oldest-debt-first rule itself; the server states plainly which child each
 // đồng landed on (web plan 08's hard contract requirement).
@@ -53,9 +64,9 @@ type AllocationResponse struct {
 	PeriodID    uuid.UUID `json:"period_id"`
 	Amount      int64     `json:"amount"`
 	AllocatedBy string    `json:"allocated_by"`
-	TotalDue    int64     `json:"total_due"`
-	PaidAmount  int64     `json:"paid_amount"`
-	Outstanding int64     `json:"outstanding"`
+	TotalDue    *int64    `json:"total_due"`
+	PaidAmount  *int64    `json:"paid_amount"`
+	Outstanding *int64    `json:"outstanding"`
 }
 
 // PaymentResponse is the wire shape of a recorded payment, always including
@@ -80,17 +91,19 @@ type PaymentResponse struct {
 func FromDetail(d PaymentDetail) PaymentResponse {
 	allocs := make([]AllocationResponse, 0, len(d.Allocations))
 	for _, a := range d.Allocations {
-		allocs = append(allocs, AllocationResponse{
+		resp := AllocationResponse{
 			InvoiceID:   a.InvoiceID,
 			StudentID:   a.StudentID,
 			StudentName: a.StudentName,
 			PeriodID:    a.PeriodID,
 			Amount:      a.Amount,
 			AllocatedBy: a.AllocatedBy,
-			TotalDue:    a.TotalDue,
-			PaidAmount:  a.PaidAmount,
-			Outstanding: a.TotalDue - a.PaidAmount,
-		})
+		}
+		if !a.MoneyHidden {
+			totalDue, paid, outstanding := a.TotalDue, a.PaidAmount, a.TotalDue-a.PaidAmount
+			resp.TotalDue, resp.PaidAmount, resp.Outstanding = &totalDue, &paid, &outstanding
+		}
+		allocs = append(allocs, resp)
 	}
 
 	return PaymentResponse{

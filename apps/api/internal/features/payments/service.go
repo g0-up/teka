@@ -3,11 +3,13 @@ package payments
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/id"
@@ -97,32 +99,46 @@ func (s *Service) Record(ctx context.Context, sc authctx.Scope, req RecordPaymen
 		return nil, apperror.Invalid("received_on must be a date in YYYY-MM-DD form", map[string]string{"received_on": "is invalid"})
 	}
 
+	if req.ExpectTargetOutstanding != nil && req.TargetInvoiceID == nil {
+		return nil, apperror.Invalid("expect_target_outstanding needs target_invoice_id",
+			map[string]string{"expect_target_outstanding": "requires target_invoice_id"})
+	}
+
 	payment := &Payment{
-		ID:            id.New(),
-		TeacherID:     anchor.TeacherID,
-		CenterID:      anchor.CenterID,
-		ContactID:     req.ContactID,
-		Amount:        req.Amount,
-		Method:        req.Method,
-		ReceivedOn:    receivedOn,
-		ReferenceCode: req.ReferenceCode,
-		Note:          req.Note,
-		RecordedBy:    &sc.TeacherID,
+		ID:              id.New(),
+		TeacherID:       anchor.TeacherID,
+		CenterID:        anchor.CenterID,
+		ContactID:       req.ContactID,
+		Amount:          req.Amount,
+		Method:          req.Method,
+		ReceivedOn:      receivedOn,
+		ReferenceCode:   req.ReferenceCode,
+		Note:            req.Note,
+		RecordedBy:      &sc.TeacherID,
+		TargetInvoiceID: req.TargetInvoiceID,
 	}
 
 	var unallocated int64
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := s.repo.CreatePayment(txCtx, payment); err != nil {
-			return err
-		}
-
+		// The candidates are locked before the payment row is written: the
+		// payment's foreign key onto its target takes a share lock on that
+		// invoice, which would deadlock two concurrent payments for it
+		// against each other's candidate lock.
 		candidates, err := s.repo.CandidateInvoices(txCtx, sc, req.ContactID)
 		if err != nil {
 			return err
 		}
+		if req.TargetInvoiceID != nil {
+			if err := s.checkTarget(txCtx, sc, req, candidates); err != nil {
+				return err
+			}
+		}
+		if err := s.repo.CreatePayment(txCtx, payment); err != nil {
+			return err
+		}
 
 		var allocs []Allocation
-		allocs, unallocated = Allocate(req.Amount, candidates)
+		allocs, unallocated = AllocateWithTarget(req.Amount, candidates, req.TargetInvoiceID)
 
 		rows := make([]PaymentAllocation, 0, len(allocs))
 		for _, a := range allocs {
@@ -155,7 +171,69 @@ func (s *Service) Record(ctx context.Context, sc authctx.Scope, req RecordPaymen
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
+	maskCycleMoney(sc, allocRows)
 	return &PaymentDetail{Payment: *payment, Allocations: allocRows, UnallocatedAmount: unallocated}, nil
+}
+
+// checkTarget validates a payment's chosen invoice against the contact's
+// locked candidates. A candidate passes unless the caller's expected
+// outstanding is stale (409). An invoice that is not a candidate is a 422,
+// except that an expected amount against a billed invoice of the contact
+// that has since been settled is the same stale guard: the second of two
+// concurrent settles waits on the first's lock and then finds the invoice
+// paid.
+func (s *Service) checkTarget(ctx context.Context, sc authctx.Scope, req RecordPaymentRequest, candidates []Candidate) error {
+	target := *req.TargetInvoiceID
+	for _, c := range candidates {
+		if c.InvoiceID != target {
+			continue
+		}
+		return guardOutstanding(req.ExpectTargetOutstanding, max(c.TotalDue-c.PaidAmount, 0))
+	}
+	inv, ok, err := s.repo.ContactInvoice(ctx, sc, req.ContactID, target)
+	if err != nil {
+		return err
+	}
+	if ok && reallocatableStatuses[inv.Status] && req.ExpectTargetOutstanding != nil {
+		if err := guardOutstanding(req.ExpectTargetOutstanding, max(inv.TotalDue-inv.PaidAmount, 0)); err != nil {
+			return err
+		}
+	}
+	return apperror.Invalid("the chosen invoice cannot take this payment",
+		map[string]string{"target_invoice_id": "must be an issued or partially paid invoice of the contact with money owed"})
+}
+
+// guardOutstanding refuses the payment when the caller expected a different
+// outstanding amount on the target than the locked invoice holds.
+func guardOutstanding(expect *int64, current int64) error {
+	if expect == nil || *expect == current {
+		return nil
+	}
+	return &DetailedError{
+		App: apperror.New(CodeTargetOutstandingChanged, http.StatusConflict,
+			"the chosen invoice's outstanding amount changed; review it and try again"),
+		Details: TargetOutstandingDetails{CurrentOutstanding: current},
+	}
+}
+
+// cycleReadWide reports whether sc may read a class cycle's money: the
+// owner or a billing.view_all holder. It restates billing's cycle money
+// gate because payments does not import billing.
+func cycleReadWide(sc authctx.Scope) bool {
+	return sc.CenterWideFor(authctx.PermBillingViewAll)
+}
+
+// maskCycleMoney marks the class cycle invoices whose money sc may not
+// read. The allocation's own amount stays, so a payment still adds up.
+func maskCycleMoney(sc authctx.Scope, rows []AllocationRow) {
+	if cycleReadWide(sc) {
+		return
+	}
+	for i := range rows {
+		if rows[i].PeriodKind == cyclecover.KindClassCycle {
+			rows[i].MoneyHidden = true
+		}
+	}
 }
 
 // Get returns one payment with its allocation breakdown.
@@ -168,7 +246,9 @@ func (s *Service) Get(ctx context.Context, sc authctx.Scope, paymentID uuid.UUID
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
-	return &PaymentDetail{Payment: *p, Allocations: allocRows, UnallocatedAmount: sumUnallocated(p.Amount, allocRows)}, nil
+	unallocated := sumUnallocated(p.Amount, allocRows)
+	maskCycleMoney(sc, allocRows)
+	return &PaymentDetail{Payment: *p, Allocations: allocRows, UnallocatedAmount: unallocated}, nil
 }
 
 // List returns a page of payments, each with its allocation breakdown
@@ -190,6 +270,7 @@ func (s *Service) List(ctx context.Context, sc authctx.Scope, filter ListFilter,
 	if err != nil {
 		return nil, 0, apperror.Internal(err)
 	}
+	maskCycleMoney(sc, allocRows)
 	byPayment := make(map[uuid.UUID][]AllocationRow, len(rows))
 	for _, a := range allocRows {
 		byPayment[a.PaymentID] = append(byPayment[a.PaymentID], a)
@@ -219,9 +300,12 @@ func sumUnallocated(amount int64, allocs []AllocationRow) int64 {
 
 // translate maps domain errors onto the API error contract.
 func translate(err error) error {
+	var detailed *DetailedError
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &detailed):
+		return detailed
 	case errors.Is(err, ErrPaymentNotFound):
 		return apperror.NotFound("payment")
 	default:

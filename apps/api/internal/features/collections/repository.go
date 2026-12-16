@@ -33,6 +33,7 @@ type Repository interface {
 	ClassCollections(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, filter Filter, p pagination.Params) ([]ClassCollectionRow, int64, error)
 	PeriodSummary(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (*SummaryResponse, error)
 	ContactOutstandingByMonth(ctx context.Context, sc authctx.Scope, year, month int) ([]ContactOutstanding, error)
+	OutstandingInvoices(ctx context.Context, sc authctx.Scope, f OutstandingFilter, today time.Time, p pagination.Params) ([]OutstandingRow, int64, error)
 }
 
 type gormRepository struct {
@@ -200,10 +201,11 @@ func (r *gormRepository) childInvoicesByContact(ctx context.Context, sc authctx.
 		StudentName string
 		TotalDue    int64
 		PaidAmount  int64
+		DueOn       *time.Time
 	}
 	q := database.FromContext(ctx, r.db).
 		Table("invoices").
-		Select("contact_id AS contact_id, id AS invoice_id, student_name AS student_name, total_due AS total_due, paid_amount AS paid_amount").
+		Select("contact_id AS contact_id, id AS invoice_id, student_name AS student_name, total_due AS total_due, paid_amount AS paid_amount, due_on AS due_on").
 		Where("center_id = ? AND period_id = ? AND contact_id IN ? AND status <> ?", sc.CenterID, periodID, contactIDs, statusVoid)
 	if !readWide(sc) {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
@@ -214,12 +216,18 @@ func (r *gormRepository) childInvoicesByContact(ctx context.Context, sc authctx.
 		return nil, err
 	}
 	for _, sr := range rows {
+		var dueOn *string
+		if sr.DueOn != nil {
+			d := sr.DueOn.Format(time.DateOnly)
+			dueOn = &d
+		}
 		out[sr.ContactID] = append(out[sr.ContactID], ContactChildInvoiceRow{
 			InvoiceID:   sr.InvoiceID,
 			StudentName: sr.StudentName,
 			TotalDue:    sr.TotalDue,
 			PaidAmount:  sr.PaidAmount,
 			Outstanding: sr.TotalDue - sr.PaidAmount,
+			DueOn:       dueOn,
 		})
 	}
 	return out, nil

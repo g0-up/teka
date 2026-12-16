@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): forty-two steps now
-	// that the additive 000008-000046 sit on top of the migrations this test
+	// Roll back through 000005 (zalo_personal_mapping): forty-three steps now
+	// that the additive 000008-000047 sit on top of the migrations this test
 	// predates.
-	require.NoError(t, database.MigrateDown(m, 42))
+	require.NoError(t, database.MigrateDown(m, 43))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -4210,4 +4210,56 @@ func TestCycleNoticeSupportRoundTrip(t *testing.T) {
 		require.False(t, notifCols[gone], "down must drop %s", gone)
 	}
 	require.NoError(t, m.Migrate(46), "re-applying after a down must succeed")
+}
+
+// A payment may name the invoice it was recorded for. The invoice must be
+// of the payment's own center, and an invoice a payment names cannot be
+// deleted from under it. Down drops the column and re-applying works.
+func TestPaymentTargetInvoiceRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(47))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900004701")
+	other := seedTeachingParents(t, db, "+84900004702")
+
+	invoiceID, otherInvoiceID := uuid.New(), uuid.New()
+	for _, inv := range []struct {
+		id uuid.UUID
+		p  teachingFixture
+	}{{invoiceID, f}, {otherInvoiceID, other}} {
+		require.NoError(t, db.Exec(`
+			INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+			                      current_charge, total_due, status)
+			VALUES (?, ?, ?, ?, ?, ?, 'Bé An', 'Chị Hoa', 800000, 800000, 'issued')`,
+			inv.id, inv.p.teacherID, inv.p.centerID, inv.p.periodID, inv.p.studentID, inv.p.contactID).Error)
+	}
+	insertPayment := func(target any) (uuid.UUID, error) {
+		id := uuid.New()
+		return id, db.Exec(`
+			INSERT INTO payments (id, teacher_id, center_id, contact_id, amount, method, received_on, target_invoice_id)
+			VALUES (?, ?, ?, ?, 800000, 'cash', '2026-12-16', ?)`,
+			id, f.teacherID, f.centerID, f.contactID, target).Error
+	}
+	_, err = insertPayment(nil)
+	require.NoError(t, err, "a payment without a target is still valid")
+	paymentID, err := insertPayment(invoiceID)
+	require.NoError(t, err)
+	_, err = insertPayment(otherInvoiceID)
+	require.ErrorContains(t, err, "fk_payments_target_invoice_center", "the target must be of the payment's center")
+	require.ErrorContains(t, db.Exec(`DELETE FROM invoices WHERE id = ?`, invoiceID).Error,
+		"fk_payments_target_invoice_center", "a named invoice cannot be deleted")
+
+	require.NoError(t, m.Migrate(46))
+	payCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'payments'`)
+	require.False(t, payCols["target_invoice_id"], "down must drop target_invoice_id")
+	var kept int64
+	require.NoError(t, db.Raw(`SELECT count(*) FROM payments WHERE id = ?`, paymentID).Scan(&kept).Error)
+	require.EqualValues(t, 1, kept, "down keeps the payment itself")
+	require.NoError(t, m.Migrate(47), "re-applying after a down must succeed")
 }

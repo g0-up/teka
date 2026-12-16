@@ -118,6 +118,10 @@ type ContactRebuild struct {
 	// CarriedKept lists carried-only invoices that still hold allocations
 	// (a reversal pair) and so were left for a person to resolve.
 	CarriedKept []uuid.UUID
+	// UntargetedPayments lists payments recorded for a chosen invoice that
+	// is no longer billed (voided since): the replay placed them in the
+	// default order instead.
+	UntargetedPayments []uuid.UUID
 	// Outstanding (every billed invoice's total less what it holds, summed
 	// without a floor, as the rest of the app reads a balance), TrueDebt
 	// (charges and adjustments less the money received net of reversals)
@@ -147,6 +151,9 @@ type RebuildSummary struct {
 	InvoicesVoided  int
 	CarriedKept     int
 	CreditForward   int
+	// UntargetedPayments counts payments whose chosen invoice is no longer
+	// billed and which the replay placed in the default order.
+	UntargetedPayments int
 	// NegativeTotal counts contacts holding an invoice whose total is below
 	// zero, whatever their outcome.
 	NegativeTotal int
@@ -180,6 +187,7 @@ func (s *RebuildSummary) Add(c ContactRebuild) {
 		return
 	}
 	s.CarriedKept += len(c.CarriedKept)
+	s.UntargetedPayments += len(c.UntargetedPayments)
 	s.InvoicesChanged += len(c.InvoicesChanged)
 	s.MoneyMoved += c.MoneyMoved
 	s.InvoicesVoided += len(c.Voided)
@@ -205,6 +213,7 @@ func (s *RebuildSummary) Merge(o RebuildSummary) {
 	s.MoneyMoved += o.MoneyMoved
 	s.InvoicesVoided += o.InvoicesVoided
 	s.CarriedKept += o.CarriedKept
+	s.UntargetedPayments += o.UntargetedPayments
 	s.CreditForward += o.CreditForward
 	s.NegativeTotal += o.NegativeTotal
 }
@@ -308,7 +317,8 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 		return out, fmt.Errorf("read allocations: %w", err)
 	}
 
-	planned := replayPayments(before, livePayments)
+	planned, untargeted := replayPayments(before, livePayments)
+	out.UntargetedPayments = untargeted
 	current := splitByPayment(stored)
 	out.Moves = diffSplits(livePayments, current, planned)
 	out.MoneyMoved, out.CreditApplied = moveTotals(out.Moves)
@@ -420,9 +430,12 @@ func (r *Rebuilder) writeMoves(ctx context.Context, sc authctx.Scope, livePaymen
 
 // replayPayments allocates each payment in turn, oldest first, against the
 // invoices as if nothing had been paid yet, exactly as Record would have
-// had every invoice already existed. Money no invoice can take stays
-// unallocated, as Record leaves it.
-func replayPayments(invoices []RebuildInvoice, livePayments []Payment) map[uuid.UUID]map[uuid.UUID]int64 {
+// had every invoice already existed. A payment recorded for a chosen
+// invoice settles that invoice first, as Record did; when the invoice is no
+// longer billed the payment follows the default order and is returned in
+// untargeted. Money no invoice can take stays unallocated, as Record
+// leaves it.
+func replayPayments(invoices []RebuildInvoice, livePayments []Payment) (planned map[uuid.UUID]map[uuid.UUID]int64, untargeted []uuid.UUID) {
 	candidates := make([]Candidate, len(invoices))
 	for i, inv := range invoices {
 		candidates[i] = Candidate{
@@ -433,12 +446,15 @@ func replayPayments(invoices []RebuildInvoice, livePayments []Payment) map[uuid.
 		}
 	}
 	paidSoFar := make(map[uuid.UUID]int64, len(invoices))
-	planned := make(map[uuid.UUID]map[uuid.UUID]int64, len(livePayments))
+	planned = make(map[uuid.UUID]map[uuid.UUID]int64, len(livePayments))
 	for _, p := range livePayments {
 		for i := range candidates {
 			candidates[i].PaidAmount = paidSoFar[candidates[i].InvoiceID]
 		}
-		allocs, _ := Allocate(p.Amount, candidates)
+		if p.TargetInvoiceID != nil && targetIndex(candidates, p.TargetInvoiceID) < 0 {
+			untargeted = append(untargeted, p.ID)
+		}
+		allocs, _ := AllocateWithTarget(p.Amount, candidates, p.TargetInvoiceID)
 		split := make(map[uuid.UUID]int64, len(allocs))
 		for _, a := range allocs {
 			split[a.InvoiceID] = a.Amount
@@ -446,7 +462,7 @@ func replayPayments(invoices []RebuildInvoice, livePayments []Payment) map[uuid.
 		}
 		planned[p.ID] = split
 	}
-	return planned
+	return planned, untargeted
 }
 
 // splitByPayment groups stored allocation rows by payment, then invoice.

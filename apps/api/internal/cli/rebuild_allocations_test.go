@@ -162,7 +162,7 @@ func TestPrintRebuildSummaryPrintsTwoLinesOfCounts(t *testing.T) {
 	})
 	want := "total: contacts 3, changed 1, unchanged 1, mismatched 0, skipped 1 " +
 		"(manual_allocation 0, contact_changed 1, hand_fixed 0, reversal_mismatch 0)\n" +
-		"  invoices changed 2, money moved 500000, invoices voided 0, carried-only kept for review 0, contacts with credit moved forward 0, contacts with an invoice below zero 1\n"
+		"  invoices changed 2, money moved 500000, invoices voided 0, carried-only kept for review 0, contacts with credit moved forward 0, contacts with an invoice below zero 1, payments whose chosen invoice is gone 0\n"
 	if out.String() != want {
 		t.Fatalf("summary:\n%q\nwant:\n%q", out.String(), want)
 	}

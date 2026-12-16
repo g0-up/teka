@@ -72,6 +72,46 @@ func Allocate(amount int64, candidates []Candidate) (allocs []Allocation, unallo
 	return allocs, remaining
 }
 
+// AllocateWithTarget is Allocate with one chosen invoice settled first: the
+// target takes min(amount, its outstanding), and whatever is left follows
+// Allocate's order over the other candidates. With a nil target, or one
+// that is not among candidates, it is exactly Allocate.
+func AllocateWithTarget(amount int64, candidates []Candidate, target *uuid.UUID) (allocs []Allocation, unallocated int64) {
+	idx := targetIndex(candidates, target)
+	if idx < 0 {
+		return Allocate(amount, candidates)
+	}
+	t := candidates[idx]
+	take := min(amount, max(t.TotalDue-t.PaidAmount, 0))
+	if take < 0 {
+		take = 0
+	}
+	rest := make([]Candidate, 0, len(candidates)-1)
+	rest = append(rest, candidates[:idx]...)
+	rest = append(rest, candidates[idx+1:]...)
+	tail, unallocated := Allocate(amount-take, rest)
+
+	allocs = make([]Allocation, 0, len(tail)+1)
+	if take > 0 {
+		allocs = append(allocs, Allocation{InvoiceID: t.InvoiceID, Amount: take})
+	}
+	return append(allocs, tail...), unallocated
+}
+
+// targetIndex is the position of target among candidates, or -1 when
+// target is nil or absent.
+func targetIndex(candidates []Candidate, target *uuid.UUID) int {
+	if target == nil {
+		return -1
+	}
+	for i, c := range candidates {
+		if c.InvoiceID == *target {
+			return i
+		}
+	}
+	return -1
+}
+
 // less implements the D8 comparator: PeriodStart asc, EarliestClassStart asc
 // (nil last), InvoiceID asc.
 func less(a, b Candidate) bool {

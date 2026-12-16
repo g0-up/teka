@@ -349,6 +349,8 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/billing-periods/:id/collections", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/collections/summary", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/collections/contact-balances", authctx.PermBillingViewAll, none()),
+	perm("GET", "/api/v1/collections/outstanding", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/collections/cycles", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/invoices/:id/adjustments", authctx.PermBillingRead, none()),
 	// The invoice page. A class cycle's invoice then passes the cycle money
 	// gate in the service: the owner or billing.view_all, everyone else 404.

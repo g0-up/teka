@@ -88,7 +88,7 @@ func queryDate(c *gin.Context, name string) (*time.Time, bool) {
 // that family's outstanding invoices per D8.
 //
 //	@Summary		Record payment
-//	@Description	Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.
+//	@Description	Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. With target_invoice_id that invoice is paid first and the rest follows the same order; the target must be an outstanding issued or partially paid invoice of the contact (422 on target_invoice_id otherwise). expect_target_outstanding needs a target: when the target's outstanding amount under lock differs, nothing is written and the answer is 409 TARGET_OUTSTANDING_CHANGED with details.current_outstanding. Any amount that could not be placed is returned as unallocated_amount, never lost. An allocation's invoice figures are null for a class cycle invoice when the caller is neither the owner nor a billing.view_all holder.
 //	@Tags			payments
 //	@Accept			json
 //	@Produce		json
@@ -96,6 +96,7 @@ func queryDate(c *gin.Context, name string) (*time.Time, bool) {
 //	@Success		201		{object}	response.Envelope{data=PaymentResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}	"contact not found"
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody{details=TargetOutstandingDetails}}	"TARGET_OUTSTANDING_CHANGED"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
 //	@Security		BearerAuth
 //	@Router			/payments [post]
