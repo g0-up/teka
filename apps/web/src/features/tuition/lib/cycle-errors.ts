@@ -33,6 +33,7 @@ const CYCLE_ERROR_TEXT: Readonly<Record<string, string>> = {
   REFUND_CANCELLED: "Khoản hoàn này đã được huỷ.",
   REFUND_PAYOUT_LIVE: "Khoản chi hoàn tiền vẫn còn hiệu lực. Đảo khoản hoàn tiền trước.",
   REFUND_NOT_OVER_COLLECTED: "Phiếu không còn thu vượt nên không có gì để chi hoàn lại.",
+  REFUND_INVOICE_VOID: "Phiếu này đã huỷ nên không sửa được khoản hoàn.",
   REVERSE_REFUND_PAYOUT_FIRST:
     "Một khoản hoàn tiền đang dựa vào khoản thu này. Đảo khoản hoàn tiền trước rồi mới đảo khoản thu.",
 };

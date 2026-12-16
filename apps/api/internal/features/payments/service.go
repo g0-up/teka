@@ -180,9 +180,10 @@ func (s *Service) Record(ctx context.Context, sc authctx.Scope, req RecordPaymen
 // then recomputed. It joins the caller's transaction; billing's refund flow
 // calls it after locking the invoice and decides the amount, which may not
 // exceed what the invoice holds. The payout is anchored on the contact's
-// own teacher like any payment, and recorded by sc. It returns the payout's
-// id.
-func (s *Service) RecordRefundPayout(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID, amount int64, paidOn time.Time, note *string) (uuid.UUID, error) {
+// own teacher like any payment, and recorded by sc. The payout carries no
+// note: the refund's note stays on the refund, behind the cycle money gate,
+// while payment lists are read more widely. It returns the payout's id.
+func (s *Service) RecordRefundPayout(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID, amount int64, paidOn time.Time) (uuid.UUID, error) {
 	if amount <= 0 {
 		return uuid.Nil, apperror.Invalid("validation failed", map[string]string{"amount": "must be greater than 0"})
 	}
@@ -214,7 +215,6 @@ func (s *Service) RecordRefundPayout(ctx context.Context, sc authctx.Scope, cont
 			Amount:          amount,
 			Method:          MethodOther,
 			ReceivedOn:      paidOn,
-			Note:            note,
 			RecordedBy:      &sc.TeacherID,
 			TargetInvoiceID: &invoiceID,
 		}

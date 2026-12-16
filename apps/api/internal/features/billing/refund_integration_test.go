@@ -618,3 +618,40 @@ func TestRefundShowsOnTheInvoiceAndInCollections(t *testing.T) {
 	require.True(t, found, "the refunded invoice still owes")
 
 }
+
+// A voided invoice's money no longer moves: its refund can be neither
+// cancelled nor paid out.
+func TestRefundOfAVoidedInvoiceIsFrozen(t *testing.T) {
+	t.Parallel()
+	fx := newRefundFixture(t)
+	ctx := context.Background()
+	fx.issue(t)
+	res := fx.refund(t, 200_000, "")
+	_, err := fx.d.billing.VoidInvoice(ctx, fx.owner, fx.invoiceID, "lập nhầm")
+	require.NoError(t, err)
+	before := storedMoney(t, fx.d.db, fx.invoiceID)
+
+	_, err = fx.refunds.Cancel(ctx, fx.owner, res.Refund.ID)
+	requireCode(t, err, billing.CodeRefundInvoiceVoid)
+	_, err = fx.refunds.RecordPayout(ctx, fx.owner, res.Refund.ID)
+	requireCode(t, err, billing.CodeRefundInvoiceVoid)
+
+	require.Equal(t, before, storedMoney(t, fx.d.db, fx.invoiceID))
+}
+
+// The refund's note stays on the refund: payment lists are read by people
+// who may not read cycle money.
+func TestRefundNoteStaysOffThePayout(t *testing.T) {
+	t.Parallel()
+	fx := newRefundFixture(t)
+	fx.issue(t)
+	fx.pay(t, 400_000)
+	res := fx.refund(t, 200_000, "nghỉ vì chuyển nhà")
+	require.NotNil(t, res.Refund.Note)
+
+	var payouts, noted int64
+	require.NoError(t, fx.d.db.Raw(`SELECT COUNT(*) FROM payments WHERE kind = 'refund'`).Scan(&payouts).Error)
+	require.NoError(t, fx.d.db.Raw(`SELECT COUNT(*) FROM payments WHERE kind = 'refund' AND note IS NOT NULL`).Scan(&noted).Error)
+	require.EqualValues(t, 1, payouts)
+	require.Zero(t, noted)
+}

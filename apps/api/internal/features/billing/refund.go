@@ -40,6 +40,9 @@ const (
 	// CodeRefundNotOverCollected: the invoice holds no more than it is
 	// due, so there is nothing to pay out.
 	CodeRefundNotOverCollected = "REFUND_NOT_OVER_COLLECTED"
+	// CodeRefundInvoiceVoid: the refund's invoice was voided; its money
+	// no longer moves.
+	CodeRefundInvoiceVoid = "REFUND_INVOICE_VOID"
 )
 
 // RefundDraftDetails is error.details of REFUND_DRAFT_INVOICE.
@@ -61,7 +64,7 @@ type EnrollmentEnder interface {
 // RefundPayouts records the money paid back to a contact for one invoice,
 // on the context's transaction. *payments.Service satisfies it.
 type RefundPayouts interface {
-	RecordRefundPayout(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID, amount int64, paidOn time.Time, note *string) (uuid.UUID, error)
+	RecordRefundPayout(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID, amount int64, paidOn time.Time) (uuid.UUID, error)
 }
 
 // RefundRecorded records a refund: the enrollment ended, its cycle invoice
@@ -465,7 +468,7 @@ func (s *RefundService) Refund(ctx context.Context, sc authctx.Scope, enrollment
 		}
 		payout = refundPayout(in.amount, inv.PaidAmount, inv.TotalDue)
 		if payout > 0 {
-			pid, err := s.payouts.RecordRefundPayout(txCtx, sc, inv.ContactID, inv.ID, payout, p.today, in.note)
+			pid, err := s.payouts.RecordRefundPayout(txCtx, sc, inv.ContactID, inv.ID, payout, p.today)
 			if err != nil {
 				return err
 			}
@@ -530,7 +533,7 @@ func (s *RefundService) RecordPayout(ctx context.Context, sc authctx.Scope, refu
 		if err != nil {
 			return err
 		}
-		pid, err = s.payouts.RecordRefundPayout(txCtx, sc, inv.ContactID, inv.ID, payout, today, row.Note)
+		pid, err = s.payouts.RecordRefundPayout(txCtx, sc, inv.ContactID, inv.ID, payout, today)
 		if err != nil {
 			return err
 		}
@@ -611,7 +614,7 @@ func (s *RefundService) Cancel(ctx context.Context, sc authctx.Scope, refundID u
 }
 
 // lockRefund locks the refund's invoice and reads the refund under that
-// lock, refusing a cancelled refund or one whose payout stands. Every
+// lock, refusing a voided invoice, a cancelled refund or one whose payout stands. Every
 // refund write locks the invoice first, and a payout reversal commits only
 // once it holds the same lock, so the state read here cannot move.
 func (s *RefundService) lockRefund(ctx context.Context, sc authctx.Scope, refundID uuid.UUID) (*RefundRow, *Invoice, authctx.Anchor, error) {
@@ -626,6 +629,9 @@ func (s *RefundService) lockRefund(ctx context.Context, sc authctx.Scope, refund
 	}
 	if row, err = s.repo.refund(ctx, sc.CenterID, refundID); err != nil {
 		return nil, nil, authctx.Anchor{}, err
+	}
+	if inv.Status == InvoiceVoid {
+		return nil, nil, authctx.Anchor{}, apperror.New(CodeRefundInvoiceVoid, http.StatusConflict, "the refund's invoice was voided")
 	}
 	if row.CancelledAt != nil {
 		return nil, nil, authctx.Anchor{}, apperror.New(CodeRefundCancelled, http.StatusConflict, "the refund was cancelled")
