@@ -15,16 +15,15 @@ async function login(page: Page) {
 /**
  * Opens the current period's review screen (`/billing` resolves the period)
  * and returns how many past sessions still block the close, read from the
- * pending-session gate response itself (`GET /sessions/pending?from=…` — the
- * `from` param distinguishes it from the dashboard's unscoped call). The
- * blocked panel and the close button's disabled state both derive from that
- * response, and polling the DOM instead would race the render: the button
- * mounts enabled while the request is in flight, and the panel appears one
- * paint after the response lands.
+ * close-gate response itself (`GET /billing-periods/{id}/blocking-sessions`).
+ * The blocked panel and the close button's disabled state both derive from
+ * that response, and polling the DOM instead would race the render: the
+ * button mounts enabled while the request is in flight, and the panel appears
+ * one paint after the response lands.
  */
 async function openBillingPendingCount(page: Page): Promise<number> {
-  const pendingResponse = page.waitForResponse(
-    (response) => response.url().includes("/sessions/pending") && response.url().includes("from="),
+  const pendingResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/blocking-sessions"),
   );
   await page.goto("/billing");
   await expect(page).toHaveURL(/\/billing\/.+$/);

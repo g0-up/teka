@@ -5,12 +5,12 @@ import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 
 import type {
   Adjustment,
-  BlockingSession,
   CloseResponse,
   InvoiceLine,
   Period,
   PriorOnlyStudent,
   ReviewRow,
+  UnconfirmedSession,
 } from "../schemas/billing-schemas";
 
 /**
@@ -171,20 +171,31 @@ export const fixturePriorOnlyStudent: PriorOnlyStudent = {
   prior_outstanding: 300000,
 };
 
-export const fixtureBlockingSession: BlockingSession = {
+export const fixtureBlockingSession: UnconfirmedSession = {
   session_id: "session-blocking-001",
   class_id: "class-toan",
   class_name: "Toán 6A",
   session_date: daysAgo(3),
-  start_time: "18:00",
   status: "planned",
-  expected_student_count: 28,
-  days_overdue: 3,
+};
+
+/**
+ * A past unconfirmed session of a class billed by tuition cycle: the
+ * dashboard's `GET /sessions/pending` feed still lists it, but the cycle
+ * bills it, so it never blocks the month's close.
+ */
+export const fixtureCycleCoveredSession: UnconfirmedSession = {
+  session_id: "session-cycle-001",
+  class_id: "class-ielts",
+  class_name: "IELTS 7.0",
+  session_date: daysAgo(2),
+  status: "planned",
 };
 
 interface Store {
   periodStatus: "open" | "closed";
-  blockingSessions: BlockingSession[];
+  blockingSessions: UnconfirmedSession[];
+  cycleCoveredSessions: UnconfirmedSession[];
   adjustmentsByInvoice: Map<string, number>;
   priorOnly: PriorOnlyStudent[];
   noBilledStudents: boolean;
@@ -194,6 +205,7 @@ function seedStore(): Store {
   return {
     periodStatus: "open",
     blockingSessions: [],
+    cycleCoveredSessions: [],
     adjustmentsByInvoice: new Map(),
     priorOnly: [],
     noBilledStudents: false,
@@ -209,6 +221,11 @@ export function resetBillingStore() {
 /** Test hook: makes the close gate report a blocking session. */
 export function seedBlockingSession() {
   store.blockingSessions = [fixtureBlockingSession];
+}
+
+/** Test hook: an unconfirmed session a tuition cycle covers (pending, not blocking). */
+export function seedCycleCoveredSession() {
+  store.cycleCoveredSessions = [fixtureCycleCoveredSession];
 }
 
 /** Test hook: adds a student who owes only on an earlier period. */
@@ -266,8 +283,27 @@ export const billingHandlers = [
     return HttpResponse.json(ok(buildReviewResponse(true)));
   }),
 
-  http.get(`${API_URL}/sessions/pending`, () => {
+  // The close gate: what `POST /close` would refuse, without cycle-covered sessions.
+  http.get(`${API_URL}/billing-periods/:id/blocking-sessions`, ({ params }) => {
+    if (params.id !== fixturePeriodOpen.id) {
+      return HttpResponse.json(fail("NOT_FOUND", "billing period not found"), { status: 404 });
+    }
     const items = store.periodStatus === "open" ? store.blockingSessions : [];
+    return HttpResponse.json(ok({ items }));
+  }),
+
+  // The dashboard's pending feed, which still lists cycle-covered sessions.
+  http.get(`${API_URL}/sessions/pending`, () => {
+    const pending =
+      store.periodStatus === "open"
+        ? [...store.blockingSessions, ...store.cycleCoveredSessions]
+        : [];
+    const items = pending.map((session) => ({
+      ...session,
+      start_time: "18:00",
+      expected_student_count: 28,
+      days_overdue: 1,
+    }));
     return HttpResponse.json(ok({ total: items.length, items }));
   }),
 

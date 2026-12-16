@@ -89,19 +89,12 @@ export function useReview(periodId: string | undefined, status: Period["status"]
   });
 }
 
-/**
- * Proactive client-side mirror of the server-side close gate
- * (`close.go`'s `blockingSessions()`), scoped to one period's date range.
- */
-export function useBlockingSessions(
-  periodId: string | undefined,
-  periodStart?: string,
-  periodEnd?: string,
-) {
+/** The server's close gate for one period: the sessions a close would refuse. */
+export function useBlockingSessions(periodId: string | undefined) {
   return useQuery({
     queryKey: billingKeys.blockingSessions(periodId ?? ""),
-    queryFn: () => getBlockingSessions(periodStart!, periodEnd!),
-    enabled: Boolean(periodId && periodStart && periodEnd),
+    queryFn: () => getBlockingSessions(periodId!),
+    enabled: Boolean(periodId),
   });
 }
 

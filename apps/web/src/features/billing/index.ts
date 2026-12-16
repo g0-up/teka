@@ -16,7 +16,6 @@ export {
 export {
   adjustmentInputSchema,
   adjustmentResponseSchema,
-  blockingSessionSchema,
   closeResponseSchema,
   invoiceLineSchema,
   periodSchema,
@@ -27,7 +26,6 @@ export {
 export type {
   Adjustment,
   AdjustmentInput,
-  BlockingSession,
   CloseResponse,
   InvoiceLine,
   Period,

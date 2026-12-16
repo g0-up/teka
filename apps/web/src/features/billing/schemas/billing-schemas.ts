@@ -104,9 +104,9 @@ export type ReviewTotals = z.infer<typeof reviewTotalsSchema>;
  * `billing.PreviewResponse` — the chốt sổ review payload. Neither the
  * period nor a `blocking_sessions` field is part of this shape server-side;
  * the review page fetches the period separately (`usePeriod`) and the
- * blocking gate separately (`useBlockingSessions`, mirroring the exact
- * predicate `close.go`'s `blockingSessions()` applies server-side via
- * `GET /sessions/pending?from=&to=`).
+ * blocking gate separately (`useBlockingSessions`, the list
+ * `GET /billing-periods/{id}/blocking-sessions` returns — the very sessions a
+ * close would refuse).
  */
 export const reviewSchema = z.object({
   invoices: z.array(reviewRowSchema),
@@ -118,37 +118,10 @@ export const reviewSchema = z.object({
 export type Review = z.infer<typeof reviewSchema>;
 
 /**
- * `sessions.PendingSessionResponse`
- * (`apps/api/internal/features/sessions/pending.go`) scoped to one period's
- * date range. Reimplemented locally rather than imported from the dashboard
- * feature — dashboard has no barrel `index.ts`, so its schema isn't part of
- * any feature's public surface.
- */
-export const blockingSessionSchema = z.object({
-  session_id: z.string(),
-  class_id: z.string(),
-  class_name: z.string(),
-  session_date: z.string(),
-  start_time: z.string().nullable(),
-  status: z.enum(["planned", "held", "cancelled"]),
-  expected_student_count: z.number().int(),
-  days_overdue: z.number().int(),
-});
-
-export type BlockingSession = z.infer<typeof blockingSessionSchema>;
-
-/** `sessions.PendingResponse` — the wire body of `GET /sessions/pending`. */
-export const blockingSessionsResponseSchema = z.object({
-  total: z.number().int(),
-  items: z.array(blockingSessionSchema),
-});
-
-/**
- * `billing.UnconfirmedSession` — the shape of both a 409 close-blocked
- * response's `unconfirmed_sessions` detail and a successful close's
- * `future_unconfirmed_sessions` warning. Distinct from
- * `blockingSessionSchema` (`sessions.PendingSessionResponse`): this one has
- * no `start_time`/`expected_student_count`/`days_overdue`.
+ * `billing.UnconfirmedSession` — the shape of a 409 close-blocked response's
+ * `unconfirmed_sessions` detail, a successful close's
+ * `future_unconfirmed_sessions` warning, and each item of the close gate
+ * (`GET /billing-periods/{id}/blocking-sessions`).
  */
 export const unconfirmedSessionSchema = z.object({
   session_id: z.string(),
@@ -159,6 +132,16 @@ export const unconfirmedSessionSchema = z.object({
 });
 
 export type UnconfirmedSession = z.infer<typeof unconfirmedSessionSchema>;
+
+/**
+ * `billing.BlockingSessionsResponse` — the sessions that would refuse the
+ * period's close right now. Unlike the dashboard's `GET /sessions/pending`
+ * feed, it leaves out sessions a class tuition cycle covers (the cycle bills
+ * those, so they never block a month). Empty when nothing blocks.
+ */
+export const blockingSessionsResponseSchema = z.object({
+  items: z.array(unconfirmedSessionSchema),
+});
 
 /** `billing.CloseWarnings`. */
 export const closeWarningsSchema = z.object({

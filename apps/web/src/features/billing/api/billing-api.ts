@@ -11,10 +11,10 @@ import {
   reviewSchema,
   type Adjustment,
   type AdjustmentInput,
-  type BlockingSession,
   type CloseResponse,
   type Period,
   type Review,
+  type UnconfirmedSession,
 } from "../schemas/billing-schemas";
 
 /**
@@ -98,21 +98,14 @@ export async function getReview(periodId: string, closed: boolean): Promise<Revi
 }
 
 /**
- * The review response carries no `blocking_sessions` field server-side; this
- * mirrors the exact predicate `close.go`'s `blockingSessions()` applies
- * before allowing a close (`from=period_start`, `to=period_end`,
- * `GET /sessions/pending`), so the close button can be disabled proactively
- * instead of only after a 409. `limit=200` (the endpoint's cap) keeps the
- * gate accurate even for a roster whose blocking list is unusually long —
- * the server-side close check is authoritative regardless.
+ * The sessions that would refuse the period's close right now — the very list
+ * the server's close check uses, so the close button can be disabled
+ * proactively instead of only after a 409. Sessions a class tuition cycle
+ * covers never appear here (the cycle bills them). The close itself stays
+ * authoritative for anything confirmed or added after this read.
  */
-export async function getBlockingSessions(
-  periodStart: string,
-  periodEnd: string,
-): Promise<BlockingSession[]> {
-  const res = await apiClient.get<unknown>("/sessions/pending", {
-    params: { from: periodStart, to: periodEnd, limit: 200 },
-  });
+export async function getBlockingSessions(periodId: string): Promise<UnconfirmedSession[]> {
+  const res = await apiClient.get<unknown>(`/billing-periods/${periodId}/blocking-sessions`);
   return parseData(blockingSessionsResponseSchema, res.data).items;
 }
 

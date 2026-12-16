@@ -66,11 +66,7 @@ export function BillingReviewPage() {
     isError: reviewError,
     refetch: refetchReview,
   } = useReview(periodId, period?.status);
-  const { data: blockingSessions } = useBlockingSessions(
-    periodId,
-    period?.period_start,
-    period?.period_end,
-  );
+  const { data: blockingSessions } = useBlockingSessions(periodId);
   const closeMutation = useClosePeriod(periodId ?? "");
   // Sending takes reports.send (the owner holds it implicitly) — a plain
   // member still closes periods but loses the send entry point (server
