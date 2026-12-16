@@ -24,9 +24,9 @@ export interface InvoicePaymentsProps {
 }
 
 /**
- * "Khoản đã thu": the payments allocated to this invoice. A payment is
- * never deleted; a wrong one is reversed with a reason, which posts an
- * opposite entry and reopens what it had paid.
+ * "Khoản đã thu": the payments allocated to this invoice, refund payouts
+ * included. A payment is never deleted; a wrong one is reversed with a
+ * reason, which posts an opposite entry and reopens what it had paid.
  */
 export function InvoicePayments({ invoiceId, canReverse }: InvoicePaymentsProps) {
   const headingId = useId();
@@ -39,7 +39,9 @@ export function InvoicePayments({ invoiceId, canReverse }: InvoicePaymentsProps)
         <h2 id={headingId} className={sectionTitleClassName}>
           Khoản đã thu
         </h2>
-        <p className={noteClassName}>Không xoá khoản thu; ghi sai thì đảo bút toán có lý do.</p>
+        <p className={noteClassName}>
+          Không xoá khoản thu hay khoản hoàn tiền; ghi sai thì đảo bút toán có lý do.
+        </p>
         {payments.isPending ? (
           <HvStateBlock state="loading" title="Đang tải khoản đã thu…" compact />
         ) : payments.isError ? (
@@ -78,6 +80,19 @@ export function InvoicePayments({ invoiceId, canReverse }: InvoicePaymentsProps)
   );
 }
 
+/** "khoản thu" or "khoản hoàn tiền", for the reverse action's wording. */
+function paymentNoun(payment: InvoicePayment): string {
+  return payment.kind === "refund" ? "khoản hoàn tiền" : "khoản thu";
+}
+
+/** A refund payout reads "Hoàn tiền"; a reversal says which kind it undoes. */
+function paymentLabel(payment: InvoicePayment): string {
+  if (payment.is_reversal) {
+    return payment.kind === "refund" ? "Đảo hoàn tiền" : "Bút toán đảo";
+  }
+  return payment.kind === "refund" ? "Hoàn tiền" : "Khoản thu";
+}
+
 function PaymentRow({
   payment,
   canReverse,
@@ -88,6 +103,7 @@ function PaymentRow({
   onReverse: () => void;
 }) {
   const method = paymentMethodLabels[payment.method] ?? payment.method;
+  const reversible = canReverse && !payment.is_reversal && !payment.reversed;
   const details = [
     formatFullDate(payment.received_on),
     method,
@@ -102,7 +118,7 @@ function PaymentRow({
         <p
           className={cn("font-bold text-ink-900", payment.reversed && "text-ink-500 line-through")}
         >
-          {payment.is_reversal ? "Bút toán đảo" : "Khoản thu"}
+          {paymentLabel(payment)}
         </p>
         <p className={noteClassName}>
           {details}
@@ -118,12 +134,12 @@ function PaymentRow({
         >
           {formatMoney(payment.amount)}
         </span>
-        {canReverse && !payment.is_reversal && !payment.reversed ? (
+        {reversible ? (
           <HvButton
             type="button"
             variant="danger-outline"
             size="xs"
-            aria-label={`Đảo bút toán ${formatMoney(payment.amount)} ngày ${formatFullDate(payment.received_on)}`}
+            aria-label={`${payment.kind === "refund" ? "Đảo khoản hoàn tiền" : "Đảo bút toán"} ${formatMoney(Math.abs(payment.amount))} ngày ${formatFullDate(payment.received_on)}`}
             onClick={onReverse}
           >
             Đảo bút toán
@@ -150,19 +166,25 @@ function ReversePaymentDialog({
   });
   const mutation = useReversePayment(invoiceId);
   const { errors } = form.formState;
+  const amount = formatMoney(Math.abs(payment.amount));
+  const noun = paymentNoun(payment);
+  const description =
+    payment.kind === "refund"
+      ? `Ghi một bút toán ngược ${amount} cho khoản hoàn tiền ngày ${formatFullDate(payment.received_on)}: tiền coi như về lại trung tâm, dòng giảm trên phiếu giữ nguyên.`
+      : `Ghi một bút toán ngược ${amount} cho khoản thu ngày ${formatFullDate(payment.received_on)}. Khoản đã thu không bị xoá.`;
 
   const onSubmit = form.handleSubmit((values) => {
     mutation.mutate(
       { paymentId: payment.payment_id, reason: values.reason },
       {
         onSuccess: () => {
-          hvToast(`Đã đảo khoản thu ${formatMoney(payment.amount)}.`);
+          hvToast(`Đã đảo ${noun} ${amount}.`);
           onClose();
         },
         onError: (error) =>
           form.setError("root", {
             type: "server",
-            message: invoiceErrorMessage(error, "Không đảo được khoản thu. Thử lại sau."),
+            message: invoiceErrorMessage(error, `Không đảo được ${noun}. Thử lại sau.`),
           }),
       },
     );
@@ -175,7 +197,7 @@ function ReversePaymentDialog({
         if (!open && !mutation.isPending) onClose();
       }}
       title="Đảo bút toán"
-      description={`Ghi một bút toán ngược ${formatMoney(payment.amount)} cho khoản thu ngày ${formatFullDate(payment.received_on)}. Khoản đã thu không bị xoá.`}
+      description={description}
       footer={
         <>
           <HvButton
@@ -194,7 +216,7 @@ function ReversePaymentDialog({
             size="sm"
             disabled={mutation.isPending}
           >
-            {mutation.isPending ? "Đang đảo…" : `Đảo ${formatMoney(payment.amount)}`}
+            {mutation.isPending ? "Đang đảo…" : `Đảo ${amount}`}
           </HvButton>
         </>
       }

@@ -34,10 +34,12 @@ export interface PaymentHistoryProps {
 }
 
 /**
- * "Lịch sử thu" of one invoice: every payment allocated to it. A wrong
+ * "Lịch sử thu" of one invoice: every payment allocated to it, refund
+ * payouts included (signed amounts, as the invoice reads them). A wrong
  * payment is reversed with a reason (`payments.reverse`), never deleted; a
- * payment split over several invoices can be moved between them
- * (`payments.allocate` with `payments.read`). Listing needs `payments.list`.
+ * receipt split over several invoices can be moved between them
+ * (`payments.allocate` with `payments.read`); a refund payout never is.
+ * Listing needs `payments.list`.
  */
 export function PaymentHistory({ invoiceId, contactName }: PaymentHistoryProps) {
   const center = useCenterContext();
@@ -74,6 +76,7 @@ export function PaymentHistory({ invoiceId, contactName }: PaymentHistoryProps) 
         <ul className="divide-y divide-line-200">
           {payments.data.map((payment) => {
             const open = !payment.is_reversal && !payment.reversed;
+            const refund = payment.kind === "refund";
             const when = formatDayMonthYear(payment.received_on);
             return (
               <li key={payment.allocation_id} className="flex flex-col gap-2 py-2">
@@ -85,8 +88,7 @@ export function PaymentHistory({ invoiceId, contactName }: PaymentHistoryProps) 
                         payment.reversed && "text-ink-500 line-through",
                       )}
                     >
-                      {payment.is_reversal ? "Bút toán đảo" : "Khoản thu"}{" "}
-                      {formatMoney(payment.amount)}
+                      {paymentLabel(payment)} {formatMoney(payment.amount)}
                     </p>
                     <p className="text-[length:var(--text-xs)] text-ink-500">
                       {[
@@ -101,7 +103,7 @@ export function PaymentHistory({ invoiceId, contactName }: PaymentHistoryProps) 
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {canReallocate && open ? (
+                    {canReallocate && open && !refund ? (
                       <HvButton
                         type="button"
                         variant="outline"
@@ -121,7 +123,11 @@ export function PaymentHistory({ invoiceId, contactName }: PaymentHistoryProps) 
                         type="button"
                         variant="danger-outline"
                         size="xs"
-                        aria-label={`Đảo bút toán ${formatMoney(payment.amount)} ngày ${when}`}
+                        aria-label={
+                          refund
+                            ? `Đảo khoản hoàn tiền ${formatMoney(Math.abs(payment.amount))} ngày ${when}`
+                            : `Đảo bút toán ${formatMoney(payment.amount)} ngày ${when}`
+                        }
                         onClick={() => setReversing(payment)}
                       >
                         Đảo bút toán
@@ -150,6 +156,11 @@ export function PaymentHistory({ invoiceId, contactName }: PaymentHistoryProps) 
       ) : null}
     </section>
   );
+}
+
+function paymentLabel(payment: InvoicePayment): string {
+  if (payment.kind === "refund") return payment.is_reversal ? "Đảo hoàn tiền" : "Hoàn tiền";
+  return payment.is_reversal ? "Bút toán đảo" : "Khoản thu";
 }
 
 function ReallocationPanel({
@@ -204,19 +215,22 @@ function ReversePaymentDialog({
   });
   const mutation = useReversePayment(invoiceId);
   const { errors } = form.formState;
+  const refund = payment.kind === "refund";
+  const noun = refund ? "khoản hoàn tiền" : "khoản thu";
+  const amount = formatMoney(Math.abs(payment.amount));
 
   const onSubmit = form.handleSubmit((values) => {
     mutation.mutate(
       { paymentId: payment.payment_id, reason: values.reason },
       {
         onSuccess: () => {
-          hvToast(`Đã đảo khoản thu ${formatMoney(payment.amount)}.`);
+          hvToast(`Đã đảo ${noun} ${amount}.`);
           onClose();
         },
         onError: (error) =>
           form.setError("root", {
             type: "server",
-            message: paymentErrorMessage(error, "Không đảo được khoản thu. Thử lại sau."),
+            message: paymentErrorMessage(error, `Không đảo được ${noun}. Thử lại sau.`),
           }),
       },
     );
@@ -229,7 +243,11 @@ function ReversePaymentDialog({
         if (!open && !mutation.isPending) onClose();
       }}
       title="Đảo bút toán"
-      description={`Ghi một bút toán ngược ${formatMoney(payment.amount)} cho khoản thu ngày ${formatDayMonthYear(payment.received_on)}. Khoản đã thu không bị xoá.`}
+      description={
+        refund
+          ? `Ghi một bút toán ngược ${amount} cho khoản hoàn tiền ngày ${formatDayMonthYear(payment.received_on)}: tiền coi như về lại trung tâm, dòng giảm trên phiếu giữ nguyên.`
+          : `Ghi một bút toán ngược ${amount} cho khoản thu ngày ${formatDayMonthYear(payment.received_on)}. Khoản đã thu không bị xoá.`
+      }
       footer={
         <>
           <HvButton
@@ -248,7 +266,7 @@ function ReversePaymentDialog({
             size="sm"
             disabled={mutation.isPending}
           >
-            {mutation.isPending ? "Đang đảo…" : `Đảo ${formatMoney(payment.amount)}`}
+            {mutation.isPending ? "Đang đảo…" : `Đảo ${amount}`}
           </HvButton>
         </>
       }

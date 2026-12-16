@@ -17,14 +17,18 @@ import {
   INVOICE_CYCLE_DRAFT,
   INVOICE_CYCLE_ISSUED,
   INVOICE_CYCLE_PAID,
+  INVOICE_CYCLE_REFUNDED,
   INVOICE_CYCLE_ZERO,
   INVOICE_MONTHLY,
   invoiceExists,
+  REFUND_ID,
+  refundRecordOf,
   resetBillingStore,
   seedDraftWithoutDueDate,
   seedInvoiceViewer,
   seedNoticeSendFails,
   seedNoticeTooLong,
+  seedRefundPayoutReversed,
 } from "./billing-handlers";
 
 const CENTER_NAME = "Trung Tâm Bình Minh";
@@ -327,7 +331,9 @@ describe("InvoicePage — issued cycle invoice", () => {
     const payments = screen.getByRole("region", { name: "Khoản đã thu" });
     expect(await within(payments).findByText(/Chuyển khoản · ghi bởi Cô Lan/)).toBeInTheDocument();
     expect(
-      within(payments).getByText("Không xoá khoản thu; ghi sai thì đảo bút toán có lý do."),
+      within(payments).getByText(
+        "Không xoá khoản thu hay khoản hoàn tiền; ghi sai thì đảo bút toán có lý do.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("Đã gửi thông báo cho Vũ Thị Hoa.")).toBeInTheDocument();
   });
@@ -569,5 +575,147 @@ describe("InvoicePage — read access", () => {
 
     expect(await screen.findByText("Không tải được phiếu học phí")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+  });
+});
+
+describe("InvoicePage — refunded cycle invoice", () => {
+  async function refundsRegion() {
+    return screen.findByRole("region", { name: "Hoàn học phí" });
+  }
+
+  it("shows the refund, its payout as a “Hoàn tiền” row, and no action while the payout is live", async () => {
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    const refunds = await refundsRegion();
+    const row = within(refunds).getByTestId(`refund-${REFUND_ID}`);
+    expect(within(row).getByText("Chuyển nhà")).toBeInTheDocument();
+    expect(plain(row.textContent ?? "")).toContain("2 buổi chưa học · gợi ý 500.000 ₫");
+    expect(plain(row.textContent ?? "")).toContain("-500.000 ₫");
+    expect(plain(row.textContent ?? "")).toContain("Đã chi hoàn 500.000 ₫ cho phụ huynh.");
+    expect(
+      within(refunds).getByText(
+        "Hệ thống chỉ ghi sổ; việc trả tiền cho phụ huynh làm ngoài hệ thống.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(refunds).queryByRole("button")).toBeNull();
+    await expectTotal("1.500.000 ₫");
+
+    const payments = screen.getByRole("region", { name: "Khoản đã thu" });
+    expect(await within(payments).findByText("Hoàn tiền")).toBeInTheDocument();
+    expect(plain(payments.textContent ?? "")).toContain("-500.000 ₫");
+    expect(
+      within(payments).getByRole("button", { name: /^Đảo khoản hoàn tiền 500.000/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("refuses to reverse the receipt while the refund payout is live, saying to reverse the payout first", async () => {
+    const user = userEvent.setup();
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    const payments = await screen.findByRole("region", { name: "Khoản đã thu" });
+    await user.click(
+      await within(payments).findByRole("button", { name: /^Đảo bút toán 2.000.000/ }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Đảo bút toán" });
+    await user.type(within(dialog).getByLabelText("Lý do đảo (bắt buộc)"), "Ghi nhầm phụ huynh");
+    await user.click(within(dialog).getByRole("button", { name: /^Đảo 2.000.000/ }));
+
+    expect(
+      await within(dialog).findByText(
+        "Một khoản hoàn tiền đang dựa vào khoản thu này. Đảo khoản hoàn tiền trước rồi mới đảo khoản thu.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("reverses the refund payout, after which the owner may record it again or cancel the refund", async () => {
+    const user = userEvent.setup();
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    const payments = await screen.findByRole("region", { name: "Khoản đã thu" });
+    await user.click(
+      await within(payments).findByRole("button", { name: /^Đảo khoản hoàn tiền 500.000/ }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Đảo bút toán" });
+    expect(
+      within(dialog).getByText(/tiền coi như về lại trung tâm, dòng giảm trên phiếu giữ nguyên\.$/),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Lý do đảo (bắt buộc)"), "Phụ huynh chưa nhận");
+    await user.click(within(dialog).getByRole("button", { name: /^Đảo 500.000/ }));
+
+    expect(await within(payments).findByText("Đảo hoàn tiền")).toBeInTheDocument();
+    const refunds = await refundsRegion();
+    expect(
+      await within(refunds).findByText(
+        "Khoản chi hoàn 500.000 ₫ đã bị đảo: tiền đang ở trung tâm.",
+        {
+          normalizer: (text) => plain(text).trim(),
+        },
+      ),
+    ).toBeInTheDocument();
+    expect(within(refunds).getByRole("button", { name: "Ghi lại khoản hoàn" })).toBeInTheDocument();
+    expect(within(refunds).getByRole("button", { name: "Huỷ hoàn tiền" })).toBeInTheDocument();
+  });
+
+  it("records the payout again once it was reversed", async () => {
+    const user = userEvent.setup();
+    seedRefundPayoutReversed();
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    const refunds = await refundsRegion();
+    await user.click(await within(refunds).findByRole("button", { name: "Ghi lại khoản hoàn" }));
+    const confirm = await screen.findByRole("dialog", { name: "Ghi lại khoản hoàn?" });
+    await user.click(within(confirm).getByRole("button", { name: "Ghi lại khoản hoàn" }));
+
+    expect(await screen.findByText("Đã ghi lại khoản hoàn.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(plain(within(refunds).getByTestId(`refund-${REFUND_ID}`).textContent ?? "")).toContain(
+        "Đã chi hoàn 500.000 ₫ cho phụ huynh.",
+      ),
+    );
+    expect(within(refunds).queryByRole("button")).toBeNull();
+  });
+
+  it("cancels the refund with an opposite-sign row, putting the invoice back to its old total", async () => {
+    const user = userEvent.setup();
+    seedRefundPayoutReversed();
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    const refunds = await refundsRegion();
+    await expectTotal("1.500.000 ₫");
+    await user.click(await within(refunds).findByRole("button", { name: "Huỷ hoàn tiền" }));
+    const confirm = await screen.findByRole("dialog", { name: "Huỷ hoàn tiền?" });
+    expect(plain(confirm.textContent ?? "")).toContain(
+      "Dòng giảm 500.000 ₫ được bù bằng một dòng ngược dấu, phiếu trở lại số cũ. Ghi danh của học sinh vẫn kết thúc.",
+    );
+    await user.click(within(confirm).getByRole("button", { name: "Huỷ hoàn tiền" }));
+
+    expect(await screen.findByText("Đã huỷ hoàn tiền.")).toBeInTheDocument();
+    expect(await within(refunds).findByText("Đã huỷ")).toBeInTheDocument();
+    await expectTotal("2.000.000 ₫");
+    expect(within(refunds).queryByRole("button")).toBeNull();
+    expect(refundRecordOf(REFUND_ID)?.cancelled_at).not.toBeNull();
+  });
+
+  it("shows the refund to a `billing.view_all` holder without the owner-only actions", async () => {
+    serveMember(["billing.read", "billing.view_all", "payments.list", "payments.reverse"]);
+    seedInvoiceViewer("view_all");
+    seedRefundPayoutReversed();
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    const refunds = await refundsRegion();
+    expect(within(refunds).getByText("Chuyển nhà")).toBeInTheDocument();
+    expect(within(refunds).queryByRole("button")).toBeNull();
+    const payments = screen.getByRole("region", { name: "Khoản đã thu" });
+    expect(await within(payments).findByText("Đảo hoàn tiền")).toBeInTheDocument();
+  });
+
+  it("answers a member who may not read cycle invoices with not-found, refund included", async () => {
+    serveMember(["billing.read"]);
+    seedInvoiceViewer("teacher");
+    renderInvoice(INVOICE_CYCLE_REFUNDED);
+
+    expect(await screen.findByText("Không tìm thấy phiếu học phí")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Hoàn học phí" })).toBeNull();
+    expect(screen.queryByText("Trần Minh Khoa")).toBeNull();
   });
 });

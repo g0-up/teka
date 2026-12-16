@@ -273,6 +273,30 @@ export const enrollmentActive: Enrollment = {
   created_at: "2026-01-05T08:00:00Z",
 };
 
+/** A class billed by cycle, with one running enrollment: ending it may refund. */
+export const classCycle: Class = {
+  ...classWithSchedule,
+  id: "70000000-0000-4000-8000-000000000009",
+  name: "IELTS 7.0",
+  code: "IELTS7",
+  tags: [],
+  tuition: { model: "cycle", session_count: 8, due_days: 7, remind_at: null },
+};
+
+export const enrollmentCycle: Enrollment = {
+  ...enrollmentActive,
+  id: "80000000-0000-4000-8000-000000000009",
+  class_id: classCycle.id,
+  class_name: classCycle.name,
+  unit_price: classCycle.default_unit_price,
+};
+
+/** Adds the cycle class and its enrollment to the store. */
+export function seedCycleEnrollment() {
+  store.classes.push({ ...classCycle, schedules: [{ ...classSchedule }] });
+  store.enrollments.push({ ...enrollmentCycle });
+}
+
 /**
  * ISO date for a day of the month the test run executes in — the students
  * page only queries the current calendar month, so a fixed date would fall

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 
-import { addDaysIso } from "@/lib/utils";
+import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, ok } from "@/test/msw/handlers";
 
 import type {
@@ -15,6 +15,13 @@ import type {
   OpenCycleInput,
   SwitchPreview,
 } from "../schemas/cycle-schemas";
+import {
+  refundPayout,
+  type CreateRefundInput,
+  type Refund,
+  type RefundPreview,
+  type RefundReason,
+} from "../schemas/refund-schemas";
 import type {
   ClassTuition,
   DraftTuitionPreviewInput,
@@ -593,6 +600,215 @@ export const cycleHandlers = [
     });
     cycleStore.invoices.push(invoice);
     return HttpResponse.json(ok(invoice), { status: 201 });
+  }),
+];
+
+// --- Refunds ---
+// One cycle enrollment's refund, as `billing.RefundService` answers it: the
+// invoice of the cycle the end date falls in, the sessions left after that
+// date at the cycle's unit price, and the payout the collected money allows.
+
+export const REFUND_UNIT_PRICE = 200000;
+export const REFUND_INVOICE_ID = "invoice-refund-cycle";
+
+export const refundReasons: RefundReason[] = [
+  { id: "reason-move", kind: "refund_reason", name: "Chuyển nhà" },
+  { id: "reason-health", kind: "refund_reason", name: "Sức khoẻ" },
+];
+
+interface RefundStore {
+  /** Six sessions around today; the ones after the end date are refunded. */
+  sessionDates: string[];
+  invoiceStatus: "draft" | "issued" | "partially_paid" | "paid";
+  /** What was collected on the invoice. */
+  paid: number;
+  reasons: RefundReason[];
+  /** Refused previews and creates answer this instead, while set. */
+  previewError: { code: string; details?: unknown } | null;
+  created: Refund | null;
+}
+
+function seedRefundStore(): RefundStore {
+  const today = localTodayIso();
+  return {
+    sessionDates: [-9, -6, -2, 2, 5, 9].map((days) => addDaysIso(today, days)),
+    invoiceStatus: "paid",
+    paid: 6 * REFUND_UNIT_PRICE,
+    reasons: refundReasons,
+    previewError: null,
+    created: null,
+  };
+}
+
+let refundStore = seedRefundStore();
+
+/** Resets the refund side, then applies the test's own state. */
+export function seedRefunds(overrides: Partial<RefundStore> = {}): RefundStore {
+  refundStore = { ...seedRefundStore(), ...overrides };
+  return refundStore;
+}
+
+export function getRefundStore(): RefundStore {
+  return refundStore;
+}
+
+/** Requests the refund handlers received. */
+export interface RefundRequestLog {
+  previews: { enrollmentId: string; endedOn: string | null }[];
+  creates: { enrollmentId: string; body: CreateRefundInput }[];
+  discards: string[];
+}
+
+const refundLog: RefundRequestLog = { previews: [], creates: [], discards: [] };
+
+export function getRefundRequestLog(): RefundRequestLog {
+  return refundLog;
+}
+
+export function resetRefundRequestLog() {
+  refundLog.previews = [];
+  refundLog.creates = [];
+  refundLog.discards = [];
+}
+
+function refundTotalDue(): number {
+  return refundStore.sessionDates.length * REFUND_UNIT_PRICE;
+}
+
+function buildRefundPreview(enrollmentId: string, endedOn: string): RefundPreview {
+  const remaining = refundStore.sessionDates.filter((date) => date > endedOn).length;
+  const suggested = remaining * REFUND_UNIT_PRICE;
+  const totalDue = refundTotalDue();
+  const today = localTodayIso();
+  return {
+    enrollment_id: enrollmentId,
+    enrollment_ended_on: null,
+    invoice_id: REFUND_INVOICE_ID,
+    invoice_status: refundStore.invoiceStatus === "draft" ? "issued" : refundStore.invoiceStatus,
+    cycle_id: "cycle-refund",
+    cycle_no: 2,
+    ended_on: endedOn,
+    today,
+    backdated: endedOn < today,
+    remaining_sessions: remaining,
+    unit_price: REFUND_UNIT_PRICE,
+    suggested_amount: suggested,
+    max_amount: totalDue,
+    total_due: totalDue,
+    paid: refundStore.paid,
+    new_total: totalDue - suggested,
+    payout: refundPayout(suggested, refundStore.paid, totalDue),
+  };
+}
+
+/** The 409 the API answers before any refund math, or null when the refund may go ahead. */
+function refundRefusal(): Response | null {
+  if (refundStore.previewError) {
+    const { code, details } = refundStore.previewError;
+    return HttpResponse.json(fail(code, "refund refused", undefined, details), { status: 409 });
+  }
+  if (refundStore.invoiceStatus === "draft") {
+    return HttpResponse.json(
+      fail("REFUND_DRAFT_INVOICE", "invoice is a draft", undefined, {
+        invoice_id: REFUND_INVOICE_ID,
+      }),
+      { status: 409 },
+    );
+  }
+  if (refundStore.created) {
+    return HttpResponse.json(
+      fail("REFUND_EXISTS", "refund exists", undefined, { invoice_id: REFUND_INVOICE_ID }),
+      { status: 409 },
+    );
+  }
+  return null;
+}
+
+function refundInvalid(fields: Record<string, string>) {
+  return HttpResponse.json(fail("VALIDATION_ERROR", "validation failed", fields), { status: 422 });
+}
+
+export const refundHandlers = [
+  http.get(`${API_URL}/enrollments/:id/refund-preview`, ({ params, request }) => {
+    const enrollmentId = String(params.id);
+    const endedOn = new URL(request.url).searchParams.get("ended_on");
+    refundLog.previews.push({ enrollmentId, endedOn });
+    const refused = refundRefusal();
+    if (refused) return refused;
+    return HttpResponse.json(ok(buildRefundPreview(enrollmentId, endedOn ?? localTodayIso())));
+  }),
+
+  http.post(`${API_URL}/enrollments/:id/refund`, async ({ params, request }) => {
+    const enrollmentId = String(params.id);
+    const body = (await request.json()) as CreateRefundInput;
+    refundLog.creates.push({ enrollmentId, body });
+    const refused = refundRefusal();
+    if (refused) return refused;
+    const preview = buildRefundPreview(enrollmentId, body.ended_on);
+    const reason = refundStore.reasons.find((item) => item.id === body.reason_item_id);
+    if (!reason) return refundInvalid({ reason_item_id: "Lý do hoàn không còn trong danh mục" });
+    if (body.amount < 0 || body.amount > preview.max_amount) {
+      return refundInvalid({ amount: "must be between 0 and the tuition line" });
+    }
+    const noteRequired = body.amount !== preview.suggested_amount || preview.backdated;
+    if (noteRequired && !body.note) return refundInvalid({ note: "Ghi rõ lý do" });
+    const payout = refundPayout(body.amount, refundStore.paid, preview.total_due);
+    const totalDue = preview.total_due - body.amount;
+    const paid = refundStore.paid - payout;
+    const refund: Refund = {
+      id: "refund-created",
+      invoice_id: REFUND_INVOICE_ID,
+      cycle_id: preview.cycle_id,
+      enrollment_id: enrollmentId,
+      reason_item_id: reason.id,
+      reason_name: reason.name,
+      ended_on: body.ended_on,
+      remaining_sessions: preview.remaining_sessions,
+      suggested_amount: preview.suggested_amount,
+      amount: body.amount,
+      note: body.note,
+      adjustment_id: body.amount > 0 ? "adjustment-refund" : null,
+      payout_payment_id: payout > 0 ? "payment-refund-payout" : null,
+      payout_amount: payout > 0 ? payout : null,
+      payout_state: payout > 0 ? "live" : "none",
+      created_by: "teacher-owner",
+      created_at: new Date().toISOString(),
+      cancelled_at: null,
+      cancelled_by: null,
+      can_record_payout: false,
+      can_cancel: payout === 0,
+    };
+    refundStore.created = refund;
+    return HttpResponse.json(
+      ok({
+        refund,
+        invoice: {
+          id: REFUND_INVOICE_ID,
+          status:
+            totalDue > 0 && paid >= totalDue ? "paid" : paid > 0 ? "partially_paid" : "issued",
+          total_due: totalDue,
+          paid_amount: paid,
+        },
+      }),
+      { status: 201 },
+    );
+  }),
+
+  http.get(`${API_URL}/billing-catalog`, ({ request }) => {
+    const kind = new URL(request.url).searchParams.get("kind");
+    return HttpResponse.json(ok(kind === "refund_reason" || !kind ? refundStore.reasons : []));
+  }),
+
+  // The draft the refund was refused on is deleted through the invoice route;
+  // with it gone the cycle has no invoice for the student.
+  http.delete(`${API_URL}/invoices/:id`, ({ params }) => {
+    const invoiceId = String(params.id);
+    refundLog.discards.push(invoiceId);
+    if (invoiceId !== REFUND_INVOICE_ID || refundStore.invoiceStatus !== "draft") {
+      return HttpResponse.json(fail("NOT_FOUND", "invoice not found"), { status: 404 });
+    }
+    refundStore.previewError = { code: "REFUND_NO_INVOICE" };
+    return new HttpResponse(null, { status: 204 });
   }),
 ];
 

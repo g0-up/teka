@@ -121,6 +121,8 @@ export type AllocationResponse = z.infer<typeof allocationResponseSchema>;
 export const paymentResponseSchema = z.object({
   id: z.string(),
   contact_id: z.string(),
+  /** A refund payout is money going back to the parent; `amount` stays positive. */
+  kind: z.enum(["receipt", "refund"]),
   amount: z.number(),
   method: paymentMethodSchema,
   received_on: z.string(),

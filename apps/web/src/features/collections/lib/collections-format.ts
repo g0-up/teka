@@ -41,9 +41,6 @@ export function paymentErrorMessage(error: unknown, fallback: string): string {
       ? "Phiếu vừa được đóng đủ ở nơi khác. Không cần thu thêm."
       : `Số còn nợ của phiếu vừa đổi thành ${formatMoney(current)}. Kiểm tra lại rồi ghi nhận.`;
   }
-  if (error instanceof ApiError && error.code === "REVERSE_REFUND_PAYOUT_FIRST") {
-    return "Khoản thu này đã được hoàn một phần cho phụ huynh. Huỷ khoản chi hoàn trước rồi mới đảo.";
-  }
   return invoiceErrorMessage(error, fallback);
 }
 

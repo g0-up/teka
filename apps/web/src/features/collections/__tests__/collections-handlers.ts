@@ -620,6 +620,40 @@ export function waiveCycleInvoice(invoiceId: string) {
   invoice.total_due = 0;
 }
 
+/**
+ * Refunds `amount` off an issued cycle invoice as the API would: the total
+ * drops by the reduction and, when what was collected now exceeds it, the
+ * excess goes back to the parent as a refund payout on the invoice.
+ */
+export function refundCycleInvoice(invoiceId: string, amount: number) {
+  const invoice = store.cycleInvoices.find((item) => item.id === invoiceId);
+  if (!invoice) throw new Error(`no cycle invoice ${invoiceId}`);
+  invoice.adjustment_total -= amount;
+  invoice.total_due -= amount;
+  const payout = Math.min(amount, Math.max(invoice.paid_amount - invoice.total_due, 0));
+  if (payout > 0) {
+    addPaid(invoiceId, -payout);
+    const payment: StoredPayment = {
+      id: nextId("payment-"),
+      contact_id: invoice.contact_id,
+      kind: "refund",
+      amount: payout,
+      method: "cash",
+      received_on: collectionsServerToday,
+      reference_code: null,
+      note: null,
+      reverses_payment_id: null,
+      reversed_at: null,
+      target_invoice_id: invoiceId,
+      allocations: [allocationOf(invoiceId, payout, "manual")],
+      unallocated_amount: 0,
+      created_at: new Date().toISOString(),
+    };
+    store.payments.set(payment.id, payment);
+  }
+  invoice.status = cycleStatusOf(invoice);
+}
+
 /** Moves money onto an invoice behind the screen's back, as another collector would. */
 export function payElsewhere(invoiceId: string, amount: number) {
   addPaid(invoiceId, amount);
@@ -953,6 +987,7 @@ function applyPayment(input: RecordPaymentInput): { payment: StoredPayment } | {
   const payment: StoredPayment = {
     id: nextId("payment-"),
     contact_id: input.contact_id,
+    kind: "receipt",
     amount: input.amount,
     method: input.method,
     received_on: input.received_on,
@@ -977,7 +1012,9 @@ function invoicePaymentsOf(invoiceId: string): InvoicePayment[] {
       items.push({
         allocation_id: `${payment.id}:${invoiceId}`,
         payment_id: payment.id,
-        amount: allocation.amount,
+        kind: payment.kind,
+        // The invoice reads a refund payout as money going out.
+        amount: payment.kind === "refund" ? -allocation.amount : allocation.amount,
         received_on: payment.received_on,
         method: payment.method,
         reference_code: payment.reference_code ?? null,
@@ -1401,10 +1438,32 @@ export const collectionsHandlers = [
         { status: 409 },
       );
     }
+    if (payment.kind === "receipt") {
+      const invoiceIds = new Set(payment.allocations.map((allocation) => allocation.invoice_id));
+      const blocked = [...store.payments.values()]
+        .filter(
+          (entry) => entry.kind === "refund" && !entry.reversed_at && !entry.reverses_payment_id,
+        )
+        .flatMap((entry) => entry.allocations.map((allocation) => allocation.invoice_id))
+        .filter((invoiceId) => invoiceIds.has(invoiceId));
+      if (blocked.length > 0) {
+        return HttpResponse.json(
+          fail(
+            "REVERSE_REFUND_PAYOUT_FIRST",
+            "a refund payout depends on this receipt; reverse the payout first",
+            undefined,
+            { invoice_ids: [...new Set(blocked)] },
+          ),
+          { status: 409 },
+        );
+      }
+    }
     store.log.reversals.push({ paymentId: payment.id, reason });
     const now = new Date().toISOString();
+    // A payout took money off the invoice; reversing it puts the money back.
+    const sign = payment.kind === "refund" ? 1 : -1;
     for (const allocation of payment.allocations)
-      addPaid(allocation.invoice_id, -allocation.amount);
+      addPaid(allocation.invoice_id, sign * allocation.amount);
     const reversal: StoredPayment = {
       ...payment,
       id: nextId("payment-"),

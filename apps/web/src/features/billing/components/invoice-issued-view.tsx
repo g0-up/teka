@@ -12,6 +12,7 @@ import { InvoiceFacts } from "./invoice-compose-step";
 import { InvoiceLedger } from "./invoice-ledger";
 import { noteClassName, sectionTitleClassName } from "./invoice-lines";
 import { InvoicePayments } from "./invoice-payments";
+import { InvoiceRefunds } from "./invoice-refunds";
 
 export interface InvoiceIssuedViewProps {
   invoice: InvoiceDetail;
@@ -86,6 +87,9 @@ export function InvoiceIssuedView({
         onRemove={handleRemove}
         removingId={remove.isPending ? remove.variables : null}
       />
+      {invoice.refunds.length > 0 ? (
+        <InvoiceRefunds invoiceId={invoice.id} refunds={invoice.refunds} />
+      ) : null}
       {canListPayments && invoice.status !== "draft" ? (
         <InvoicePayments invoiceId={invoice.id} canReverse={canReversePayments} />
       ) : null}

@@ -42,6 +42,8 @@ export const tuitionKeys = {
     [...tuitionKeys.cycles(), "draft", classId, params] as const,
   switchPreview: (classId: string, defaultUnitPrice: number) =>
     [...tuitionKeys.cycles(), "switch-preview", classId, defaultUnitPrice] as const,
+  refundPreview: (enrollmentId: string, endedOn: string) =>
+    [...tuitionKeys.cycles(), "refund-preview", enrollmentId, endedOn] as const,
 };
 
 /**

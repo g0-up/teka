@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { refundSchema } from "@/features/tuition";
+
 /**
  * `billing.PeriodResponse` (`apps/api/internal/features/billing/dto.go`).
  * `status` is `"open" | "closed"` (`docs/schema_design.sql:263`).
@@ -324,6 +326,8 @@ export const invoiceDetailSchema = z.object({
   can_issue: z.boolean(),
   can_discard: z.boolean(),
   notice_state: z.enum(["not_sent", "sent", "changed_after_send"]).nullable(),
+  /** Every refund of the invoice, cancelled ones included; `[]` on a month invoice. */
+  refunds: z.array(refundSchema),
 });
 
 export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
@@ -362,6 +366,12 @@ export const invoicePaymentSchema = z.object({
   reverses_payment_id: z.string().nullable(),
   reversed: z.boolean(),
   reversed_at: z.string().nullable(),
+  /**
+   * `refund` is money paid back to the family. `amount` is signed as it
+   * moves the invoice's paid figure: a refund payout and a receipt's
+   * reversal are negative, a payout's reversal positive.
+   */
+  kind: z.enum(["receipt", "refund"]),
 });
 
 export type InvoicePayment = z.infer<typeof invoicePaymentSchema>;

@@ -22,6 +22,7 @@ import {
   contactUnderpaid,
   cycleClass,
   cycleInvoiceOwing,
+  cycleInvoicePartial,
   cycleStudentDraft,
   cycleStudentOwing,
   cycleStudentPartial,
@@ -31,6 +32,7 @@ import {
   hideCycleMoney,
   payElsewhere,
   quietCycleId,
+  refundCycleInvoice,
   resetCollectionsStore,
   seedPayment,
   waiveCycleInvoice,
@@ -156,6 +158,18 @@ describe("CollectionsCenterPage cycles view", () => {
     expect(within(card).queryByRole("button", { name: /^Thu tiền/ })).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: /^Đã đóng đủ/ })).not.toBeInTheDocument();
     expect(within(card).getByRole("link", { name: `Mở phiếu ${owingLabel}` })).toBeInTheDocument();
+  });
+
+  it("takes a refund reduction off the cycle's totals and the student's outstanding", async () => {
+    // 1.200.000 with 500.000 paid; a 300.000 refund leaves 900.000 due and nothing to pay out.
+    refundCycleInvoice(cycleInvoicePartial, 300_000);
+    renderCenterPage();
+
+    const card = await screen.findByRole("group", { name: cycleStudentPartial });
+    expect(cycleTotal("Phải thu")).toBe(formatMoney(2_100_000));
+    expect(cycleTotal("Đã thu")).toBe(formatMoney(500_000));
+    expect(cycleTotal("Còn lại")).toBe(formatMoney(1_600_000));
+    expect(within(card).getByText(moneyText(400_000), { exact: false })).toBeInTheDocument();
   });
 
   it("opens the cycle named by cycle_id, as the class tuition tab links it", async () => {

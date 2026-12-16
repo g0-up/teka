@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 
+import type { Refund } from "@/features/tuition";
 import { addDaysIso, formatMoney, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 
@@ -360,6 +361,9 @@ export const INVOICE_CYCLE_CHANGED = "invoice-cycle-changed";
 export const INVOICE_CYCLE_PAID = "invoice-cycle-paid";
 export const INVOICE_CYCLE_ZERO = "invoice-cycle-zero";
 export const INVOICE_MONTHLY = "invoice-multi";
+/** Paid in full, then a student left: a 500.000 refund with its payout recorded. */
+export const INVOICE_CYCLE_REFUNDED = "invoice-cycle-refunded";
+export const REFUND_ID = "refund-1";
 
 export const fixtureCatalog: CatalogItem[] = [
   { id: "catalog-book", kind: "other_charge", name: "Giáo trình", default_amount: 150000 },
@@ -382,9 +386,16 @@ interface InvoiceRecord {
   lines: InvoiceDetail["lines"];
   adjustments: Adjustment[];
   payments: InvoicePayment[];
+  refunds: RefundRecord[];
   /** The total the contact was last told; null until a notice reached them. */
   sentTotal: number | null;
 }
+
+/** A refund as stored; the payout state and the owner's actions are read at answer time. */
+type RefundRecord = Omit<
+  Refund,
+  "payout_amount" | "payout_state" | "can_record_payout" | "can_cancel"
+>;
 
 interface InvoiceStore {
   viewer: InvoiceViewer;
@@ -457,10 +468,15 @@ function adjustmentRow(
   };
 }
 
-function paymentRow(id: string, amount: number): InvoicePayment {
+function paymentRow(
+  id: string,
+  amount: number,
+  kind: InvoicePayment["kind"] = "receipt",
+): InvoicePayment {
   return {
     allocation_id: `${id}-allocation`,
     payment_id: id,
+    kind,
     amount,
     received_on: addDaysIso(localTodayIso(), -2),
     method: "transfer",
@@ -495,6 +511,7 @@ function cycleRecord(
     lines: [cycleLine(id)],
     adjustments: [],
     payments: [],
+    refunds: [],
     sentTotal: null,
     ...overrides,
   };
@@ -561,8 +578,46 @@ function seedInvoiceStore(): InvoiceStore {
       })),
       adjustments: [],
       payments: [],
+      refunds: [],
       sentTotal: null,
     },
+    cycleRecord(INVOICE_CYCLE_REFUNDED, "Trần Minh Khoa", "Trần Thị Mai", {
+      adjustments: [
+        adjustmentRow(
+          INVOICE_CYCLE_REFUNDED,
+          "refunded-reduction",
+          "refund",
+          -500000,
+          "Hoàn học phí: Chuyển nhà",
+        ),
+      ],
+      payments: [
+        paymentRow("payment-refunded-1", 2000000),
+        paymentRow("payment-refund-payout", -500000, "refund"),
+      ],
+      refunds: [
+        {
+          id: REFUND_ID,
+          invoice_id: INVOICE_CYCLE_REFUNDED,
+          cycle_id: fixtureCyclePeriodId,
+          enrollment_id: `${INVOICE_CYCLE_REFUNDED}-enrollment`,
+          reason_item_id: "reason-move",
+          reason_name: "Chuyển nhà",
+          ended_on: addDaysIso(localTodayIso(), -1),
+          remaining_sessions: 2,
+          suggested_amount: 500000,
+          amount: 500000,
+          note: null,
+          adjustment_id: "refunded-reduction",
+          payout_payment_id: "payment-refund-payout",
+          created_by: "teacher-owner",
+          created_at: "2026-12-12T03:00:00Z",
+          cancelled_at: null,
+          cancelled_by: null,
+        },
+      ],
+      sentTotal: 2000000,
+    }),
   ];
   return {
     viewer: "owner",
@@ -594,6 +649,34 @@ export function seedNoticeSendFails() {
 export function seedDraftWithoutDueDate() {
   const record = invoiceStore.invoices.get(INVOICE_CYCLE_DRAFT);
   if (record) record.due_on = null;
+}
+
+/** Test hook: the refund's payout was reversed, so the money sits with the center again. */
+export function seedRefundPayoutReversed() {
+  const record = invoiceStore.invoices.get(INVOICE_CYCLE_REFUNDED);
+  const payout = record?.payments.find((entry) => entry.payment_id === "payment-refund-payout");
+  if (!record || !payout) return;
+  payout.reversed = true;
+  payout.reversed_at = "2026-12-13T03:00:00Z";
+  record.payments.push({
+    ...payout,
+    allocation_id: "payment-refund-payout-reversal-allocation",
+    payment_id: "payment-refund-payout-reversal",
+    amount: -payout.amount,
+    is_reversal: true,
+    reverses_payment_id: payout.payment_id,
+    reversed: false,
+    reversed_at: null,
+  });
+}
+
+/** Test hook: the refund as stored, cancelled or not. */
+export function refundRecordOf(refundId: string): Readonly<RefundRecord> | undefined {
+  for (const record of invoiceStore.invoices.values()) {
+    const refund = record.refunds.find((entry) => entry.id === refundId);
+    if (refund) return refund;
+  }
+  return undefined;
 }
 
 /** Test hook: the payments currently allocated to an invoice. */
@@ -662,6 +745,58 @@ function notRemovableReason(row: Adjustment, reversedIds: ReadonlySet<string>): 
   return null;
 }
 
+function payoutOf(record: InvoiceRecord, refund: RefundRecord): InvoicePayment | undefined {
+  return record.payments.find((entry) => entry.payment_id === refund.payout_payment_id);
+}
+
+/** The refund as the API answers it: payout state from the payment row, owner-only actions. */
+function refundView(record: InvoiceRecord, refund: RefundRecord): Refund {
+  const payout = payoutOf(record, refund);
+  const payoutState: Refund["payout_state"] = !payout
+    ? "none"
+    : payout.reversed
+      ? "reversed"
+      : "live";
+  const { total_due: totalDue, paid } = invoiceTotals(record);
+  const canCancel =
+    invoiceStore.viewer === "owner" &&
+    refund.cancelled_at === null &&
+    payoutState !== "live" &&
+    record.status !== "void";
+  return {
+    ...refund,
+    payout_amount: payout ? Math.abs(payout.amount) : null,
+    payout_state: payoutState,
+    can_cancel: canCancel,
+    can_record_payout: canCancel && Math.min(refund.amount, Math.max(paid - totalDue, 0)) > 0,
+  };
+}
+
+function findRefund(refundId: string) {
+  for (const record of invoiceStore.invoices.values()) {
+    const refund = record.refunds.find((entry) => entry.id === refundId);
+    if (refund) return { record, refund };
+  }
+  return undefined;
+}
+
+function refundResult(record: InvoiceRecord, refund: RefundRecord) {
+  const { total_due: totalDue, paid } = invoiceTotals(record);
+  return ok({
+    refund: refundView(record, refund),
+    invoice: {
+      id: record.id,
+      status: invoiceStatus(record),
+      total_due: totalDue,
+      paid_amount: paid,
+    },
+  });
+}
+
+function refundConflict(code: string, message: string) {
+  return HttpResponse.json(fail(code, message), { status: 409 });
+}
+
 function invoiceDetail(record: InvoiceRecord): InvoiceDetail {
   const canEdit = editable(record);
   const status = invoiceStatus(record);
@@ -704,6 +839,7 @@ function invoiceDetail(record: InvoiceRecord): InvoiceDetail {
     can_issue: ownerDraft && record.due_on !== null,
     can_discard: ownerDraft,
     notice_state: noticeState,
+    refunds: record.refunds.map((refund) => refundView(record, refund)),
   };
 }
 
@@ -1041,6 +1177,23 @@ function invoiceHandlers() {
         if (payment.reversed || payment.is_reversal) {
           return conflict("payment has already been reversed, or is itself a reversal entry");
         }
+        const livePayout =
+          payment.kind === "receipt" &&
+          record.refunds.some(
+            (refund) =>
+              refund.cancelled_at === null && payoutOf(record, refund)?.reversed === false,
+          );
+        if (livePayout) {
+          return HttpResponse.json(
+            fail(
+              "REVERSE_REFUND_PAYOUT_FIRST",
+              "a refund payout depends on this receipt; reverse the payout first",
+              undefined,
+              { invoice_ids: [record.id] },
+            ),
+            { status: 409 },
+          );
+        }
         const reversedAt = new Date().toISOString();
         payment.reversed = true;
         payment.reversed_at = reversedAt;
@@ -1059,6 +1212,59 @@ function invoiceHandlers() {
         return HttpResponse.json(ok({ id: reversalId }), { status: 201 });
       }
       return HttpResponse.json(fail("NOT_FOUND", "payment not found"), { status: 404 });
+    }),
+
+    http.post(`${API_URL}/refunds/:refundId/payout`, ({ params }) => {
+      if (invoiceStore.viewer !== "owner") return forbidden();
+      const found = findRefund(params.refundId as string);
+      if (!found) return HttpResponse.json(fail("NOT_FOUND", "refund not found"), { status: 404 });
+      const { record, refund } = found;
+      if (refund.cancelled_at !== null) {
+        return refundConflict("REFUND_CANCELLED", "refund is cancelled");
+      }
+      if (payoutOf(record, refund)?.reversed === false) {
+        return refundConflict("REFUND_PAYOUT_LIVE", "refund payout is still live");
+      }
+      const { total_due: totalDue, paid } = invoiceTotals(record);
+      const amount = Math.min(refund.amount, Math.max(paid - totalDue, 0));
+      if (amount <= 0) {
+        return refundConflict("REFUND_NOT_OVER_COLLECTED", "invoice is not over-collected");
+      }
+      const payoutId = nextId("payment-");
+      record.payments.push({
+        ...paymentRow(payoutId, -amount, "refund"),
+        received_on: localTodayIso(),
+      });
+      refund.payout_payment_id = payoutId;
+      return HttpResponse.json(refundResult(record, refund));
+    }),
+
+    http.post(`${API_URL}/refunds/:refundId/cancel`, ({ params }) => {
+      if (invoiceStore.viewer !== "owner") return forbidden();
+      const found = findRefund(params.refundId as string);
+      if (!found) return HttpResponse.json(fail("NOT_FOUND", "refund not found"), { status: 404 });
+      const { record, refund } = found;
+      if (refund.cancelled_at !== null) {
+        return refundConflict("REFUND_CANCELLED", "refund is cancelled");
+      }
+      if (payoutOf(record, refund)?.reversed === false) {
+        return refundConflict("REFUND_PAYOUT_LIVE", "refund payout is still live");
+      }
+      record.adjustments.push(
+        adjustmentRow(
+          record.id,
+          nextId("adjustment-"),
+          "refund",
+          refund.amount,
+          "Huỷ hoàn học phí",
+          {
+            reverses_adjustment_id: refund.adjustment_id,
+          },
+        ),
+      );
+      refund.cancelled_at = new Date().toISOString();
+      refund.cancelled_by = "teacher-owner";
+      return HttpResponse.json(refundResult(record, refund));
     }),
 
     http.get(`${API_URL}/billing-catalog`, ({ request }) => {

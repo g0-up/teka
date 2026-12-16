@@ -258,6 +258,7 @@ describe("InlinePaymentForm on one invoice", () => {
           ok({
             id: "payment-x",
             contact_id: contactCycleOwing.id,
+            kind: "receipt",
             amount: body.amount,
             method: "cash",
             received_on: "2026-12-10",

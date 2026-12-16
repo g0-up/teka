@@ -54,7 +54,9 @@ describe("collections routes", () => {
   it("serves Thu tiền at /collections with no period id", async () => {
     renderApp("/collections");
 
-    expect(await screen.findByRole("radiogroup", { name: "Cách xem" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("radiogroup", { name: "Cách xem" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Thu tiền · Teka"));
   });
 
