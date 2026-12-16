@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -117,11 +118,15 @@ func (f *fakeRepository) RecalcInvoicePaid(_ context.Context, _ authctx.Scope, i
 		if a.InvoiceID != invoiceID {
 			continue
 		}
-		if src := f.payments[a.PaymentID]; src.ReversesPaymentID == nil {
-			paid += a.Amount
-		} else {
-			paid -= a.Amount
+		src := f.payments[a.PaymentID]
+		signed := a.Amount
+		if src.ReversesPaymentID != nil {
+			signed = -signed
 		}
+		if src.Kind == KindRefund {
+			signed = -signed
+		}
+		paid += signed
 	}
 	inv.PaidAmount = paid
 	return nil
@@ -190,6 +195,7 @@ func (f *fakeRepository) InvoicePayments(_ context.Context, sc authctx.Scope, in
 		out = append(out, InvoicePaymentRow{
 			AllocationID:      a.ID,
 			PaymentID:         a.PaymentID,
+			Kind:              p.Kind,
 			Amount:            a.Amount,
 			AllocatedBy:       a.AllocatedBy,
 			AllocatedAt:       a.CreatedAt,
@@ -228,7 +234,7 @@ func (f *fakeRepository) ContactInvoice(_ context.Context, _ authctx.Scope, cont
 	if !ok || inv.ContactID != contactID {
 		return nil, false, nil
 	}
-	return &TargetInvoice{Status: inv.Status, TotalDue: inv.TotalDue, PaidAmount: inv.PaidAmount}, true, nil
+	return &TargetInvoice{Status: inv.Status, TotalDue: inv.TotalDue, PaidAmount: inv.PaidAmount, PeriodKind: inv.PeriodKind}, true, nil
 }
 
 // --- noopTx ---
@@ -472,6 +478,7 @@ func addCandidateAt(repo *fakeRepository, contactID uuid.UUID, periodStart strin
 		PeriodStart: mustParseDate(periodStart),
 		TotalDue:    inv.TotalDue,
 		PaidAmount:  inv.PaidAmount,
+		PeriodKind:  inv.PeriodKind,
 	})
 	return invoiceID
 }
@@ -608,6 +615,76 @@ func TestRecordAcceptsAMatchingExpectedOutstanding(t *testing.T) {
 	_, err := svc.Record(context.Background(), scopeFor(teacherID), targetedRequest(contactID, 250_000, &target, &expect))
 	require.NoError(t, err)
 	require.Equal(t, map[uuid.UUID]int64{target: 250_000}, allocatedTo(repo))
+}
+
+// A caller outside the cycle money gate who chooses a class cycle invoice
+// gets the same 422 as for an invoice that does not exist, with or without
+// an expected amount, whether the cycle still owes or was settled: no 409
+// and no current outstanding. The owner and a billing.view_all holder keep
+// the guard.
+func TestRecordHidesAChosenCycleOutsideTheCycleGate(t *testing.T) {
+	teacherID := id.New()
+	wrong := int64(1)
+	roles := map[string]struct {
+		sc     func(authctx.Scope) authctx.Scope
+		hidden bool
+	}{
+		"owner": {sc: func(sc authctx.Scope) authctx.Scope { sc.IsOwner = true; return sc }},
+		"billing.view_all holder": {sc: func(sc authctx.Scope) authctx.Scope {
+			sc.Perms = authctx.PermSet{authctx.PermPaymentsCreate: {}, authctx.PermBillingViewAll: {}}
+			return sc
+		}},
+		"payments.create without billing.view_all": {sc: func(sc authctx.Scope) authctx.Scope {
+			sc.Perms = authctx.PermSet{authctx.PermPaymentsCreate: {}, authctx.PermBillingRead: {}}
+			return sc
+		}, hidden: true},
+	}
+	targets := map[string]func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID{
+		"an owing cycle": func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID {
+			return addCandidateAt(repo, contactID, "2026-12-01",
+				fakeInvoice{TotalDue: 400_000, PaidAmount: 100_000, PeriodKind: cyclecover.KindClassCycle})
+		},
+		"a settled cycle": func(repo *fakeRepository, contactID uuid.UUID) uuid.UUID {
+			invoiceID := id.New()
+			repo.invoices[invoiceID] = &fakeInvoice{ContactID: contactID, Status: "paid",
+				TotalDue: 400_000, PaidAmount: 400_000, PeriodKind: cyclecover.KindClassCycle}
+			return invoiceID
+		},
+	}
+	for roleName, role := range roles {
+		for targetName, target := range targets {
+			for _, expect := range []*int64{nil, &wrong} {
+				name := fmt.Sprintf("%s/%s/guard=%t", roleName, targetName, expect != nil)
+				t.Run(name, func(t *testing.T) {
+					svc, repo := newTestService()
+					contactID := addContact(repo, teacherID)
+					sc := role.sc(scopeFor(teacherID))
+					targetID := target(repo, contactID)
+					_, err := svc.Record(context.Background(), sc, targetedRequest(contactID, 100_000, &targetID, expect))
+
+					unknown := id.New()
+					_, unknownErr := svc.Record(context.Background(), sc, targetedRequest(contactID, 100_000, &unknown, expect))
+					require.Equal(t, http.StatusUnprocessableEntity, apperror.From(unknownErr).Status)
+
+					switch {
+					case role.hidden:
+						require.Equal(t, apperror.From(unknownErr), apperror.From(err), "indistinguishable from a missing invoice")
+						var detailed *DetailedError
+						require.False(t, errors.As(err, &detailed))
+						require.Empty(t, repo.payments, "nothing is written")
+					case targetName == "a settled cycle" && expect == nil:
+						require.Equal(t, http.StatusUnprocessableEntity, apperror.From(err).Status)
+					case expect != nil:
+						var detailed *DetailedError
+						require.True(t, errors.As(err, &detailed), "got %v", err)
+						require.Equal(t, CodeTargetOutstandingChanged, detailed.App.Code)
+					default:
+						require.NoError(t, err)
+					}
+				})
+			}
+		}
+	}
 }
 
 func TestRecordRejectsAnExpectedOutstandingWithoutTarget(t *testing.T) {

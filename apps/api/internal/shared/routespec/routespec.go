@@ -389,6 +389,15 @@ var Specs = []Spec{
 	classified("PATCH", "/api/v1/invoices/:id/due-date", KindOwnerOnly, req("invoice.due_date.update", "invoice", "id")),
 	classified("DELETE", "/api/v1/invoices/:id", KindOwnerOnly, req("invoice.draft.discard", "invoice", "id")),
 
+	// Tuition refunds: the center owner's alone, no permission key. The
+	// writes are SourceService: the refund service publishes its own events
+	// (enrollment.refund, enrollment.refund.payout, enrollment.refund.cancel)
+	// carrying the amounts and ids the request row cannot see.
+	classified("GET", "/api/v1/enrollments/:id/refund-preview", KindOwnerOnly, none()),
+	classified("POST", "/api/v1/enrollments/:id/refund", KindOwnerOnly, Audit{Source: SourceService}),
+	classified("POST", "/api/v1/refunds/:id/payout", KindOwnerOnly, Audit{Source: SourceService}),
+	classified("POST", "/api/v1/refunds/:id/cancel", KindOwnerOnly, Audit{Source: SourceService}),
+
 	// Payments.
 	perm("POST", "/api/v1/payments", authctx.PermPaymentsCreate, req("payment.create", "payment", "")),
 	perm("GET", "/api/v1/payments", authctx.PermPaymentsList, none()),

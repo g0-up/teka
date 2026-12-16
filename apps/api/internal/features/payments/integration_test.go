@@ -81,8 +81,9 @@ func getInvoice(t *testing.T, db *gorm.DB, teacherID, studentID uuid.UUID) billi
 // assertLedgerInvariant proves the two independently-maintained views of what
 // a center has been paid never drift apart: every invoice's paid_amount
 // (recomputed by recalcInvoicePaidQuery) must equal the ledger itself — the
-// sum of every non-reversal allocation minus every reversal allocation,
-// across every payment recorded in the center. Center-level, not per-teacher:
+// sum of every non-reversal allocation minus every reversal allocation, a
+// refund's allocations counted negative, across every payment recorded in
+// the center. Center-level, not per-teacher:
 // a contact's own invoices can carry more than one teacher_id (whoever closed
 // each invoice's billing period), while its payments and allocations always
 // anchor on the contact's owning teacher, so a per-teacher sum would compare
@@ -98,11 +99,12 @@ func assertLedgerInvariant(t *testing.T, db *gorm.DB, centerID uuid.UUID) {
 	require.NoError(t, db.Table("payment_allocations AS pa").
 		Joins("JOIN payments p ON p.id = pa.payment_id").
 		Where("pa.center_id = ?", centerID).
-		Select("COALESCE(SUM(CASE WHEN p.reverses_payment_id IS NULL THEN pa.amount ELSE -pa.amount END), 0)").
+		Select(`COALESCE(SUM(CASE WHEN p.kind = 'refund' THEN -1 ELSE 1 END
+		                   * CASE WHEN p.reverses_payment_id IS NULL THEN pa.amount ELSE -pa.amount END), 0)`).
 		Scan(&ledgerTotal).Error)
 
 	require.Equal(t, invoiceTotal, ledgerTotal,
-		"sum(invoices.paid_amount) must equal sum(non-reversal allocations) - sum(reversal allocations)")
+		"sum(invoices.paid_amount) must equal the signed sum of every allocation: receipts add, refunds subtract, a reversal cancels its original")
 }
 
 // TestRecordExactPaymentAcrossTwoChildrenBothPaid proves the base case: one

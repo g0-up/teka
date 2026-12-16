@@ -141,11 +141,33 @@ func (l *carriedLedger) reversal(paymentID uuid.UUID) uuid.UUID {
 	l.t.Helper()
 	reversalID := id.New()
 	require.NoError(l.t, l.db.Exec(
-		`INSERT INTO payments (id, teacher_id, center_id, contact_id, amount, method, received_on, reverses_payment_id)
-		 SELECT ?, teacher_id, center_id, contact_id, amount, method, received_on + 1, id FROM payments WHERE id = ?`,
+		`INSERT INTO payments (id, teacher_id, center_id, contact_id, kind, amount, method, received_on, reverses_payment_id)
+		 SELECT ?, teacher_id, center_id, contact_id, kind, amount, method, received_on + 1, id FROM payments WHERE id = ?`,
 		reversalID, paymentID).Error)
 	require.NoError(l.t, l.db.Exec(`UPDATE payments SET reversed_at = now() WHERE id = ?`, paymentID).Error)
 	return reversalID
+}
+
+// refundPayout records a refund paid back to the contact; the caller lays
+// out its allocation onto the refunded invoice.
+func (l *carriedLedger) refundPayout(contactID uuid.UUID, amount int64, receivedOn string) uuid.UUID {
+	l.t.Helper()
+	paymentID := id.New()
+	require.NoError(l.t, l.db.Exec(
+		`INSERT INTO payments (id, teacher_id, center_id, contact_id, kind, amount, method, received_on)
+		 VALUES (?, ?, ?, ?, 'refund', ?, 'cash', ?)`,
+		paymentID, l.owner, l.sc.CenterID, contactID, amount, receivedOn).Error)
+	return paymentID
+}
+
+// refundLine records the refund adjustment row of invoiceID; the caller
+// seeds the invoice's adjustment total to match.
+func (l *carriedLedger) refundLine(invoiceID uuid.UUID, amount int64) {
+	l.t.Helper()
+	require.NoError(l.t, l.db.Exec(
+		`INSERT INTO invoice_adjustments (id, teacher_id, center_id, invoice_id, kind, amount, reason)
+		 VALUES (?, ?, ?, ?, 'refund', ?, 'Chuyển trường')`,
+		id.New(), l.owner, l.sc.CenterID, invoiceID, amount).Error)
 }
 
 func (l *carriedLedger) allocate(paymentID, invoiceID uuid.UUID, amount int64, allocatedBy string) {
@@ -156,8 +178,9 @@ func (l *carriedLedger) allocate(paymentID, invoiceID uuid.UUID, amount int64, a
 		id.New(), l.owner, l.sc.CenterID, paymentID, invoiceID, amount, allocatedBy).Error)
 }
 
-// settle derives every invoice's paid amount from its allocations and its
-// status from the old model's rule, as the old write paths left them.
+// settle derives every invoice's paid amount from its allocations, signed
+// as the ledger signs them, and its status from the old model's rule, as
+// the old write paths left them.
 func (l *carriedLedger) settle() {
 	l.t.Helper()
 	require.NoError(l.t, l.db.Exec(`
@@ -172,7 +195,8 @@ func (l *carriedLedger) settle() {
 		FROM invoices base
 		LEFT JOIN (
 		  SELECT pa.invoice_id,
-		         SUM(CASE WHEN p.reverses_payment_id IS NULL THEN pa.amount ELSE -pa.amount END) AS paid
+		         SUM(CASE WHEN p.kind = 'refund' THEN -1 ELSE 1 END
+		             * CASE WHEN p.reverses_payment_id IS NULL THEN pa.amount ELSE -pa.amount END) AS paid
 		  FROM payment_allocations pa JOIN payments p ON p.id = pa.payment_id
 		  GROUP BY pa.invoice_id
 		) x ON x.invoice_id = base.id
@@ -267,7 +291,7 @@ func (l *carriedLedger) snapshot() []string {
 
 // requireTrueDebt asserts the contact's outstanding, summed without a floor
 // as the rest of the app reads a balance, equals its own charges less the
-// money it handed over net of reversals. It suits a contact holding no
+// money it handed over net of reversals and refunds paid back. It suits a contact holding no
 // credit.
 func (l *carriedLedger) requireTrueDebt(contactID uuid.UUID, want int64) {
 	l.t.Helper()
@@ -283,7 +307,8 @@ func (l *carriedLedger) requireTrueDebt(contactID uuid.UUID, want int64) {
 		l.sc.CenterID, contactID).Scan(&row).Error)
 	var received int64
 	require.NoError(l.t, l.db.Raw(`
-		SELECT COALESCE(SUM(CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0)
+		SELECT COALESCE(SUM(CASE WHEN kind = 'refund' THEN -1 ELSE 1 END
+		                    * CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0)
 		FROM payments WHERE center_id = ? AND contact_id = ?`, l.sc.CenterID, contactID).Scan(&received).Error)
 	require.EqualValues(l.t, want, row.Outstanding, "outstanding")
 	require.EqualValues(l.t, want, row.Charged-received, "true debt")
@@ -790,4 +815,118 @@ func TestRebuildKeepsAPaymentOnItsChosenCycle(t *testing.T) {
 	again, _ := l.rebuild(true)
 	require.Zero(t, again.Changed, "a second run finds nothing to move")
 	require.Equal(t, 1, again.UntargetedPayments)
+}
+
+// A refund payout stays on the invoice it refunded; the receipts are
+// replayed around it, and that invoice keeps the money the payout rests on.
+func TestRebuildReplaysReceiptsAroundALiveRefundPayout(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	contact := l.contact()
+	student := l.student(contact)
+	oct := l.invoice(student, contact, 10, 0, 300_000, -100_000)
+	l.refundLine(oct, -100_000)
+	nov := l.invoice(student, contact, 11, 100_000, 200_000, 0)
+	receipt := l.payment(contact, 300_000, "2026-10-05")
+	l.allocate(receipt, nov, 200_000, payments.AllocatedAuto)
+	l.allocate(receipt, oct, 100_000, payments.AllocatedAuto)
+	payout := l.refundPayout(contact, 100_000, "2026-10-20")
+	l.allocate(payout, oct, 100_000, payments.AllocatedAuto)
+	l.settle()
+	l.migrate()
+
+	summary, seen := l.rebuild(true)
+	require.Equal(t, payments.RebuildChanged, seen[contact].Outcome)
+	require.Equal(t, 1, summary.Changed)
+
+	require.Equal(t, map[uuid.UUID]int64{oct: 300_000}, l.split(receipt), "October has room for what its payout handed back")
+	require.Equal(t, map[uuid.UUID]int64{oct: 100_000}, l.split(payout), "a refund payout is never moved")
+	require.Equal(t, rebuiltInvoice{TotalDue: 200_000, PaidAmount: 200_000, Status: "paid"}, l.invoiceState(oct))
+	require.EqualValues(t, 0, l.invoiceState(nov).PaidAmount)
+	l.requireTrueDebt(contact, 200_000)
+	assertLedgerInvariant(t, l.db, l.sc.CenterID)
+
+	again, _ := l.rebuild(true)
+	require.Equal(t, 1, again.Unchanged, "a second run finds the payout's invoice settled")
+}
+
+// Once a payout is reversed the money is back with the center: the replay
+// fills the refunded invoice to its reduced total and the rest settles the
+// next debt.
+func TestRebuildAfterARefundPayoutIsReversed(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	contact := l.contact()
+	student := l.student(contact)
+	oct := l.invoice(student, contact, 10, 0, 300_000, -100_000)
+	l.refundLine(oct, -100_000)
+	nov := l.invoice(student, contact, 11, 100_000, 200_000, 0)
+	receipt := l.payment(contact, 300_000, "2026-10-05")
+	l.allocate(receipt, oct, 300_000, payments.AllocatedAuto)
+	payout := l.refundPayout(contact, 100_000, "2026-10-20")
+	l.allocate(payout, oct, 100_000, payments.AllocatedAuto)
+	counter := l.reversal(payout)
+	l.allocate(counter, oct, 100_000, payments.AllocatedAuto)
+	l.settle()
+	l.migrate()
+	require.EqualValues(t, 300_000, l.invoiceState(oct).PaidAmount, "collected above due is the true state after the reversal")
+
+	_, seen := l.rebuild(true)
+	got := seen[contact]
+	require.Equal(t, payments.RebuildChanged, got.Outcome)
+	require.EqualValues(t, 100_000, got.Outstanding)
+	require.EqualValues(t, 100_000, got.TrueDebt)
+	require.Zero(t, got.Credit)
+
+	require.Equal(t, map[uuid.UUID]int64{oct: 200_000, nov: 100_000}, l.split(receipt),
+		"the money the reversal brought back settles November")
+	require.Equal(t, map[uuid.UUID]int64{oct: 100_000}, l.split(payout), "the reversed payout keeps its split")
+	require.Equal(t, map[uuid.UUID]int64{oct: 100_000}, l.split(counter), "its counter-entry keeps the mirror")
+	require.Equal(t, rebuiltInvoice{TotalDue: 200_000, PaidAmount: 200_000, Status: "paid"}, l.invoiceState(oct))
+	l.requireTrueDebt(contact, 100_000)
+	assertLedgerInvariant(t, l.db, l.sc.CenterID)
+}
+
+// Receipts that the replay sends to an older debt can no longer cover a
+// payout where it sits: the contact is left exactly as it was.
+func TestRebuildLeavesAPayoutItsReceiptsNoLongerReach(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	contact := l.contact()
+	student := l.student(contact)
+	l.invoice(student, contact, 10, 0, 300_000, 0)
+	nov := l.invoice(student, contact, 11, 300_000, 300_000, -100_000)
+	l.refundLine(nov, -100_000)
+	l.allocate(l.payment(contact, 300_000, "2026-11-05"), nov, 300_000, payments.AllocatedAuto)
+	l.allocate(l.refundPayout(contact, 100_000, "2026-11-20"), nov, 100_000, payments.AllocatedAuto)
+	l.settle()
+	l.migrate()
+
+	snap := l.snapshot()
+	summary, seen := l.rebuild(true)
+	require.Equal(t, payments.RebuildMismatch, seen[contact].Outcome)
+	require.Equal(t, 1, summary.Mismatched)
+	require.Equal(t, snap, l.snapshot(), "no paid amount may go below zero")
+}
+
+// A refund line is a typed adjustment, not a hand fix of a double count,
+// even on an invoice that carried an earlier balance.
+func TestRebuildDoesNotReadARefundLineAsAHandFix(t *testing.T) {
+	t.Parallel()
+	l := newCarriedLedger(t)
+	contact := l.contact()
+	student := l.student(contact)
+	oct := l.invoice(student, contact, 10, 0, 500_000, 0)
+	nov := l.invoice(student, contact, 11, 500_000, 1_000_000, -100_000)
+	l.refundLine(nov, -100_000)
+	payment := l.payment(contact, 1_000_000, "2026-11-10")
+	l.allocate(payment, nov, 1_000_000, payments.AllocatedAuto)
+	l.settle()
+	l.migrate()
+
+	_, seen := l.rebuild(true)
+	require.Empty(t, seen[contact].SkipReasons)
+	require.Equal(t, payments.RebuildChanged, seen[contact].Outcome)
+	require.Equal(t, map[uuid.UUID]int64{oct: 500_000, nov: 500_000}, l.split(payment))
+	l.requireTrueDebt(contact, 400_000)
 }

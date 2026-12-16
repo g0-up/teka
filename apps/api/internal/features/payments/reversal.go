@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 	"time"
 
@@ -101,6 +102,9 @@ func (s *Service) Reallocate(ctx context.Context, sc authctx.Scope, paymentID uu
 		if payment.ReversedAt != nil {
 			return apperror.Invalid("validation failed", map[string]string{"payment_id": "a reversed payment cannot be reallocated"})
 		}
+		if payment.Kind == KindRefund {
+			return apperror.Invalid("validation failed", map[string]string{"payment_id": "a refund payout stays on the refunded invoice and cannot be reallocated"})
+		}
 		if sum > payment.Amount {
 			return apperror.Invalid("validation failed", map[string]string{"allocations": "sum exceeds the payment amount"})
 		}
@@ -161,6 +165,11 @@ func (s *Service) Reallocate(ctx context.Context, sc authctx.Scope, paymentID uu
 		}
 		if len(lineFields) > 0 {
 			return apperror.Invalid("validation failed", lineFields)
+		}
+		if err := refundPayoutFirst(invoices, func(inv InvoiceRow) int64 {
+			return inv.PaidAmount - existingByInvoice[inv.ID] + amounts[inv.ID]
+		}); err != nil {
+			return err
 		}
 
 		if err := s.repo.DeleteAllocations(txCtx, paymentAnchor, paymentID); err != nil {
@@ -228,11 +237,23 @@ func (s *Service) Reverse(ctx context.Context, sc authctx.Scope, paymentID uuid.
 		// use, so a reversal never deadlocks against a concurrent write on the
 		// same contact.
 		affected := make([]uuid.UUID, 0, len(allocs))
+		allocated := make(map[uuid.UUID]int64, len(allocs))
 		for _, a := range allocs {
 			affected = append(affected, a.InvoiceID)
+			allocated[a.InvoiceID] += a.Amount
 		}
-		if _, err := s.repo.InvoicesByIDs(txCtx, sc, affected); err != nil {
+		invoices, err := s.repo.InvoicesByIDs(txCtx, sc, affected)
+		if err != nil {
 			return err
+		}
+		// Only a receipt lowers what an invoice holds when reversed; a
+		// refund payout's reversal raises it.
+		if original.Kind != KindRefund {
+			if err := refundPayoutFirst(invoices, func(inv InvoiceRow) int64 {
+				return inv.PaidAmount - allocated[inv.ID]
+			}); err != nil {
+				return err
+			}
 		}
 
 		reason := req.Reason
@@ -241,6 +262,7 @@ func (s *Service) Reverse(ctx context.Context, sc authctx.Scope, paymentID uuid.
 			TeacherID:         paymentAnchor.TeacherID,
 			CenterID:          paymentAnchor.CenterID,
 			ContactID:         original.ContactID,
+			Kind:              original.Kind,
 			Amount:            original.Amount,
 			Method:            original.Method,
 			ReceivedOn:        today(s.now()),
@@ -308,6 +330,9 @@ func (s *Service) AutoAllocateRemainder(ctx context.Context, sc authctx.Scope, p
 		if payment.ReversedAt != nil || payment.ReversesPaymentID != nil {
 			return apperror.Conflict("a reversed payment or a reversal entry cannot be auto-allocated")
 		}
+		if payment.Kind == KindRefund {
+			return apperror.Conflict("a refund payout stays on the refunded invoice and cannot be auto-allocated")
+		}
 
 		existing, err := s.repo.AllocationsByPayment(txCtx, paymentAnchor, paymentID)
 		if err != nil {
@@ -359,6 +384,28 @@ func (s *Service) AutoAllocateRemainder(ctx context.Context, sc authctx.Scope, p
 	}
 
 	return s.Get(ctx, sc, paymentID)
+}
+
+// refundPayoutFirst refuses a change that would leave any of invoices
+// holding less than nothing: paidAfter is what the invoice would hold once
+// the change is written. Only a live refund payout resting on the money
+// being taken away can bring that below zero, so the fix is to reverse the
+// payout first.
+func refundPayoutFirst(invoices []InvoiceRow, paidAfter func(InvoiceRow) int64) error {
+	var blocked []uuid.UUID
+	for _, inv := range invoices {
+		if paidAfter(inv) < 0 {
+			blocked = append(blocked, inv.ID)
+		}
+	}
+	if len(blocked) == 0 {
+		return nil
+	}
+	return &DetailedError{
+		App: apperror.New(CodeRefundPayoutFirst, http.StatusConflict,
+			"a refund payout rests on this money; reverse the refund payout first"),
+		Details: RefundPayoutFirstDetails{InvoiceIDs: blocked},
+	}
 }
 
 // today resolves "now" as the calendar day at UTC midnight — V1's

@@ -22,6 +22,10 @@ type Candidate struct {
 	EarliestClassStart *time.Time
 	TotalDue           int64
 	PaidAmount         int64
+	// PeriodKind is the invoice's billing period kind: teacher_month or
+	// class_cycle. The allocator ignores it; a chosen invoice's check reads
+	// it to keep cycle money from callers outside the cycle gate.
+	PeriodKind string
 }
 
 // Allocation is one invoice's slice of a payment.

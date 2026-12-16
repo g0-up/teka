@@ -11,6 +11,7 @@ import (
 
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/billing/invoicestatus"
+	"teka/apps/api/internal/features/payments/ledgersign"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/pagination"
 )
@@ -55,6 +56,7 @@ type TargetInvoice struct {
 	Status     string
 	TotalDue   int64
 	PaidAmount int64
+	PeriodKind string
 }
 
 // InvoiceRow is the slice of an invoice row Reallocate's validation and
@@ -175,6 +177,7 @@ type Repository interface {
 type InvoicePaymentRow struct {
 	AllocationID      uuid.UUID
 	PaymentID         uuid.UUID
+	Kind              string
 	Amount            int64
 	AllocatedBy       string
 	AllocatedAt       time.Time
@@ -341,7 +344,8 @@ const candidateInvoicesQuery = `
 	       bp.period_start AS period_start,
 	       lc.earliest_class_start AS earliest_class_start,
 	       i.total_due AS total_due,
-	       i.paid_amount AS paid_amount
+	       i.paid_amount AS paid_amount,
+	       bp.kind AS period_kind
 	` + contactInvoicesFrom + `
 	  AND i.status IN ('issued', 'partially_paid')
 	  AND i.total_due > i.paid_amount
@@ -378,7 +382,8 @@ func (r *gormRepository) CandidateInvoices(ctx context.Context, sc authctx.Scope
 func (r *gormRepository) ContactInvoice(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID) (*TargetInvoice, bool, error) {
 	var rows []TargetInvoice
 	err := r.invoiceCenterScoped(ctx, sc).
-		Select("status, total_due, paid_amount").
+		Select("status, total_due, paid_amount, "+
+			"(SELECT bp.kind FROM billing_periods bp WHERE bp.id = invoices.period_id) AS period_kind").
 		Where("contact_id = ? AND id = ?", contactID, invoiceID).
 		Find(&rows).Error
 	if err != nil || len(rows) == 0 {
@@ -447,8 +452,9 @@ func (r *gormRepository) MarkReversed(ctx context.Context, a authctx.Anchor, pay
 		Update("reversed_at", at).Error
 }
 
-// recalcInvoicePaidQuery re-derives paid_amount from scratch — the sum of
-// non-reversal allocations minus reversal allocations — and moves status by
+// recalcInvoicePaidQuery re-derives paid_amount from scratch — every
+// allocation signed by ledgersign: receipts add, refunds subtract, a
+// reversal cancels its original — and moves status by
 // invoicestatus's rule, the one billing's adjustment recompute applies too,
 // so the two packages can never disagree about what "paid" means. void and
 // draft are left untouched.
@@ -471,7 +477,7 @@ var recalcInvoicePaidQuery = `
 	FROM (SELECT ?::uuid AS invoice_id) target
 	LEFT JOIN (
 	  SELECT pa.invoice_id,
-	         SUM(CASE WHEN p.reverses_payment_id IS NULL THEN pa.amount ELSE -pa.amount END) AS paid
+	         SUM(` + ledgersign.Signed("p", "pa.amount") + `) AS paid
 	  FROM payment_allocations pa
 	  JOIN payments p ON p.id = pa.payment_id
 	  WHERE pa.invoice_id = ?
@@ -645,7 +651,8 @@ func (r *gormRepository) LockRebuildInvoices(ctx context.Context, sc authctx.Sco
 //     voiding an invoice that had its own charges while a later invoice of
 //     the same student still carries a prior balance, or by a hand-entered
 //     negative adjustment on an invoice that carries one (adjustments made
-//     from attendance corrections carry source_session_id and do not count);
+//     from attendance corrections carry source_session_id and refunds carry
+//     their own kind, so neither counts);
 //   - reversal_mismatch: a reversed payment and its counter-entry do not
 //     cancel out invoice by invoice — a reversal is missing, duplicated,
 //     points at a payment not marked reversed, or splits differently.
@@ -678,6 +685,7 @@ const rebuildSkipQuery = `
 	    WHERE i.center_id = @center AND i.contact_id = @contact
 	      AND i.opening_balance <> 0
 	      AND ia.deleted_at IS NULL AND ia.amount < 0 AND ia.source_session_id IS NULL
+	      AND ia.kind <> 'refund'
 	  )) AS hand_fixed,
 	  EXISTS (
 	    SELECT 1 FROM payments o
@@ -759,14 +767,15 @@ func (r *gormRepository) LiveAllocations(ctx context.Context, sc authctx.Scope, 
 	return rows, err
 }
 
-// NetReceived is the money the contact has handed over in sc's center:
-// every payment's amount, minus every reversal's.
+// NetReceived is the money the contact has handed over in sc's center and
+// the center still holds: every payment signed by ledgersign — receipts add,
+// refunds paid back subtract, a reversal cancels its original.
 func (r *gormRepository) NetReceived(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) (int64, error) {
 	var total int64
 	err := database.FromContext(ctx, r.db).
 		Table("payments").
 		Where("center_id = ? AND contact_id = ?", sc.CenterID, contactID).
-		Select("COALESCE(SUM(CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0)").
+		Select("COALESCE(SUM(" + ledgersign.Signed("payments", "amount") + "), 0)").
 		Scan(&total).Error
 	return total, err
 }
@@ -798,6 +807,7 @@ func (r *gormRepository) InvoicePayments(ctx context.Context, sc authctx.Scope, 
 		Table("payment_allocations pa").
 		Select(`pa.id AS allocation_id,
 			pa.payment_id AS payment_id,
+			p.kind AS kind,
 			pa.amount AS amount,
 			pa.allocated_by AS allocated_by,
 			pa.created_at AS allocated_at,

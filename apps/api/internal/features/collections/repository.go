@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/payments/ledgersign"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/pagination"
 )
@@ -378,7 +379,10 @@ func (r *gormRepository) PeriodSummary(ctx context.Context, sc authctx.Scope, pe
 	// that are neither reversed nor themselves a reversal entry, the same
 	// pair of flags Reverse() uses to keep a corrected payment from counting
 	// twice (repository.go's RecalcInvoicePaid in the payments package nets
-	// a reversal's allocations the same way for the identical reason).
+	// a reversal's allocations the same way for the identical reason). A
+	// refund payout is signed by ledgersign; it is always fully allocated
+	// to the invoice it refunded, so it adds nothing here and the figure
+	// stays at or above zero.
 	//
 	// Every fragment below repeats the (? OR x.teacher_id = ?) pair so
 	// billing.view_all short-circuits the teacher_id check via SQL OR — the same
@@ -390,7 +394,7 @@ func (r *gormRepository) PeriodSummary(ctx context.Context, sc authctx.Scope, pe
 	var unallocated int64
 	row := database.FromContext(ctx, r.db).
 		Table("payments AS p").
-		Select("COALESCE(SUM(p.amount - COALESCE(alloc.total, 0)), 0)").
+		Select("COALESCE(SUM("+ledgersign.KindSign("p")+" * (p.amount - COALESCE(alloc.total, 0))), 0)").
 		Joins(`LEFT JOIN (
 			SELECT payment_id, SUM(amount) AS total FROM payment_allocations
 			WHERE center_id = ? AND (? OR teacher_id = ?) GROUP BY payment_id

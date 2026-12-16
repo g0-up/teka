@@ -326,11 +326,15 @@ type InvoiceNotice struct {
 	Figures  ContactFigures
 }
 
-// InvoiceNotice previews the cycle notice of invoiceID. It takes the class
-// send gate on the cycle's class and the cycle money gate; a caller outside
-// the money gate gets the same 404 as for an invoice that does not exist. A
-// teacher-month invoice has no notice of its own (409), nor has a void one.
+// InvoiceNotice previews the cycle notice of invoiceID. It takes the cycle
+// money gate first: a caller outside it gets the 404 of an invoice that does
+// not exist for every id, so no answer tells a month invoice from a missing
+// one. Then the class send gate on the cycle's class. A teacher-month
+// invoice has no notice of its own (409), nor has a void one.
 func (s *Service) InvoiceNotice(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*InvoiceNotice, error) {
+	if !cycleReadWide(sc) {
+		return nil, apperror.NotFound("invoice")
+	}
 	ref, err := s.repo.InvoicePeriod(ctx, sc, invoiceID)
 	if err != nil {
 		return nil, s.translate(err)

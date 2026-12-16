@@ -125,6 +125,26 @@ func (r *gormCycleRepository) loadClass(ctx context.Context, centerID, classID u
 	return &c, nil
 }
 
+// liveClasses reads the center's live classes among ids in one query, keyed
+// by id; a deleted or foreign id is simply absent.
+func (r *gormCycleRepository) liveClasses(ctx context.Context, centerID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]*classes.Class, error) {
+	out := make(map[uuid.UUID]*classes.Class, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []classes.Class
+	err := r.conn(ctx).
+		Where("classes.id IN ? AND classes.center_id = ? AND classes.deleted_at IS NULL", ids, centerID).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		out[rows[i].ID] = &rows[i]
+	}
+	return out, nil
+}
+
 func (r *gormCycleRepository) cycles(ctx context.Context, centerID uuid.UUID) *gorm.DB {
 	return CycleRows(r.conn(ctx)).
 		Where("billing_periods.center_id = ? AND billing_periods.deleted_at IS NULL", centerID)

@@ -306,6 +306,12 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr, billingSvc)
 	payments.RegisterRoutes(v1, payments.NewHandler(paymentsSvc), authChain...)
 
+	// A refund ends the enrollment through enrollmentsSvc and records its
+	// payout through paymentsSvc inside billing's transaction; both are
+	// consumer-defined ports, so neither feature imports the other.
+	refundSvc := billing.NewRefundService(db, txMgr, cycleSvc, enrollmentsSvc, paymentsSvc, bus)
+	billing.RegisterRefundRoutes(v1, billing.NewRefundHandler(refundSvc), authChain...)
+
 	// collections is read-only reporting over billing_periods/invoices/
 	// payments — no writes, so no transaction manager.
 	collectionsSvc := collections.NewService(collections.NewRepository(db), cycleSvc)

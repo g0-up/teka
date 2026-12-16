@@ -175,6 +175,75 @@ func (s *Service) Record(ctx context.Context, sc authctx.Scope, req RecordPaymen
 	return &PaymentDetail{Payment: *payment, Allocations: allocRows, UnallocatedAmount: unallocated}, nil
 }
 
+// RecordRefundPayout records money paid back to a contact for one invoice:
+// a refund payment allocated in full to that invoice, whose paid amount is
+// then recomputed. It joins the caller's transaction; billing's refund flow
+// calls it after locking the invoice and decides the amount, which may not
+// exceed what the invoice holds. The payout is anchored on the contact's
+// own teacher like any payment, and recorded by sc. It returns the payout's
+// id.
+func (s *Service) RecordRefundPayout(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID, amount int64, paidOn time.Time, note *string) (uuid.UUID, error) {
+	if amount <= 0 {
+		return uuid.Nil, apperror.Invalid("validation failed", map[string]string{"amount": "must be greater than 0"})
+	}
+	var payoutID uuid.UUID
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		anchor, ok, err := s.repo.ResolveContactAnchor(txCtx, sc, contactID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperror.NotFound("contact")
+		}
+		invoices, err := s.repo.InvoicesByIDs(txCtx, sc, []uuid.UUID{invoiceID})
+		if err != nil {
+			return err
+		}
+		if len(invoices) != 1 || invoices[0].ContactID != contactID {
+			return apperror.NotFound("invoice")
+		}
+		if invoices[0].PaidAmount < amount {
+			return apperror.Conflict("the payout exceeds what the invoice has collected")
+		}
+		payout := &Payment{
+			ID:              id.New(),
+			TeacherID:       anchor.TeacherID,
+			CenterID:        anchor.CenterID,
+			ContactID:       contactID,
+			Kind:            KindRefund,
+			Amount:          amount,
+			Method:          MethodOther,
+			ReceivedOn:      paidOn,
+			Note:            note,
+			RecordedBy:      &sc.TeacherID,
+			TargetInvoiceID: &invoiceID,
+		}
+		if err := s.repo.CreatePayment(txCtx, payout); err != nil {
+			return err
+		}
+		if err := s.repo.InsertAllocations(txCtx, []PaymentAllocation{{
+			ID:          id.New(),
+			TeacherID:   anchor.TeacherID,
+			CenterID:    anchor.CenterID,
+			PaymentID:   payout.ID,
+			InvoiceID:   invoiceID,
+			Amount:      amount,
+			AllocatedBy: AllocatedAuto,
+		}}); err != nil {
+			return err
+		}
+		if err := s.repo.RecalcInvoicePaid(txCtx, sc, invoiceID); err != nil {
+			return err
+		}
+		payoutID = payout.ID
+		return nil
+	})
+	if err != nil {
+		return uuid.Nil, translate(err)
+	}
+	return payoutID, nil
+}
+
 // checkTarget validates a payment's chosen invoice against the contact's
 // locked candidates. A candidate passes unless the caller's expected
 // outstanding is stale (409). An invoice that is not a candidate is a 422,
@@ -182,11 +251,20 @@ func (s *Service) Record(ctx context.Context, sc authctx.Scope, req RecordPaymen
 // that has since been settled is the same stale guard: the second of two
 // concurrent settles waits on the first's lock and then finds the invoice
 // paid.
+//
+// A class cycle invoice chosen by a caller outside the cycle money gate is
+// the 422 of an invoice that cannot take the payment, decided before any
+// guard: answering a 409 with the current outstanding, or telling a settled
+// invoice from a missing one, would read the cycle's money for them.
 func (s *Service) checkTarget(ctx context.Context, sc authctx.Scope, req RecordPaymentRequest, candidates []Candidate) error {
 	target := *req.TargetInvoiceID
+	cycleHidden := !cycleReadWide(sc)
 	for _, c := range candidates {
 		if c.InvoiceID != target {
 			continue
+		}
+		if cycleHidden && c.PeriodKind == cyclecover.KindClassCycle {
+			return errTargetUnfit()
 		}
 		return guardOutstanding(req.ExpectTargetOutstanding, max(c.TotalDue-c.PaidAmount, 0))
 	}
@@ -194,11 +272,20 @@ func (s *Service) checkTarget(ctx context.Context, sc authctx.Scope, req RecordP
 	if err != nil {
 		return err
 	}
+	if ok && cycleHidden && inv.PeriodKind == cyclecover.KindClassCycle {
+		return errTargetUnfit()
+	}
 	if ok && reallocatableStatuses[inv.Status] && req.ExpectTargetOutstanding != nil {
 		if err := guardOutstanding(req.ExpectTargetOutstanding, max(inv.TotalDue-inv.PaidAmount, 0)); err != nil {
 			return err
 		}
 	}
+	return errTargetUnfit()
+}
+
+// errTargetUnfit is the one answer for a chosen invoice that cannot take
+// the payment, whatever the reason, so the reason itself reveals nothing.
+func errTargetUnfit() error {
 	return apperror.Invalid("the chosen invoice cannot take this payment",
 		map[string]string{"target_invoice_id": "must be an issued or partially paid invoice of the contact with money owed"})
 }

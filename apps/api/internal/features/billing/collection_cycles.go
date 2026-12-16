@@ -2,13 +2,14 @@ package billing
 
 import (
 	"context"
-	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/logger"
 )
 
 // CollectionCycle is one cycle on the center's collections page: a cycle
@@ -64,17 +65,35 @@ func (s *CycleService) CollectionCycles(ctx context.Context, sc authctx.Scope) (
 		}
 	}
 
+	classIDs := make([]uuid.UUID, 0, len(classRows))
+	for _, cr := range classRows {
+		if !cr.Deleted {
+			classIDs = append(classIDs, cr.ID)
+		}
+	}
+	live, err := s.repo.liveClasses(ctx, sc.CenterID, classIDs)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	today := s.todayByTeacher(ctx)
+
 	out := []CollectionCycle{}
 	for _, cr := range classRows {
 		cycles := byClass[cr.ID]
-		v, err := s.collectionView(ctx, sc.CenterID, cr, cycles)
+		v, err := s.collectionView(ctx, sc.CenterID, cr, cycles, live[cr.ID], today)
 		if err != nil {
 			return nil, mapCycleErr(err)
 		}
 		for _, c := range cycles {
-			sp := v.span(c)
 			frozen := c.CoverageUntil != nil
-			isRunning := !frozen && running(sp)
+			sp, isRunning, endingSoon := unscheduledSpan(c), false, false
+			if v != nil {
+				sp = v.span(c)
+				isRunning = !frozen && running(sp)
+				endingSoon = !frozen && v.endingSoon(c)
+			} else if frozen {
+				sp = frozenSpan(c)
+			}
 			if !owing[c.ID] && !isRunning {
 				continue
 			}
@@ -91,7 +110,7 @@ func (s *CycleService) CollectionCycles(ctx context.Context, sc authctx.Scope) (
 				Remaining:    sp.Remaining,
 				DueOn:        c.DueOn.Format(dateLayout),
 				Running:      isRunning,
-				EndingSoon:   !frozen && v.endingSoon(c),
+				EndingSoon:   endingSoon,
 				Frozen:       frozen,
 				Invoices:     stats[c.ID],
 			})
@@ -100,22 +119,54 @@ func (s *CycleService) CollectionCycles(ctx context.Context, sc authctx.Scope) (
 	return out, nil
 }
 
+// unscheduledSpan is a cycle whose dates cannot be read: no first or last
+// session and nothing passed, the way a cycle the calendar has not reached
+// yet reads.
+func unscheduledSpan(c Cycle) cycleSpan {
+	return cycleSpan{No: c.CycleNo, SessionCount: c.SessionCount, Remaining: c.SessionCount}
+}
+
+// todayByTeacher reads each teacher's calendar day once per call site, so a
+// center's classes sharing a teacher share one read; a failed read is kept
+// too and answered again without a retry.
+func (s *CycleService) todayByTeacher(ctx context.Context) func(uuid.UUID) (time.Time, error) {
+	type read struct {
+		day time.Time
+		err error
+	}
+	seen := map[uuid.UUID]read{}
+	return func(teacherID uuid.UUID) (time.Time, error) {
+		if r, ok := seen[teacherID]; ok {
+			return r.day, r.err
+		}
+		day, err := s.calendar.Today(ctx, teacherID)
+		seen[teacherID] = read{day, err}
+		return day, err
+	}
+}
+
 // collectionView lays a class's cycles over its calendar. A deleted class
 // has no calendar left: its cycles read as their stored snapshots, never
-// running, so only their unpaid invoices keep them on the list.
-func (s *CycleService) collectionView(ctx context.Context, centerID uuid.UUID, cr cycleClassRow, cycles []Cycle) (*chainView, error) {
-	snapshot := func() *chainView {
-		return &chainView{class: &classes.Class{ID: cr.ID, Name: cr.Name}, cycles: cycles}
+// running, so only their unpaid invoices keep them on the list. A class
+// whose calendar cannot be read does not fail the page: it returns no view
+// and a warning is logged, and its cycles are listed without live dates.
+// A cancelled request still fails.
+func (s *CycleService) collectionView(ctx context.Context, centerID uuid.UUID, cr cycleClassRow, cycles []Cycle,
+	class *classes.Class, today func(uuid.UUID) (time.Time, error)) (*chainView, error) {
+	if cr.Deleted || class == nil {
+		return &chainView{class: &classes.Class{ID: cr.ID, Name: cr.Name}, cycles: cycles}, nil
 	}
-	if cr.Deleted {
-		return snapshot(), nil
+	day, err := today(class.TeacherID)
+	if err == nil {
+		var v *chainView
+		if v, err = s.buildViewOn(ctx, class, cycles, 0, day); err == nil {
+			return v, nil
+		}
 	}
-	class, err := s.repo.loadClass(ctx, centerID, cr.ID, "")
-	if errors.Is(err, ErrClassNotFound) {
-		return snapshot(), nil
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
 	}
-	if err != nil {
-		return nil, err
-	}
-	return s.buildView(ctx, class, cycles, 0)
+	logger.FromContext(ctx).Warn("class calendar unavailable; listing its cycles without live dates",
+		"center_id", centerID, "class_id", cr.ID, "error", err)
+	return nil, nil
 }

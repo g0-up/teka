@@ -279,7 +279,7 @@ func (h *Handler) list(c *gin.Context) {
 // sending anything.
 //
 //	@Summary		Preview an invoice's class cycle notice
-//	@Description	Renders, without writing anything, the notice the invoice's contact would receive now: this invoice (a draft included) plus the contact's other issued invoices of the same class cycle. Reports the character count, the optional lines dropped to fit (contact, thanks, greeting), too_long with the longest charge names when even the trimmed text does not fit (such a notice cannot be sent), and when the center's transfer line last changed. Gated like a cycle send: the class-send gate on the cycle's class and the cycle money gate (owner or billing.view_all); a caller outside the money gate gets 404.
+//	@Description	Renders, without writing anything, the notice the invoice's contact would receive now: this invoice (a draft included) plus the contact's other issued invoices of the same class cycle. Reports the character count, the optional lines dropped to fit (contact, thanks, greeting), too_long with the longest charge names when even the trimmed text does not fit (such a notice cannot be sent), and when the center's transfer line last changed. Gated like a cycle send: the class-send gate on the cycle's class and the cycle money gate (owner or billing.view_all), checked first: a caller outside the money gate gets 404 for every id, a monthly invoice included.
 //	@Tags			notifications
 //	@Produce		json
 //	@Param			id		path		string	true	"invoice id"

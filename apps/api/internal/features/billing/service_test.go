@@ -195,6 +195,10 @@ func (f *fakeRepository) GetInvoiceForWrite(ctx context.Context, sc authctx.Scop
 	return f.GetInvoice(ctx, sc, invoiceID)
 }
 
+func (f *fakeRepository) WithinSavepoint(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func (f *fakeRepository) LockInvoice(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (*Invoice, error) {
 	return nil, ErrInvoiceNotFound
 }
@@ -209,6 +213,10 @@ func (f *fakeRepository) VoidInvoice(_ context.Context, _ authctx.Scope, _ uuid.
 // against a real database instead of a richer fake.
 
 func (f *fakeRepository) CreateAdjustment(_ context.Context, _ *InvoiceAdjustment) error { return nil }
+
+func (f *fakeRepository) InvoiceRefunds(_ context.Context, _, _ uuid.UUID) ([]RefundRow, error) {
+	return nil, nil
+}
 
 func (f *fakeRepository) ListAdjustments(_ context.Context, _ authctx.Scope, _ uuid.UUID) ([]InvoiceAdjustment, error) {
 	return nil, nil

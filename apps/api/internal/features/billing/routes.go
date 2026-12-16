@@ -45,6 +45,18 @@ func RegisterCycleRoutes(rg *gin.RouterGroup, h *CycleHandler, auth ...gin.Handl
 	invoices.DELETE("/:id", h.discardInvoice)
 }
 
+// RegisterRefundRoutes mounts the refund endpoints: preview and refund
+// under /enrollments/:id, re-payout and cancel under /refunds.
+func RegisterRefundRoutes(rg *gin.RouterGroup, h *RefundHandler, auth ...gin.HandlerFunc) {
+	enr := rg.Group("/enrollments", auth...)
+	enr.GET("/:id/refund-preview", h.preview)
+	enr.POST("/:id/refund", h.create)
+
+	refunds := rg.Group("/refunds", auth...)
+	refunds.POST("/:id/payout", h.recordPayout)
+	refunds.POST("/:id/cancel", h.cancel)
+}
+
 // RegisterCatalogRoutes mounts the center billing catalog under
 // /billing-catalog behind authentication and center-scope resolution.
 func RegisterCatalogRoutes(rg *gin.RouterGroup, h *CatalogHandler, auth ...gin.HandlerFunc) {

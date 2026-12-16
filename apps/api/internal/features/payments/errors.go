@@ -3,6 +3,8 @@ package payments
 import (
 	"errors"
 
+	"github.com/google/uuid"
+
 	"teka/apps/api/internal/shared/apperror"
 )
 
@@ -34,3 +36,14 @@ func (e *DetailedError) Unwrap() error { return e.App }
 
 // ErrorDetails is the payload response.Err renders under "details".
 func (e *DetailedError) ErrorDetails() any { return e.Details }
+
+// CodeRefundPayoutFirst is the 409 for reversing a receipt a live refund
+// payout rests on: the invoice would hold less than nothing. The payout
+// must be reversed first.
+const CodeRefundPayoutFirst = "REVERSE_REFUND_PAYOUT_FIRST"
+
+// RefundPayoutFirstDetails is the error.details payload of
+// CodeRefundPayoutFirst: the invoices whose live payout blocks the reversal.
+type RefundPayoutFirstDetails struct {
+	InvoiceIDs []uuid.UUID `json:"invoice_ids"`
+}

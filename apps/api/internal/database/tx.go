@@ -29,6 +29,16 @@ func (m *GormTxManager) WithinTx(ctx context.Context, fn func(ctx context.Contex
 	})
 }
 
+// WithinSavepoint runs fn under a savepoint of the ambient transaction. An
+// error from fn rolls back to the savepoint: fn's writes are undone and the
+// row locks fn took are released, while the enclosing transaction goes on.
+// Outside a transaction fn runs in a transaction of its own.
+func WithinSavepoint(ctx context.Context, db *gorm.DB, fn func(ctx context.Context) error) error {
+	return FromContext(ctx, db).Transaction(func(sub *gorm.DB) error {
+		return fn(context.WithValue(ctx, txKey{}, sub))
+	})
+}
+
 // FromContext returns the ambient transaction handle, or fallback when the
 // call is not inside WithinTx. Repositories use this so the same methods work
 // inside and outside transactions.

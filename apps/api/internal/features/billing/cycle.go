@@ -289,11 +289,17 @@ func (s *CycleService) buildView(ctx context.Context, class *classes.Class, cycl
 	if err != nil {
 		return nil, err
 	}
+	return s.buildViewOn(ctx, class, cycles, extra, today)
+}
+
+// buildViewOn is buildView on a calendar day the caller already read.
+func (s *CycleService) buildViewOn(ctx context.Context, class *classes.Class, cycles []Cycle, extra int, today time.Time) (*chainView, error) {
 	v := &chainView{class: class, today: today, cycles: cycles, active: activeCycles(cycles)}
 	if len(v.active) == 0 {
 		return v, nil
 	}
 	chain := toChainCycles(v.active)
+	var err error
 	v.entries, err = s.calendar.ProjectClassAnchored(ctx, class, v.active[0].AnchorStart, chainTotal(chain)+extra)
 	if err != nil {
 		return nil, err

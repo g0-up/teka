@@ -317,13 +317,22 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 		return out, fmt.Errorf("read allocations: %w", err)
 	}
 
-	planned, untargeted := replayPayments(before, livePayments)
+	// A refund payout is never replayed: it stays on the invoice it refunded,
+	// as recorded, and the receipts are replayed around it.
+	receipts, refundedOn := splitRefundPayouts(livePayments, stored)
+	planned, untargeted := replayPayments(before, receipts, refundedOn)
 	out.UntargetedPayments = untargeted
+	if payoutUncovered(planned, refundedOn) {
+		// The receipts can no longer cover a payout where it sits; writing
+		// the plan would take that invoice's paid amount below zero.
+		out.Outcome = RebuildMismatch
+		return out, nil
+	}
 	current := splitByPayment(stored)
-	out.Moves = diffSplits(livePayments, current, planned)
+	out.Moves = diffSplits(receipts, current, planned)
 	out.MoneyMoved, out.CreditApplied = moveTotals(out.Moves)
 
-	if err := r.writeMoves(ctx, sc, livePayments, planned, out.Moves); err != nil {
+	if err := r.writeMoves(ctx, sc, receipts, planned, out.Moves); err != nil {
 		return out, err
 	}
 	// Read the split back: the ledger check below cannot see money that
@@ -333,7 +342,7 @@ func (r *Rebuilder) rebuildLocked(ctx context.Context, sc authctx.Scope, contact
 	if err != nil {
 		return out, fmt.Errorf("re-read allocations: %w", err)
 	}
-	splitDrifted := len(diffSplits(livePayments, splitByPayment(written), planned)) > 0
+	splitDrifted := len(diffSplits(receipts, splitByPayment(written), planned)) > 0
 
 	after, err := r.repo.LockRebuildInvoices(ctx, sc, contactID)
 	if err != nil {
@@ -428,26 +437,66 @@ func (r *Rebuilder) writeMoves(ctx context.Context, sc authctx.Scope, livePaymen
 	return nil
 }
 
-// replayPayments allocates each payment in turn, oldest first, against the
+// splitRefundPayouts separates the live receipts, which the rebuild
+// replays, from the live refund payouts, which it keeps where they are; it
+// returns how much payout money each invoice carries.
+func splitRefundPayouts(livePayments []Payment, stored []PaymentAllocation) (receipts []Payment, refundedOn map[uuid.UUID]int64) {
+	payouts := make(map[uuid.UUID]bool)
+	receipts = make([]Payment, 0, len(livePayments))
+	for _, p := range livePayments {
+		if p.Kind == KindRefund {
+			payouts[p.ID] = true
+			continue
+		}
+		receipts = append(receipts, p)
+	}
+	refundedOn = make(map[uuid.UUID]int64)
+	for _, a := range stored {
+		if payouts[a.PaymentID] {
+			refundedOn[a.InvoiceID] += a.Amount
+		}
+	}
+	return receipts, refundedOn
+}
+
+// payoutUncovered reports whether the planned receipts on some invoice fall
+// short of the refund payouts it carries.
+func payoutUncovered(planned map[uuid.UUID]map[uuid.UUID]int64, refundedOn map[uuid.UUID]int64) bool {
+	receivedOn := make(map[uuid.UUID]int64, len(refundedOn))
+	for _, split := range planned {
+		for invoiceID, amount := range split {
+			receivedOn[invoiceID] += amount
+		}
+	}
+	for invoiceID, payout := range refundedOn {
+		if receivedOn[invoiceID] < payout {
+			return true
+		}
+	}
+	return false
+}
+
+// replayPayments allocates each receipt in turn, oldest first, against the
 // invoices as if nothing had been paid yet, exactly as Record would have
 // had every invoice already existed. A payment recorded for a chosen
 // invoice settles that invoice first, as Record did; when the invoice is no
 // longer billed the payment follows the default order and is returned in
 // untargeted. Money no invoice can take stays unallocated, as Record
-// leaves it.
-func replayPayments(invoices []RebuildInvoice, livePayments []Payment) (planned map[uuid.UUID]map[uuid.UUID]int64, untargeted []uuid.UUID) {
+// leaves it. An invoice that carries a refund payout has room for that
+// much more, the money the payout handed back.
+func replayPayments(invoices []RebuildInvoice, receipts []Payment, refundedOn map[uuid.UUID]int64) (planned map[uuid.UUID]map[uuid.UUID]int64, untargeted []uuid.UUID) {
 	candidates := make([]Candidate, len(invoices))
 	for i, inv := range invoices {
 		candidates[i] = Candidate{
 			InvoiceID:          inv.ID,
 			PeriodStart:        inv.PeriodStart,
 			EarliestClassStart: inv.EarliestClassStart,
-			TotalDue:           inv.TotalDue,
+			TotalDue:           inv.TotalDue + refundedOn[inv.ID],
 		}
 	}
 	paidSoFar := make(map[uuid.UUID]int64, len(invoices))
-	planned = make(map[uuid.UUID]map[uuid.UUID]int64, len(livePayments))
-	for _, p := range livePayments {
+	planned = make(map[uuid.UUID]map[uuid.UUID]int64, len(receipts))
+	for _, p := range receipts {
 		for i := range candidates {
 			candidates[i].PaidAmount = paidSoFar[candidates[i].InvoiceID]
 		}

@@ -13153,6 +13153,296 @@ const docTemplate = `{
                 }
             }
         },
+        "/enrollments/{id}/refund": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Center owner only. One transaction under the invoice's lock: ends the enrollment on ended_on (unless already ended on that date), adds a refund adjustment of −amount with the reason's name to the invoice the preview names, recomputes it, and when the invoice then holds more than its total records a refund payout of min(amount, paid − new total) allocated to it, dated today. amount is 0 to max_amount; 0 writes no adjustment. note is required when amount differs from the suggestion or ended_on is before today. reason_item_id must be a live refund_reason catalog item of the center (422 otherwise). Same 409s as the preview; REFUND_EXISTS also when another refund wins a race.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Refund tuition and end the enrollment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "enrollment id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "refund",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/billing.CreateRefundRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.RefundResultResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "caller is not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/enrollments/{id}/refund-preview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Center owner only; writes nothing. The invoice a refund on ended_on would reduce — the enrollment's first non-void class-cycle invoice, by cycle number, whose cycle still has sessions after ended_on and carries no live refund of it, else its latest — with the counted sessions left after ended_on (a session on ended_on is the student's last), the frozen line price, the suggested amount (remaining × price, capped at max_amount), max_amount (the line amount, never above the invoice total), collected so far, and the total and payout the suggestion would leave. ended_on defaults to the enrollment's end date, or today while it is open; once ended, only its end date is accepted (422 otherwise). 409 REFUND_NO_INVOICE: no class-cycle invoice; 409 REFUND_DRAFT_INVOICE (details: invoice_id): the invoice is a draft, discard it with DELETE /invoices/{id} instead; 409 REFUND_EXISTS (details: invoice_id): already refunded; 409 REFUND_INVOICE_AMBIGUOUS: two invoices in one cycle.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Preview a tuition refund",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "enrollment id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD withdrawal date",
+                        "name": "ended_on",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.RefundPreviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "caller is not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/imports/roster": {
             "post": {
                 "security": [
@@ -14304,7 +14594,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Renders, without writing anything, the notice the invoice's contact would receive now: this invoice (a draft included) plus the contact's other issued invoices of the same class cycle. Reports the character count, the optional lines dropped to fit (contact, thanks, greeting), too_long with the longest charge names when even the trimmed text does not fit (such a notice cannot be sent), and when the center's transfer line last changed. Gated like a cycle send: the class-send gate on the cycle's class and the cycle money gate (owner or billing.view_all); a caller outside the money gate gets 404.",
+                "description": "Renders, without writing anything, the notice the invoice's contact would receive now: this invoice (a draft included) plus the contact's other issued invoices of the same class cycle. Reports the character count, the optional lines dropped to fit (contact, thanks, greeting), too_long with the longest charge names when even the trimmed text does not fit (such a notice cannot be sent), and when the center's transfer line last changed. Gated like a cycle send: the class-send gate on the cycle's class and the cycle money gate (owner or billing.view_all), checked first: a caller outside the money gate gets 404 for every id, a monthly invoice included.",
                 "produces": [
                     "application/json"
                 ],
@@ -21373,7 +21663,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. With target_invoice_id that invoice is paid first and the rest follows the same order; the target must be an outstanding issued or partially paid invoice of the contact (422 on target_invoice_id otherwise). expect_target_outstanding needs a target: when the target's outstanding amount under lock differs, nothing is written and the answer is 409 TARGET_OUTSTANDING_CHANGED with details.current_outstanding. Any amount that could not be placed is returned as unallocated_amount, never lost. An allocation's invoice figures are null for a class cycle invoice when the caller is neither the owner nor a billing.view_all holder.",
+                "description": "Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. With target_invoice_id that invoice is paid first and the rest follows the same order; the target must be an outstanding issued or partially paid invoice of the contact (422 on target_invoice_id otherwise). A class cycle invoice chosen by a caller who is neither the owner nor a billing.view_all holder gets that same 422 before any other check, so its existence and balance stay hidden. expect_target_outstanding needs a target: when the target's outstanding amount under lock differs, nothing is written and the answer is 409 TARGET_OUTSTANDING_CHANGED with details.current_outstanding. Any amount that could not be placed is returned as unallocated_amount, never lost. An allocation's invoice figures are null for a class cycle invoice when the caller is neither the owner nor a billing.view_all holder.",
                 "consumes": [
                     "application/json"
                 ],
@@ -21905,6 +22195,242 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "validation failed",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/refunds/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Center owner only. Allowed while the refund has no live payout (none recorded, or reversed): adds the opposite-sign adjustment, recomputes the invoice and marks the refund cancelled, so the enrollment can be refunded again with another amount. The enrollment stays ended. 409 REFUND_CANCELLED; 409 REFUND_PAYOUT_LIVE: reverse the payout first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Cancel a refund",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "refund id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.RefundResultResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "caller is not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/refunds/{id}/payout": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Center owner only. After the refund's payout was reversed (POST /payments/{id}/reverse), pays back min(amount, paid − total) of the still over-collected invoice as a new refund payout dated today, and points the refund at it. 409 REFUND_CANCELLED; 409 REFUND_PAYOUT_LIVE: the payout stands; 409 REFUND_NOT_OVER_COLLECTED: the invoice holds no more than it is due.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Record a refund payout again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "refund id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/billing.RefundResultResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "caller is not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "allOf": [
                                 {
@@ -25570,6 +26096,30 @@ const docTemplate = `{
                 }
             }
         },
+        "billing.CreateRefundRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "ended_on",
+                "reason_item_id"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "ended_on": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "reason_item_id": {
+                    "type": "string"
+                }
+            }
+        },
         "billing.CycleCandidate": {
             "type": "object",
             "properties": {
@@ -26104,6 +26654,13 @@ const docTemplate = `{
                 "period": {
                     "$ref": "#/definitions/billing.InvoicePeriodInfo"
                 },
+                "refunds": {
+                    "description": "Refunds are the refunds of a class cycle's invoice, cancelled ones\nincluded, oldest first; always empty on a teacher month.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/billing.RefundResponse"
+                    }
+                },
                 "status": {
                     "type": "string",
                     "enum": [
@@ -26473,6 +27030,181 @@ const docTemplate = `{
                 },
                 "student_name": {
                     "type": "string"
+                }
+            }
+        },
+        "billing.RefundInvoiceFigures": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "paid_amount": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "issued",
+                        "partially_paid",
+                        "paid",
+                        "void"
+                    ]
+                },
+                "total_due": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.RefundPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "backdated": {
+                    "description": "Backdated: ended_on is before today, so a note is required.",
+                    "type": "boolean"
+                },
+                "cycle_id": {
+                    "type": "string"
+                },
+                "cycle_no": {
+                    "type": "integer"
+                },
+                "ended_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "enrollment_ended_on": {
+                    "description": "EnrollmentEndedOn is the enrollment's stored end date; once set,\nended_on can only be that date.",
+                    "type": "string",
+                    "format": "date"
+                },
+                "enrollment_id": {
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "invoice_status": {
+                    "type": "string",
+                    "enum": [
+                        "issued",
+                        "partially_paid",
+                        "paid"
+                    ]
+                },
+                "max_amount": {
+                    "description": "MaxAmount is the most a refund may take off: the tuition line amount,\nnever more than the invoice total.",
+                    "type": "integer"
+                },
+                "new_total": {
+                    "type": "integer"
+                },
+                "paid": {
+                    "type": "integer"
+                },
+                "payout": {
+                    "type": "integer"
+                },
+                "remaining_sessions": {
+                    "type": "integer"
+                },
+                "suggested_amount": {
+                    "type": "integer"
+                },
+                "today": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "total_due": {
+                    "type": "integer"
+                },
+                "unit_price": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.RefundResponse": {
+            "type": "object",
+            "properties": {
+                "adjustment_id": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "can_cancel": {
+                    "type": "boolean"
+                },
+                "can_record_payout": {
+                    "type": "boolean"
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "cancelled_by": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "cycle_id": {
+                    "type": "string"
+                },
+                "ended_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "enrollment_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "payout_amount": {
+                    "type": "integer"
+                },
+                "payout_payment_id": {
+                    "type": "string"
+                },
+                "payout_state": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "live",
+                        "reversed"
+                    ]
+                },
+                "reason_item_id": {
+                    "type": "string"
+                },
+                "reason_name": {
+                    "type": "string"
+                },
+                "remaining_sessions": {
+                    "type": "integer"
+                },
+                "suggested_amount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "billing.RefundResultResponse": {
+            "type": "object",
+            "properties": {
+                "invoice": {
+                    "$ref": "#/definitions/billing.RefundInvoiceFigures"
+                },
+                "refund": {
+                    "$ref": "#/definitions/billing.RefundResponse"
                 }
             }
         },
@@ -30130,6 +30862,13 @@ const docTemplate = `{
                 "is_reversal": {
                     "type": "boolean"
                 },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "receipt",
+                        "refund"
+                    ]
+                },
                 "method": {
                     "type": "string",
                     "enum": [
@@ -30196,6 +30935,13 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "receipt",
+                        "refund"
+                    ]
                 },
                 "method": {
                     "type": "string"

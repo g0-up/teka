@@ -397,6 +397,67 @@ func TestCycleEventsMapping(t *testing.T) {
 	}
 }
 
+// TestRefundEventsMapping proves each refund write becomes one row keyed on
+// the enrollment, carrying amounts and ids only.
+func TestRefundEventsMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 3, time.Hour)
+	defer s.Close()
+
+	actorID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	centerID := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	enrollmentID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
+	refundID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+	invoiceID := uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+	cycleID := uuid.MustParse("cccccccc-cccc-cccc-cccc-cccccccccccc")
+	payoutID := uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd")
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), billing.RefundRecorded{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, RefundID: refundID,
+		EnrollmentID: enrollmentID, InvoiceID: invoiceID, CycleID: cycleID,
+		EndedOn: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), RemainingSessions: 2,
+		SuggestedAmount: 200000, Amount: 150000, PayoutAmount: 150000, PayoutPaymentID: &payoutID,
+	})
+	s.Handle(context.Background(), billing.RefundPayoutRecorded{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, RefundID: refundID,
+		EnrollmentID: enrollmentID, InvoiceID: invoiceID, PayoutPaymentID: payoutID, PayoutAmount: 150000,
+	})
+	s.Handle(context.Background(), billing.RefundCancelled{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, RefundID: refundID,
+		EnrollmentID: enrollmentID, InvoiceID: invoiceID, Amount: 150000,
+	})
+
+	rows := repo.batch(0)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3", len(rows))
+	}
+	for _, row := range rows {
+		if row.EntityType != "enrollment" || row.EntityID != enrollmentID.String() {
+			t.Errorf("entity wrong: %+v", row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID || row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("center/actor wrong: %+v", row)
+		}
+		if row.Metadata["refund_id"] != refundID.String() || row.Metadata["invoice_id"] != invoiceID.String() {
+			t.Errorf("ids wrong: %+v", row)
+		}
+	}
+	recorded := rows[0]
+	if recorded.Action != "enrollment.refund" || recorded.Metadata["amount"] != "150000" ||
+		recorded.Metadata["suggested_amount"] != "200000" || recorded.Metadata["payout_amount"] != "150000" ||
+		recorded.Metadata["payout_payment_id"] != payoutID.String() || recorded.Metadata["cycle_id"] != cycleID.String() ||
+		recorded.Metadata["ended_on"] != "2026-12-20" || recorded.Metadata["remaining_sessions"] != "2" {
+		t.Errorf("refund row wrong: %+v", recorded)
+	}
+	if rows[1].Action != "enrollment.refund.payout" || rows[1].Metadata["payout_amount"] != "150000" ||
+		rows[1].Metadata["payout_payment_id"] != payoutID.String() {
+		t.Errorf("payout row wrong: %+v", rows[1])
+	}
+	if rows[2].Action != "enrollment.refund.cancel" || rows[2].Metadata["amount"] != "150000" {
+		t.Errorf("cancel row wrong: %+v", rows[2])
+	}
+}
+
 // TestNewSubscriberClampsBadTunables proves indefensible tunables are clamped
 // rather than trusted: config validation already rejects them at startup, but
 // the subscriber must not panic (time.NewTicker(0)) or thrash if constructed

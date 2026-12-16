@@ -89,3 +89,32 @@ func TestInvoicePaymentRowsSignReversals(t *testing.T) {
 		t.Fatalf("no rows must be an empty array, got %#v", empty)
 	}
 }
+
+// A refund payout counts against the invoice: it is listed negative with
+// kind "refund", and its reversal row positive with the same kind.
+func TestInvoicePaymentRowsSignRefunds(t *testing.T) {
+	payout, reversal := id.New(), id.New()
+	reversedAt := time.Date(2026, 1, 22, 3, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 1, 20, 0, 0, 0, 0, time.UTC)
+	items := FromInvoicePaymentRows([]InvoicePaymentRow{
+		{AllocationID: id.New(), PaymentID: id.New(), Kind: KindReceipt, Amount: 300_000, ReceivedOn: day, Method: MethodCash},
+		{AllocationID: id.New(), PaymentID: payout, Kind: KindRefund, Amount: 100_000, ReceivedOn: day, Method: MethodCash, ReversedAt: &reversedAt},
+		{AllocationID: id.New(), PaymentID: reversal, Kind: KindRefund, Amount: 100_000, ReceivedOn: day, Method: MethodCash, ReversesPaymentID: &payout},
+	})
+	if items[0].Kind != KindReceipt || items[0].Amount != 300_000 {
+		t.Fatalf("receipt = %+v", items[0])
+	}
+	if items[1].Kind != KindRefund || items[1].Amount != -100_000 || !items[1].Reversed {
+		t.Fatalf("payout = %+v", items[1])
+	}
+	if items[2].Kind != KindRefund || items[2].Amount != 100_000 || !items[2].IsReversal {
+		t.Fatalf("payout reversal = %+v", items[2])
+	}
+	var sum int64
+	for _, it := range items {
+		sum += it.Amount
+	}
+	if sum != 300_000 {
+		t.Fatalf("the rows must add up to what the invoice holds, got %d", sum)
+	}
+}

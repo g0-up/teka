@@ -373,4 +373,30 @@ func TestInvoiceNoticePreviewsTheDraftWithItsIssuedSiblings(t *testing.T) {
 
 	_, err = statementsSvc.InvoiceNotice(ctx, sc, uuid.New())
 	require.Equal(t, apperror.CodeNotFound, apperror.From(err).Code)
+
+	// Outside the cycle money gate every id is the same 404: a month
+	// invoice, even one the caller bills, is not told apart from a missing
+	// one or a cycle's.
+	_, member := testutil.Teacher(t, db)
+	testutil.JoinCenter(t, db, member.ID, fx.center)
+	memberParent := testutil.Contact(t, db, member.ID)
+	seedChild(t, db, member.ID, memberParent.ID, "MemberMonth", date("2026-04-01"), 1)
+	memberScope := testutil.ScopeFor(t, db, member.ID)
+	require.False(t, memberScope.CenterWideFor(authctx.PermBillingViewAll))
+	memberApril, err := billingSvc.EnsurePeriod(ctx, memberScope, 2026, 4)
+	require.NoError(t, err)
+	_, err = billingSvc.Close(ctx, memberScope, memberApril.ID)
+	require.NoError(t, err)
+	var ownMonth billing.Invoice
+	require.NoError(t, db.Where("period_id = ?", memberApril.ID).Take(&ownMonth).Error)
+	missing := apperror.From(func() error { _, err := statementsSvc.InvoiceNotice(ctx, memberScope, uuid.New()); return err }())
+	require.Equal(t, apperror.CodeNotFound, missing.Code)
+	for what, invoiceID := range map[string]uuid.UUID{
+		"another teacher's month": monthInvoice.ID,
+		"their own month":         ownMonth.ID,
+		"a cycle":                 draft.ID,
+	} {
+		_, err = statementsSvc.InvoiceNotice(ctx, memberScope, invoiceID)
+		require.Equal(t, missing, apperror.From(err), what)
+	}
 }

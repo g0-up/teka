@@ -632,14 +632,60 @@ func (s *Service) ReconcileSession(ctx context.Context, sc authctx.Scope, sessio
 	return result, nil
 }
 
+// carryAttempts bounds how often one student's carry starts over to take a
+// late-found target's lock in id order. The last attempt locks such a target
+// where it stands rather than fail the attendance edit.
+const carryAttempts = 3
+
+// lateCarryTargetError makes reconcileStudent start one student's carry over
+// with invoiceID locked in id order among the others.
+type lateCarryTargetError struct{ invoiceID uuid.UUID }
+
+func (e *lateCarryTargetError) Error() string {
+	return "carry target found after the ordered invoice locks: " + e.invoiceID.String()
+}
+
 // reconcileStudent computes and, if non-zero, posts one student's carried
 // delta for a session edited after its period closed. Returns a nil entry
 // and writes nothing when the student has no non-void invoice in the closed
 // period, or the delta comes out exactly zero.
+//
+// Each attempt runs under a savepoint. When the carry's target invoice turns
+// out to be a row committed by someone else after the locks were taken, and
+// it sorts before one of them, the attempt is rolled back (its locks
+// released, its writes undone) and the next one locks that row in order with
+// the rest.
 func (s *Service) reconcileStudent(
 	ctx context.Context, sc authctx.Scope, a authctx.Anchor, period *Period,
 	sessionID, sessionClassID uuid.UUID, sessionClassName string, sessionDate time.Time,
 	studentID, sessionEnrollmentID uuid.UUID,
+) (*attendance.ReconciliationEntry, error) {
+	var prelock []uuid.UUID
+	for attempt := 1; ; attempt++ {
+		var entry *attendance.ReconciliationEntry
+		err := s.repo.WithinSavepoint(ctx, func(spCtx context.Context) error {
+			var err error
+			entry, err = s.carryStudent(spCtx, sc, a, period, sessionID, sessionClassID, sessionClassName,
+				sessionDate, studentID, sessionEnrollmentID, prelock, attempt == carryAttempts)
+			return err
+		})
+		var late *lateCarryTargetError
+		if errors.As(err, &late) && attempt < carryAttempts {
+			prelock = append(prelock, late.invoiceID)
+			continue
+		}
+		return entry, err
+	}
+}
+
+// carryStudent is one attempt of reconcileStudent. prelock holds invoices an
+// earlier attempt found late, locked here in id order with the others;
+// lockLate takes a late-found target's lock where it stands instead of
+// asking for another attempt.
+func (s *Service) carryStudent(
+	ctx context.Context, sc authctx.Scope, a authctx.Anchor, period *Period,
+	sessionID, sessionClassID uuid.UUID, sessionClassName string, sessionDate time.Time,
+	studentID, sessionEnrollmentID uuid.UUID, prelock []uuid.UUID, lockLate bool,
 ) (*attendance.ReconciliationEntry, error) {
 	inv, err := s.studentInvoice(ctx, a, period.ID, studentID)
 	if err != nil {
@@ -664,7 +710,7 @@ func (s *Service) reconcileStudent(
 	if err != nil {
 		return nil, err
 	}
-	lockedRows, err := s.lockInvoicesInIDOrder(ctx, a, inv.ID, carryTarget)
+	lockedRows, err := s.lockInvoicesInIDOrder(ctx, a, append([]uuid.UUID{inv.ID, carryTarget}, prelock...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -731,13 +777,19 @@ func (s *Service) reconcileStudent(
 		return nil, nil
 	}
 
-	targetPeriod, targetInvoiceID, err := s.ensureAdjustmentTarget(ctx, a, period, sessionEnrollmentID, studentID)
+	targetPeriod, targetInvoiceID, created, err := s.ensureAdjustmentTarget(ctx, a, period, sessionEnrollmentID, studentID)
 	if err != nil {
 		return nil, err
 	}
 	if _, held := lockedRows[targetInvoiceID]; !held {
-		// The target was created just now, or appeared after the lookup
-		// above: lock it before writing to it all the same.
+		// A draft inserted just now is invisible to every other transaction,
+		// so its lock never waits. A row someone else committed after the
+		// lookup above may sort before a lock already held, and taking it
+		// now would break the id order: start over with it in the ordered
+		// set, unless it sorts after them all.
+		if !created && !lockLate && !sortsAfterAll(targetInvoiceID, lockedRows) {
+			return nil, &lateCarryTargetError{invoiceID: targetInvoiceID}
+		}
 		if _, err := s.repo.LockInvoice(ctx, a, targetInvoiceID); err != nil {
 			return nil, err
 		}
@@ -822,36 +874,49 @@ func (s *Service) lockInvoicesInIDOrder(ctx context.Context, a authctx.Anchor, i
 	return locked, nil
 }
 
+// sortsAfterAll reports whether invoiceID sorts after every held lock, so
+// taking its lock now keeps the ascending id order.
+func sortsAfterAll(invoiceID uuid.UUID, held map[uuid.UUID]*Invoice) bool {
+	for h := range held {
+		if bytes.Compare(invoiceID[:], h[:]) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // ensureAdjustmentTarget resolves (creating if necessary) the period and
 // invoice a reconciliation delta lands on: the earliest already-open period
 // after the closed period p, or — if none exists yet — the current calendar
 // month (rolling forward past any month that turns out already closed),
 // with a draft invoice for the student ensured on it. enrollmentID is the
 // edited session's enrollment, through which the student's names are read.
-func (s *Service) ensureAdjustmentTarget(ctx context.Context, a authctx.Anchor, p *Period, enrollmentID, studentID uuid.UUID) (*Period, uuid.UUID, error) {
-	target, err := s.resolveTargetPeriod(ctx, a, p)
+// created is true when the invoice is a row this call inserted.
+func (s *Service) ensureAdjustmentTarget(ctx context.Context, a authctx.Anchor, p *Period, enrollmentID, studentID uuid.UUID) (target *Period, invoiceID uuid.UUID, created bool, err error) {
+	target, err = s.resolveTargetPeriod(ctx, a, p)
 	if err != nil {
-		return nil, uuid.UUID{}, err
+		return nil, uuid.UUID{}, false, err
 	}
 
 	existing, err := s.repo.ListInvoices(ctx, a, target.ID)
 	if err != nil {
-		return nil, uuid.UUID{}, err
+		return nil, uuid.UUID{}, false, err
 	}
 	for _, inv := range existing {
 		if inv.StudentID == studentID {
-			return target, inv.ID, nil
+			return target, inv.ID, false, nil
 		}
 	}
 
 	contactID, studentName, contactName, err := s.repo.StudentSnapshot(ctx, a, enrollmentID, studentID)
 	if err != nil {
-		return nil, uuid.UUID{}, err
+		return nil, uuid.UUID{}, false, err
 	}
 	// The new draft invoice inherits the target period's own anchor, never
 	// the acting caller's — mirrors DraftPeriod's rule.
+	candidateID := id.New()
 	inv := &Invoice{
-		ID:          id.New(),
+		ID:          candidateID,
 		TeacherID:   a.TeacherID,
 		CenterID:    a.CenterID,
 		PeriodID:    target.ID,
@@ -869,17 +934,18 @@ func (s *Service) ensureAdjustmentTarget(ctx context.Context, a authctx.Anchor, 
 			// failing the whole reconciliation.
 			refreshed, listErr := s.repo.ListInvoices(ctx, a, target.ID)
 			if listErr != nil {
-				return nil, uuid.UUID{}, listErr
+				return nil, uuid.UUID{}, false, listErr
 			}
 			for _, r := range refreshed {
 				if r.StudentID == studentID {
-					return target, r.ID, nil
+					return target, r.ID, false, nil
 				}
 			}
 		}
-		return nil, uuid.UUID{}, err
+		return nil, uuid.UUID{}, false, err
 	}
-	return target, inv.ID, nil
+	// A conflict with a draft committed meanwhile returns that row's id.
+	return target, inv.ID, inv.ID == candidateID, nil
 }
 
 // resolveTargetPeriod implements ensureAdjustmentTarget's period resolution:

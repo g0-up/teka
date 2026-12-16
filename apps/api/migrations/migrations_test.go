@@ -42,6 +42,7 @@ var domainTables = []string{
 	"library_materials", "library_exercises", "template_lesson_materials",
 	"template_lesson_exercises", "template_log_fields",
 	"class_programs", "class_messages",
+	"refunds",
 }
 
 // centerTables is every business table 000007 re-keyed to the center tenant.
@@ -325,10 +326,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): forty-three steps now
-	// that the additive 000008-000047 sit on top of the migrations this test
+	// Roll back through 000005 (zalo_personal_mapping): forty-four steps now
+	// that the additive 000008-000048 sit on top of the migrations this test
 	// predates.
-	require.NoError(t, database.MigrateDown(m, 43))
+	require.NoError(t, database.MigrateDown(m, 44))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -4262,4 +4263,127 @@ func TestPaymentTargetInvoiceRoundTrip(t *testing.T) {
 	require.NoError(t, db.Raw(`SELECT count(*) FROM payments WHERE id = ?`, paymentID).Scan(&kept).Error)
 	require.EqualValues(t, 1, kept, "down keeps the payment itself")
 	require.NoError(t, m.Migrate(47), "re-applying after a down must succeed")
+}
+
+// A payment is a receipt unless marked a refund. A refund row records one
+// withdrawal's refund on a cycle invoice; every reference stays inside the
+// refund's center, an amount of zero carries no adjustment, and only one
+// refund per (invoice, enrollment) may be live at a time — a cancelled one
+// frees the slot. Down drops the table and the column; re-applying works.
+func TestRefundsRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(47))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900004801")
+	other := seedTeachingParents(t, db, "+84900004802")
+	receiptID := uuid.New()
+	require.NoError(t, db.Exec(`
+		INSERT INTO payments (id, teacher_id, center_id, contact_id, amount, method, received_on)
+		VALUES (?, ?, ?, ?, 800000, 'cash', '2026-12-16')`,
+		receiptID, f.teacherID, f.centerID, f.contactID).Error)
+	require.NoError(t, m.Migrate(48))
+
+	var kind string
+	require.NoError(t, db.Raw(`SELECT kind FROM payments WHERE id = ?`, receiptID).Scan(&kind).Error)
+	require.Equal(t, "receipt", kind, "an existing payment becomes a receipt")
+	require.ErrorContains(t, db.Exec(`
+		INSERT INTO payments (id, teacher_id, center_id, contact_id, amount, method, received_on, kind)
+		VALUES (?, ?, ?, ?, 1000, 'cash', '2026-12-16', 'payout')`,
+		uuid.New(), f.teacherID, f.centerID, f.contactID).Error, "chk_payments_kind")
+
+	type parents struct {
+		cycleID, invoiceID, enrollmentID, reasonID, payoutID uuid.UUID
+	}
+	seed := func(p teachingFixture) parents {
+		out := parents{uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()}
+		require.NoError(t, db.Exec(`
+			INSERT INTO billing_periods (id, teacher_id, center_id, kind, class_id, cycle_no, session_count,
+			                             unit_price, due_on, anchor_start, period_start, period_end)
+			VALUES (?, ?, ?, 'class_cycle', ?, 1, 8, 100000, '2026-09-08', '2026-09-01', '2026-09-01', '2026-09-30')`,
+			out.cycleID, p.teacherID, p.centerID, p.classID).Error)
+		require.NoError(t, db.Exec(`
+			INSERT INTO invoices (id, teacher_id, center_id, period_id, student_id, contact_id, student_name, contact_name,
+			                      current_charge, total_due, status, due_on)
+			VALUES (?, ?, ?, ?, ?, ?, 'Bé An', 'Chị Hoa', 800000, 800000, 'issued', '2026-09-08')`,
+			out.invoiceID, p.teacherID, p.centerID, out.cycleID, p.studentID, p.contactID).Error)
+		require.NoError(t, db.Exec(`
+			INSERT INTO enrollments (id, teacher_id, center_id, student_id, class_id, started_on, unit_price)
+			VALUES (?, ?, ?, ?, ?, '2026-09-01', 100000)`,
+			out.enrollmentID, p.teacherID, p.centerID, p.studentID, p.classID).Error)
+		require.NoError(t, db.Exec(`
+			INSERT INTO billing_catalog_items (id, center_id, kind, name) VALUES (?, ?, 'refund_reason', 'Chuyển nhà')`,
+			out.reasonID, p.centerID).Error)
+		require.NoError(t, db.Exec(`
+			INSERT INTO payments (id, teacher_id, center_id, contact_id, amount, method, received_on, kind)
+			VALUES (?, ?, ?, ?, 200000, 'cash', '2026-12-16', 'refund')`,
+			out.payoutID, p.teacherID, p.centerID, p.contactID).Error)
+		return out
+	}
+	mine, theirs := seed(f), seed(other)
+
+	adjustmentID := uuid.New()
+	require.NoError(t, db.Exec(`
+		INSERT INTO invoice_adjustments (id, teacher_id, center_id, invoice_id, kind, amount, reason, catalog_item_id)
+		VALUES (?, ?, ?, ?, 'refund', -200000, 'Chuyển nhà', ?)`,
+		adjustmentID, f.teacherID, f.centerID, mine.invoiceID, mine.reasonID).Error)
+
+	// insert writes a refund of p's center; override swaps one column's value.
+	insert := func(p parents, amount int64, adjustment any, override map[string]any) (uuid.UUID, error) {
+		id := uuid.New()
+		cols := map[string]any{
+			"invoice_id": p.invoiceID, "cycle_id": p.cycleID, "enrollment_id": p.enrollmentID,
+			"reason_item_id": p.reasonID, "payout_payment_id": p.payoutID,
+		}
+		for k, v := range override {
+			cols[k] = v
+		}
+		return id, db.Exec(`
+			INSERT INTO refunds (id, teacher_id, center_id, invoice_id, cycle_id, enrollment_id, reason_item_id,
+			                     reason_name, ended_on, remaining_sessions, suggested_amount, amount, adjustment_id,
+			                     payout_payment_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'Chuyển nhà', '2026-09-15', 2, 200000, ?, ?, ?)`,
+			id, f.teacherID, f.centerID, cols["invoice_id"], cols["cycle_id"], cols["enrollment_id"],
+			cols["reason_item_id"], amount, adjustment, cols["payout_payment_id"]).Error
+	}
+
+	for col, c := range map[string]struct {
+		value      uuid.UUID
+		constraint string
+	}{
+		"invoice_id":        {theirs.invoiceID, "fk_refunds_invoice_center"},
+		"cycle_id":          {theirs.cycleID, "fk_refunds_cycle_center"},
+		"enrollment_id":     {theirs.enrollmentID, "fk_refunds_enrollment_center"},
+		"reason_item_id":    {theirs.reasonID, "fk_refunds_reason_center"},
+		"payout_payment_id": {theirs.payoutID, "fk_refunds_payout_center"},
+	} {
+		_, err := insert(mine, 200000, adjustmentID, map[string]any{col: c.value})
+		require.ErrorContains(t, err, c.constraint, "%s must stay inside the refund's center", col)
+	}
+	_, err = insert(mine, 0, adjustmentID, nil)
+	require.ErrorContains(t, err, "chk_refunds_adjustment", "a zero refund carries no adjustment")
+	_, err = insert(mine, 200000, nil, nil)
+	require.ErrorContains(t, err, "chk_refunds_adjustment", "a refund with money carries its adjustment")
+	_, err = insert(mine, -1, adjustmentID, nil)
+	require.ErrorContains(t, err, "chk_refunds_amounts", "a refund amount is never negative")
+
+	refundID, err := insert(mine, 200000, adjustmentID, nil)
+	require.NoError(t, err)
+	_, err = insert(mine, 0, nil, nil)
+	require.ErrorContains(t, err, "uq_refunds_live", "one live refund per invoice and enrollment")
+	require.NoError(t, db.Exec(`UPDATE refunds SET cancelled_at = now() WHERE id = ?`, refundID).Error)
+	_, err = insert(mine, 0, nil, nil)
+	require.NoError(t, err, "a cancelled refund frees the slot")
+
+	require.NoError(t, m.Migrate(47))
+	tables := nameSet(t, db, `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`)
+	require.False(t, tables["refunds"], "down must drop the table")
+	payCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'payments'`)
+	require.False(t, payCols["kind"], "down must drop payments.kind")
+	require.NoError(t, m.Migrate(48), "re-applying after a down must succeed")
 }

@@ -70,10 +70,13 @@ type AllocationResponse struct {
 }
 
 // PaymentResponse is the wire shape of a recorded payment, always including
-// its allocation breakdown.
+// its allocation breakdown. Kind is "receipt" for money received and
+// "refund" for a refund paid back to the contact; Amount is positive either
+// way.
 type PaymentResponse struct {
 	ID                uuid.UUID            `json:"id"`
 	ContactID         uuid.UUID            `json:"contact_id"`
+	Kind              string               `json:"kind" enums:"receipt,refund"`
 	Amount            int64                `json:"amount"`
 	Method            string               `json:"method"`
 	ReceivedOn        string               `json:"received_on"`
@@ -109,6 +112,7 @@ func FromDetail(d PaymentDetail) PaymentResponse {
 	return PaymentResponse{
 		ID:                d.Payment.ID,
 		ContactID:         d.Payment.ContactID,
+		Kind:              kindOrReceipt(d.Payment.Kind),
 		Amount:            d.Payment.Amount,
 		Method:            d.Payment.Method,
 		ReceivedOn:        d.Payment.ReceivedOn.Format(dateLayout),
@@ -123,14 +127,17 @@ func FromDetail(d PaymentDetail) PaymentResponse {
 }
 
 // InvoicePaymentResponse is one allocation of a payment onto the invoice.
-// Amount counts toward the invoice's paid amount: positive for a payment,
-// negative for the row of a reversal (IsReversal) that takes it back.
+// Amount is signed as it counts toward the invoice's paid amount: positive
+// for a receipt, negative for a refund payout (Kind "refund"), and the
+// opposite of its original on the row of a reversal (IsReversal) that takes
+// it back — so a reversed refund payout's reversal row is positive.
 // Reversed marks a payment a later reversal cancelled. RecordedBy and
 // RecordedByName are null on payments recorded before the recorder was
 // kept.
 type InvoicePaymentResponse struct {
 	AllocationID      uuid.UUID  `json:"allocation_id"`
 	PaymentID         uuid.UUID  `json:"payment_id"`
+	Kind              string     `json:"kind" enums:"receipt,refund"`
 	Amount            int64      `json:"amount"`
 	ReceivedOn        string     `json:"received_on" format:"date"`
 	Method            string     `json:"method" enums:"cash,transfer,other"`
@@ -158,9 +165,14 @@ func FromInvoicePaymentRows(rows []InvoicePaymentRow) []InvoicePaymentResponse {
 		if r.ReversesPaymentID != nil {
 			amount = -amount
 		}
+		kind := kindOrReceipt(r.Kind)
+		if kind == KindRefund {
+			amount = -amount
+		}
 		out = append(out, InvoicePaymentResponse{
 			AllocationID:      r.AllocationID,
 			PaymentID:         r.PaymentID,
+			Kind:              kind,
 			Amount:            amount,
 			ReceivedOn:        r.ReceivedOn.Format(dateLayout),
 			Method:            r.Method,
@@ -176,4 +188,13 @@ func FromInvoicePaymentRows(rows []InvoicePaymentRow) []InvoicePaymentResponse {
 		})
 	}
 	return out
+}
+
+// kindOrReceipt reads an empty kind — a row built in memory before the
+// column default applied — as the default, a receipt.
+func kindOrReceipt(kind string) string {
+	if kind == "" {
+		return KindReceipt
+	}
+	return kind
 }

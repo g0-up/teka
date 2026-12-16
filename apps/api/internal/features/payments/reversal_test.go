@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -347,5 +348,101 @@ func TestAutoAllocateRemainderOnReversedPaymentIsConflict(t *testing.T) {
 	_, err := svc.AutoAllocateRemainder(ctx, scopeFor(teacherID), payment.ID)
 	if apperror.From(err).Code != apperror.CodeConflict {
 		t.Fatalf("auto-allocating a reversed payment must be 409, got %v", err)
+	}
+}
+
+// --- refund payouts ---
+
+// addRefundPayout records a live refund payout of amount allocated to
+// invoiceID, the way a refund writes it.
+func addRefundPayout(f *fakeRepository, teacherID, contactID, invoiceID uuid.UUID, amount int64) *Payment {
+	p := addPayment(f, teacherID, contactID, amount)
+	p.Kind = KindRefund
+	f.payments[p.ID] = *p
+	addAllocation(f, teacherID, p.ID, invoiceID, amount, AllocatedAuto)
+	return p
+}
+
+func TestReverseRefundPayoutCopiesKindAndRestoresPaid(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	teacherID, contactID := id.New(), id.New()
+	invID := addInvoice(repo, contactID, 200_000, 200_000, "paid")
+	receipt := addPayment(repo, teacherID, contactID, 300_000)
+	addAllocation(repo, teacherID, receipt.ID, invID, 300_000, AllocatedAuto)
+	payout := addRefundPayout(repo, teacherID, contactID, invID, 100_000)
+
+	detail, err := svc.Reverse(ctx, scopeFor(teacherID), payout.ID, ReverseRequest{Reason: "not transferred yet"})
+	if err != nil {
+		t.Fatalf("reverse payout: %v", err)
+	}
+	if detail.Payment.Kind != KindRefund {
+		t.Fatalf("the reversal must carry the refund kind, got %q", detail.Payment.Kind)
+	}
+	if got := repo.invoices[invID].PaidAmount; got != 300_000 {
+		t.Fatalf("paid after reversing the payout = %d, want 300000", got)
+	}
+}
+
+func TestReverseReceiptUnderLivePayoutIsConflict(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	teacherID, contactID := id.New(), id.New()
+	invID := addInvoice(repo, contactID, 200_000, 200_000, "paid")
+	receipt := addPayment(repo, teacherID, contactID, 300_000)
+	addAllocation(repo, teacherID, receipt.ID, invID, 300_000, AllocatedAuto)
+	addRefundPayout(repo, teacherID, contactID, invID, 100_000)
+
+	_, err := svc.Reverse(ctx, scopeFor(teacherID), receipt.ID, ReverseRequest{Reason: "recorded by mistake"})
+	app := apperror.From(err)
+	if app.Status != 409 || app.Code != CodeRefundPayoutFirst {
+		t.Fatalf("want 409 %s, got %v", CodeRefundPayoutFirst, err)
+	}
+	var detailed *DetailedError
+	if !errors.As(err, &detailed) {
+		t.Fatalf("want details, got %T", err)
+	}
+	if d, ok := detailed.Details.(RefundPayoutFirstDetails); !ok || len(d.InvoiceIDs) != 1 || d.InvoiceIDs[0] != invID {
+		t.Fatalf("details = %+v", detailed.Details)
+	}
+	if len(repo.payments) != 2 {
+		t.Fatalf("a refused reversal writes nothing, got %d payments", len(repo.payments))
+	}
+}
+
+func TestReallocateReceiptOffAPayoutIsConflict(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	teacherID, contactID := id.New(), id.New()
+	refunded := addInvoice(repo, contactID, 200_000, 200_000, "paid")
+	other := addInvoice(repo, contactID, 300_000, 0, "issued")
+	receipt := addPayment(repo, teacherID, contactID, 300_000)
+	addAllocation(repo, teacherID, receipt.ID, refunded, 300_000, AllocatedAuto)
+	addRefundPayout(repo, teacherID, contactID, refunded, 100_000)
+
+	_, err := svc.Reallocate(ctx, scopeFor(teacherID), receipt.ID, ReallocateRequest{
+		Allocations: []ReallocationLine{{InvoiceID: other, Amount: 300_000}},
+	})
+	if app := apperror.From(err); app.Status != 409 || app.Code != CodeRefundPayoutFirst {
+		t.Fatalf("moving the money a payout rests on must be 409 %s, got %v", CodeRefundPayoutFirst, err)
+	}
+}
+
+func TestRefundPayoutCannotBeMoved(t *testing.T) {
+	svc, repo := newTestService()
+	ctx := context.Background()
+	teacherID, contactID := id.New(), id.New()
+	invID := addInvoice(repo, contactID, 200_000, 200_000, "paid")
+	payout := addRefundPayout(repo, teacherID, contactID, invID, 100_000)
+
+	_, err := svc.Reallocate(ctx, scopeFor(teacherID), payout.ID, ReallocateRequest{
+		Allocations: []ReallocationLine{{InvoiceID: invID, Amount: 100_000}},
+	})
+	if apperror.From(err).Code != apperror.CodeValidation {
+		t.Fatalf("reallocating a refund payout must be 422, got %v", err)
+	}
+	_, err = svc.AutoAllocateRemainder(ctx, scopeFor(teacherID), payout.ID)
+	if apperror.From(err).Code != apperror.CodeConflict {
+		t.Fatalf("auto-allocating a refund payout must be 409, got %v", err)
 	}
 }

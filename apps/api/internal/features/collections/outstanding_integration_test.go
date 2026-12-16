@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/billing"
 	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/features/collections"
@@ -528,4 +529,44 @@ func TestOutstandingAndCyclesHandlers(t *testing.T) {
 	inv := board.Data[0].Invoices[0]
 	require.Contains(t, inv, "due_on")
 	require.Nil(t, inv["due_on"])
+}
+
+// An invoice falls overdue the day after its due date on the center's
+// calendar, whatever TimeZone the database session runs in: due today is
+// not overdue yet, due yesterday is one day overdue.
+func TestOutstandingOverdueIgnoresTheSessionTimeZone(t *testing.T) {
+	t.Parallel()
+	d := newDeps(t)
+	fx := seedOutstanding(t, d)
+	owner := testutil.ScopeFor(t, d.db, fx.owner)
+	today := hcmToday(t)
+	require.NoError(t, d.db.Model(&billing.Invoice{}).Where("id = ?", fx.giang.ID).
+		Update("due_on", today.Format(time.DateOnly)).Error)
+	require.NoError(t, d.db.Model(&billing.Invoice{}).Where("id = ?", fx.binh.ID).
+		Update("due_on", today.AddDate(0, 0, -1).Format(time.DateOnly)).Error)
+
+	tx := database.NewTxManager(d.db)
+	for _, zone := range []string{"UTC", "Asia/Ho_Chi_Minh", "Pacific/Kiritimati", "America/Los_Angeles"} {
+		var rows, overdue []collections.OutstandingRow
+		err := tx.WithinTx(context.Background(), func(ctx context.Context) error {
+			if err := database.FromContext(ctx, d.db).Exec("SELECT set_config('TimeZone', ?, true)", zone).Error; err != nil {
+				return err
+			}
+			var err error
+			if rows, _, err = d.collections.Outstanding(ctx, owner, collections.OutstandingFilter{}, listParams(t, nil, "", "")); err != nil {
+				return err
+			}
+			overdue, _, err = d.collections.Outstanding(ctx, owner, collections.OutstandingFilter{Overdue: ptr(true)}, listParams(t, nil, "", ""))
+			return err
+		})
+		require.NoError(t, err, zone)
+
+		dueToday := rowOf(t, rows, fx.giang.ID)
+		require.False(t, dueToday.Overdue, "%s: due today is not overdue yet", zone)
+		require.Zero(t, dueToday.DaysOverdue, zone)
+		dueYesterday := rowOf(t, rows, fx.binh.ID)
+		require.True(t, dueYesterday.Overdue, "%s: due yesterday is overdue", zone)
+		require.Equal(t, 1, dueYesterday.DaysOverdue, zone)
+		require.ElementsMatch(t, []uuid.UUID{fx.an.ID, fx.binh.ID}, invoiceIDs(overdue), zone)
+	}
 }

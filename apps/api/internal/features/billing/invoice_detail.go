@@ -99,9 +99,12 @@ type InvoiceDetailResponse struct {
 	CanDiscard  bool                    `json:"can_discard"`
 	// NoticeState tells whether the parent was told this cycle's current
 	// figures; null on a teacher month. See NoticeState* for the values.
-	NoticeState *string   `json:"notice_state" enums:"not_sent,sent,changed_after_send"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	NoticeState *string `json:"notice_state" enums:"not_sent,sent,changed_after_send"`
+	// Refunds are the refunds of a class cycle's invoice, cancelled ones
+	// included, oldest first; always empty on a teacher month.
+	Refunds   []RefundResponse `json:"refunds"`
+	CreatedAt time.Time        `json:"created_at"`
+	UpdatedAt time.Time        `json:"updated_at"`
 }
 
 // InvoiceDetail returns one invoice with everything its page shows. A class
@@ -128,6 +131,13 @@ func (s *Service) InvoiceDetail(ctx context.Context, sc authctx.Scope, invoiceID
 			return nil, err
 		}
 		out.NoticeState = &state
+		refunds, err := s.repo.InvoiceRefunds(ctx, sc.CenterID, invoiceID)
+		if err != nil {
+			return nil, apperror.Internal(err)
+		}
+		for _, r := range refunds {
+			out.Refunds = append(out.Refunds, refundResponse(r, &target.Invoice, sc.IsOwner))
+		}
 	}
 	return out, nil
 }
@@ -355,6 +365,7 @@ func buildInvoiceDetail(t *InvoiceTarget, lines []InvoiceLine, adjs []InvoiceAdj
 		CanEdit:    canEdit,
 		CanIssue:   cycleDraftOwner && t.DueOn != nil,
 		CanDiscard: cycleDraftOwner,
+		Refunds:    []RefundResponse{},
 		CreatedAt:  t.CreatedAt,
 		UpdatedAt:  t.UpdatedAt,
 	}

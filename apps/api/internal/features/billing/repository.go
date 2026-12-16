@@ -228,6 +228,10 @@ type Repository interface {
 	// carry against a stale already_adj and double-posting it. a is the
 	// period's own anchor, never the reconciling caller's.
 	LockInvoice(ctx context.Context, a authctx.Anchor, invoiceID uuid.UUID) (*Invoice, error)
+	// WithinSavepoint runs fn under a savepoint of the ambient transaction:
+	// an error from fn undoes fn's writes and releases the row locks fn took,
+	// and the transaction goes on.
+	WithinSavepoint(ctx context.Context, fn func(ctx context.Context) error) error
 	// VoidInvoice sets status='void', voided_at, void_reason on one invoice
 	// currently status IN (issued, partially_paid). Returns ErrInvoiceNotFound
 	// if no such row (missing, wrong tenant, or not in a voidable status).
@@ -242,6 +246,10 @@ type Repository interface {
 	// always posts an opposite-signed row rather than soft-deleting the
 	// original, so this is a complete, append-only history.
 	ListAdjustments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoiceAdjustment, error)
+	// InvoiceRefunds lists the refunds of one invoice of centerID,
+	// cancelled ones included, oldest first, with their payout state. The
+	// caller has already settled that it may read the invoice's money.
+	InvoiceRefunds(ctx context.Context, centerID, invoiceID uuid.UUID) ([]RefundRow, error)
 	// AdjustmentsBySourcePeriod sums invoice_adjustments.amount
 	// (deleted_at IS NULL) for one student whose source_session_id belongs to
 	// a session inside periodID's date window, regardless of which invoice
@@ -917,6 +925,10 @@ func (r *gormRepository) ClosePeriod(ctx context.Context, a authctx.Anchor, peri
 
 func (r *gormRepository) GetInvoice(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*Invoice, error) {
 	return r.getInvoiceRow(ctx, sc, invoiceID)
+}
+
+func (r *gormRepository) WithinSavepoint(ctx context.Context, fn func(ctx context.Context) error) error {
+	return database.WithinSavepoint(ctx, r.db, fn)
 }
 
 func (r *gormRepository) LockInvoice(ctx context.Context, a authctx.Anchor, invoiceID uuid.UUID) (*Invoice, error) {

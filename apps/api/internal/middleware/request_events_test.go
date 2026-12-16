@@ -257,6 +257,7 @@ func TestSkipMapsUnchanged(t *testing.T) {
 		},
 		"serviceAuditedRoutes": {
 			"/api/v1/enrollments",
+			"/api/v1/enrollments/:id/refund", "/api/v1/refunds/:id/payout", "/api/v1/refunds/:id/cancel",
 		},
 		"anonymousAuditedRoutes": {
 			"/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",

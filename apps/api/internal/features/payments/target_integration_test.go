@@ -155,6 +155,98 @@ func TestRecordForAnotherContactsInvoiceIsRejectedAndWritesNothing(t *testing.T)
 	require.Zero(t, count)
 }
 
+// A payments.create holder outside the cycle money gate who chooses a class
+// cycle invoice gets exactly the 422 a made-up invoice id gets, with or
+// without an expected amount and whether the cycle owes or is settled, and
+// nothing is written; the same caller still records without a choice. The
+// owner and a billing.view_all holder keep the chosen invoice and its guard.
+func TestRecordForAChosenCycleIsHiddenOutsideTheCycleGate(t *testing.T) {
+	t.Parallel()
+	paymentsSvc, billingSvc, db := newIntegrationDeps(t)
+	ctx := context.Background()
+	owner, _ := testutil.Teacher(t, db)
+	scOwner := testutil.ScopeFor(t, db, owner.ID)
+	f := seedCycleDebt(t, db, billingSvc, scOwner)
+	settle := int64(400_000)
+	_, err := paymentsSvc.Record(ctx, scOwner, payments.RecordPaymentRequest{
+		ContactID: f.contact, Amount: 400_000, Method: payments.MethodCash, ReceivedOn: "2026-03-05",
+		TargetInvoiceID: &f.cycle1.ID, ExpectTargetOutstanding: &settle,
+	})
+	require.NoError(t, err)
+	require.Equal(t, billing.InvoicePaid, getInvoiceByID(t, db, f.cycle1.ID).Status)
+
+	member, _ := testutil.Teacher(t, db)
+	testutil.JoinCenter(t, db, member.ID, scOwner.CenterID)
+	scMember := testutil.ScopeFor(t, db, member.ID)
+	scMember.Perms = authctx.BuildPermSet(nil, []string{authctx.PermPaymentsCreate, authctx.PermBillingRead}, nil)
+	scBilling := testutil.ScopeFor(t, db, member.ID)
+	scBilling.Perms = authctx.BuildPermSet(nil, []string{authctx.PermPaymentsCreate, authctx.PermBillingViewAll}, nil)
+
+	countPayments := func() int64 {
+		var n int64
+		require.NoError(t, db.Table("payments").Where("center_id = ?", scOwner.CenterID).Count(&n).Error)
+		return n
+	}
+	record := func(sc authctx.Scope, target uuid.UUID, expect *int64) error {
+		_, err := paymentsSvc.Record(ctx, sc, payments.RecordPaymentRequest{
+			ContactID: f.contact, Amount: 100_000, Method: payments.MethodCash, ReceivedOn: "2026-03-06",
+			TargetInvoiceID: &target, ExpectTargetOutstanding: expect,
+		})
+		return err
+	}
+	wrong := int64(1)
+
+	t.Run("outside the gate", func(t *testing.T) {
+		for _, expect := range []*int64{nil, &wrong} {
+			before := countPayments()
+			unknown := apperror.From(record(scMember, uuid.New(), expect))
+			require.Equal(t, http.StatusUnprocessableEntity, unknown.Status)
+			for _, cycle := range []uuid.UUID{f.cycle2.ID, f.cycle1.ID} {
+				err := record(scMember, cycle, expect)
+				var detailed *payments.DetailedError
+				require.False(t, errors.As(err, &detailed), "no 409 and no current outstanding: %v", err)
+				require.Equal(t, unknown, apperror.From(err), "indistinguishable from a made-up invoice")
+			}
+			require.Equal(t, before, countPayments(), "nothing is written")
+		}
+		require.Equal(t, billing.InvoiceIssued, getInvoiceByID(t, db, f.cycle2.ID).Status)
+
+		got, err := paymentsSvc.Record(ctx, scMember, payments.RecordPaymentRequest{
+			ContactID: f.contact, Amount: 100_000, Method: payments.MethodCash, ReceivedOn: "2026-03-06",
+		})
+		require.NoError(t, err, "a payment without a chosen invoice is unchanged")
+		require.Equal(t, map[uuid.UUID]int64{f.month.ID: 100_000}, allocationsByInvoice(got))
+	})
+
+	for _, tc := range []struct {
+		name string
+		sc   authctx.Scope
+	}{
+		{"owner", scOwner},
+		{"billing view_all holder", scBilling},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, cycle := range []uuid.UUID{f.cycle2.ID, f.cycle1.ID} {
+				err := record(tc.sc, cycle, &wrong)
+				var detailed *payments.DetailedError
+				require.True(t, errors.As(err, &detailed), "the guard answers: %v", err)
+				require.Equal(t, http.StatusConflict, detailed.App.Status)
+				current := getInvoiceByID(t, db, cycle)
+				require.Equal(t, payments.TargetOutstandingDetails{CurrentOutstanding: current.TotalDue - current.PaidAmount},
+					detailed.ErrorDetails())
+			}
+		})
+	}
+	t.Run("owner without a guard", func(t *testing.T) {
+		require.NoError(t, record(scOwner, f.cycle2.ID, nil))
+	})
+	t.Run("billing view_all holder without a guard", func(t *testing.T) {
+		require.NoError(t, record(scBilling, f.cycle2.ID, nil))
+		require.Equal(t, billing.InvoicePartiallyPaid, getInvoiceByID(t, db, f.cycle2.ID).Status)
+	})
+	assertLedgerInvariant(t, db, scOwner.CenterID)
+}
+
 // Two people settle the same cycle at once, each having seen its full
 // outstanding. The second waits on the first's lock, then finds the cycle
 // paid: it is refused with the current amount and writes nothing.

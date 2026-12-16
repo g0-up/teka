@@ -380,6 +380,36 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 				"count":      strconv.FormatInt(ev.Count, 10),
 			},
 		}, true
+	case billing.RefundRecorded:
+		// The refund routes skip the request audit: the service row carries
+		// the amounts and ids, never the contact.
+		meta := Metadata{
+			"refund_id":          ev.RefundID.String(),
+			"invoice_id":         ev.InvoiceID.String(),
+			"cycle_id":           ev.CycleID.String(),
+			"ended_on":           ev.EndedOn.Format(time.DateOnly),
+			"remaining_sessions": strconv.Itoa(ev.RemainingSessions),
+			"suggested_amount":   strconv.FormatInt(ev.SuggestedAmount, 10),
+			"amount":             strconv.FormatInt(ev.Amount, 10),
+			"payout_amount":      strconv.FormatInt(ev.PayoutAmount, 10),
+		}
+		if ev.PayoutPaymentID != nil {
+			meta["payout_payment_id"] = ev.PayoutPaymentID.String()
+		}
+		return refundRow(ev.OccurredAt, ev.CenterID, ev.ActorID, ev.EnrollmentID, "enrollment.refund", meta), true
+	case billing.RefundPayoutRecorded:
+		return refundRow(ev.OccurredAt, ev.CenterID, ev.ActorID, ev.EnrollmentID, "enrollment.refund.payout", Metadata{
+			"refund_id":         ev.RefundID.String(),
+			"invoice_id":        ev.InvoiceID.String(),
+			"payout_payment_id": ev.PayoutPaymentID.String(),
+			"payout_amount":     strconv.FormatInt(ev.PayoutAmount, 10),
+		}), true
+	case billing.RefundCancelled:
+		return refundRow(ev.OccurredAt, ev.CenterID, ev.ActorID, ev.EnrollmentID, "enrollment.refund.cancel", Metadata{
+			"refund_id":  ev.RefundID.String(),
+			"invoice_id": ev.InvoiceID.String(),
+			"amount":     strconv.FormatInt(ev.Amount, 10),
+		}), true
 	case invitations.MemberJoined:
 		// The service event, not the middleware, carries this action: the
 		// accept request is anonymous, so only the service knows the center
@@ -440,6 +470,20 @@ func nilIfZero(u uuid.UUID) *uuid.UUID {
 		return nil
 	}
 	return &u
+}
+
+// refundRow is the audit row of a refund write, keyed on the enrollment.
+func refundRow(at time.Time, centerID, actorID, enrollmentID uuid.UUID, action string, meta Metadata) Log {
+	return Log{
+		ID:          id.New(),
+		OccurredAt:  at,
+		CenterID:    nilIfZero(centerID),
+		ActorUserID: nilIfZero(actorID),
+		Action:      action,
+		EntityType:  "enrollment",
+		EntityID:    enrollmentID.String(),
+		Metadata:    meta,
+	}
 }
 
 // joinInts renders a list of numbers as "1,2,3".
