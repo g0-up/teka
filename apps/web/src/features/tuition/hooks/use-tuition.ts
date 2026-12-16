@@ -5,18 +5,19 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 
 import {
   getClassTuitionPreview,
   previewDraftTuition,
   updateClassTuition,
 } from "../api/tuition-api";
+import type { CycleDraftParams, CycleSessionsWindow } from "../schemas/cycle-schemas";
 import type {
   ClassTuitionPreviewParams,
   DraftTuitionPreviewInput,
   UpdateClassTuitionInput,
 } from "../schemas/tuition-schemas";
+import { useDebouncedValue } from "./use-debounced-value";
 
 export const tuitionKeys = {
   all: ["tuition"] as const,
@@ -26,6 +27,21 @@ export const tuitionKeys = {
     [...tuitionKeys.classPreviews(classId), params] as const,
   draftPreview: (input: DraftTuitionPreviewInput) =>
     [...tuitionKeys.previews(), "draft", input] as const,
+  /**
+   * Everything derived from a class's cycles. One prefix, invalidated whole
+   * after any write that can move a cycle: opening, deleting, an invoice, an
+   * enrolment, a tuition save, a session cancel (which `sessions` matches by
+   * value).
+   */
+  cycles: () => [...tuitionKeys.all, "cycles"] as const,
+  classCycles: (classId: string) => [...tuitionKeys.cycles(), "class", classId] as const,
+  cycleDetail: (cycleId: string) => [...tuitionKeys.cycles(), "detail", cycleId] as const,
+  cycleSessions: (classId: string, window: CycleSessionsWindow) =>
+    [...tuitionKeys.cycles(), "sessions", classId, window] as const,
+  cycleDraft: (classId: string, params: CycleDraftParams) =>
+    [...tuitionKeys.cycles(), "draft", classId, params] as const,
+  switchPreview: (classId: string, defaultUnitPrice: number) =>
+    [...tuitionKeys.cycles(), "switch-preview", classId, defaultUnitPrice] as const,
 };
 
 /**
@@ -37,20 +53,6 @@ const ROSTER_CLASSES_PREFIX = ["roster", "classes"] as const;
 
 /** How long typing settles before a preview is requested. */
 export const PREVIEW_DEBOUNCE_MS = 300;
-
-/**
- * `value` once it has stopped changing for `delayMs`. Compared by its JSON
- * form, so a fresh object with the same content does not restart the wait.
- */
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const serialized = JSON.stringify(value);
-  const [settled, setSettled] = useState<T>(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(JSON.parse(serialized) as T), delayMs);
-    return () => clearTimeout(timer);
-  }, [serialized, delayMs]);
-  return settled;
-}
 
 /**
  * Preview of a stored class's next cycle under the values being edited.
@@ -88,6 +90,7 @@ export function useUpdateClassTuition(classId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ROSTER_CLASSES_PREFIX });
       void queryClient.invalidateQueries({ queryKey: tuitionKeys.classPreviews(classId) });
+      void queryClient.invalidateQueries({ queryKey: tuitionKeys.cycles() });
     },
   });
 }

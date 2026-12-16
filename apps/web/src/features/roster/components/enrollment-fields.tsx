@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/utils";
@@ -10,6 +12,10 @@ interface EnrollmentFieldsProps {
   /** The class's per-session price; `undefined` until a class is picked. */
   unitPrice: number | undefined;
   error: string | null;
+  /** Replaces the start-date input, e.g. the session picker of a cycle class. */
+  startField?: ReactNode;
+  /** The class collects tuition by cycle, so the billing note differs. */
+  cycle?: boolean;
 }
 
 /**
@@ -23,18 +29,22 @@ export function EnrollmentFields({
   onStartedOnChange,
   unitPrice,
   error,
+  startField,
+  cycle = false,
 }: EnrollmentFieldsProps) {
   return (
     <>
-      <Field>
-        <FieldLabel htmlFor={startedOnId}>Ngày bắt đầu</FieldLabel>
-        <Input
-          id={startedOnId}
-          type="date"
-          value={startedOn}
-          onChange={(event) => onStartedOnChange(event.target.value)}
-        />
-      </Field>
+      {startField ?? (
+        <Field>
+          <FieldLabel htmlFor={startedOnId}>Ngày bắt đầu</FieldLabel>
+          <Input
+            id={startedOnId}
+            type="date"
+            value={startedOn}
+            onChange={(event) => onStartedOnChange(event.target.value)}
+          />
+        </Field>
+      )}
       <Field>
         {/* A read-only value, not a control: a static caption, not a <label>. */}
         <p className="flex w-fit items-center gap-2 text-[length:var(--text-xs)] leading-snug font-extrabold text-ink-500">
@@ -45,8 +55,9 @@ export function EnrollmentFields({
         </div>
       </Field>
       <p className="text-[length:var(--text-2xs)] text-ink-500">
-        Học phí kế thừa từ lớp, lưu ở lượt ghi danh này. Chỉ tính tiền từ buổi có mặt đầu tiên — kỳ
-        đã chốt không đổi.
+        {cycle
+          ? "Học phí kế thừa từ lớp, lưu ở lượt ghi danh này. Lớp thu theo đợt: em đóng trước các buổi còn lại của đợt, tính từ buổi bắt đầu học."
+          : "Học phí kế thừa từ lớp, lưu ở lượt ghi danh này. Chỉ tính tiền từ buổi có mặt đầu tiên — kỳ đã chốt không đổi."}
       </p>
       {error ? <FieldError>{error}</FieldError> : null}
     </>

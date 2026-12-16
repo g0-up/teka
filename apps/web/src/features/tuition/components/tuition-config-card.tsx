@@ -5,9 +5,13 @@ import { useForm } from "react-hook-form";
 import { HvButton, HvCard, HvNotice, hvToast } from "@/components/hv";
 import { FieldError } from "@/components/ui/field";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
+import { formatMoney } from "@/lib/utils";
 
+import { SwitchToPerSessionDialog } from "./switch-to-per-session-dialog";
 import { TuitionFields, TuitionPreviewBox, type TuitionFieldsEditable } from "./tuition-fields";
+import type { SavedClassTuition } from "../api/tuition-api";
 import { useClassTuitionPreview, useUpdateClassTuition } from "../hooks/use-tuition";
+import type { CycleSummary } from "../schemas/cycle-schemas";
 import {
   isTuitionDirty,
   toPreviewParams,
@@ -39,8 +43,20 @@ export interface TuitionConfigCardProps {
    * viewer may not. Rejects with the API error.
    */
   onSavePrice?: (price: number) => Promise<unknown>;
-  /** Line shown under the preview, e.g. which cycle a change applies from. */
-  nextCycleNote?: ReactNode;
+  /**
+   * The class's latest cycle that is still billed (not part of a left
+   * chain): a saved change applies from the one after it. Null when the
+   * class has none; undefined when the viewer may not read cycles.
+   */
+  latestCycle?: CycleSummary | null;
+  /** The latest cycle still has sessions to come, so the model cannot change. */
+  modelLocked?: boolean;
+  /** False hides the price and every amount, for a viewer who may not read tuition money. */
+  showAmounts?: boolean;
+  /** Replaces the default read-only notice, e.g. to say who may see the money. */
+  viewerNote?: ReactNode;
+  /** Opens the first cycle; offered by the toast after the first cycle setting is saved. */
+  onOpenFirstCycle?: () => void;
 }
 
 const CYCLE_NEEDS_SCHEDULE = "Lớp tự học không có lịch nên chỉ thu theo buổi.";
@@ -64,6 +80,13 @@ function savedToast(classTitle: string, value: TuitionFieldsValue): string {
     : `Đã lưu. ${classTitle} thu theo buổi, chốt sổ cuối tháng.`;
 }
 
+/** "Đợt n giữ N buổi × giá": what the running cycle keeps while the setting changes. */
+function keepsLine(cycle: CycleSummary, showAmounts: boolean): string {
+  return `Áp dụng từ Đợt ${cycle.no + 1}; Đợt ${cycle.no} giữ ${cycle.session_count} buổi${
+    showAmounts ? ` × ${formatMoney(cycle.unit_price)}` : ""
+  }.`;
+}
+
 /**
  * "Học phí của lớp" (prototype `cfgCard`): the class's tuition setting with
  * an in-place preview of what it does. Only the owner changes the setting;
@@ -79,7 +102,11 @@ export function TuitionConfigCard({
   scheduled,
   canConfigure,
   onSavePrice,
-  nextCycleNote,
+  latestCycle,
+  modelLocked = false,
+  showAmounts = true,
+  viewerNote,
+  onOpenFirstCycle,
 }: TuitionConfigCardProps) {
   const stored = toTuitionFieldsValue(tuition, defaultUnitPrice);
   const storedKey = JSON.stringify(stored);
@@ -92,6 +119,9 @@ export function TuitionConfigCard({
   // What the form compares against: the stored setting, or the one just
   // saved while the class refetch is still on its way.
   const [baseline, setBaseline] = useState(stored);
+  // The per-session setting waiting for the switch-back confirmation.
+  const [switchValue, setSwitchValue] = useState<TuitionFieldsValue | null>(null);
+  const runningCycle = modelLocked && latestCycle ? latestCycle : null;
 
   function resetTo(next: TuitionFieldsValue) {
     setBaseline(next);
@@ -162,13 +192,40 @@ export function TuitionConfigCard({
     });
   }
 
+  function announceSaved(saved: SavedClassTuition) {
+    const next = toTuitionFieldsValue(saved.tuition, saved.default_unit_price);
+    resetTo(next);
+    if (next.model !== "cycle" || latestCycle === undefined) {
+      hvToast(savedToast(classTitle, next), { variant: "success" });
+    } else if (runningCycle) {
+      hvToast(`Đã lưu. ${keepsLine(runningCycle, showAmounts)}`, { variant: "success" });
+    } else if (latestCycle === null) {
+      hvToast(`${savedToast(classTitle, next)} Bước tiếp: mở Đợt 1.`, {
+        variant: "success",
+        duration: 8000,
+        ...(onOpenFirstCycle ? { action: { label: "Mở Đợt 1", onClick: onOpenFirstCycle } } : {}),
+      });
+    } else {
+      hvToast("Đã lưu cấu hình.", { variant: "success" });
+    }
+  }
+
   const onSubmit = form.handleSubmit(async (values) => {
     if (editable === "all") {
+      if (runningCycle && values.model !== baseline.model) {
+        form.setError("model", {
+          type: "client",
+          message: `Đợt ${runningCycle.no} đang chạy: đổi cách thu khi đợt này kết thúc.`,
+        });
+        return;
+      }
+      // Leaving cycles goes through the switch preview and its price choice.
+      if (baseline.model === "cycle" && values.model === "per_session") {
+        setSwitchValue(values);
+        return;
+      }
       try {
-        const saved = await update.mutateAsync(toUpdateClassTuitionInput(values));
-        const next = toTuitionFieldsValue(saved.tuition, saved.default_unit_price);
-        resetTo(next);
-        hvToast(savedToast(classTitle, next), { variant: "success" });
+        announceSaved(await update.mutateAsync(toUpdateClassTuitionInput(values)));
       } catch (error) {
         showSaveError(error);
       }
@@ -205,6 +262,12 @@ export function TuitionConfigCard({
           errors={fieldErrors}
           editable={pending ? "none" : editable}
           cycleUnavailableReason={scheduled ? undefined : CYCLE_NEEDS_SCHEDULE}
+          modelLockedReason={
+            runningCycle
+              ? `Đợt ${runningCycle.no} đang chạy: đổi cách thu khi đợt này kết thúc.`
+              : undefined
+          }
+          showAmounts={showAmounts}
         />
 
         <TuitionPreviewBox
@@ -216,11 +279,19 @@ export function TuitionConfigCard({
             error: preview.error,
             isFetching: preview.isFetching,
           }}
+          cycleNumber={latestCycle ? latestCycle.no + 1 : 1}
+          showAmounts={showAmounts}
         />
 
-        {nextCycleNote ? <div>{nextCycleNote}</div> : null}
+        {runningCycle && value.model === "cycle" ? (
+          <p className="text-[length:var(--text-sm)] font-bold text-ink-700">
+            {keepsLine(runningCycle, showAmounts)}
+          </p>
+        ) : null}
 
-        {editable === "none" ? (
+        {viewerNote ? (
+          <HvNotice tone="info">{viewerNote}</HvNotice>
+        ) : editable === "none" ? (
           <HvNotice tone="info">
             Bạn xem được cấu hình học phí của lớp. Sửa cấu hình học phí cần vai Chủ trung tâm.
           </HvNotice>
@@ -254,6 +325,14 @@ export function TuitionConfigCard({
           </div>
         ) : null}
       </form>
+      <SwitchToPerSessionDialog
+        value={switchValue}
+        onOpenChange={(open) => {
+          if (!open) setSwitchValue(null);
+        }}
+        classId={classId}
+        onSaved={announceSaved}
+      />
     </HvCard>
   );
 }

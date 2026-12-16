@@ -5,6 +5,13 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
+import {
+  buildCycleInvoice,
+  buildCycleSessions,
+  buildCycleSummary,
+  resetCycleRequestLog,
+  seedCycles,
+} from "@/features/tuition/__tests__/tuition-handlers";
 import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
@@ -15,6 +22,7 @@ import { ClassDetailPage } from "../pages/class-detail-page";
 import type { Enrollment, Student } from "../schemas/roster-schemas";
 import {
   classWithSchedule,
+  contactTwoChildren,
   enrollmentActive,
   getRosterStore,
   resetRosterStore,
@@ -39,9 +47,21 @@ const memberCenterHandler = http.get(`${API_URL}/centers/me`, () =>
   HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions: ["classes.read"] })),
 );
 
+/** Turns the stored class to cycles of eight sessions. */
+function makeCycleClass() {
+  getRosterStore().classes[0]!.tuition = {
+    model: "cycle",
+    session_count: 8,
+    due_days: 7,
+    remind_at: 3,
+  };
+}
+
 describe("ClassDetailPage", () => {
   beforeEach(() => {
     resetRosterStore();
+    resetCycleRequestLog();
+    seedCycles();
     server.use(...rosterHandlers);
     signInAs(testPrimaryTeacher);
   });
@@ -599,6 +619,68 @@ describe("ClassDetailPage", () => {
     });
   });
 
+  describe("Buổi học tab of a cycle class", () => {
+    it("places each date in its cycle and cancels a coming date with no session yet", async () => {
+      const user = userEvent.setup();
+      makeCycleClass();
+      const today = localTodayIso();
+      const placed = buildCycleSessions(addDaysIso(today, 40), 10, {
+        firstCycleNo: 1,
+        perCycle: 8,
+      });
+      // The second date is cancelled: the cycle skips it and ends one date later.
+      const cancelled = placed[1]!;
+      placed[1] = { ...cancelled, status: "cancelled", position: 0, cancel_reason: "Nghỉ lễ" };
+      for (const [index, entry] of placed.slice(2).entries()) {
+        placed[index + 2] = {
+          ...entry,
+          cycle_no: index + 2 <= 8 ? 1 : 2,
+          position: index + 2 <= 8 ? index + 2 : index + 2 - 8,
+        };
+      }
+      seedCycles({ sessions: placed });
+      renderPage(`/classes/${classWithSchedule.id}?tab=sessions`);
+
+      const table = await screen.findByRole("table");
+      expect(within(table).getByRole("columnheader", { name: "Đợt" })).toBeInTheDocument();
+      expect(await within(table).findByText("Đợt 1 · buổi 1/8")).toBeInTheDocument();
+      expect(within(table).getByText("không tính vào Đợt 1")).toBeInTheDocument();
+      expect(within(table).getAllByText(/^Đợt 1 dự kiến kết thúc /)).toHaveLength(1);
+
+      const cancelButtons = within(table).getAllByRole("button", { name: /^Huỷ buổi / });
+      // Every projected date can be cancelled but the one already cancelled.
+      expect(cancelButtons).toHaveLength(placed.length - 1);
+      await user.click(cancelButtons[0]!);
+      const dialog = await screen.findByRole("dialog", { name: "Huỷ buổi học" });
+      expect(
+        within(dialog).getByText(/Buổi huỷ không tính vào đợt; đợt lùi thêm một buổi/),
+      ).toBeInTheDocument();
+      await user.type(within(dialog).getByLabelText("Lý do huỷ"), "Giáo viên ốm");
+      await user.click(within(dialog).getByRole("button", { name: "Xác nhận huỷ" }));
+
+      await waitFor(() =>
+        expect(
+          getRosterStore().sessions.find((session) => session.session_date === placed[0]!.date),
+        ).toMatchObject({ status: "cancelled", cancel_reason: "Giáo viên ốm" }),
+      );
+    });
+
+    it("lets a member who cannot write the class read the cycle column only", async () => {
+      server.use(memberCenterHandler);
+      makeCycleClass();
+      seedCycles({
+        sessions: buildCycleSessions(addDaysIso(localTodayIso(), 40), 4, {
+          firstCycleNo: 1,
+          perCycle: 8,
+        }),
+      });
+      renderPage(`/classes/${classWithSchedule.id}?tab=sessions`);
+      const table = await screen.findByRole("table");
+      expect(await within(table).findByText("Đợt 1 · buổi 1/8")).toBeInTheDocument();
+      expect(within(table).queryByRole("button", { name: /^Huỷ buổi / })).not.toBeInTheDocument();
+    });
+  });
+
   describe("Học phí tab", () => {
     const priceLabel = "Học phí mỗi buổi (₫)";
 
@@ -623,7 +705,9 @@ describe("ClassDetailPage", () => {
       expect(await within(card).findByText(/Đợt 1 gồm 12 buổi/)).toBeInTheDocument();
       await user.click(within(card).getByRole("button", { name: "Lưu cấu hình" }));
 
-      expect(await screen.findByText("Đã lưu. Toán 6A thu theo đợt 12 buổi.")).toBeInTheDocument();
+      expect(
+        await screen.findByText("Đã lưu. Toán 6A thu theo đợt 12 buổi. Bước tiếp: mở Đợt 1."),
+      ).toBeInTheDocument();
       expect(getRosterStore().classes[0]!.tuition).toEqual({
         model: "cycle",
         session_count: 12,
@@ -633,6 +717,12 @@ describe("ClassDetailPage", () => {
       await waitFor(() =>
         expect(within(card).getByRole("radio", { name: /Theo đợt · thu trước/ })).toBeChecked(),
       );
+      // The toast's next step opens the first cycle of the class just saved.
+      const toast = screen.getByText(/Bước tiếp: mở Đợt 1\./).closest("[data-sonner-toast]");
+      await user.click(within(toast as HTMLElement).getByRole("button", { name: "Mở Đợt 1" }));
+      expect(
+        await screen.findByRole("dialog", { name: `Mở Đợt 1 · ${classWithSchedule.name}` }),
+      ).toBeInTheDocument();
     });
 
     it("lets a class editor change the per-session price through the class update", async () => {
@@ -658,6 +748,76 @@ describe("ClassDetailPage", () => {
       expect(
         await screen.findByText("Đã lưu. Toán 6A thu theo buổi, chốt sổ cuối tháng."),
       ).toBeInTheDocument();
+    });
+
+    it("follows a cycle class's cycles and students for the owner", async () => {
+      const user = userEvent.setup();
+      makeCycleClass();
+      seedCycles({
+        step: 3,
+        cycles: [buildCycleSummary()],
+        invoices: [
+          buildCycleInvoice({
+            enrollment_id: enrollmentActive.id,
+            student_id: studentSiblingOne.id,
+            student_name: studentSiblingOne.full_name,
+          }),
+        ],
+      });
+      renderPage(`/classes/${classWithSchedule.id}?tab=tuition`);
+
+      const cycles = await screen.findByRole("region", { name: "Đợt học phí" });
+      expect(within(cycles).getByRole("heading", { name: "Đợt 1" })).toBeInTheDocument();
+      const roster = await screen.findByRole("region", { name: "Học sinh của lớp · 1" });
+      expect(within(roster).getByText(studentSiblingOne.full_name)).toBeInTheDocument();
+      expect(
+        await within(roster).findByText(new RegExp(contactTwoChildren.full_name)),
+      ).toBeInTheDocument();
+      expect(
+        await within(roster).findByRole("link", {
+          name: `Mở hoá đơn của ${studentSiblingOne.full_name}`,
+        }),
+      ).toHaveAttribute("href", "/invoices/invoice-1");
+
+      await user.click(within(roster).getByRole("button", { name: "+ Thêm học sinh" }));
+      expect(
+        await screen.findByRole("dialog", { name: `Ghi danh vào ${classWithSchedule.name}` }),
+      ).toBeInTheDocument();
+    });
+
+    it("shows a billing reader a cycle class's cycles without owner actions", async () => {
+      makeCycleClass();
+      seedCycles({ step: 3, cycles: [buildCycleSummary()] });
+      server.use(
+        http.get(`${API_URL}/centers/me`, () =>
+          HttpResponse.json(
+            ok({
+              center_name: "Trung Tâm Bình Minh",
+              permissions: ["classes.read", "billing.view_all"],
+            }),
+          ),
+        ),
+      );
+      renderPage(`/classes/${classWithSchedule.id}?tab=tuition`);
+
+      const cycles = await screen.findByRole("region", { name: "Đợt học phí" });
+      expect(within(cycles).getByRole("heading", { name: "Đợt 1" })).toBeInTheDocument();
+      expect(screen.getByText(/Đang xem với vai Kế toán/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "+ Thêm học sinh" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Xoá đợt|Tạo Đợt/ })).not.toBeInTheDocument();
+    });
+
+    it("hides a cycle class's cycles and amounts from a member without billing access", async () => {
+      makeCycleClass();
+      server.use(memberCenterHandler);
+      renderPage(`/classes/${classWithSchedule.id}?tab=tuition`);
+      const card = await screen.findByRole("region", { name: "Học phí của lớp" });
+      expect(
+        await within(card).findByText(/Số tiền, các đợt và hoá đơn chỉ Chủ trung tâm/),
+      ).toBeInTheDocument();
+      expect(within(card).queryByLabelText(priceLabel)).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Đợt học phí" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /Học sinh của lớp/ })).not.toBeInTheDocument();
     });
 
     it("shows the setting read-only to a member who cannot edit the class", async () => {

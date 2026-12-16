@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 
@@ -9,10 +10,10 @@ import {
   type HvSegmentedOption,
 } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
-import { TuitionConfigCard } from "@/features/tuition";
+import { ClassTuitionTab as TuitionTab, type CycleRosterStudent } from "@/features/tuition";
 import { ApiError } from "@/lib/api/errors";
 import { withFirstPage } from "@/lib/hooks/use-page-params";
-import { localTodayIso } from "@/lib/utils";
+import { formatPhoneLocal, localTodayIso } from "@/lib/utils";
 
 import { ClassChatPanel } from "../components/class-chat-panel";
 import { ClassDetailHeader } from "../components/class-detail-header";
@@ -22,7 +23,10 @@ import { ClassHomeworkTab } from "../components/class-homework-tab";
 import { ClassInfoTab } from "../components/class-info-tab";
 import { ClassSessionsTab } from "../components/class-sessions-tab";
 import { ClassStudentsTab } from "../components/class-students-tab";
+import { EnrollExistingStudentDialog } from "../components/enroll-existing-student-dialog";
 import { useClass, useUpdateClass } from "../hooks/use-classes";
+import { useEnrollmentsList } from "../hooks/use-enrollments";
+import { useStudentsList } from "../hooks/use-students";
 import { canWriteClass } from "../lib/class-permissions";
 import { activeScheduleRows } from "../lib/schedule-diff";
 import { toClassUpdateInput, type Class } from "../schemas/roster-schemas";
@@ -44,41 +48,97 @@ const tabOptions: HvSegmentedOption<string>[] = [
 
 const TAB_ID_BASE = "class-detail";
 
+/** The API's page cap: the roster card lists a class's students on one page. */
+const ROSTER_PAGE_SIZE = 100;
+
 interface ClassTuitionTabProps {
   klass: Class;
   today: string;
   isOwner: boolean;
+  /** May read cycles, invoices and amounts: the owner or a `billing.view_all` holder. */
+  canSeeMoney: boolean;
   /** May edit the class itself, so may change a per-session price. */
   canEditClass: boolean;
+  /** May read student contacts for the roster card's second line. */
+  canReadStudents: boolean;
 }
 
 /**
  * The "Học phí" tab. The owner configures the setting through the tuition
  * endpoint; a class editor changes only the price, through the class update.
+ * Roster pieces (students, the enrol dialog, the class update) are handed
+ * to the tuition feature, which never imports this one.
  */
-function ClassTuitionTab({ klass, today, isOwner, canEditClass }: ClassTuitionTabProps) {
+function ClassTuitionTab({
+  klass,
+  today,
+  isOwner,
+  canSeeMoney,
+  canEditClass,
+  canReadStudents,
+}: ClassTuitionTabProps) {
   const updateClass = useUpdateClass(klass.id);
   const weekdays = activeScheduleRows(klass.schedules, today).map((row) => row.weekday);
+  const [enrolling, setEnrolling] = useState(false);
+  const showRoster = canSeeMoney && klass.tuition.model === "cycle";
+  const enrollments = useEnrollmentsList(
+    { class_id: klass.id, active: true, page: 1, per_page: ROSTER_PAGE_SIZE },
+    { enabled: showRoster },
+  );
+  const rows = enrollments.data?.items ?? [];
+  const studentIds = [...new Set(rows.map((enrollment) => enrollment.student_id))];
+  const contacts = useStudentsList(
+    { ids: studentIds, per_page: ROSTER_PAGE_SIZE },
+    { enabled: showRoster && canReadStudents && studentIds.length > 0 },
+  );
+  const contactByStudent = new Map(
+    (contacts.data?.items ?? []).map((student) => [student.id, student] as const),
+  );
+  const students: CycleRosterStudent[] = rows.map((enrollment) => {
+    const contact = contactByStudent.get(enrollment.student_id);
+    const meta = contact
+      ? [
+          contact.contact_name,
+          contact.contact_phone ? formatPhoneLocal(contact.contact_phone) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
+    return {
+      enrollmentId: enrollment.id,
+      studentName: enrollment.student_name,
+      meta: meta === "" ? undefined : meta,
+    };
+  });
 
   return (
-    <TuitionConfigCard
-      classId={klass.id}
-      classTitle={klass.name}
-      tuition={klass.tuition}
-      defaultUnitPrice={klass.default_unit_price}
-      weekdays={weekdays}
-      scheduled={klass.study_mode === "scheduled"}
-      canConfigure={isOwner}
-      onSavePrice={
-        canEditClass
-          ? (price) =>
-              updateClass.mutateAsync({
-                ...toClassUpdateInput(klass, {}),
-                default_unit_price: price,
-              })
-          : undefined
-      }
-    />
+    <>
+      <TuitionTab
+        classId={klass.id}
+        classTitle={klass.name}
+        tuition={klass.tuition}
+        defaultUnitPrice={klass.default_unit_price}
+        weekdays={weekdays}
+        scheduled={klass.study_mode === "scheduled"}
+        today={today}
+        isOwner={isOwner}
+        canSeeMoney={canSeeMoney}
+        onSavePrice={
+          canEditClass
+            ? (price) =>
+                updateClass.mutateAsync({
+                  ...toClassUpdateInput(klass, {}),
+                  default_unit_price: price,
+                })
+            : undefined
+        }
+        students={students}
+        onAddStudent={() => setEnrolling(true)}
+      />
+      {isOwner ? (
+        <EnrollExistingStudentDialog open={enrolling} onOpenChange={setEnrolling} klass={klass} />
+      ) : null}
+    </>
   );
 }
 
@@ -182,7 +242,9 @@ export function ClassDetailPage() {
             klass={klass.data}
             today={today}
             isOwner={isOwner}
+            canSeeMoney={isOwner || has("billing.view_all")}
             canEditClass={canWrite && has("classes.edit")}
+            canReadStudents={has("students.list")}
           />
         ) : tab === "chat" ? (
           <ClassChatPanel

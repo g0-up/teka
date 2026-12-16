@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal } from "@/components/hv";
@@ -7,28 +7,32 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 
-import { useCancelSession } from "../hooks/use-attendance";
-import { cancelSessionInputSchema, type CancelSessionInput } from "../schemas/attendance-schemas";
+import { useCancelSession, type CancelSessionTarget } from "../hooks/use-cancel-session";
+import { cancelSessionInputSchema, type CancelSessionInput } from "../schemas/sessions-schemas";
 
 export interface CancelSessionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  sessionId: string;
+  /** A session on file, or a projected date of the class calendar with no session row yet. */
+  target: CancelSessionTarget;
+  /** Extra context under the title, e.g. which date and what the cancel does to a cycle. */
+  description?: ReactNode;
   onCancelled?: () => void;
 }
 
-/** `CancelSessionDialog` (prototype `modalWarn`-adjacent). Cancelling bills nobody for the session. */
+/** Cancelling bills nobody for the session; on a cycle class the cycle moves one session later. */
 export function CancelSessionDialog({
   open,
   onOpenChange,
-  sessionId,
+  target,
+  description,
   onCancelled,
 }: CancelSessionDialogProps) {
   const form = useForm<CancelSessionInput>({
     resolver: zodResolver(cancelSessionInputSchema),
     defaultValues: { reason: "" },
   });
-  const cancelMutation = useCancelSession(sessionId);
+  const cancelMutation = useCancelSession(target);
   const handleApiError = useApiFormErrors(form);
 
   useEffect(() => {
@@ -56,6 +60,7 @@ export function CancelSessionDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Huỷ buổi học"
+      description={description}
       footer={
         <>
           <HvButton type="button" variant="ghost" onClick={() => onOpenChange(false)}>

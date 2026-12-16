@@ -10,7 +10,7 @@ import {
 import { HvButton, HvCard, HvModal, HvStateBlock, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
-import { useSession } from "@/features/sessions";
+import { CancelSessionDialog, useSession } from "@/features/sessions";
 import { formatSessionDate } from "@/lib/utils";
 
 import { AttendanceRow } from "../components/attendance-row";
@@ -20,7 +20,6 @@ import {
   type AttendanceStatus,
 } from "../components/attendance-status-meta";
 import { AttendanceTableHeader } from "../components/attendance-table-header";
-import { CancelSessionDialog } from "../components/cancel-session-dialog";
 import { ClosedPeriodWarning } from "../components/closed-period-warning";
 import { ConfirmAttendanceBar } from "../components/confirm-attendance-bar";
 import { StatusCountChips } from "../components/status-count-chips";
@@ -359,7 +358,7 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
       <CancelSessionDialog
         open={cancelDialogOpen}
         onOpenChange={setCancelDialogOpen}
-        sessionId={sessionId}
+        target={{ kind: "session", sessionId }}
         onCancelled={() => void navigate({ pathname: "/sessions", search: location.search })}
       />
 

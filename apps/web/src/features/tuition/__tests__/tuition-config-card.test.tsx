@@ -10,8 +10,12 @@ import { renderWithProviders } from "@/test/utils";
 import { TuitionConfigCard, type TuitionConfigCardProps } from "../components/tuition-config-card";
 import type { ClassTuition } from "../schemas/tuition-schemas";
 import {
+  buildCycleSummary,
+  getCycleRequestLog,
   getTuitionRequestLog,
+  resetCycleRequestLog,
   resetTuitionRequestLog,
+  seedCycles,
   tuitionClassId,
   tuitionClassWeekdays,
   tuitionHandlers,
@@ -49,6 +53,8 @@ function renderCard(props: Partial<TuitionConfigCardProps> = {}) {
 describe("TuitionConfigCard", () => {
   beforeEach(() => {
     resetTuitionRequestLog();
+    resetCycleRequestLog();
+    seedCycles();
     server.use(...tuitionHandlers);
   });
 
@@ -218,11 +224,92 @@ describe("TuitionConfigCard", () => {
     expect(getTuitionRequestLog().updates).toHaveLength(0);
   });
 
-  it("renders the next-cycle note where the caller puts it", () => {
-    const { card } = renderCard({
+  it("points the owner to the first cycle once a class turns to cycles", async () => {
+    const onOpenFirstCycle = vi.fn();
+    const { user, card } = renderCard({ latestCycle: null, onOpenFirstCycle });
+
+    await user.click(within(card).getByRole("radio", { name: /Theo đợt · thu trước/ }));
+    await user.type(within(card).getByLabelText("Số buổi mỗi đợt"), "8");
+    await user.click(within(card).getByRole("button", { name: "Lưu cấu hình" }));
+
+    expect(
+      await screen.findByText("Đã lưu. Toán 6A thu theo đợt 8 buổi. Bước tiếp: mở Đợt 1."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mở Đợt 1" }));
+    expect(onOpenFirstCycle).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a running cycle's figures and refuses a model change until it ends", async () => {
+    const running = buildCycleSummary({ passed: 3, remaining: 5, running: true });
+    const { user, card } = renderCard({
       tuition: cycleOfEight,
-      nextCycleNote: <p>Áp dụng từ đợt kế.</p>,
+      latestCycle: running,
+      modelLocked: true,
     });
-    expect(within(card).getByText("Áp dụng từ đợt kế.")).toBeInTheDocument();
+
+    for (const radio of within(card).getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(
+      within(card).getByText("Đợt 1 đang chạy: đổi cách thu khi đợt này kết thúc."),
+    ).toBeInTheDocument();
+    const count = within(card).getByLabelText("Số buổi mỗi đợt");
+    await user.clear(count);
+    await user.type(count, "10");
+    expect(
+      within(card).getByText(/Áp dụng từ Đợt 2; Đợt 1 giữ 8 buổi × 150\.000/),
+    ).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Lưu cấu hình" }));
+
+    expect(
+      await screen.findByText(/^Đã lưu\. Áp dụng từ Đợt 2; Đợt 1 giữ 8 buổi × 150\.000/),
+    ).toBeInTheDocument();
+    expect(getTuitionRequestLog().updates[0]?.body.session_count).toBe(10);
+  });
+
+  it("asks how to price students who pay another price before leaving cycles", async () => {
+    seedCycles().switchPreview = {
+      allowed: true,
+      coverage_until: "2026-10-07",
+      running_cycle_no: null,
+      blocking_dates: [],
+      class_unit_price: 150000,
+      price_mismatches: [
+        {
+          enrollment_id: "enrollment-9",
+          student_id: "student-9",
+          student_name: "Lê Chi",
+          unit_price: 120000,
+        },
+      ],
+      price_mode_options: ["apply_class_price", "keep"],
+    };
+    const { user, card } = renderCard({
+      tuition: cycleOfEight,
+      latestCycle: buildCycleSummary({ passed: 8, remaining: 0 }),
+    });
+
+    await user.click(within(card).getByRole("radio", { name: /Theo buổi · thu sau/ }));
+    await user.click(within(card).getByRole("button", { name: "Lưu cấu hình" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Đổi sang thu theo buổi?" });
+    expect(
+      await within(dialog).findByText(/Các buổi tới hết T4 07\/10 đã tính trong đợt/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Lê Chi")).toBeInTheDocument();
+    expect(getTuitionRequestLog().updates).toHaveLength(0);
+    expect(getCycleRequestLog().switchPreviews).toEqual([150000]);
+
+    const prices = within(dialog).getByRole("radiogroup", { name: "Giá của các học sinh này" });
+    expect(within(prices).getByRole("radio", { name: "Áp giá lớp cho tất cả" })).toBeChecked();
+    await user.click(within(prices).getByRole("radio", { name: "Giữ giá từng học sinh" }));
+    await user.click(within(dialog).getByRole("button", { name: "Đổi sang thu theo buổi" }));
+
+    await waitFor(() => expect(getTuitionRequestLog().updates).toHaveLength(1));
+    expect(getTuitionRequestLog().updates[0]?.body).toMatchObject({
+      model: "per_session",
+      enrollment_price_mode: "keep",
+    });
+    expect(
+      await screen.findByText("Đã lưu. Toán 6A thu theo buổi, chốt sổ cuối tháng."),
+    ).toBeInTheDocument();
   });
 });

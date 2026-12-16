@@ -51,6 +51,10 @@ export interface TuitionFieldsProps {
   cycleUnavailableReason?: string;
   /** False hides the "Cách thu" choice, for a form that only sets a per-session price. */
   showModel?: boolean;
+  /** Set while a cycle runs: the choice of model is locked with this reason. */
+  modelLockedReason?: string;
+  /** False hides the price and every amount, for a viewer who may not read tuition money. */
+  showAmounts?: boolean;
 }
 
 /** Parses a count input: blank is null, anything else its integer value. */
@@ -74,6 +78,8 @@ export function TuitionFields({
   editable,
   cycleUnavailableReason,
   showModel = true,
+  modelLockedReason,
+  showAmounts = true,
 }: TuitionFieldsProps) {
   const cycle = value.model === "cycle";
   const cycleFieldsDisabled = editable !== "all";
@@ -106,7 +112,8 @@ export function TuitionFields({
             {MODEL_OPTIONS.map((option) => {
               const on = value.model === option.value;
               const unavailable = option.value === "cycle" && cycleUnavailableReason !== undefined;
-              const disabled = editable !== "all" || (unavailable && !on);
+              const disabled =
+                editable !== "all" || modelLockedReason !== undefined || (unavailable && !on);
               return (
                 <label
                   key={option.value}
@@ -142,6 +149,11 @@ export function TuitionFields({
               );
             })}
           </div>
+          {modelLockedReason ? (
+            <p className="mt-2 text-[length:var(--text-xs)] font-bold text-sun-600">
+              {modelLockedReason}
+            </p>
+          ) : null}
           <FieldError
             className="mt-2"
             errors={[errors.model ? { message: errors.model } : undefined]}
@@ -169,39 +181,43 @@ export function TuitionFields({
             />
           </Field>
         ) : null}
-        <Field data-invalid={Boolean(errors.default_unit_price)}>
-          <FieldLabel htmlFor={`${idPrefix}-unit-price`}>Học phí mỗi buổi (₫)</FieldLabel>
-          <MoneyInput
-            id={`${idPrefix}-unit-price`}
-            autoComplete="off"
-            disabled={editable === "none"}
-            aria-invalid={Boolean(errors.default_unit_price)}
-            value={value.default_unit_price}
-            onChange={(price) => set("default_unit_price", price)}
-          />
-          <FieldError
-            errors={[
-              errors.default_unit_price ? { message: errors.default_unit_price } : undefined,
-            ]}
-          />
-        </Field>
+        {showAmounts ? (
+          <Field data-invalid={Boolean(errors.default_unit_price)}>
+            <FieldLabel htmlFor={`${idPrefix}-unit-price`}>Học phí mỗi buổi (₫)</FieldLabel>
+            <MoneyInput
+              id={`${idPrefix}-unit-price`}
+              autoComplete="off"
+              disabled={editable === "none"}
+              aria-invalid={Boolean(errors.default_unit_price)}
+              value={value.default_unit_price}
+              onChange={(price) => set("default_unit_price", price)}
+            />
+            <FieldError
+              errors={[
+                errors.default_unit_price ? { message: errors.default_unit_price } : undefined,
+              ]}
+            />
+          </Field>
+        ) : null}
         {cycle ? (
           <>
-            <div className="flex flex-col gap-2">
-              <span
-                id={`${idPrefix}-per-cycle-label`}
-                className="text-[length:var(--text-sm)] leading-snug font-medium select-none"
-              >
-                Học phí mỗi đợt
-              </span>
-              <output
-                aria-labelledby={`${idPrefix}-per-cycle-label`}
-                className="flex h-9 items-center rounded-[var(--radius-md)] border border-line-200 bg-cream-100 px-3 font-display font-bold text-ink-900"
-              >
-                {perCycle === null ? "…" : formatMoney(perCycle)}
-              </output>
-              <span className={hintClassName}>Tự tính: số buổi × học phí mỗi buổi</span>
-            </div>
+            {showAmounts ? (
+              <div className="flex flex-col gap-2">
+                <span
+                  id={`${idPrefix}-per-cycle-label`}
+                  className="text-[length:var(--text-sm)] leading-snug font-medium select-none"
+                >
+                  Học phí mỗi đợt
+                </span>
+                <output
+                  aria-labelledby={`${idPrefix}-per-cycle-label`}
+                  className="flex h-9 items-center rounded-[var(--radius-md)] border border-line-200 bg-cream-100 px-3 font-display font-bold text-ink-900"
+                >
+                  {perCycle === null ? "…" : formatMoney(perCycle)}
+                </output>
+                <span className={hintClassName}>Tự tính: số buổi × học phí mỗi buổi</span>
+              </div>
+            ) : null}
             <Field data-invalid={Boolean(errors.due_days)}>
               <FieldLabel htmlFor={`${idPrefix}-due-days`}>Hạn nộp</FieldLabel>
               <div className="flex items-center gap-2">
@@ -275,6 +291,8 @@ export interface TuitionPreviewBoxProps {
    * enough to project, e.g. a create form with no weekly slot yet.
    */
   timetableMissing?: string;
+  /** False leaves every amount out, for a viewer who may not read tuition money. */
+  showAmounts?: boolean;
 }
 
 const listClassName = "mt-1 flex list-disc flex-col gap-1 pl-5";
@@ -290,6 +308,7 @@ export function TuitionPreviewBox({
   preview,
   cycleNumber = 1,
   timetableMissing,
+  showAmounts = true,
 }: TuitionPreviewBoxProps) {
   return (
     <div
@@ -302,6 +321,7 @@ export function TuitionPreviewBox({
         preview={preview}
         cycleNumber={cycleNumber}
         timetableMissing={timetableMissing}
+        showAmounts={showAmounts}
       />
     </div>
   );
@@ -313,6 +333,7 @@ function PreviewContent({
   preview,
   cycleNumber,
   timetableMissing,
+  showAmounts,
 }: Required<Omit<TuitionPreviewBoxProps, "timetableMissing">> & { timetableMissing?: string }) {
   if (value.model !== "cycle") {
     return (
@@ -320,8 +341,11 @@ function PreviewContent({
         <strong>Với cấu hình này</strong>
         <ul className={listClassName}>
           <li>
-            Cuối mỗi tháng chốt sổ: tiền = số buổi tính tiền theo điểm danh ×{" "}
-            {value.default_unit_price > 0 ? formatMoney(value.default_unit_price) : "…"}.
+            Cuối mỗi tháng chốt sổ: tiền = số buổi tính tiền theo điểm danh
+            {showAmounts
+              ? ` × ${value.default_unit_price > 0 ? formatMoney(value.default_unit_price) : "…"}`
+              : " × học phí mỗi buổi"}
+            .
           </li>
           <li>
             Không có đợt và không thu trước. Quy trình giữ như hiện tại: Chốt sổ, Gửi thông báo, Thu
@@ -377,14 +401,18 @@ function PreviewContent({
             : ""}
           .
         </li>
-        <li>
-          Mỗi học sinh đóng trước {data.session_count} × {formatMoney(data.default_unit_price)} ={" "}
-          <b>{formatMoney(data.tuition_per_cycle)}</b>
-          {data.due_date
-            ? `, hạn nộp ${formatWeekdayDate(data.due_date)} (sửa được khi mở đợt)`
-            : ""}
-          .
-        </li>
+        {showAmounts ? (
+          <li>
+            Mỗi học sinh đóng trước {data.session_count} × {formatMoney(data.default_unit_price)} ={" "}
+            <b>{formatMoney(data.tuition_per_cycle)}</b>
+            {data.due_date
+              ? `, hạn nộp ${formatWeekdayDate(data.due_date)} (sửa được khi mở đợt)`
+              : ""}
+            .
+          </li>
+        ) : data.due_date ? (
+          <li>Hạn nộp {formatWeekdayDate(data.due_date)} (sửa được khi mở đợt).</li>
+        ) : null}
         {data.prompt_date && value.remind_at !== null ? (
           <li>
             Sau buổi {formatWeekdayDate(data.prompt_date)}, khi đợt còn {value.remind_at} buổi, hệ

@@ -168,6 +168,11 @@ export interface UpdateClassTuitionInput {
   session_count?: number;
   due_days?: number;
   remind_at?: number;
+  /**
+   * On a return to per-session billing, how open enrollments priced other
+   * than the class are settled; required by the API only when there are some.
+   */
+  enrollment_price_mode?: "apply_class_price" | "keep";
 }
 
 export function toUpdateClassTuitionInput(value: TuitionFieldsValue): UpdateClassTuitionInput {

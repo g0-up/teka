@@ -62,10 +62,3 @@ export const confirmAttendanceInputSchema = z.object({
 });
 
 export type ConfirmAttendanceInput = z.infer<typeof confirmAttendanceInputSchema>;
-
-/** `sessions.CancelRequest` — field is `reason`, free text up to 500 chars. */
-export const cancelSessionInputSchema = z.object({
-  reason: z.string().trim().min(1, "Bắt buộc nhập lý do").max(500, "Tối đa 500 ký tự"),
-});
-
-export type CancelSessionInput = z.infer<typeof cancelSessionInputSchema>;

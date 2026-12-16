@@ -14,7 +14,10 @@ import {
 } from "@/features/library/__tests__/library-handlers";
 import type { Session } from "@/features/sessions";
 import type { CreateClassTuitionInput, UpdateClassTuitionInput } from "@/features/tuition";
-import { tuitionPreviewHandlers } from "@/features/tuition/__tests__/tuition-handlers";
+import {
+  cycleHandlers,
+  tuitionPreviewHandlers,
+} from "@/features/tuition/__tests__/tuition-handlers";
 import { localTodayIso } from "@/lib/utils";
 import {
   API_URL,
@@ -901,6 +904,7 @@ export const rosterHandlers = [
     return HttpResponse.json(ok(withStudentCount(klass)));
   }),
   ...tuitionPreviewHandlers,
+  ...cycleHandlers,
   http.get(`${API_URL}/courses`, () => {
     const items = [courseOptionToan, courseOptionVan];
     return HttpResponse.json(ok(items, listMeta(items.length)));
@@ -1040,6 +1044,28 @@ export const rosterHandlers = [
         (!to || session.session_date <= to),
     );
     return HttpResponse.json(ok(items));
+  }),
+
+  // A projected date has no row yet: cancelling it stores the row cancelled.
+  http.post(`${API_URL}/classes/:classId/sessions/cancel-on-date`, async ({ params, request }) => {
+    const body = (await request.json()) as { date: string; reason: string };
+    const klass = store.classes.find((item) => item.id === params.classId);
+    if (!klass) return HttpResponse.json(fail("NOT_FOUND", "class not found"), { status: 404 });
+    const session: Session = {
+      id: nextId("session-"),
+      class_id: klass.id,
+      class_name: klass.name,
+      session_date: body.date,
+      start_time: "18:00",
+      status: "cancelled",
+      cancel_reason: body.reason,
+      attendance_confirmed_at: null,
+      student_count: 0,
+      attendance_summary: null,
+      created_at: new Date().toISOString(),
+    };
+    store.sessions.push(session);
+    return HttpResponse.json(ok(session), { status: 201 });
   }),
 
   http.get(`${API_URL}/sessions/:id/attendance`, ({ params }) => {
