@@ -1,8 +1,20 @@
 import { http, HttpResponse } from "msw";
 
-import { ALL_PERMISSION_KEYS, API_URL, DEFAULT_CENTER_PERMISSIONS, ok } from "@/test/msw/handlers";
+import {
+  ALL_PERMISSION_KEYS,
+  API_URL,
+  DEFAULT_CENTER_PERMISSIONS,
+  fail,
+  ok,
+} from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 
+import type {
+  CatalogItem,
+  CatalogKind,
+  CreateCatalogItemInput,
+  UpdateCatalogItemInput,
+} from "../schemas/billing-catalog-schemas";
 import type {
   CenterMe,
   CenterMeMember,
@@ -101,6 +113,100 @@ export function mockCenterPermissions(...payloads: CenterPermissions[]): { calls
       const current = Math.min(record.calls, payloads.length - 1);
       record.calls += 1;
       return HttpResponse.json(ok(payloads[current]));
+    }),
+  );
+  return record;
+}
+
+let catalogCounter = 0;
+
+/** `billing.CatalogItemResponse`: an other charge by default. */
+export function makeCatalogItem(overrides: Partial<CatalogItem> = {}): CatalogItem {
+  catalogCounter += 1;
+  const kind = overrides.kind ?? "other_charge";
+  return {
+    id: `40000000-0000-4000-8000-${String(catalogCounter).padStart(12, "0")}`,
+    kind,
+    name: `Khoản ${catalogCounter}`,
+    default_amount: kind === "other_charge" ? 100000 : null,
+    created_at: "2026-12-01T03:00:00Z",
+    updated_at: "2026-12-01T03:00:00Z",
+    ...overrides,
+  };
+}
+
+const foldName = (name: string) => name.trim().split(/\s+/).join(" ");
+
+function nameTaken(items: CatalogItem[], kind: CatalogKind, name: string, exceptId?: string) {
+  const wanted = foldName(name).toLowerCase();
+  return items.some(
+    (item) => item.kind === kind && item.id !== exceptId && item.name.toLowerCase() === wanted,
+  );
+}
+
+function sortCatalog(items: CatalogItem[]): CatalogItem[] {
+  return [...items].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+}
+
+const nameTakenResponse = () =>
+  HttpResponse.json(
+    fail("CATALOG_NAME_TAKEN", "another item of this list already uses this name"),
+    { status: 409 },
+  );
+
+const catalogNotFound = () =>
+  HttpResponse.json(fail("NOT_FOUND", "billing catalog item not found"), { status: 404 });
+
+/**
+ * An in-memory `/billing-catalog` that behaves like the API: the list comes
+ * back ordered by kind then name, names are folded and unique per kind case
+ * aside (409 `CATALOG_NAME_TAKEN`), the kind never changes on update, and a
+ * deleted item disappears from the list. Returns the live store plus the
+ * request bodies the test can assert on.
+ */
+export function mockBillingCatalog(initial: CatalogItem[] = []) {
+  const record = {
+    items: [...initial],
+    listCalls: 0,
+    created: [] as CreateCatalogItemInput[],
+    updated: [] as { id: string; body: UpdateCatalogItemInput }[],
+    deleted: [] as string[],
+  };
+  server.use(
+    http.get(`${API_URL}/billing-catalog`, () => {
+      record.listCalls += 1;
+      return HttpResponse.json(ok(sortCatalog(record.items)));
+    }),
+    http.post(`${API_URL}/billing-catalog`, async ({ request }) => {
+      const body = (await request.json()) as CreateCatalogItemInput;
+      record.created.push(body);
+      if (nameTaken(record.items, body.kind, body.name)) return nameTakenResponse();
+      const item = makeCatalogItem({
+        kind: body.kind,
+        name: foldName(body.name),
+        default_amount: body.default_amount,
+      });
+      record.items.push(item);
+      return HttpResponse.json(ok(item), { status: 201 });
+    }),
+    http.put(`${API_URL}/billing-catalog/:id`, async ({ params, request }) => {
+      const id = String(params.id);
+      const body = (await request.json()) as UpdateCatalogItemInput;
+      record.updated.push({ id, body });
+      const index = record.items.findIndex((item) => item.id === id);
+      const current = record.items[index];
+      if (!current) return catalogNotFound();
+      if (nameTaken(record.items, current.kind, body.name, id)) return nameTakenResponse();
+      const next = { ...current, name: foldName(body.name), default_amount: body.default_amount };
+      record.items[index] = next;
+      return HttpResponse.json(ok(next));
+    }),
+    http.delete(`${API_URL}/billing-catalog/:id`, ({ params }) => {
+      const id = String(params.id);
+      record.deleted.push(id);
+      if (!record.items.some((item) => item.id === id)) return catalogNotFound();
+      record.items = record.items.filter((item) => item.id !== id);
+      return HttpResponse.json(ok({ deleted: true }));
     }),
   );
   return record;
