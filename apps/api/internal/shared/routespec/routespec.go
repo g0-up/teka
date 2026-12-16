@@ -306,6 +306,8 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/sessions/:id", authctx.PermSessionsRead, none()),
 	perm("DELETE", "/api/v1/sessions/:id", authctx.PermSessionsDelete, req("session.delete", "session", "id")),
 	perm("POST", "/api/v1/sessions/:id/cancel", authctx.PermSessionsLifecycle, req("session.cancel", "session", "id")),
+	perm("POST", "/api/v1/classes/:id/sessions/cancel-on-date", authctx.PermSessionsLifecycle,
+		req("session.cancel", "class", "id")),
 	perm("POST", "/api/v1/sessions/:id/uncancel", authctx.PermSessionsLifecycle,
 		req("session.uncancel", "session", "id")),
 	perm("POST", "/api/v1/sessions/:id/hold", authctx.PermSessionsLifecycle, req("session.hold", "session", "id")),
@@ -355,6 +357,23 @@ var Specs = []Spec{
 	classified("POST", "/api/v1/billing-catalog", KindOwnerOnly, req("billing_catalog.create", "billing_catalog", "")),
 	classified("PUT", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.update", "billing_catalog", "id")),
 	classified("DELETE", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.delete", "billing_catalog", "id")),
+
+	// Class tuition cycles. Every write is an owner gate. The money reads
+	// pass the billing read key and then the service's own gate: the owner
+	// or billing.view_all, everyone else 404. The cycle calendar carries no
+	// money and follows the class read port.
+	perm("GET", "/api/v1/classes/:id/cycles", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/billing-cycles/:id", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/classes/:id/cycle-sessions", authctx.PermClassesRead, none()),
+	classified("GET", "/api/v1/classes/:id/cycles/draft", KindOwnerOnly, none()),
+	classified("GET", "/api/v1/classes/:id/tuition/switch-preview", KindOwnerOnly, none()),
+	classified("POST", "/api/v1/classes/:id/cycles", KindOwnerOnly, req("billing.cycle.open", "class", "id")),
+	classified("DELETE", "/api/v1/billing-cycles/:id", KindOwnerOnly, req("billing.cycle.delete", "billing_cycle", "id")),
+	classified("POST", "/api/v1/billing-cycles/:id/invoices", KindOwnerOnly,
+		req("billing.cycle.invoice.create", "billing_cycle", "id")),
+	classified("POST", "/api/v1/invoices/:id/issue", KindOwnerOnly, req("invoice.issue", "invoice", "id")),
+	classified("PATCH", "/api/v1/invoices/:id/due-date", KindOwnerOnly, req("invoice.due_date.update", "invoice", "id")),
+	classified("DELETE", "/api/v1/invoices/:id", KindOwnerOnly, req("invoice.draft.discard", "invoice", "id")),
 
 	// Payments.
 	perm("POST", "/api/v1/payments", authctx.PermPaymentsCreate, req("payment.create", "payment", "")),

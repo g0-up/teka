@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/features/auth"
+	"teka/apps/api/internal/features/billing"
 	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/middleware"
@@ -309,6 +310,56 @@ func TestPlaceholderCreatedMapping(t *testing.T) {
 	}
 	if row.Metadata["phone_masked"] != "+84******321" || !row.OccurredAt.Equal(at) {
 		t.Errorf("row metadata wrong: %+v", row)
+	}
+}
+
+func TestCycleEventsMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 3, time.Hour)
+	defer s.Close()
+
+	actorID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	centerID := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	classID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), billing.CycleBoundaryMoved{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, ClassID: classID,
+		Cause: "session.cancel", Date: &day, CycleNos: []int{2, 3},
+	})
+	s.Handle(context.Background(), billing.CycleBoundaryMoved{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, ClassID: classID,
+		Cause: "timetable", CycleNos: []int{1},
+	})
+	s.Handle(context.Background(), billing.EnrollmentPricesRealigned{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, ClassID: classID,
+		UnitPrice: 150000, Count: 4,
+	})
+
+	rows := repo.batch(0)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3", len(rows))
+	}
+	for _, row := range rows {
+		if row.EntityType != "class" || row.EntityID != classID.String() {
+			t.Errorf("entity wrong: %+v", row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID || row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("center/actor wrong: %+v", row)
+		}
+	}
+	moved := rows[0]
+	if moved.Action != "billing.cycle.boundary_move" || moved.Metadata["cause"] != "session.cancel" ||
+		moved.Metadata["cycle_nos"] != "2,3" || moved.Metadata["date"] != "2026-12-24" {
+		t.Errorf("boundary row wrong: %+v", moved)
+	}
+	if _, ok := rows[1].Metadata["date"]; ok || rows[1].Metadata["cycle_nos"] != "1" {
+		t.Errorf("timetable row wrong: %+v", rows[1])
+	}
+	realign := rows[2]
+	if realign.Action != "enrollment.unit_price.realign" || realign.Metadata["count"] != "4" ||
+		realign.Metadata["unit_price"] != "150000" {
+		t.Errorf("realign row wrong: %+v", realign)
 	}
 }
 

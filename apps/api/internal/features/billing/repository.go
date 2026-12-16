@@ -15,7 +15,6 @@ import (
 	"teka/apps/api/internal/features/billing/invoicestatus"
 	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
-	"teka/apps/api/internal/shared/classscope"
 	"teka/apps/api/internal/shared/pagination"
 )
 
@@ -191,6 +190,10 @@ type Repository interface {
 	// Close calls it first so two concurrent close requests for the same period
 	// serialise instead of double-issuing invoices.
 	LockPeriod(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (*Period, error)
+	// LockCenterBilling takes the center's billing advisory lock until the
+	// transaction ends. Close takes it before LockPeriod; the class-cycle
+	// writes that move sessions out of the monthly tally take it too.
+	LockCenterBilling(ctx context.Context, centerID uuid.UUID) error
 	// IssueDraftInvoices bulk-updates every remaining status='draft' invoice of
 	// periodID to status='issued', returning the number of rows changed. One
 	// statement regardless of student count. a must be the period's own
@@ -492,20 +495,11 @@ func (r *gormRepository) ListPeriodsRead(ctx context.Context, sc authctx.Scope, 
 }
 
 func (r *gormRepository) ClassReadable(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (bool, error) {
-	readFrag, _ := classscope.ReadExists("classes.id")
-	var rows []struct{ Readable bool }
-	err := database.FromContext(ctx, r.db).
-		Table("classes").
-		Select(readFrag+" AS readable", sc.TeacherID, sc.CenterID).
-		Where("classes.id = ? AND classes.center_id = ? AND classes.deleted_at IS NULL", classID, sc.CenterID).
-		Find(&rows).Error
-	if err != nil {
-		return false, err
-	}
-	if len(rows) == 0 {
-		return false, ErrClassNotFound
-	}
-	return rows[0].Readable, nil
+	return classReadableByStint(database.FromContext(ctx, r.db), sc, classID)
+}
+
+func (r *gormRepository) LockCenterBilling(ctx context.Context, centerID uuid.UUID) error {
+	return lockCenterBilling(database.FromContext(ctx, r.db), centerID)
 }
 
 // classInvoiceLinesExist reaches a period's class charges the same way
@@ -669,7 +663,8 @@ func (r *gormRepository) IsCenterPlaceholder(ctx context.Context, sc authctx.Sco
 // anchor first, then sums the billed invoices of every earlier month of
 // that same teacher, so a foreign periodID yields no rows at all. Earlier
 // class cycles are not prior debt: a cycle invoice is collected on its own
-// due date, never folded into a monthly statement. Payments
+// due date, never folded into a monthly statement, and a class cycle as cur
+// has no prior debt at all (its teacher_id is only a label). Payments
 // are still allocated FIFO across every invoice of the contact in the
 // center; this figure only drops once FIFO reaches this teacher's invoices.
 // The contact is the invoices' own, as statements group it; names come from
@@ -689,6 +684,7 @@ const priorDebtsQuery = `
 	JOIN students s         ON s.id = i.student_id AND s.center_id = i.center_id
 	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND cur.kind = 'teacher_month'
 	  AND cur.deleted_at IS NULL AND bp.deleted_at IS NULL
 	  AND i.status IN ('issued', 'partially_paid', 'paid')
 	GROUP BY i.student_id, i.contact_id, s.full_name, c.full_name

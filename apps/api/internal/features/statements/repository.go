@@ -386,7 +386,9 @@ func (r *gormRepository) ContactOutstanding(ctx context.Context, a authctx.Ancho
 // anchored on center and teacher, then sums the billed invoices of every
 // month of that same teacher starting before it. Earlier class cycles are
 // not prior debt: a cycle invoice is collected on its own due date, never
-// folded into a monthly statement. Binding the anchor on cur
+// folded into a monthly statement — and for the same reason a class cycle
+// as cur has no prior debt at all, so cur is pinned to a teacher month
+// (a cycle's teacher_id is only a label). Binding the anchor on cur
 // rather than on the invoices means a foreign periodID yields no rows at
 // all. Payments are still allocated FIFO across every invoice of the
 // contact in the center, so this figure only drops once FIFO reaches this
@@ -401,6 +403,7 @@ const priorOutstandingByContactQuery = `
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND cur.kind = 'teacher_month'
 	  AND cur.deleted_at IS NULL AND bp.deleted_at IS NULL
 	  AND i.status IN ('issued', 'partially_paid', 'paid')
 	GROUP BY i.contact_id, c.full_name, c.phone

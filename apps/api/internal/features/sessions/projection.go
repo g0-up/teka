@@ -154,6 +154,35 @@ func (s *Service) ProjectClass(ctx context.Context, sc authctx.Scope, class *cla
 	if err != nil {
 		return nil, err
 	}
+	return s.projectStored(ctx, class, schedules, start, count, loc)
+}
+
+// ProjectClassAnchored is ProjectClass for a reader the class timetable's
+// read port would not serve in full — a cycle's money reader, or a teaching
+// assistant who sees only their own schedule rows. The timetable is read
+// under the class's own anchor, so every caller gets the same projection;
+// the caller must already have resolved class through a gate of its own and
+// pass the row it read. The class's center bounds every read. It runs on the
+// context's transaction when there is one, so a projection inside a write
+// sees that write.
+func (s *Service) ProjectClassAnchored(ctx context.Context, class *classes.Class, from time.Time, count int) ([]ProjectionEntry, error) {
+	if count <= 0 {
+		return nil, nil
+	}
+	loc, err := s.teacherLocation(ctx, class.TeacherID)
+	if err != nil {
+		return nil, err
+	}
+	schedules, err := s.classes.ListSchedulesAnchored(ctx, authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}, class.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.projectStored(ctx, class, schedules, dateOnly(from, time.UTC), count, loc)
+}
+
+// projectStored projects a stored class from start over the given
+// timetable and the class's live sessions.
+func (s *Service) projectStored(ctx context.Context, class *classes.Class, schedules []classes.Schedule, start time.Time, count int, loc *time.Location) ([]ProjectionEntry, error) {
 	stored, err := s.repo.ListClassSessionsFrom(ctx, authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}, class.ID, start)
 	if err != nil {
 		return nil, apperror.Internal(err)

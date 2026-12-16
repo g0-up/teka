@@ -539,7 +539,7 @@ func (h *Handler) removeSchedule(c *gin.Context) {
 // updateTuition replaces the class's tuition setting and price.
 //
 //	@Summary		Set class tuition
-//	@Description	Owner only. Sets how the class collects tuition: per_session (billed at the period close) or cycle (N sessions paid up front). A cycle needs session_count 1–60, due_days 0–60, remind_at with 1 ≤ remind_at < session_count, default_unit_price above 0 and a scheduled class (409 TUITION_CYCLE_NEEDS_SCHEDULE otherwise). For per_session the cycle fields are ignored and cleared. Saving creates no cycle and no invoice.
+//	@Description	Owner only. Sets how the class collects tuition: per_session (billed at the period close) or cycle (N sessions paid up front). A cycle needs session_count 1–60, due_days 0–60, remind_at with 1 ≤ remind_at < session_count, default_unit_price above 0 and a scheduled class (409 TUITION_CYCLE_NEEDS_SCHEDULE otherwise). For per_session the cycle fields are ignored and cleared. Saving creates no cycle and no invoice. Switching a class with cycles from cycle to per_session freezes its cycle chain (coverage up to the last cycle's last session) and is refused with 409 CYCLE_RUNNING while the latest cycle has sessions left, or 409 CYCLE_CLOSED_MONTH (details.dates) while a closed month holds a session after that coverage. When open enrollments are priced other than default_unit_price the switch needs enrollment_price_mode, else 422 ENROLLMENT_PRICE_MODE_REQUIRED with the enrollments in details. GET /classes/{id}/tuition/switch-preview answers all of this ahead.
 //	@Tags			classes
 //	@Accept			json
 //	@Produce		json
@@ -549,7 +549,7 @@ func (h *Handler) removeSchedule(c *gin.Context) {
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"not the center owner"
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
-//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"cycle tuition on a self-paced class"
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"cycle tuition on a self-paced class, or a switch from cycle refused"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}
 //	@Security		BearerAuth
 //	@Router			/classes/{id}/tuition [put]

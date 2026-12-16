@@ -154,6 +154,12 @@ func (s *Service) Close(ctx context.Context, sc authctx.Scope, periodID uuid.UUI
 	)
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		// The center's billing lock comes first: opening or deleting a class
+		// cycle takes it too, so a session is never tallied by this close
+		// and covered by a cycle committed in between.
+		if lockErr := s.repo.LockCenterBilling(txCtx, period0.CenterID); lockErr != nil {
+			return lockErr
+		}
 		locked, lockErr := s.repo.LockPeriod(txCtx, sc, periodID)
 		if lockErr != nil {
 			return lockErr

@@ -163,6 +163,11 @@ func (f *fakeRepository) LockPeriod(ctx context.Context, sc authctx.Scope, perio
 	return f.GetPeriod(ctx, sc, periodID)
 }
 
+// LockCenterBilling is a no-op: the unit fakes run one request at a time.
+func (f *fakeRepository) LockCenterBilling(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
 func (f *fakeRepository) IssueDraftInvoices(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (int64, error) {
 	return 0, nil
 }

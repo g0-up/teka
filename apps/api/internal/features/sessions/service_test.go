@@ -106,6 +106,14 @@ func (f *fakeClassSource) ListEffectiveSchedules(_ context.Context, sc authctx.S
 	return out, nil
 }
 
+func (f *fakeClassSource) ListSchedulesAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) ([]classes.Schedule, error) {
+	c, ok := f.rows[classID]
+	if !ok || c.teacherID != a.TeacherID {
+		return nil, nil
+	}
+	return c.schedules, nil
+}
+
 // --- fake TeacherSource ---
 
 type fakeTeacherSource struct {

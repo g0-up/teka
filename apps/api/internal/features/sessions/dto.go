@@ -17,6 +17,13 @@ type CancelRequest struct {
 	Reason string `json:"reason" binding:"required,min=1,max=500"`
 }
 
+// CancelOnDateRequest cancels the class's session on a date, whether or not
+// the session has a row yet; reason is required as for CancelRequest.
+type CancelOnDateRequest struct {
+	Date   string `json:"date" binding:"required,datetime=2006-01-02"`
+	Reason string `json:"reason" binding:"required,min=1,max=500"`
+}
+
 // CreateSessionRequest adds a single ad-hoc session — a make-up class placed
 // by hand, outside any schedule.
 type CreateSessionRequest struct {

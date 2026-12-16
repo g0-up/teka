@@ -286,6 +286,15 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	billing.RegisterRoutes(v1, billing.NewHandler(billingSvc), authChain...)
 	billing.RegisterCatalogRoutes(v1, billing.NewCatalogHandler(billing.NewCatalogService(billing.NewCatalogRepository(db))), authChain...)
 
+	// Class tuition cycles read the class calendar from sessionsSvc and
+	// realign enrollment prices through enrollmentsSvc; sessions and classes
+	// call back into it on writes that move a cycle's sessions, so it is
+	// wired into both with setters (billing imports both).
+	cycleSvc := billing.NewCycleService(db, txMgr, sessionsSvc, enrollmentsSvc, bus)
+	billing.RegisterCycleRoutes(v1, billing.NewCycleHandler(cycleSvc), authChain...)
+	sessionsSvc.SetCycleBoundaryHook(cycleSvc)
+	classesSvc.SetCycleBilling(cycleSvc)
+
 	// attendance.Confirm carries a post-close attendance edit's money delta
 	// onto the next open period through billingSvc, which can only be wired in
 	// after billing exists — hence a setter rather than a NewService

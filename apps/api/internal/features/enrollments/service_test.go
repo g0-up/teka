@@ -252,6 +252,32 @@ func (f *fakeRepository) ActiveOnClass(_ context.Context, sc authctx.Scope, clas
 	return out, nil
 }
 
+func (f *fakeRepository) openPricedOtherThan(sc authctx.Scope, classID uuid.UUID, price int64) []*fakeEnrollment {
+	var out []*fakeEnrollment
+	for _, e := range f.rows {
+		if !e.deleted && e.CenterID == sc.CenterID && e.ClassID == classID && e.EndedOn == nil && e.UnitPrice != price {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (f *fakeRepository) OpenOnClassPricedOtherThan(_ context.Context, sc authctx.Scope, classID uuid.UUID, price int64) ([]Enrollment, error) {
+	var out []Enrollment
+	for _, e := range f.openPricedOtherThan(sc, classID, price) {
+		out = append(out, e.Enrollment)
+	}
+	return out, nil
+}
+
+func (f *fakeRepository) RealignOpenUnitPrice(_ context.Context, sc authctx.Scope, classID uuid.UUID, price int64) (int64, error) {
+	rows := f.openPricedOtherThan(sc, classID, price)
+	for _, e := range rows {
+		e.UnitPrice = price
+	}
+	return int64(len(rows)), nil
+}
+
 func (f *fakeRepository) EndOpenEnrollments(_ context.Context, sc authctx.Scope, studentID uuid.UUID, on time.Time) error {
 	for _, e := range f.rows {
 		if visibleEnrollment(e, sc) && e.StudentID == studentID && e.EndedOn == nil {
@@ -731,4 +757,40 @@ func TestCreatePublishesStudentEnrolledEvent(t *testing.T) {
 	})
 	require.Error(t, err)
 	require.Len(t, got, 1)
+}
+
+func TestRealignOpenUnitPriceTouchesOnlyOpenRowsPricedOtherwise(t *testing.T) {
+	svc, repo := newTestService()
+	teacherID := id.New()
+	sc := selfScope(teacherID)
+	classID := repo.addClass(teacherID, 150_000)
+	stale := enroll(t, svc, sc, repo.addStudent(teacherID), classID, "2026-01-15")
+	ended := enroll(t, svc, sc, repo.addStudent(teacherID), classID, "2026-01-15")
+	for _, e := range repo.rows {
+		e.UnitPrice = 120_000
+		if e.ID == ended.ID {
+			end := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+			e.EndedOn = &end
+		}
+	}
+	current := enroll(t, svc, sc, repo.addStudent(teacherID), classID, "2026-02-01")
+
+	ctx := context.Background()
+	differing, err := svc.OpenOnClassPricedOtherThan(ctx, sc, classID, 150_000)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(differing) != 1 || differing[0].ID != stale.ID {
+		t.Fatalf("only the open enrollment priced otherwise differs, got %+v", differing)
+	}
+	n, err := svc.RealignOpenUnitPrice(ctx, sc, classID, 150_000)
+	if err != nil || n != 1 {
+		t.Fatalf("realign: n=%d err=%v", n, err)
+	}
+	if repo.rows[stale.ID].UnitPrice != 150_000 || repo.rows[ended.ID].UnitPrice != 120_000 || repo.rows[current.ID].UnitPrice != 150_000 {
+		t.Fatal("an ended enrollment keeps the price it was billed at")
+	}
+	if _, err := svc.RealignOpenUnitPrice(ctx, sc, classID, -1); err == nil {
+		t.Fatal("a negative price is refused")
+	}
 }

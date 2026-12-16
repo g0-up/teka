@@ -20,6 +20,28 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	invoices.GET("/:id/adjustments", h.listAdjustments)
 }
 
+// RegisterCycleRoutes mounts the class-cycle endpoints: reads and opening
+// under /classes/:id, a cycle under /billing-cycles, and the cycle invoice
+// writes under /invoices.
+func RegisterCycleRoutes(rg *gin.RouterGroup, h *CycleHandler, auth ...gin.HandlerFunc) {
+	cls := rg.Group("/classes", auth...)
+	cls.GET("/:id/cycles", h.listClassCycles)
+	cls.POST("/:id/cycles", h.openCycle)
+	cls.GET("/:id/cycles/draft", h.draftCycle)
+	cls.GET("/:id/cycle-sessions", h.classCycleSessions)
+	cls.GET("/:id/tuition/switch-preview", h.switchPreview)
+
+	cycles := rg.Group("/billing-cycles", auth...)
+	cycles.GET("/:id", h.getCycle)
+	cycles.DELETE("/:id", h.deleteCycle)
+	cycles.POST("/:id/invoices", h.addCycleInvoice)
+
+	invoices := rg.Group("/invoices", auth...)
+	invoices.POST("/:id/issue", h.issueInvoice)
+	invoices.PATCH("/:id/due-date", h.setInvoiceDueDate)
+	invoices.DELETE("/:id", h.discardInvoice)
+}
+
 // RegisterCatalogRoutes mounts the center billing catalog under
 // /billing-catalog behind authentication and center-scope resolution.
 func RegisterCatalogRoutes(rg *gin.RouterGroup, h *CatalogHandler, auth ...gin.HandlerFunc) {

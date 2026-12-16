@@ -92,6 +92,11 @@ type UpdateTuitionRequest struct {
 	SessionCount     *int   `json:"session_count"`
 	DueDays          *int   `json:"due_days"`
 	RemindAt         *int   `json:"remind_at"`
+	// EnrollmentPriceMode answers a switch from cycle to per-session tuition
+	// while open enrollments carry a price other than default_unit_price:
+	// apply_class_price sets them to it, keep leaves them. Required only
+	// then; ignored otherwise.
+	EnrollmentPriceMode *string `json:"enrollment_price_mode" enums:"apply_class_price,keep"`
 }
 
 // TuitionResponse is the class's tuition setting. The cycle fields are null
@@ -259,7 +264,8 @@ func tuitionForCreate(sc authctx.Scope, req *TuitionRequest) error {
 // UpdateTuition replaces the class's tuition setting and price. It is owner
 // only, and a cycle needs a scheduled class: a self-paced class has no
 // timetable to count sessions on. The setting creates no cycle and no
-// invoice.
+// invoice. Leaving cycle tuition freezes the class's cycle chain in the same
+// transaction, or is refused while a cycle is running.
 func (s *Service) UpdateTuition(ctx context.Context, sc authctx.Scope, classID uuid.UUID, req UpdateTuitionRequest) (*Class, error) {
 	if !sc.IsOwner {
 		return nil, apperror.Forbidden("only the center owner can change a class's tuition")
@@ -284,7 +290,12 @@ func (s *Service) UpdateTuition(ctx context.Context, sc authctx.Scope, classID u
 	}
 
 	var class *Class
-	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = s.withinTx(ctx, sc.TeacherID, func(ctx context.Context) error {
+		if s.cycles != nil {
+			if err := s.cycles.BeginTuitionChange(ctx, sc, classID); err != nil {
+				return err
+			}
+		}
 		if _, err := s.repo.LockScoped(ctx, sc, classID); err != nil {
 			return err
 		}
@@ -294,6 +305,14 @@ func (s *Service) UpdateTuition(ctx context.Context, sc authctx.Scope, classID u
 		}
 		if setting.cycle() && class.StudyMode != StudyModeScheduled {
 			return tuitionCycleNeedsScheduleError()
+		}
+		if s.cycles != nil && class.TuitionModel == TuitionCycle && !setting.cycle() {
+			publish, err := s.cycles.SwitchToPerSession(ctx, sc, class, price, req.EnrollmentPriceMode)
+			if err != nil {
+				return err
+			}
+			notices, _ := ctx.Value(afterCommitKey{}).(*afterCommit)
+			notices.fns = append(notices.fns, publish)
 		}
 		setting.apply(class)
 		class.DefaultUnitPrice = price

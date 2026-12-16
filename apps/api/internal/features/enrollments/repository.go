@@ -99,6 +99,13 @@ type Repository interface {
 	// stint or ownership on the class included). Shares ActiveOn's predicate
 	// and query shape; only the scoping differs.
 	ActiveOnClass(ctx context.Context, sc authctx.Scope, classID uuid.UUID, on time.Time) ([]Enrollment, error)
+	// OpenOnClassPricedOtherThan lists the class's open enrollments (no
+	// ended_on) in the caller's center whose unit price differs from price,
+	// whoever they are anchored to.
+	OpenOnClassPricedOtherThan(ctx context.Context, sc authctx.Scope, classID uuid.UUID, price int64) ([]Enrollment, error)
+	// RealignOpenUnitPrice sets the unit price of those same enrollments to
+	// price and reports how many rows changed.
+	RealignOpenUnitPrice(ctx context.Context, sc authctx.Scope, classID uuid.UUID, price int64) (int64, error)
 	// ClassInCenter reports whether the class exists live in the caller's
 	// center, regardless of who holds it — the existence gate that decides
 	// 404 versus 403 for the picker.
@@ -336,6 +343,27 @@ func (r *gormRepository) centerScoped(ctx context.Context, sc authctx.Scope) *go
 
 func (r *gormRepository) ActiveOnClass(ctx context.Context, sc authctx.Scope, classID uuid.UUID, on time.Time) ([]Enrollment, error) {
 	return r.activeOn(r.centerScoped(ctx, sc), classID, on)
+}
+
+// openPricedOtherThan narrows a center-scoped query to the class's open
+// enrollments priced other than price.
+func openPricedOtherThan(q *gorm.DB, classID uuid.UUID, price int64) *gorm.DB {
+	return q.Where("enrollments.class_id = ? AND enrollments.ended_on IS NULL AND enrollments.unit_price <> ?", classID, price)
+}
+
+func (r *gormRepository) OpenOnClassPricedOtherThan(ctx context.Context, sc authctx.Scope, classID uuid.UUID, price int64) ([]Enrollment, error) {
+	var rows []Enrollment
+	err := openPricedOtherThan(r.centerScoped(ctx, sc), classID, price).
+		Order("enrollments.started_on, enrollments.id").
+		Find(&rows).Error
+	return rows, err
+}
+
+func (r *gormRepository) RealignOpenUnitPrice(ctx context.Context, sc authctx.Scope, classID uuid.UUID, price int64) (int64, error) {
+	res := openPricedOtherThan(r.centerScoped(ctx, sc), classID, price).
+		Model(&Enrollment{}).
+		Updates(map[string]any{"unit_price": price, "updated_at": gorm.Expr("now()")})
+	return res.RowsAffected, res.Error
 }
 
 // activeOn is ActiveOn/ActiveOnClass's shared query builder: started on or

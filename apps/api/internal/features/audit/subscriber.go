@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/features/auth"
+	"teka/apps/api/internal/features/billing"
 	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/enrollments"
 	"teka/apps/api/internal/features/imports"
@@ -329,6 +330,40 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 			EntityID:    ev.TeacherID.String(),
 			Metadata:    Metadata{"phone_masked": ev.PhoneMasked},
 		}, true
+	case billing.CycleBoundaryMoved:
+		// A cancellation, a new or removed session, or a timetable edit
+		// moved the dates of a class's tuition cycles. The request row
+		// names the session write; this one names the cycles it moved.
+		meta := Metadata{"cause": ev.Cause, "cycle_nos": joinInts(ev.CycleNos)}
+		if ev.Date != nil {
+			meta["date"] = ev.Date.Format(time.DateOnly)
+		}
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      "billing.cycle.boundary_move",
+			EntityType:  "class",
+			EntityID:    ev.ClassID.String(),
+			Metadata:    meta,
+		}, true
+	case billing.EnrollmentPricesRealigned:
+		// A class leaving cycle tuition applied its price to its open
+		// enrollments; the count, not the names, is the record.
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      "enrollment.unit_price.realign",
+			EntityType:  "class",
+			EntityID:    ev.ClassID.String(),
+			Metadata: Metadata{
+				"unit_price": strconv.FormatInt(ev.UnitPrice, 10),
+				"count":      strconv.FormatInt(ev.Count, 10),
+			},
+		}, true
 	case invitations.MemberJoined:
 		// The service event, not the middleware, carries this action: the
 		// accept request is anonymous, so only the service knows the center
@@ -389,4 +424,13 @@ func nilIfZero(u uuid.UUID) *uuid.UUID {
 		return nil
 	}
 	return &u
+}
+
+// joinInts renders a list of numbers as "1,2,3".
+func joinInts(vs []int) string {
+	parts := make([]string, len(vs))
+	for i, v := range vs {
+		parts[i] = strconv.Itoa(v)
+	}
+	return strings.Join(parts, ",")
 }
