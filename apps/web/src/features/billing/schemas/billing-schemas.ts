@@ -180,14 +180,240 @@ export const adjustmentInputSchema = z.object({
 
 export type AdjustmentInput = z.infer<typeof adjustmentInputSchema>;
 
-/** `billing.AdjustmentResponse` — one row of the append-only adjustment audit trail. */
+export const adjustmentKinds = ["adjustment", "other_charge", "discount", "refund"] as const;
+
+export type AdjustmentKind = (typeof adjustmentKinds)[number];
+
+/**
+ * `billing.AdjustmentResponse` — one row of the append-only adjustment audit
+ * trail. `amount` is signed (a discount is stored negative); an other charge
+ * also carries its pricing (`quantity` × `unit_amount`) and, when it came
+ * from the catalog, the item it was priced from.
+ */
 export const adjustmentResponseSchema = z.object({
   id: z.string(),
   invoice_id: z.string(),
+  kind: z.enum(adjustmentKinds),
   amount: z.number().int(),
   reason: z.string(),
+  catalog_item_id: z.string().nullable(),
+  quantity: z.number().int().nullable(),
+  unit_amount: z.number().int().nullable(),
   source_session_id: z.string().nullable(),
+  reverses_adjustment_id: z.string().nullable(),
   created_at: z.string(),
 });
 
 export type Adjustment = z.infer<typeof adjustmentResponseSchema>;
+
+/**
+ * Client-side rules for an other charge, mirroring `buildOtherCharge`: a
+ * catalog charge is named by its item, a free-form one by a 1–100 character
+ * name; the quantity is 1–99 and the unit price positive. The server prices
+ * the row as quantity × unit.
+ */
+export const chargeFormSchema = z
+  .object({
+    catalog_item_id: z.string().nullable(),
+    name: z.string().trim().max(100, "Tên khoản tối đa 100 ký tự"),
+    quantity: z
+      .number({ error: "Nhập số lượng" })
+      .int("Số lượng phải là số nguyên")
+      .min(1, "Số lượng từ 1 đến 99")
+      .max(99, "Số lượng từ 1 đến 99"),
+    unit_amount: z.number().int().positive("Nhập đơn giá lớn hơn 0"),
+  })
+  .refine((value) => value.catalog_item_id !== null || value.name.length > 0, {
+    path: ["name"],
+    message: "Nhập tên khoản",
+  });
+
+export type ChargeFormValues = z.infer<typeof chargeFormSchema>;
+
+/** A discount is a positive amount off with a 3–500 character reason. */
+export const discountFormSchema = z.object({
+  amount: z.number().int().positive("Nhập số tiền giảm lớn hơn 0"),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Lý do phải có ít nhất 3 ký tự")
+    .max(500, "Lý do tối đa 500 ký tự"),
+});
+
+export type DiscountFormValues = z.infer<typeof discountFormSchema>;
+
+/** `POST /invoices/:id/adjustments` body, one variant per kind the page posts. */
+export type AddAdjustmentInput =
+  | { kind: "adjustment"; amount: number; reason: string }
+  | { kind: "discount"; amount: number; reason: string }
+  | {
+      kind: "other_charge";
+      catalog_item_id?: string;
+      reason?: string;
+      quantity: number;
+      unit_amount: number;
+    };
+
+/** `billing.InvoiceDetailAdjustment`: an adjustment row with its state on the invoice. */
+export const invoiceAdjustmentSchema = adjustmentResponseSchema.extend({
+  reversed: z.boolean(),
+  removable: z.boolean(),
+});
+
+export type InvoiceAdjustment = z.infer<typeof invoiceAdjustmentSchema>;
+
+export const invoiceStatuses = ["draft", "issued", "partially_paid", "paid", "void"] as const;
+
+export type InvoiceStatus = (typeof invoiceStatuses)[number];
+
+/**
+ * `billing.InvoiceDetailResponse` (`GET /invoices/:id`). `period.kind`
+ * tells a class cycle invoice from a teacher-month one; `notice_state` is
+ * null on a month invoice, which is never sent from this page.
+ */
+export const invoiceDetailSchema = z.object({
+  id: z.string(),
+  student_id: z.string(),
+  student_name: z.string(),
+  contact_id: z.string(),
+  contact_name: z.string(),
+  period: z.object({
+    id: z.string(),
+    kind: z.enum(["teacher_month", "class_cycle"]),
+    label: z.string(),
+    year: z.number().int().nullable(),
+    month: z.number().int().nullable(),
+    cycle_no: z.number().int().nullable(),
+    class_id: z.string().nullable(),
+    class_name: z.string().nullable(),
+    period_start: z.string(),
+    period_end: z.string(),
+  }),
+  status: z.enum(invoiceStatuses),
+  due_on: z.string().nullable(),
+  void_reason: z.string().nullable(),
+  lines: z.array(
+    z.object({
+      id: z.string(),
+      enrollment_id: z.string().nullable(),
+      class_name: z.string(),
+      billable_count: z.number().int(),
+      absent_count: z.number().int(),
+      unit_price: z.number().int(),
+      amount: z.number().int(),
+    }),
+  ),
+  adjustments: z.object({
+    other_charge: z.array(invoiceAdjustmentSchema),
+    discount: z.array(invoiceAdjustmentSchema),
+    adjustment: z.array(invoiceAdjustmentSchema),
+    refund: z.array(invoiceAdjustmentSchema),
+  }),
+  totals: z.object({
+    tuition: z.number().int(),
+    other_charges: z.number().int(),
+    discounts: z.number().int(),
+    adjustments: z.number().int(),
+    refunds: z.number().int(),
+    adjustment_total: z.number().int(),
+    total_due: z.number().int(),
+    paid: z.number().int(),
+    outstanding: z.number().int(),
+  }),
+  can_edit: z.boolean(),
+  can_issue: z.boolean(),
+  can_discard: z.boolean(),
+  notice_state: z.enum(["not_sent", "sent", "changed_after_send"]).nullable(),
+});
+
+export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
+
+/** `billing.RemoveAdjustmentResponse`: a draft deletes the row, an issued invoice reverses it. */
+export const removeAdjustmentResponseSchema = z.object({
+  mode: z.enum(["deleted", "reversed"]),
+  reversal: adjustmentResponseSchema.nullable().optional(),
+});
+
+export type RemoveAdjustmentResponse = z.infer<typeof removeAdjustmentResponseSchema>;
+
+/** `billing.CatalogItemResponse` of the other-charge kind. */
+export const catalogItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["other_charge", "refund_reason"]),
+  name: z.string(),
+  default_amount: z.number().int().nullable(),
+});
+
+export type CatalogItem = z.infer<typeof catalogItemSchema>;
+
+/** `payments.InvoicePaymentResponse` — one allocation of a payment to this invoice. */
+export const invoicePaymentSchema = z.object({
+  allocation_id: z.string(),
+  payment_id: z.string(),
+  amount: z.number().int(),
+  received_on: z.string(),
+  method: z.enum(["cash", "transfer", "other"]),
+  reference_code: z.string().nullable(),
+  allocated_by: z.enum(["auto", "manual"]),
+  allocated_at: z.string(),
+  recorded_by: z.string().nullable(),
+  recorded_by_name: z.string().nullable(),
+  is_reversal: z.boolean(),
+  reverses_payment_id: z.string().nullable(),
+  reversed: z.boolean(),
+  reversed_at: z.string().nullable(),
+});
+
+export type InvoicePayment = z.infer<typeof invoicePaymentSchema>;
+
+export const invoicePaymentsSchema = z.object({ items: z.array(invoicePaymentSchema) });
+
+/** `payments.ReverseRequest`: the reason is required, 3–1000 characters. */
+export const reversePaymentSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Lý do phải có ít nhất 3 ký tự")
+    .max(1000, "Lý do tối đa 1000 ký tự"),
+});
+
+export type ReversePaymentValues = z.infer<typeof reversePaymentSchema>;
+
+/** `notifications.NoticePreviewResponse` — the parent message exactly as it would be sent. */
+export const noticePreviewSchema = z.object({
+  invoice_id: z.string(),
+  contact_id: z.string(),
+  text: z.string(),
+  char_count: z.number().int(),
+  max_length: z.number().int(),
+  // Optional lines dropped to fit, in drop order: "contact", "thanks", "greeting".
+  trimmed: z.array(z.string()),
+  too_long: z.boolean(),
+  longest_charges: z.array(z.string()),
+  total_due: z.number().int(),
+  amount_to_pay: z.number().int(),
+  due_on: z.string().nullable(),
+});
+
+export type NoticePreview = z.infer<typeof noticePreviewSchema>;
+
+/** `notifications.BulkSendRow` — the fields the one-invoice send shows. */
+export const noticeSendRowSchema = z.object({
+  notification_id: z.string(),
+  contact_id: z.string(),
+  contact_name: z.string(),
+  channel: z.enum(["zalo_manual", "zalo_zns", "sms", "zalo_personal"]),
+  status: z.enum(["queued", "sent", "delivered", "failed"]),
+  message_text: z.string(),
+});
+
+export type NoticeSendRow = z.infer<typeof noticeSendRowSchema>;
+
+/** `notifications.BulkSendResponse` for a send narrowed to one contact of one class. */
+export const noticeSendResponseSchema = z.object({
+  queued_count: z.number().int(),
+  personal_queued_count: z.number().int(),
+  rows: z.array(noticeSendRowSchema),
+});
+
+export type NoticeSendResponse = z.infer<typeof noticeSendResponseSchema>;

@@ -1,4 +1,7 @@
-import { HvButton, HvCard, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { Link } from "react-router";
+
+import { HvCard, hvButtonVariants, hvTableClasses, HvTableScroll } from "@/components/hv";
+import { invoiceHref } from "@/features/tuition";
 import { cn, formatMoney } from "@/lib/utils";
 
 import type { ReviewRow } from "../schemas/billing-schemas";
@@ -6,8 +9,6 @@ import { PriorOutstandingAmount } from "./prior-outstanding-amount";
 
 export interface ReviewTableProps {
   rows: ReviewRow[];
-  closed: boolean;
-  onAdjust: (row: ReviewRow) => void;
 }
 
 /**
@@ -31,7 +32,7 @@ const numericCell = cn(textCell, "text-right font-display font-bold");
  * still legible on its own line. The class-name cell keeps the `--mint-50`
  * tint the Design Spec's group-header rows call for.
  */
-export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
+export function ReviewTable({ rows }: ReviewTableProps) {
   return (
     <HvCard variant="flat" padding="none">
       <HvTableScroll aria-label="Bảng đối soát học phí" className="max-h-[64vh] overflow-auto">
@@ -103,15 +104,7 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
                           {formatMoney(row.total_due)}
                         </td>
                         <td rowSpan={rowSpan} className={textCell}>
-                          <HvButton
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={closed || !row.invoice_id}
-                            onClick={() => onAdjust(row)}
-                          >
-                            Sửa
-                          </HvButton>
+                          <OpenInvoiceLink row={row} />
                         </td>
                       </>
                     ) : null}
@@ -123,5 +116,23 @@ export function ReviewTable({ rows, closed, onAdjust }: ReviewTableProps) {
         </table>
       </HvTableScroll>
     </HvCard>
+  );
+}
+
+/**
+ * "Mở phiếu": the invoice page, where charges, discounts and adjustments are
+ * made. Only an open month's review carries invoice ids; a closed month's
+ * read-only preview links nothing.
+ */
+export function OpenInvoiceLink({ row }: { row: ReviewRow }) {
+  if (!row.invoice_id) return null;
+  return (
+    <Link
+      to={invoiceHref(row.invoice_id)}
+      aria-label={`Mở phiếu ${row.student_name}`}
+      className={cn(hvButtonVariants({ variant: "ghost", size: "sm" }), "whitespace-nowrap")}
+    >
+      Mở phiếu
+    </Link>
   );
 }

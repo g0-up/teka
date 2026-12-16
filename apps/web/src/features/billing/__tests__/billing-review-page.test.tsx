@@ -224,6 +224,33 @@ describe("BillingReviewPage", () => {
     }
   });
 
+  it("links each student's invoice page from both the table and the card list", async () => {
+    renderReviewPage();
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("link", { name: "Mở phiếu Nguyễn Văn An" })).toHaveAttribute(
+      "href",
+      "/invoices/invoice-multi",
+    );
+    expect(within(table).getByRole("link", { name: "Mở phiếu Trần Thị Cúc" })).toHaveAttribute(
+      "href",
+      "/invoices/invoice-debt",
+    );
+    // The mobile card list renders alongside the table in jsdom.
+    const links = screen.getAllByRole("link", { name: "Mở phiếu Nguyễn Văn An" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/invoices/invoice-multi");
+    expect(screen.queryByRole("button", { name: /^Sửa/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no invoice link on a closed period, whose preview carries no invoice ids", async () => {
+    seedClosedPeriod();
+    renderReviewPage();
+
+    expect(await screen.findByText("✓ Đã chốt — kỳ đã khóa")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Mở phiếu/ })).not.toBeInTheDocument();
+  });
+
   it("renders a closed period as a locked read-only view without a draft error", async () => {
     // A closed period 409s on /draft; the page must read it through /preview
     // and reach the locked footer instead of the error state.

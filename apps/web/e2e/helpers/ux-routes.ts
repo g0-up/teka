@@ -115,6 +115,17 @@ async function firstTemplateLessonPath(page: Page): Promise<string> {
   );
 }
 
+/** The first student's invoice, opened from the current month's "Chốt sổ". */
+async function firstInvoicePath(page: Page): Promise<string> {
+  await page.goto(await currentBillingPath(page));
+  return openFirstLink(
+    page,
+    'a[href^="/invoices/"]',
+    /\/invoices\/[^/?]+$/,
+    "no invoice to open on the current billing period",
+  );
+}
+
 export const UX_ROUTES: readonly UxRoute[] = [
   { name: "home", path: "/", auth: "owner" },
   { name: "sessions", path: "/sessions", auth: "owner" },
@@ -128,6 +139,7 @@ export const UX_ROUTES: readonly UxRoute[] = [
   { name: "library-materials", path: "/library/materials", auth: "owner" },
   { name: "library-exercises", path: "/library/exercises", auth: "owner" },
   { name: "billing", path: currentBillingPath, auth: "owner" },
+  { name: "invoice", path: firstInvoicePath, auth: "owner" },
   {
     name: "collections",
     path: async (page) => `/collections/${await currentBillingPeriodId(page)}`,
