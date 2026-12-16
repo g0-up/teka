@@ -408,6 +408,20 @@ func (f *fakeRepository) MarkHeldAndConfirmed(_ context.Context, sc authctx.Scop
 	return nil
 }
 
+// ListClassSessionsFrom mirrors the repository: every live row of the class
+// in the anchor's center from the given date, whoever it is anchored to.
+func (f *fakeRepository) ListClassSessionsFrom(_ context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error) {
+	var out []Session
+	for _, r := range f.rows {
+		if r.deleted || r.ClassID != classID || r.CenterID != a.CenterID || r.SessionDate.Before(from) {
+			continue
+		}
+		out = append(out, r.Session)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SessionDate.Before(out[j].SessionDate) })
+	return out, nil
+}
+
 // --- test wiring ---
 
 type testDeps struct {

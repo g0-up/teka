@@ -54,6 +54,9 @@ type Service struct {
 	// call site skips reconciliation while it is unset, so seeds and tests
 	// that never build sessions keep working unchanged.
 	sessions SessionReconciler
+	// projector is nil until SetSessionProjector wires it in router.go;
+	// only the tuition previews need it.
+	projector SessionProjector
 }
 
 // NewService builds the classes service. staff is required: every class must
@@ -124,6 +127,9 @@ func sameDate(a, b *time.Time) bool {
 // including an owner, who creates rows as themselves, never on behalf of
 // another teacher.
 func (s *Service) Create(ctx context.Context, sc authctx.Scope, req CreateClassRequest) (*Class, error) {
+	if err := tuitionForCreate(sc, req.Tuition); err != nil {
+		return nil, err
+	}
 	return s.CreateAnchored(ctx, sc.Self(), req)
 }
 
@@ -155,6 +161,17 @@ func (s *Service) CreateAnchored(ctx context.Context, a authctx.Anchor, req Crea
 	case studyMode == StudyModeScheduled && len(req.Schedules) == 0:
 		return nil, apperror.Invalid("validation failed",
 			map[string]string{"schedules": "is required for a scheduled class"})
+	}
+	tuition := tuitionSetting{model: TuitionPerSession}
+	if req.Tuition != nil {
+		if tuition, err = parseTuition("tuition.", req.Tuition.Model,
+			req.Tuition.SessionCount, req.Tuition.DueDays, req.Tuition.RemindAt); err != nil {
+			return nil, err
+		}
+	}
+	if tuition.cycle() && studyMode != StudyModeScheduled {
+		return nil, apperror.Invalid("validation failed",
+			map[string]string{"tuition.model": "cycle tuition needs a scheduled class"})
 	}
 
 	code, err := s.resolveCode(ctx, a, req.Code, uuid.Nil)
@@ -198,7 +215,15 @@ func (s *Service) CreateAnchored(ctx context.Context, a authctx.Anchor, req Crea
 		if err != nil {
 			return err
 		}
+		if tuition.cycle() {
+			fields := map[string]string{}
+			checkCyclePrice(fields, "default_unit_price", unitPrice, tuition.sessionCount)
+			if len(fields) > 0 {
+				return apperror.Invalid("validation failed", fields)
+			}
+		}
 		class.DefaultUnitPrice = unitPrice
+		tuition.apply(class)
 		class.Course = course
 		if course != nil {
 			class.CourseID = &course.ID
@@ -486,6 +511,16 @@ func (s *Service) applyUpdate(ctx context.Context, class *Class, req UpdateClass
 		if studyMode != StudyModeScheduled && studyMode != StudyModeSelfPaced {
 			return apperror.Invalid("validation failed",
 				map[string]string{"study_mode": "must be one of: scheduled, self_paced"})
+		}
+	}
+	if class.TuitionModel == TuitionCycle {
+		if *req.DefaultUnitPrice != class.DefaultUnitPrice {
+			return tuitionLockedError(CodeTuitionPriceLocked, "default_unit_price",
+				"the price of a cycle class changes only with its tuition setting", ErrTuitionPriceLocked)
+		}
+		if req.StudyMode != nil && studyMode != StudyModeScheduled {
+			return tuitionLockedError(CodeTuitionStudyModeLocked, "study_mode",
+				"a class collecting tuition in cycles must stay scheduled", ErrTuitionStudyModeLocked)
 		}
 	}
 	anchor := classAnchor(class)

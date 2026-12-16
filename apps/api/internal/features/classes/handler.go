@@ -535,3 +535,113 @@ func (h *Handler) removeSchedule(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+// updateTuition replaces the class's tuition setting and price.
+//
+//	@Summary		Set class tuition
+//	@Description	Owner only. Sets how the class collects tuition: per_session (billed at the period close) or cycle (N sessions paid up front). A cycle needs session_count 1–60, due_days 0–60, remind_at with 1 ≤ remind_at < session_count, default_unit_price above 0 and a scheduled class (409 TUITION_CYCLE_NEEDS_SCHEDULE otherwise). For per_session the cycle fields are ignored and cleared. Saving creates no cycle and no invoice.
+//	@Tags			classes
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string					true	"class id"
+//	@Param			request	body		UpdateTuitionRequest	true	"tuition setting"
+//	@Success		200		{object}	response.Envelope{data=ClassResponse}
+//	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"not the center owner"
+//	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"cycle tuition on a self-paced class"
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/classes/{id}/tuition [put]
+func (h *Handler) updateTuition(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	classID, ok := pathID(c, "id", "class")
+	if !ok {
+		return
+	}
+	var req UpdateTuitionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Err(c, validation.BindError(err))
+		return
+	}
+	class, err := h.svc.UpdateTuition(c.Request.Context(), sc, classID, req)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, FromModel(class))
+}
+
+// previewTuition previews the next cycle of a stored class.
+//
+//	@Summary		Preview class tuition cycle
+//	@Description	Read-only. Each query value overrides the stored setting; default_unit_price falls back to the class price. The cycle starts on the first counted session on or after the later of the class start and the class teacher's today. Cancelled sessions are not counted; makeup sessions are. Fewer counted dates than session_count returns status schedule_too_short with available_sessions, not an error.
+//	@Tags			classes
+//	@Produce		json
+//	@Param			id					path		string	true	"class id"
+//	@Param			session_count		query		int		false	"sessions per cycle, 1–60"
+//	@Param			default_unit_price	query		int		false	"price per session in đồng, above 0"
+//	@Param			due_days			query		int		false	"days after the first session, 0–60"
+//	@Param			remind_at			query		int		false	"remaining sessions that prompt the next cycle, 1 ≤ remind_at < session_count"
+//	@Success		200					{object}	response.Envelope{data=TuitionPreviewResponse}
+//	@Failure		401					{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		404					{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		422					{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/classes/{id}/tuition-preview [get]
+func (h *Handler) previewTuition(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	classID, ok := pathID(c, "id", "class")
+	if !ok {
+		return
+	}
+	var q TuitionPreviewQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		response.Err(c, apperror.Invalid("validation failed",
+			map[string]string{"query": "session_count, default_unit_price, due_days and remind_at must be integers"}))
+		return
+	}
+	preview, err := h.svc.PreviewTuition(c.Request.Context(), sc, classID, q)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, preview)
+}
+
+// previewDraftTuition previews the first cycle of a class not saved yet.
+//
+//	@Summary		Preview tuition cycle for a new class
+//	@Description	Read-only, for the create-class form: the cycle is projected from the body's start/end dates and weekly schedules, starting on the later of start_date and the caller's today. Same result shape and rules as GET /classes/{id}/tuition-preview; session_count and default_unit_price are required here.
+//	@Tags			classes
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		DraftTuitionPreviewRequest	true	"draft class timetable and tuition"
+//	@Success		200		{object}	response.Envelope{data=TuitionPreviewResponse}
+//	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/classes/tuition-preview [post]
+func (h *Handler) previewDraftTuition(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	var req DraftTuitionPreviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Err(c, validation.BindError(err))
+		return
+	}
+	preview, err := h.svc.PreviewDraftTuition(c.Request.Context(), sc, req)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, preview)
+}

@@ -837,6 +837,12 @@ definitions:
           roster import created and nobody has activated: it cannot sign in, so
           the owner opens its billing periods. Filled only by GET /classes/{id}.
         type: boolean
+      tuition:
+        allOf:
+        - $ref: '#/definitions/classes.TuitionResponse'
+        description: |-
+          Tuition is how the class collects tuition; its price is
+          default_unit_price above.
     type: object
   classes.ClassStatsResponse:
     properties:
@@ -919,8 +925,38 @@ definitions:
           type: string
         maxItems: 10
         type: array
+      tuition:
+        allOf:
+        - $ref: '#/definitions/classes.TuitionRequest'
+        description: |-
+          Tuition sets how the class collects tuition; absent means per
+          session. Only the center owner may choose "cycle", which also needs a
+          scheduled class and a default_unit_price above 0.
     required:
     - name
+    - start_date
+    type: object
+  classes.DraftTuitionPreviewRequest:
+    properties:
+      default_unit_price:
+        type: integer
+      due_days:
+        type: integer
+      end_date:
+        type: string
+      remind_at:
+        type: integer
+      schedules:
+        items:
+          $ref: '#/definitions/classes.ScheduleRequest'
+        minItems: 1
+        type: array
+      session_count:
+        type: integer
+      start_date:
+        type: string
+    required:
+    - schedules
     - start_date
     type: object
   classes.ScheduleRequest:
@@ -960,6 +996,60 @@ definitions:
       weekday:
         type: integer
     type: object
+  classes.TuitionPreviewResponse:
+    properties:
+      available_sessions:
+        type: integer
+      default_unit_price:
+        type: integer
+      due_date:
+        type: string
+      first_day:
+        type: string
+      from:
+        type: string
+      projected_end:
+        type: string
+      prompt_date:
+        type: string
+      session_count:
+        type: integer
+      status:
+        enum:
+        - ok
+        - schedule_too_short
+        type: string
+      tuition_per_cycle:
+        type: integer
+    type: object
+  classes.TuitionRequest:
+    properties:
+      due_days:
+        type: integer
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+    type: object
+  classes.TuitionResponse:
+    properties:
+      due_days:
+        type: integer
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+    type: object
   classes.UpdateClassRequest:
     properties:
       code:
@@ -972,6 +1062,10 @@ definitions:
           the same reason as on create: "" must reach the service.
         type: string
       default_unit_price:
+        description: |-
+          DefaultUnitPrice stays required (full replace). On a cycle class it
+          must equal the stored price: that price changes only through PUT
+          /classes/{id}/tuition.
         minimum: 0
         type: integer
       end_date:
@@ -1046,6 +1140,26 @@ definitions:
     - effective_from
     - start_time
     - weekday
+    type: object
+  classes.UpdateTuitionRequest:
+    properties:
+      default_unit_price:
+        minimum: 0
+        type: integer
+      due_days:
+        type: integer
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+    required:
+    - default_unit_price
+    - model
     type: object
   classinvites.ConfirmResponse:
     properties:
@@ -8059,6 +8173,164 @@ paths:
       summary: Bàn giao lớp cho giáo viên khác
       tags:
       - classes
+  /classes/{id}/tuition:
+    put:
+      consumes:
+      - application/json
+      description: 'Owner only. Sets how the class collects tuition: per_session (billed
+        at the period close) or cycle (N sessions paid up front). A cycle needs session_count
+        1–60, due_days 0–60, remind_at with 1 ≤ remind_at < session_count, default_unit_price
+        above 0 and a scheduled class (409 TUITION_CYCLE_NEEDS_SCHEDULE otherwise).
+        For per_session the cycle fields are ignored and cleared. Saving creates no
+        cycle and no invoice.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: tuition setting
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/classes.UpdateTuitionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classes.ClassResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: cycle tuition on a self-paced class
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Set class tuition
+      tags:
+      - classes
+  /classes/{id}/tuition-preview:
+    get:
+      description: Read-only. Each query value overrides the stored setting; default_unit_price
+        falls back to the class price. The cycle starts on the first counted session
+        on or after the later of the class start and the class teacher's today. Cancelled
+        sessions are not counted; makeup sessions are. Fewer counted dates than session_count
+        returns status schedule_too_short with available_sessions, not an error.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: sessions per cycle, 1–60
+        in: query
+        name: session_count
+        type: integer
+      - description: price per session in đồng, above 0
+        in: query
+        name: default_unit_price
+        type: integer
+      - description: days after the first session, 0–60
+        in: query
+        name: due_days
+        type: integer
+      - description: remaining sessions that prompt the next cycle, 1 ≤ remind_at
+          < session_count
+        in: query
+        name: remind_at
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classes.TuitionPreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview class tuition cycle
+      tags:
+      - classes
   /classes/availability:
     get:
       description: slot is repeatable, "<weekday 0-6>-<HH:MM>-<duration minutes>"
@@ -8157,6 +8429,56 @@ paths:
       security:
       - BearerAuth: []
       summary: Class stats
+      tags:
+      - classes
+  /classes/tuition-preview:
+    post:
+      consumes:
+      - application/json
+      description: 'Read-only, for the create-class form: the cycle is projected from
+        the body''s start/end dates and weekly schedules, starting on the later of
+        start_date and the caller''s today. Same result shape and rules as GET /classes/{id}/tuition-preview;
+        session_count and default_unit_price are required here.'
+      parameters:
+      - description: draft class timetable and tuition
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/classes.DraftTuitionPreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classes.TuitionPreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview tuition cycle for a new class
       tags:
       - classes
   /collections/contact-balances:

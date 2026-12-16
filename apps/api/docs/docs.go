@@ -4779,6 +4779,93 @@ const docTemplate = `{
                 }
             }
         },
+        "/classes/tuition-preview": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Read-only, for the create-class form: the cycle is projected from the body's start/end dates and weekly schedules, starting on the later of start_date and the caller's today. Same result shape and rules as GET /classes/{id}/tuition-preview; session_count and default_unit_price are required here.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "classes"
+                ],
+                "summary": "Preview tuition cycle for a new class",
+                "parameters": [
+                    {
+                        "description": "draft class timetable and tuition",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/classes.DraftTuitionPreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/classes.TuitionPreviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/classes/{id}": {
             "get": {
                 "security": [
@@ -8423,6 +8510,278 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "giáo viên không thuộc trung tâm",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/classes/{id}/tuition": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner only. Sets how the class collects tuition: per_session (billed at the period close) or cycle (N sessions paid up front). A cycle needs session_count 1–60, due_days 0–60, remind_at with 1 ≤ remind_at \u003c session_count, default_unit_price above 0 and a scheduled class (409 TUITION_CYCLE_NEEDS_SCHEDULE otherwise). For per_session the cycle fields are ignored and cleared. Saving creates no cycle and no invoice.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "classes"
+                ],
+                "summary": "Set class tuition",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "class id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "tuition setting",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/classes.UpdateTuitionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/classes.ClassResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "not the center owner",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "cycle tuition on a self-paced class",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/classes/{id}/tuition-preview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Read-only. Each query value overrides the stored setting; default_unit_price falls back to the class price. The cycle starts on the first counted session on or after the later of the class start and the class teacher's today. Cancelled sessions are not counted; makeup sessions are. Fewer counted dates than session_count returns status schedule_too_short with available_sessions, not an error.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "classes"
+                ],
+                "summary": "Preview class tuition cycle",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "class id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "sessions per cycle, 1–60",
+                        "name": "session_count",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "price per session in đồng, above 0",
+                        "name": "default_unit_price",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "days after the first session, 0–60",
+                        "name": "due_days",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "remaining sessions that prompt the next cycle, 1 ≤ remind_at \u003c session_count",
+                        "name": "remind_at",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/classes.TuitionPreviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "allOf": [
                                 {
@@ -22900,6 +23259,14 @@ const docTemplate = `{
                 "teacher_placeholder": {
                     "description": "TeacherPlaceholder is true while the class's teacher is an account the\nroster import created and nobody has activated: it cannot sign in, so\nthe owner opens its billing periods. Filled only by GET /classes/{id}.",
                     "type": "boolean"
+                },
+                "tuition": {
+                    "description": "Tuition is how the class collects tuition; its price is\ndefault_unit_price above.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/classes.TuitionResponse"
+                        }
+                    ]
                 }
             }
         },
@@ -23002,6 +23369,48 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "tuition": {
+                    "description": "Tuition sets how the class collects tuition; absent means per\nsession. Only the center owner may choose \"cycle\", which also needs a\nscheduled class and a default_unit_price above 0.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/classes.TuitionRequest"
+                        }
+                    ]
+                }
+            }
+        },
+        "classes.DraftTuitionPreviewRequest": {
+            "type": "object",
+            "required": [
+                "schedules",
+                "start_date"
+            ],
+            "properties": {
+                "default_unit_price": {
+                    "type": "integer"
+                },
+                "due_days": {
+                    "type": "integer"
+                },
+                "end_date": {
+                    "type": "string"
+                },
+                "remind_at": {
+                    "type": "integer"
+                },
+                "schedules": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/classes.ScheduleRequest"
+                    }
+                },
+                "session_count": {
+                    "type": "integer"
+                },
+                "start_date": {
+                    "type": "string"
                 }
             }
         },
@@ -23058,6 +23467,87 @@ const docTemplate = `{
                 }
             }
         },
+        "classes.TuitionPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "available_sessions": {
+                    "type": "integer"
+                },
+                "default_unit_price": {
+                    "type": "integer"
+                },
+                "due_date": {
+                    "type": "string"
+                },
+                "first_day": {
+                    "type": "string"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "projected_end": {
+                    "type": "string"
+                },
+                "prompt_date": {
+                    "type": "string"
+                },
+                "session_count": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "schedule_too_short"
+                    ]
+                },
+                "tuition_per_cycle": {
+                    "type": "integer"
+                }
+            }
+        },
+        "classes.TuitionRequest": {
+            "type": "object",
+            "properties": {
+                "due_days": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string",
+                    "enum": [
+                        "per_session",
+                        "cycle"
+                    ]
+                },
+                "remind_at": {
+                    "type": "integer"
+                },
+                "session_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "classes.TuitionResponse": {
+            "type": "object",
+            "properties": {
+                "due_days": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string",
+                    "enum": [
+                        "per_session",
+                        "cycle"
+                    ]
+                },
+                "remind_at": {
+                    "type": "integer"
+                },
+                "session_count": {
+                    "type": "integer"
+                }
+            }
+        },
         "classes.UpdateClassRequest": {
             "type": "object",
             "required": [
@@ -23075,6 +23565,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "default_unit_price": {
+                    "description": "DefaultUnitPrice stays required (full replace). On a cycle class it\nmust equal the stored price: that price changes only through PUT\n/classes/{id}/tuition.",
                     "type": "integer",
                     "minimum": 0
                 },
@@ -23154,6 +23645,35 @@ const docTemplate = `{
                     "type": "integer",
                     "maximum": 6,
                     "minimum": 0
+                }
+            }
+        },
+        "classes.UpdateTuitionRequest": {
+            "type": "object",
+            "required": [
+                "default_unit_price",
+                "model"
+            ],
+            "properties": {
+                "default_unit_price": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "due_days": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string",
+                    "enum": [
+                        "per_session",
+                        "cycle"
+                    ]
+                },
+                "remind_at": {
+                    "type": "integer"
+                },
+                "session_count": {
+                    "type": "integer"
                 }
             }
         },

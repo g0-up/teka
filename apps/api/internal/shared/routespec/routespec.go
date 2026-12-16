@@ -178,6 +178,7 @@ var Specs = []Spec{
 	classified("DELETE", "/api/v1/classes/:id/staff/:staffId", KindOwnerOnly,
 		req("class.staff.remove", "class_staff", "staffId")),
 	classified("PUT", "/api/v1/classes/:id/teacher", KindOwnerOnly, req("class.teacher.reassign", "class", "id")),
+	classified("PUT", "/api/v1/classes/:id/tuition", KindOwnerOnly, req("class.tuition.update", "class", "id")),
 	// Class program: applying or removing a program template on a class
 	// rewrites the class's curriculum (and, on apply, its score components),
 	// so both are owner gates; reading the applied program and its lessons
@@ -248,8 +249,13 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/classes", authctx.PermClassesList, none()),
 	perm("GET", "/api/v1/classes/stats", authctx.PermClassesList, none()),
 	perm("GET", "/api/v1/classes/availability", authctx.PermClassesList, none()),
+	// The draft tuition preview is a POST only because the create form's
+	// timetable travels in the body; it reads nothing beyond the caller's own
+	// timezone and writes nothing, so there is no action to audit.
+	perm("POST", "/api/v1/classes/tuition-preview", authctx.PermClassesCreate, none()),
 	perm("GET", "/api/v1/classes/:id", authctx.PermClassesRead, none()),
 	perm("GET", "/api/v1/classes/:id/staff", authctx.PermClassesRead, none()),
+	perm("GET", "/api/v1/classes/:id/tuition-preview", authctx.PermClassesRead, none()),
 	perm("PUT", "/api/v1/classes/:id", authctx.PermClassesEdit, req("class.update", "class", "id")),
 	perm("DELETE", "/api/v1/classes/:id", authctx.PermClassesDelete, req("class.delete", "class", "id")),
 	perm("POST", "/api/v1/classes/:id/archive", authctx.PermClassesArchive, req("class.archive", "class", "id")),

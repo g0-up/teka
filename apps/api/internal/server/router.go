@@ -199,6 +199,7 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// untouched future sessions in their own transaction; sessions is built
 	// from classesSvc, so it is wired back in here rather than at NewService.
 	classesSvc.SetSessionReconciler(sessionsSvc)
+	classesSvc.SetSessionProjector(sessionsSvc)
 
 	// handoff reassigns a class to another teacher. It coordinates classes and
 	// sessions through consumer interfaces and validates the target through

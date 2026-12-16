@@ -325,10 +325,10 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): thirty-seven steps
-	// now that the additive 000008-000041 sit on top of the migrations this
+	// Roll back through 000005 (zalo_personal_mapping): thirty-eight steps
+	// now that the additive 000008-000042 sit on top of the migrations this
 	// test predates.
-	require.NoError(t, database.MigrateDown(m, 37))
+	require.NoError(t, database.MigrateDown(m, 38))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -3839,4 +3839,51 @@ func TestContactsPhoneOptionalRoundTrip(t *testing.T) {
 
 	_, err = insertContact(nil)
 	require.Error(t, err, "the restored column is NOT NULL again")
+}
+
+// Every class collects tuition per session until someone chooses cycles, and a
+// cycle class can never be stored half-configured or free: the cycle needs its
+// session count, due days and reminder point, and a price above zero, so later
+// cycle maths never meets a NULL or a zero-priced cycle.
+func TestClassTuitionConfigRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(41))
+
+	db := openDB(t, url)
+	f := seedTeachingParents(t, db, "+84900004201")
+	require.NoError(t, m.Migrate(42))
+
+	var model string
+	require.NoError(t, db.Raw(`SELECT tuition_model FROM classes WHERE id = ?`, f.classID).Scan(&model).Error)
+	require.Equal(t, "per_session", model, "an existing class keeps collecting per session")
+
+	setCycle := func(price int64, count, due, remind any) error {
+		return db.Exec(
+			`UPDATE classes SET tuition_model = 'cycle', default_unit_price = ?,
+			   cycle_session_count = ?, cycle_due_days = ?, cycle_remind_at = ?
+			 WHERE id = ?`, price, count, due, remind, f.classID).Error
+	}
+	require.ErrorContains(t, setCycle(100000, 20, 7, nil), "chk_classes_cycle_complete")
+	require.ErrorContains(t, setCycle(0, 20, 7, 3), "chk_classes_cycle_complete")
+	require.ErrorContains(t, setCycle(100000, 61, 7, 3), "chk_classes_cycle_session_count")
+	require.ErrorContains(t, setCycle(100000, 20, 61, 3), "chk_classes_cycle_due_days")
+	require.ErrorContains(t, setCycle(100000, 20, 7, 20), "chk_classes_cycle_remind_at")
+	require.ErrorContains(t, setCycle(100000, 20, 7, 0), "chk_classes_cycle_remind_at")
+	require.ErrorContains(t, db.Exec(
+		`UPDATE classes SET tuition_model = 'monthly' WHERE id = ?`, f.classID).Error,
+		"chk_classes_tuition_model")
+	require.NoError(t, setCycle(100000, 20, 0, 19))
+
+	require.NoError(t, m.Migrate(41))
+	cols := nameSet(t, db,
+		`SELECT column_name FROM information_schema.columns WHERE table_name = 'classes'`)
+	for _, gone := range []string{"tuition_model", "cycle_session_count", "cycle_due_days", "cycle_remind_at"} {
+		require.False(t, cols[gone], "down must drop %s", gone)
+	}
+	require.NoError(t, m.Migrate(42), "re-applying after a down must succeed")
 }
