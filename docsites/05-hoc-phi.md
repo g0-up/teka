@@ -8,6 +8,8 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 2. **[Gửi thông báo](#gửi-thông-báo):** gửi thông báo học phí và nhắc nợ cho phụ huynh qua Zalo.
 3. **[Thu tiền](#thu-tiền):** ghi nhận các khoản phụ huynh đã đóng.
 
+> Trang này mô tả cách thu **theo buổi · thu sau**: cuối tháng chốt sổ theo số buổi đã điểm danh. Lớp thu trước theo từng đợt nhiều buổi đi theo quy trình khác, xem [Học phí theo đợt](08-hoc-phi-theo-dot.md). Cách thu được chọn riêng cho từng lớp ở tab **Học phí** của lớp.
+
 ## Chốt sổ
 
 Đường dẫn: `/billing`.
@@ -85,26 +87,43 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 
 Đường dẫn: `/collections`.
 
+Trang **Thu tiền** gom mọi phiếu còn nợ của trung tâm vào bảng **Tất cả phiếu**: tìm theo tên hoặc số điện thoại, lọc theo kỳ, lớp, trạng thái và hạn nộp. Mỗi dòng có các nút **Nhắc nợ**, **Đã đóng đủ**, **Thu tiền**, **Mở phiếu** và **Lịch sử thu**.
+
+Nếu trung tâm có lớp thu theo đợt, trang mở ở chế độ **Theo đợt** (xem [Học phí theo đợt](08-hoc-phi-theo-dot.md#bước-5-thu-tiền)). Bấm **Tất cả phiếu** ở góc phải tiêu đề để về bảng chung.
+
+### Xem một kỳ theo tháng
+
+Ở ô **Kỳ thu**, chọn kỳ cần xem, ví dụ "Tháng 12/2026 · Thầy Minh". Trang chuyển sang bố cục của riêng kỳ đó.
+
 ![Thu tiền theo phụ huynh](images/collections.png)
 
-**Đầu trang** tóm tắt **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ. Các số này chỉ tính phiếu của kỳ đang chọn; nợ còn lại của kỳ trước nằm ở kỳ trước. Ô **Nợ phát sinh tháng** ở tab Người liên hệ (trang Học sinh) cũng theo nghĩa này.
+**Thẻ tóm tắt** ghi **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ. Các số này chỉ tính phiếu của kỳ đang chọn; nợ còn lại của kỳ trước nằm ở kỳ trước. Ô **Nợ phát sinh tháng** ở tab Người liên hệ (trang Học sinh) cũng theo nghĩa này.
 
 **Hai cách xem**
-- **Theo phụ huynh:** mỗi dòng là một phụ huynh cùng các khoản của họ.
-- **Theo lớp:** chọn lớp để xem tình hình đóng tiền của học sinh trong lớp.
+- **Theo phụ huynh:** mỗi thẻ là một phụ huynh, ghi số con, số điện thoại, trạng thái và ba số Phải thu, Đã thu, Còn lại.
+- **Theo lớp:** chọn một lớp để xem tình hình đóng tiền của từng học sinh trong lớp.
 
   ![Thu tiền theo lớp](images/collections-by-class.png)
 
 **Lọc theo trạng thái:** **Tất cả**, **Chưa đóng**, **Đóng thiếu**, **Đã đóng**.
 
-**Ghi nhận một khoản đã thu**
-1. Bấm **Ghi nhận thu** trên dòng của phụ huynh.
-2. Nhập số tiền và chọn **Hình thức**: Tiền mặt, Chuyển khoản, hoặc Khác.
-3. Bấm **Ghi nhận**.
-4. Nếu một khoản cần chia cho nhiều học sinh hoặc nhiều lớp, dùng **Phân bổ** rồi **Cập nhật phân bổ**.
+### Ghi nhận một khoản đã thu
 
-**Tiền được trừ vào phiếu nào?**
-- Nếu không phân bổ tay, Teka trừ tiền vào các phiếu cũ nhất của phụ huynh trước, trên **toàn trung tâm**, không phân biệt giáo viên.
-- Vì vậy một khoản phụ huynh chuyển cho giáo viên này có thể được trừ trước vào phiếu cũ hơn của giáo viên khác. Khi đó **Nợ kỳ trước** của giáo viên này chưa giảm, dù phụ huynh đã chuyển tiền. Muốn trừ đúng phiếu, hãy dùng **Phân bổ**.
+1. Bấm **Thu tiền** trên thẻ của phụ huynh.
+2. Nhập **Số tiền nhận (₫)**.
+3. Chọn **Ngày nhận** (không được sau hôm nay) và **Cách nhận**: Tiền mặt, Chuyển khoản hoặc Khác.
+4. Nếu có, ghi **Mã tham chiếu** (mã giao dịch chuyển khoản) và **Ghi chú**.
+5. Bấm **Ghi nhận**.
 
-Teka không gửi mã QR hay trang thanh toán cho phụ huynh. Phụ huynh chuyển khoản theo thông tin tài khoản mà trung tâm tự gửi, rồi bạn ghi nhận khoản thu như trên.
+Teka báo khoản thu đã vào phiếu của học sinh nào và phiếu đó còn nợ bao nhiêu. Nếu khoản thu chia vào nhiều phiếu và bạn có quyền phân bổ, bạn sửa được số tiền của từng phiếu rồi bấm **Cập nhật phân bổ**. Bấm **Xong** để đóng.
+
+Nút **Nhắc nợ** bên cạnh tạo tin nhắc cho riêng phụ huynh đó.
+
+### Tiền được trừ vào phiếu nào?
+
+- Khoản thu ghi từ thẻ phụ huynh được trừ vào phiếu cũ nhất của phụ huynh trước, trên **toàn trung tâm**, không phân biệt giáo viên, kể cả phiếu tháng lẫn phiếu đợt.
+- Vì vậy một khoản phụ huynh chuyển cho giáo viên này có thể được trừ trước vào phiếu cũ hơn của giáo viên khác. Khi đó **Nợ kỳ trước** của giáo viên này chưa giảm, dù phụ huynh đã chuyển tiền.
+- Muốn trừ đúng một phiếu, bấm **Thu tiền** ngay trên dòng của phiếu đó ở bảng **Tất cả phiếu**: khoản thu được ghi vào phiếu đó trước, chỉ phần dư mới chuyển sang phiếu khác.
+- Khoản đã ghi mà trừ nhầm phiếu: mở **Lịch sử thu** của phiếu rồi bấm **Phân bổ lại**. Khoản ghi sai hẳn thì bấm **Đảo bút toán** và ghi lý do; Teka không xoá khoản thu.
+
+Teka không gửi mã QR hay trang thanh toán cho phụ huynh. Với kỳ theo tháng, phụ huynh chuyển khoản theo thông tin tài khoản mà trung tâm tự gửi, rồi bạn ghi nhận khoản thu như trên.

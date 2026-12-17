@@ -147,7 +147,20 @@ Từ buổi có mặt đầu tiên. Kỳ học phí đã chốt không bị thay
 
 ### Tin nhắn học phí có kèm số tài khoản hay mã QR không?
 
-Không. Tin nhắn học phí chỉ ghi số tiền. Trung tâm tự gửi thông tin chuyển khoản cho phụ huynh, rồi bấm **Ghi nhận thu** ở trang [Thu tiền](05-hoc-phi.md#thu-tiền) khi nhận được tiền.
+Mã QR thì không. Số tài khoản tùy cách thu của lớp:
+
+- **Lớp thu theo buổi (thông báo theo tháng):** tin nhắn chỉ ghi số tiền. Trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
+- **Lớp thu theo đợt:** thông báo và tin nhắc nợ in dòng chuyển khoản mà chủ trung tâm nhập ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản), kèm nội dung chuyển khoản gợi ý.
+
+Khi nhận được tiền, bấm **Thu tiền** ở trang [Thu tiền](05-hoc-phi.md#thu-tiền) để ghi nhận.
+
+### Lớp thu theo đợt gửi thông báo ở đâu?
+
+Không ở trang **Gửi thông báo**; trang đó chỉ dành cho kỳ học phí theo tháng. Thông báo của đợt đi theo từng hoá đơn: mở hoá đơn từ tab **Học phí** của lớp hoặc từ trang **Thu tiền**, rồi phát hành và gửi. Xem [Kiểm tra thông báo đã tới phụ huynh chưa](08-hoc-phi-theo-dot.md#kiểm-tra-thông-báo-đã-tới-phụ-huynh-chưa).
+
+### Vì sao không có mục Hoá đơn trên thanh bên?
+
+Hoá đơn luôn gắn với một lớp và một đợt, nên được mở từ tab **Học phí** của lớp (liên kết **Mở hoá đơn**) hoặc từ trang **Thu tiền** (nút **Mở phiếu**). Xem [Học phí theo đợt](08-hoc-phi-theo-dot.md).
 
 ### Phụ huynh có trang riêng để xem học phí không?
 

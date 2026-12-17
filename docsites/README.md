@@ -22,6 +22,7 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 | Lớp học | Học sinh, Danh mục lớp, Lời mời nhận lớp | [03-lop-hoc.md](03-lop-hoc.md) |
 | Học liệu | Lộ trình học, Khóa học, Kho học liệu | [04-hoc-lieu.md](04-hoc-lieu.md) |
 | Học phí | Chốt sổ, Gửi thông báo, Thu tiền | [05-hoc-phi.md](05-hoc-phi.md) |
+| Học phí | Học phí theo đợt (thu trước): danh mục, cấu hình lớp, hoá đơn, thu tiền, thông báo | [08-hoc-phi-theo-dot.md](08-hoc-phi-theo-dot.md) |
 | Trung tâm | Duyệt giáo án, Nhật ký hoạt động, Công việc, Phân quyền vai trò, Cài đặt trung tâm | [06-trung-tam.md](06-trung-tam.md) |
 
 ## Bố cục chung
@@ -77,10 +78,10 @@ Tên hiển thị trong hồ sơ xuất hiện ở chân tin nhắn học phí g
 
 **Tài khoản nhận học phí**
 - Nhập Ngân hàng, Số tài khoản và Chủ tài khoản.
-- Thông tin này chưa được lưu trên máy chủ (tính năng đang phát triển). Tin nhắn học phí chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
+- Thông tin này chưa được lưu trên máy chủ (tính năng đang phát triển). Thông báo học phí theo tháng chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh. Riêng lớp thu theo đợt, thông báo in dòng chuyển khoản mà chủ trung tâm nhập ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
 
 **Dữ liệu của bạn**
 - Teka chỉ lưu tên, ngày nhập học và lớp của học sinh.
 - Xóa học sinh sẽ xóa thật dữ liệu cá nhân. Bản ghi tài chính được giữ lại ở dạng ẩn danh.
-- Không có trang công khai cho phụ huynh. Tin nhắn học phí chỉ ghi số tiền, không kèm đường link.
+- Không có trang công khai cho phụ huynh. Tin nhắn học phí không kèm đường link hay mã QR.
 - Bấm **Tải toàn bộ dữ liệu (.xlsx)** để xuất toàn bộ dữ liệu ra Excel.

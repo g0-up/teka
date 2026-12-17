@@ -288,7 +288,7 @@ Trước buổi học đầu tiên, kiểm tra nhanh danh sách sau:
 
 ## Việc cuối tháng
 
-Mỗi tháng là một kỳ học phí. Đầu tháng sau, làm ba bước theo thứ tự (xem [Học phí](05-hoc-phi.md)):
+Mỗi tháng là một kỳ học phí. Đầu tháng sau, làm ba bước theo thứ tự (xem [Học phí](05-hoc-phi.md)). Lớp thu trước theo đợt không qua ba bước này; xem [Học phí theo đợt](08-hoc-phi-theo-dot.md).
 
 1. **[Chốt sổ](05-hoc-phi.md#chốt-sổ):** điểm danh nốt các buổi còn thiếu, đối soát bảng học phí, sửa thủ công nếu cần, rồi bấm **Chốt kỳ & tạo phiếu thu**.
 
@@ -298,7 +298,7 @@ Mỗi tháng là một kỳ học phí. Đầu tháng sau, làm ba bước theo 
 
    ![Trang gửi thông báo](images/notifications.png)
 
-3. **[Thu tiền](05-hoc-phi.md#thu-tiền):** bấm **Ghi nhận thu** mỗi khi phụ huynh đóng tiền mặt hoặc chuyển khoản.
+3. **[Thu tiền](05-hoc-phi.md#thu-tiền):** chọn kỳ rồi bấm **Thu tiền** trên dòng của phụ huynh mỗi khi họ đóng tiền mặt hoặc chuyển khoản.
 
    ![Trang thu tiền](images/collections.png)
 

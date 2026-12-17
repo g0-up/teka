@@ -138,7 +138,7 @@ Phần đầu trang hiện:
 - **Mã lớp**, kèm nút **Sao chép**;
 - nút **Sửa lớp**.
 
-Nội dung lớp chia thành 6 tab.
+Nội dung lớp chia thành 7 tab.
 
 #### Tab Thông tin
 
@@ -172,6 +172,14 @@ Nội dung lớp chia thành 6 tab.
   - **Sắp diễn ra**
   - **Đã huỷ** (kèm lý do)
 - Liên kết **Sổ đầu bài** và **Điểm danh** ở góc phải dẫn sang trang tương ứng của lớp.
+
+#### Tab Học phí
+
+![Chi tiết lớp – tab Học phí](images/tuition-cycle-class-flow.png)
+
+- Thẻ **Học phí của lớp** cho chọn **Cách thu**: **Theo buổi · thu sau** (cuối tháng chốt sổ theo số buổi đã điểm danh) hoặc **Theo đợt · thu trước** (thu trước cho một đợt nhiều buổi). Chỉ chủ trung tâm đổi được.
+- Với lớp thu theo đợt, dải **Luồng thu học phí** ở đầu tab cho biết lớp đang ở bước nào; bên dưới là thẻ **Đợt học phí** và danh sách học sinh kèm hoá đơn của đợt.
+- Hướng dẫn từng bước nằm ở trang [Học phí theo đợt](08-hoc-phi-theo-dot.md).
 
 #### Tab Chat
 
