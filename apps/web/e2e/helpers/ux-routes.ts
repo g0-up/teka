@@ -115,14 +115,20 @@ async function firstTemplateLessonPath(page: Page): Promise<string> {
   );
 }
 
-/** The first student's invoice, opened from the current month's "Chốt sổ". */
+/**
+ * The first outstanding invoice, opened from "Thu tiền". The month review
+ * ("Chốt sổ") links its invoices only while the month is open, and the billing
+ * spec closes the current month earlier in a full run; the collections list
+ * holds every issued invoice still owed (the seed's closed month included)
+ * whatever state the current month is in.
+ */
 async function firstInvoicePath(page: Page): Promise<string> {
-  await page.goto(await currentBillingPath(page));
+  await page.goto("/collections?view=all");
   return openFirstLink(
     page,
     'a[href^="/invoices/"]',
     /\/invoices\/[^/?]+$/,
-    "no invoice to open on the current billing period",
+    "no outstanding invoice to open at /collections",
   );
 }
 

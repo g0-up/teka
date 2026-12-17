@@ -58,7 +58,7 @@ test("owner switches a class to cycles on its Học phí tab and the setting sti
     ),
   ).toBeVisible();
   await expect(
-    card.getByText(/Mỗi học sinh đóng trước 8 × 150\.000 ₫ = 1\.200\.000 ₫/),
+    card.getByText(/Mỗi học sinh đóng trước 8 × 150\.000\s₫ = 1\.200\.000\s₫/),
   ).toBeVisible();
 
   const [saveResponse] = await Promise.all([
@@ -114,7 +114,7 @@ test("owner previews the first cycle while creating a class that collects by cyc
     ),
   ).toBeVisible();
   await expect(
-    tuition.getByText(/Mỗi học sinh đóng trước 4 × 120\.000 ₫ = 480\.000 ₫/),
+    tuition.getByText(/Mỗi học sinh đóng trước 4 × 120\.000\s₫ = 480\.000\s₫/),
   ).toBeVisible();
 
   // Moving the start date moves the preview with it.

@@ -57,6 +57,22 @@ async function getList<T>(api: OwnerApi, path: string): Promise<T[]> {
   return ((await response.json()) as { data: T[] }).data;
 }
 
+/**
+ * A class's cycles. The endpoint wraps them with the class's tuition setting
+ * (`{ data: { cycles: [...] } }`); a class that is gone answers 404.
+ */
+async function getClassCycles(
+  api: OwnerApi,
+  classId: string,
+): Promise<{ id: string; no: number }[]> {
+  const path = `/api/v1/classes/${classId}/cycles`;
+  const response = await api.request.get(path, { headers: api.headers });
+  if (response.status() === 404) return [];
+  expect(response.ok(), `${path} failed: ${response.status()}`).toBe(true);
+  return ((await response.json()) as { data: { cycles: { id: string; no: number }[] } }).data
+    .cycles;
+}
+
 /** Rows a tuition spec created, so cleanup removes exactly those and nothing else. */
 export interface CreatedRows {
   classIds: string[];
@@ -84,10 +100,7 @@ export async function removeCreatedRows(api: OwnerApi, created: CreatedRows): Pr
   }
 
   for (const classId of created.classIds) {
-    const cycles = await getList<{ id: string; no: number }>(
-      api,
-      `/api/v1/classes/${classId}/cycles`,
-    );
+    const cycles = await getClassCycles(api, classId);
     for (const cycle of [...cycles].sort((a, b) => b.no - a.no)) {
       await remove(`cycle ${cycle.no} of ${classId}`, `/api/v1/billing-cycles/${cycle.id}`);
     }

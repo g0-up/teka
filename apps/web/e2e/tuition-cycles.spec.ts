@@ -101,7 +101,7 @@ test("owner configures cycles, opens Đợt 1, enrols a student mid-cycle and de
 
   const cycles = page.getByRole("region", { name: "Đợt học phí" });
   await expect(cycles.getByRole("heading", { name: "Đợt 1" })).toBeVisible();
-  await expect(cycles.getByText(/6 buổi × 150\.000 ₫ = 900\.000 ₫/)).toBeVisible();
+  await expect(cycles.getByText(/6 buổi × 150\.000\s₫ = 900\.000\s₫/)).toBeVisible();
 
   // 3. Enrol the second student from the third session of the cycle.
   await page.getByRole("button", { name: "+ Thêm học sinh" }).click();
@@ -112,7 +112,7 @@ test("owner configures cycles, opens Đợt 1, enrols a student mid-cycle and de
   await page.getByRole("option", { name: `Buổi 3/6 · ${weekdayDateLabel(cycleDates[2])}` }).click();
   await expect(
     enrolDialog.getByText(
-      /Em vào từ buổi 3\/6, tính 4 buổi còn lại của Đợt 1: 4 × 150\.000 ₫ = 600\.000 ₫\./,
+      /Em vào từ buổi 3\/6, tính 4 buổi còn lại của Đợt 1: 4 × 150\.000\s₫ = 600\.000\s₫\./,
     ),
   ).toBeVisible();
   await enrolDialog.getByRole("button", { name: "Ghi danh vào lớp" }).click();
@@ -123,9 +123,9 @@ test("owner configures cycles, opens Đợt 1, enrols a student mid-cycle and de
   const roster = page.getByRole("region", { name: "Học sinh của lớp · 2" });
   const firstRow = roster.getByRole("row").filter({ hasText: FIRST_STUDENT });
   await expect(firstRow).toContainText("Nháp");
-  await expect(firstRow).toContainText(/6 buổi · 900\.000 ₫/);
+  await expect(firstRow).toContainText(/6 buổi · 900\.000\s₫/);
   const lateRow = roster.getByRole("row").filter({ hasText: LATE_STUDENT });
-  await expect(lateRow).toContainText(/4 buổi \(vào giữa đợt\) · 600\.000 ₫/);
+  await expect(lateRow).toContainText(/4 buổi \(vào giữa đợt\) · 600\.000\s₫/);
   await expect(
     lateRow.getByRole("link", { name: `Mở hoá đơn của ${LATE_STUDENT}` }),
   ).toHaveAttribute("href", /^\/invoices\/[0-9a-f-]{36}$/);

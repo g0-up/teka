@@ -66,7 +66,9 @@ const triggerClassName = cn(
   "hover:border-mint-300 data-[state=open]:border-mint-400",
   "focus-visible:ring-4 focus-visible:outline-none",
   "disabled:cursor-not-allowed disabled:bg-cream-200 disabled:text-ink-300",
-  "aria-invalid:border-coral-400 data-placeholder:font-bold data-placeholder:text-ink-400",
+  // The placeholder is the only text on an empty trigger, so it keeps AA
+  // contrast on white (ink-500).
+  "aria-invalid:border-coral-400 data-placeholder:font-bold data-placeholder:text-ink-500",
 );
 
 const optionClassName = cn(
