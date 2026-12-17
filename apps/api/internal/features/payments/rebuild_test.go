@@ -15,12 +15,69 @@ func TestReplayPaymentsSettlesOlderPeriodsFirstAndLeavesTheRestUnallocated(t *te
 	first := Payment{ID: uuid.New(), Amount: 700_000}
 	second := Payment{ID: uuid.New(), Amount: 1_000_000}
 
-	planned := replayPayments([]RebuildInvoice{nov, carried, oct}, []Payment{first, second})
+	planned, untargeted := replayPayments([]RebuildInvoice{nov, carried, oct}, []Payment{first, second}, nil)
+	require.Empty(t, untargeted)
 
 	require.Equal(t, map[uuid.UUID]int64{oct.ID: 500_000, nov.ID: 200_000}, planned[first.ID],
 		"the replay starts from nothing paid, whatever the invoices currently hold")
 	require.Equal(t, map[uuid.UUID]int64{nov.ID: 800_000}, planned[second.ID],
 		"the 200k nothing can take stays unallocated; a zero-due invoice takes nothing")
+}
+
+// A payment recorded for a chosen invoice settles it first on replay too.
+// One whose chosen invoice is no longer billed follows the default order
+// and is reported.
+func TestReplayPaymentsKeepsAChosenInvoiceFirst(t *testing.T) {
+	cycle1 := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), TotalDue: 600_000}
+	cycle2 := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), TotalDue: 600_000}
+	voided := uuid.New()
+	targeted := Payment{ID: uuid.New(), Amount: 600_000, TargetInvoiceID: &cycle2.ID}
+	orphaned := Payment{ID: uuid.New(), Amount: 200_000, TargetInvoiceID: &voided}
+	plain := Payment{ID: uuid.New(), Amount: 100_000}
+
+	planned, untargeted := replayPayments([]RebuildInvoice{cycle1, cycle2}, []Payment{targeted, orphaned, plain}, nil)
+
+	require.Equal(t, map[uuid.UUID]int64{cycle2.ID: 600_000}, planned[targeted.ID],
+		"the chosen invoice takes the money even though an older one is unpaid")
+	require.Equal(t, map[uuid.UUID]int64{cycle1.ID: 200_000}, planned[orphaned.ID],
+		"a payment whose chosen invoice is gone falls back to the oldest debt")
+	require.Equal(t, map[uuid.UUID]int64{cycle1.ID: 100_000}, planned[plain.ID])
+	require.Equal(t, []uuid.UUID{orphaned.ID}, untargeted)
+}
+
+// A refund payout is kept where it was recorded; the receipts are replayed
+// around it, and the refunded invoice has room for the money it handed back.
+func TestReplayKeepsRefundPayoutsAndGivesTheirInvoiceRoom(t *testing.T) {
+	refunded := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), TotalDue: 200_000}
+	later := RebuildInvoice{ID: uuid.New(), PeriodStart: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), TotalDue: 300_000}
+	receipt := Payment{ID: uuid.New(), Kind: KindReceipt, Amount: 400_000}
+	payout := Payment{ID: uuid.New(), Kind: KindRefund, Amount: 100_000}
+	stored := []PaymentAllocation{
+		{PaymentID: receipt.ID, InvoiceID: refunded.ID, Amount: 300_000},
+		{PaymentID: receipt.ID, InvoiceID: later.ID, Amount: 100_000},
+		{PaymentID: payout.ID, InvoiceID: refunded.ID, Amount: 100_000},
+	}
+
+	receipts, refundedOn := splitRefundPayouts([]Payment{receipt, payout}, stored)
+	require.Equal(t, []Payment{receipt}, receipts, "a refund payout is never replayed")
+	require.Equal(t, map[uuid.UUID]int64{refunded.ID: 100_000}, refundedOn)
+
+	planned, _ := replayPayments([]RebuildInvoice{refunded, later}, receipts, refundedOn)
+	require.Equal(t, map[uuid.UUID]int64{refunded.ID: 300_000, later.ID: 100_000}, planned[receipt.ID],
+		"the refunded invoice keeps the money the payout rests on")
+	require.False(t, payoutUncovered(planned, refundedOn))
+	require.Empty(t, diffSplits(receipts, splitByPayment(stored), planned))
+}
+
+// Receipts that no longer reach a payout's invoice would take its paid
+// amount below zero; the rebuild must notice before it writes.
+func TestPayoutUncoveredWhenReceiptsFallShort(t *testing.T) {
+	refunded, other := uuid.New(), uuid.New()
+	refundedOn := map[uuid.UUID]int64{refunded: 100_000}
+
+	require.True(t, payoutUncovered(map[uuid.UUID]map[uuid.UUID]int64{uuid.New(): {other: 300_000, refunded: 50_000}}, refundedOn))
+	require.True(t, payoutUncovered(map[uuid.UUID]map[uuid.UUID]int64{}, refundedOn))
+	require.False(t, payoutUncovered(map[uuid.UUID]map[uuid.UUID]int64{uuid.New(): {refunded: 60_000}, uuid.New(): {refunded: 40_000}}, refundedOn))
 }
 
 func TestDiffSplitsListsOnlyChangedSlicesInReplayOrder(t *testing.T) {

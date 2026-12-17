@@ -13,7 +13,6 @@ import { useCenterContext } from "@/features/center";
 import { paginateLocal, useClampPage, usePageParams } from "@/lib/hooks/use-page-params";
 import { formatMoney } from "@/lib/utils";
 
-import { AdjustmentDialog } from "../components/adjustment-dialog";
 import { BlockingSessionsPanel } from "../components/blocking-sessions-panel";
 import { ClosePeriodDialog } from "../components/close-period-dialog";
 import { PeriodSwitcher } from "../components/period-switcher";
@@ -22,7 +21,6 @@ import { PriorOutstandingAmount } from "../components/prior-outstanding-amount";
 import { ReviewCardList } from "../components/review-card-list";
 import { ReviewTable } from "../components/review-table";
 import { useBlockingSessions, useClosePeriod, usePeriod, useReview } from "../hooks/use-billing";
-import type { ReviewRow } from "../schemas/billing-schemas";
 
 /**
  * `HvButton` renders a `<button>`, which can't nest inside this footer's
@@ -66,23 +64,18 @@ export function BillingReviewPage() {
     isError: reviewError,
     refetch: refetchReview,
   } = useReview(periodId, period?.status);
-  const { data: blockingSessions } = useBlockingSessions(
-    periodId,
-    period?.period_start,
-    period?.period_end,
-  );
+  const { data: blockingSessions } = useBlockingSessions(periodId);
   const closeMutation = useClosePeriod(periodId ?? "");
   // Sending takes reports.send (the owner holds it implicitly) — a plain
   // member still closes periods but loses the send entry point (server
   // enforces regardless).
   const canRunSends = useCenterContext().has("reports.send");
 
-  const [adjustRow, setAdjustRow] = useState<ReviewRow | null>(null);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
 
   // The review payload carries every invoice of the period, so the table pages
   // it locally; the footer totals and the contact count still read the whole
-  // set. An adjustment refetch keeps the page, pulled back if the list shrank.
+  // set. A refetch keeps the page, pulled back if the list shrank.
   const { page, perPage, setPage, setPerPage } = usePageParams();
   const invoicePage = review ? paginateLocal(review.invoices, page, perPage) : undefined;
   useClampPage(invoicePage?.meta, setPage);
@@ -138,10 +131,10 @@ export function BillingReviewPage() {
       ) : (
         <>
           <div className="hidden sm:block">
-            <ReviewTable rows={invoicePage.items} closed={closed} onAdjust={setAdjustRow} />
+            <ReviewTable rows={invoicePage.items} />
           </div>
           <div className="sm:hidden">
-            <ReviewCardList rows={invoicePage.items} closed={closed} onAdjust={setAdjustRow} />
+            <ReviewCardList rows={invoicePage.items} />
           </div>
           <HvPagination
             meta={invoicePage.meta}
@@ -191,17 +184,6 @@ export function BillingReviewPage() {
           </HvButton>
         )}
       </div>
-
-      <AdjustmentDialog
-        open={adjustRow !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAdjustRow(null);
-          }
-        }}
-        periodId={periodId}
-        row={adjustRow}
-      />
 
       <ClosePeriodDialog
         open={closeDialogOpen}

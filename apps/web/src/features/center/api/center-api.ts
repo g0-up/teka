@@ -6,10 +6,13 @@ import {
   centerMeOwnerSchema,
   centerMeSchema,
   memberDirectoryEntrySchema,
+  transferInfoResponseSchema,
   type CenterMe,
   type CenterMeOwner,
   type MemberDirectoryEntry,
   type RenameCenterInput,
+  type TransferInfo,
+  type TransferInfoInput,
 } from "../schemas/center-schemas";
 
 export async function getCenterMe(): Promise<CenterMe> {
@@ -25,6 +28,12 @@ export async function getCenterMe(): Promise<CenterMe> {
 export async function renameCenter(input: RenameCenterInput): Promise<CenterMeOwner> {
   const res = await apiClient.patch<unknown>("/centers/me", input);
   return parseData(centerMeOwnerSchema, res.data);
+}
+
+/** Owner-only: sets or (with a blank value) clears the notices' transfer line. */
+export async function setTransferInfo(input: TransferInfoInput): Promise<TransferInfo> {
+  const res = await apiClient.put<unknown>("/centers/me/transfer-info", input);
+  return parseData(transferInfoResponseSchema, res.data);
 }
 
 /**

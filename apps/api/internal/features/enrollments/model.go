@@ -30,7 +30,9 @@ type Enrollment struct {
 	StartedOn time.Time
 	EndedOn   *time.Time
 	// UnitPrice is đồng per session, copied from classes.default_unit_price
-	// at creation and frozen thereafter.
+	// at creation and frozen thereafter, with one exception: when the owner
+	// returns a class from cycle to per-session tuition they may apply the
+	// class price to its open enrollments (RealignOpenUnitPrice), audited.
 	UnitPrice int64
 	CreatedAt time.Time
 	UpdatedAt time.Time

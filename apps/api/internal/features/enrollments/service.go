@@ -252,6 +252,35 @@ func (s *Service) ActiveOnClass(ctx context.Context, sc authctx.Scope, classID u
 	return s.repo.ActiveOnClass(ctx, sc, classID, on)
 }
 
+// OpenOnClassPricedOtherThan lists the class's open enrollments whose unit
+// price differs from price, center-scoped with no teacher filter. Billing
+// calls it when a class leaves cycle tuition, after its own owner-only gate:
+// those students would otherwise be billed per session at a price the class
+// no longer charges.
+func (s *Service) OpenOnClassPricedOtherThan(ctx context.Context, sc authctx.Scope, classID uuid.UUID, price int64) ([]Enrollment, error) {
+	rows, err := s.repo.OpenOnClassPricedOtherThan(ctx, sc, classID, price)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return rows, nil
+}
+
+// RealignOpenUnitPrice applies price to every open enrollment of the class
+// that carries another one and returns how many changed. It is the one
+// sanctioned exception to the price being frozen at enrolment: the owner
+// chooses it when a class returns to per-session billing, inside billing's
+// transaction, and billing audits the count.
+func (s *Service) RealignOpenUnitPrice(ctx context.Context, sc authctx.Scope, classID uuid.UUID, price int64) (int64, error) {
+	if price < 0 {
+		return 0, apperror.Invalid("validation failed", map[string]string{"unit_price": "must be at least 0"})
+	}
+	n, err := s.repo.RealignOpenUnitPrice(ctx, sc, classID, price)
+	if err != nil {
+		return 0, apperror.Internal(err)
+	}
+	return n, nil
+}
+
 // EndOpenEnrollments satisfies students.EnrollmentEnder: the students feature
 // calls it inside the delete transaction while anonymising a student.
 func (s *Service) EndOpenEnrollments(ctx context.Context, sc authctx.Scope, studentID uuid.UUID, on time.Time) error {

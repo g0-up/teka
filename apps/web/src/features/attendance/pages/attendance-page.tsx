@@ -7,10 +7,10 @@ import {
   type BlockerFunction,
 } from "react-router";
 
-import { HvButton, HvCard, HvModal, HvStateBlock, hvToast } from "@/components/hv";
+import { HvButton, HvCard, HvModal, HvNotice, HvStateBlock, hvToast } from "@/components/hv";
 import { canRecordAttendance, canWriteClass, useClass } from "@/features/roster";
 import { useCenterContext } from "@/features/center";
-import { useSession } from "@/features/sessions";
+import { CancelSessionDialog, useSession } from "@/features/sessions";
 import { formatSessionDate } from "@/lib/utils";
 
 import { AttendanceRow } from "../components/attendance-row";
@@ -20,7 +20,6 @@ import {
   type AttendanceStatus,
 } from "../components/attendance-status-meta";
 import { AttendanceTableHeader } from "../components/attendance-table-header";
-import { CancelSessionDialog } from "../components/cancel-session-dialog";
 import { ClosedPeriodWarning } from "../components/closed-period-warning";
 import { ConfirmAttendanceBar } from "../components/confirm-attendance-bar";
 import { StatusCountChips } from "../components/status-count-chips";
@@ -284,6 +283,10 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
   const counts = countByStatus(roster.rows.length, marks);
   const closedPeriod = period?.status === "closed";
   const confirmed = Boolean(session.attendance_confirmed_at);
+  // A cycle counts only the sessions held, so an unattended session of a
+  // cycle class that never took place is cancelled, not marked absent.
+  const cycleClass = klass?.tuition.model === "cycle";
+  const offerNotHeld = canCancel && cycleClass && !confirmed;
 
   return (
     <HvCard padding="none" className="flex flex-col">
@@ -307,6 +310,21 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
 
       <div className="flex flex-col gap-3 px-3 pt-3">
         {closedPeriod ? <ClosedPeriodWarning /> : null}
+        {offerNotHeld ? (
+          <HvNotice tone="warning" title="Lớp thu học phí theo đợt">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>Nếu lớp không học buổi này, huỷ buổi để đợt lùi thêm một buổi.</span>
+              <HvButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCancelDialogOpen(true)}
+              >
+                Lớp không học buổi này
+              </HvButton>
+            </div>
+          </HvNotice>
+        ) : null}
         {canCancel ? (
           <div className="flex justify-end">
             <HvButton
@@ -359,7 +377,10 @@ export function AttendancePage({ sessionId: sessionIdProp }: AttendancePageProps
       <CancelSessionDialog
         open={cancelDialogOpen}
         onOpenChange={setCancelDialogOpen}
-        sessionId={sessionId}
+        target={{ kind: "session", sessionId }}
+        description={
+          cycleClass ? "Đợt học phí của lớp không tính buổi này và lùi thêm một buổi." : undefined
+        }
         onCancelled={() => void navigate({ pathname: "/sessions", search: location.search })}
       />
 

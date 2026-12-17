@@ -59,7 +59,7 @@ test("roster flow: contact, two students, a class, enroll both, end one", async 
   await page.getByRole("dialog").getByRole("button", { name: "T2" }).click();
   await page.getByLabel("Giờ học khung 1").fill("18:00");
   await page.getByLabel("Thời lượng (phút)").fill("90");
-  await page.getByLabel("Học phí / buổi").fill("150000");
+  await page.getByLabel("Học phí mỗi buổi (₫)").fill("150000");
   await page.getByRole("dialog").getByRole("button", { name: "Tạo lớp" }).click();
   await expect(page.getByRole("row").filter({ hasText: className })).toBeVisible();
 

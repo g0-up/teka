@@ -174,10 +174,15 @@ var Specs = []Spec{
 		req("center.member.role_update", "teacher", "teacherId")),
 	classified("PUT", "/api/v1/centers/me/members/:teacherId/overrides", KindOwnerOnly,
 		req("center.member.overrides_update", "teacher", "teacherId")),
+	// The transfer line tells parents where to pay, so only the owner may
+	// change it; it is deliberately not part of the delegable PATCH.
+	classified("PUT", "/api/v1/centers/me/transfer-info", KindOwnerOnly,
+		req("center.transfer_info.update", "center", "")),
 	classified("POST", "/api/v1/classes/:id/staff", KindOwnerOnly, req("class.staff.assign", "class", "id")),
 	classified("DELETE", "/api/v1/classes/:id/staff/:staffId", KindOwnerOnly,
 		req("class.staff.remove", "class_staff", "staffId")),
 	classified("PUT", "/api/v1/classes/:id/teacher", KindOwnerOnly, req("class.teacher.reassign", "class", "id")),
+	classified("PUT", "/api/v1/classes/:id/tuition", KindOwnerOnly, req("class.tuition.update", "class", "id")),
 	// Class program: applying or removing a program template on a class
 	// rewrites the class's curriculum (and, on apply, its score components),
 	// so both are owner gates; reading the applied program and its lessons
@@ -248,8 +253,13 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/classes", authctx.PermClassesList, none()),
 	perm("GET", "/api/v1/classes/stats", authctx.PermClassesList, none()),
 	perm("GET", "/api/v1/classes/availability", authctx.PermClassesList, none()),
+	// The draft tuition preview is a POST only because the create form's
+	// timetable travels in the body; it reads nothing beyond the caller's own
+	// timezone and writes nothing, so there is no action to audit.
+	perm("POST", "/api/v1/classes/tuition-preview", authctx.PermClassesCreate, none()),
 	perm("GET", "/api/v1/classes/:id", authctx.PermClassesRead, none()),
 	perm("GET", "/api/v1/classes/:id/staff", authctx.PermClassesRead, none()),
+	perm("GET", "/api/v1/classes/:id/tuition-preview", authctx.PermClassesRead, none()),
 	perm("PUT", "/api/v1/classes/:id", authctx.PermClassesEdit, req("class.update", "class", "id")),
 	perm("DELETE", "/api/v1/classes/:id", authctx.PermClassesDelete, req("class.delete", "class", "id")),
 	perm("POST", "/api/v1/classes/:id/archive", authctx.PermClassesArchive, req("class.archive", "class", "id")),
@@ -300,6 +310,8 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/sessions/:id", authctx.PermSessionsRead, none()),
 	perm("DELETE", "/api/v1/sessions/:id", authctx.PermSessionsDelete, req("session.delete", "session", "id")),
 	perm("POST", "/api/v1/sessions/:id/cancel", authctx.PermSessionsLifecycle, req("session.cancel", "session", "id")),
+	perm("POST", "/api/v1/classes/:id/sessions/cancel-on-date", authctx.PermSessionsLifecycle,
+		req("session.cancel", "class", "id")),
 	perm("POST", "/api/v1/sessions/:id/uncancel", authctx.PermSessionsLifecycle,
 		req("session.uncancel", "session", "id")),
 	perm("POST", "/api/v1/sessions/:id/hold", authctx.PermSessionsLifecycle, req("session.hold", "session", "id")),
@@ -333,10 +345,16 @@ var Specs = []Spec{
 	perm("GET", "/api/v1/billing-periods", authctx.PermBillingList, none()),
 	perm("GET", "/api/v1/billing-periods/:id", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/preview", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/billing-periods/:id/blocking-sessions", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/collections", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/billing-periods/:id/collections/summary", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/collections/contact-balances", authctx.PermBillingViewAll, none()),
+	perm("GET", "/api/v1/collections/outstanding", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/collections/cycles", authctx.PermBillingRead, none()),
 	perm("GET", "/api/v1/invoices/:id/adjustments", authctx.PermBillingRead, none()),
+	// The invoice page. A class cycle's invoice then passes the cycle money
+	// gate in the service: the owner or billing.view_all, everyone else 404.
+	perm("GET", "/api/v1/invoices/:id", authctx.PermBillingRead, none()),
 	perm("POST", "/api/v1/billing-periods/:id/draft", authctx.PermBillingDraft,
 		req("billing.period.draft", "billing_period", "id")),
 	perm("POST", "/api/v1/billing-periods/:id/close", authctx.PermBillingClose,
@@ -345,11 +363,48 @@ var Specs = []Spec{
 		req("billing.invoice.void", "invoice", "id")),
 	perm("POST", "/api/v1/invoices/:id/adjustments", authctx.PermBillingAdjustInvoice,
 		req("billing.adjustment.create", "invoice", "id")),
+	// Adding and removing on a class cycle's invoice is further limited to
+	// the owner by the service, whatever the adjustment kind.
+	perm("DELETE", "/api/v1/invoices/:id/adjustments/:adjustmentId", authctx.PermBillingAdjustInvoice,
+		req("invoice.adjustment.remove", "invoice", "id")),
+	perm("GET", "/api/v1/billing-catalog", authctx.PermBillingRead, none()),
+	classified("POST", "/api/v1/billing-catalog", KindOwnerOnly, req("billing_catalog.create", "billing_catalog", "")),
+	classified("PUT", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.update", "billing_catalog", "id")),
+	classified("DELETE", "/api/v1/billing-catalog/:id", KindOwnerOnly, req("billing_catalog.delete", "billing_catalog", "id")),
+
+	// Class tuition cycles. Every write is an owner gate. The money reads
+	// pass the billing read key and then the service's own gate: the owner
+	// or billing.view_all, everyone else 404. The cycle calendar carries no
+	// money and follows the class read port.
+	perm("GET", "/api/v1/classes/:id/cycles", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/billing-cycles/:id", authctx.PermBillingRead, none()),
+	perm("GET", "/api/v1/classes/:id/cycle-sessions", authctx.PermClassesRead, none()),
+	classified("GET", "/api/v1/classes/:id/cycles/draft", KindOwnerOnly, none()),
+	classified("GET", "/api/v1/classes/:id/tuition/switch-preview", KindOwnerOnly, none()),
+	classified("POST", "/api/v1/classes/:id/cycles", KindOwnerOnly, req("billing.cycle.open", "class", "id")),
+	classified("DELETE", "/api/v1/billing-cycles/:id", KindOwnerOnly, req("billing.cycle.delete", "billing_cycle", "id")),
+	classified("POST", "/api/v1/billing-cycles/:id/invoices", KindOwnerOnly,
+		req("billing.cycle.invoice.create", "billing_cycle", "id")),
+	classified("POST", "/api/v1/invoices/:id/issue", KindOwnerOnly, req("invoice.issue", "invoice", "id")),
+	classified("PATCH", "/api/v1/invoices/:id/due-date", KindOwnerOnly, req("invoice.due_date.update", "invoice", "id")),
+	classified("DELETE", "/api/v1/invoices/:id", KindOwnerOnly, req("invoice.draft.discard", "invoice", "id")),
+
+	// Tuition refunds: the center owner's alone, no permission key. The
+	// writes are SourceService: the refund service publishes its own events
+	// (enrollment.refund, enrollment.refund.payout, enrollment.refund.cancel)
+	// carrying the amounts and ids the request row cannot see.
+	classified("GET", "/api/v1/enrollments/:id/refund-preview", KindOwnerOnly, none()),
+	classified("POST", "/api/v1/enrollments/:id/refund", KindOwnerOnly, Audit{Source: SourceService}),
+	classified("POST", "/api/v1/refunds/:id/payout", KindOwnerOnly, Audit{Source: SourceService}),
+	classified("POST", "/api/v1/refunds/:id/cancel", KindOwnerOnly, Audit{Source: SourceService}),
 
 	// Payments.
 	perm("POST", "/api/v1/payments", authctx.PermPaymentsCreate, req("payment.create", "payment", "")),
 	perm("GET", "/api/v1/payments", authctx.PermPaymentsList, none()),
 	perm("GET", "/api/v1/payments/:id", authctx.PermPaymentsRead, none()),
+	// One invoice's payments, behind the same invoice read gate as
+	// GET /invoices/:id.
+	perm("GET", "/api/v1/invoices/:id/payments", authctx.PermPaymentsList, none()),
 	perm("PUT", "/api/v1/payments/:id/allocations", authctx.PermPaymentsAllocate,
 		req("payment.reallocate", "payment", "id")),
 	perm("POST", "/api/v1/payments/:id/allocations/auto", authctx.PermPaymentsAllocate,
@@ -376,6 +431,9 @@ var Specs = []Spec{
 	classified("GET", "/api/v1/billing-periods/:id/notifications/run", KindService, none()),
 	classified("POST", "/api/v1/billing-periods/:id/notifications/run/resume", KindService,
 		req("notification.run.resume", "billing_period", "id")),
+	// A cycle notice preview is gated like a cycle send (class-send gate
+	// plus the cycle money gate), which no single catalog key names.
+	classified("GET", "/api/v1/invoices/:id/notice-preview", KindService, none()),
 	perm("POST", "/api/v1/notifications/mark-sent", authctx.PermNotificationsMarkSent,
 		req("notification.mark_sent", "notification", "")),
 

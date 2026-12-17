@@ -169,7 +169,7 @@ test("owner grants send-reports; secretary sends another teacher's period; audit
   await ownerContext.close();
 });
 
-test("plain teacher keeps a read-only ledger and no send entry points (D8)", async ({ page }) => {
+test("plain teacher keeps a read-only ledger and no send entry points", async ({ page }) => {
   await login(page, TEACHER_PHONE, TEACHER_PASSWORD, "Thầy Minh");
 
   // No delegated-send entry: the nav link belongs to flag holders only.
@@ -189,16 +189,18 @@ test("plain teacher keeps a read-only ledger and no send entry points (D8)", asy
   ).toBeVisible();
   // The previous test's delegated send left visible ledger rows. This spec
   // runs single-worker in file order, so a full run always has them; a
-  // partial run (--grep D8) on a freshly seeded DB will not.
+  // partial run of this test alone on a freshly seeded DB will not.
   await expect(page.getByText("Zalo thủ công").first()).toBeVisible();
   await expect(page.getByText("Chị Yến").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Tạo thông báo học phí" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sao chép tất cả chưa gửi" })).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(0);
 
-  // Collections for the same period: payment collection stays his work,
-  // reminder sends do not exist for him.
+  // Collections for the same period: the old per-month address lands on the
+  // month in period mode. Payment collection stays his work, reminder sends
+  // do not exist for him.
   await page.goto(`/collections/${periodId}`);
+  await expect(page).toHaveURL(new RegExp(`/collections\\?view=all&period_id=${periodId}$`));
   await expect(page.getByRole("radio", { name: "Theo phụ huynh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nhắc nợ" })).toHaveCount(0);
 });

@@ -1,0 +1,10 @@
+ALTER TABLE classes
+  DROP CONSTRAINT chk_classes_cycle_complete,
+  DROP CONSTRAINT chk_classes_cycle_remind_at,
+  DROP CONSTRAINT chk_classes_cycle_due_days,
+  DROP CONSTRAINT chk_classes_cycle_session_count,
+  DROP CONSTRAINT chk_classes_tuition_model,
+  DROP COLUMN cycle_remind_at,
+  DROP COLUMN cycle_due_days,
+  DROP COLUMN cycle_session_count,
+  DROP COLUMN tuition_model;

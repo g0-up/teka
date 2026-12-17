@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -304,7 +305,10 @@ func (s *Service) Me(ctx context.Context, scope authctx.Scope) (any, error) {
 		return nil, apperror.Internal(err)
 	}
 	resp := &MeResponse{
-		Center:      CenterResponse{ID: center.ID, Name: center.Name, IsOwner: true},
+		Center: CenterResponse{
+			ID: center.ID, Name: center.Name, IsOwner: true,
+			TransferInfo: center.TransferInfo, TransferInfoUpdatedAt: center.TransferInfoUpdatedAt,
+		},
 		Permissions: scope.EffectiveKeys(),
 	}
 	for _, m := range members {
@@ -326,6 +330,72 @@ func (s *Service) Rename(ctx context.Context, scope authctx.Scope, req RenameReq
 		return apperror.Internal(err)
 	}
 	return nil
+}
+
+// normalizeTransferInfo trims the transfer line and enforces the column's
+// rule: one line of at most MaxTransferInfoLen characters. Empty means clear.
+func normalizeTransferInfo(raw string) (*string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return nil, nil
+	}
+	if strings.ContainsAny(v, "\r\n") {
+		return nil, apperror.Invalid("validation failed", map[string]string{
+			"transfer_info": "must be a single line",
+		})
+	}
+	if utf8.RuneCountInString(v) > MaxTransferInfoLen {
+		return nil, apperror.Invalid("validation failed", map[string]string{
+			"transfer_info": fmt.Sprintf("must be at most %d characters", MaxTransferInfoLen),
+		})
+	}
+	return &v, nil
+}
+
+// SetTransferInfo replaces the transfer line printed in cycle notices;
+// owner only, because whoever edits it redirects parents' payments. The
+// change is published with its before and after value for the audit trail.
+func (s *Service) SetTransferInfo(ctx context.Context, scope authctx.Scope, req TransferInfoRequest) (*TransferInfoResponse, error) {
+	if !scope.IsOwner {
+		return nil, apperror.Forbidden("only the owner can change the transfer information")
+	}
+	if req.TransferInfo == nil {
+		return nil, apperror.Invalid("validation failed", map[string]string{"transfer_info": "is required"})
+	}
+	value, err := normalizeTransferInfo(*req.TransferInfo)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		before    *string
+		updatedAt time.Time
+	)
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		before, updatedAt, err = s.repo.SetTransferInfo(ctx, scope.CenterID, value)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil, apperror.NotFound("center")
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	s.publish(TransferInfoChanged{
+		OccurredAt: time.Now(),
+		CenterID:   scope.CenterID,
+		ActorID:    scope.TeacherID,
+		Before:     derefString(before),
+		After:      derefString(value),
+	})
+	return &TransferInfoResponse{TransferInfo: value, TransferInfoUpdatedAt: &updatedAt}, nil
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 // Directory lists the caller's center's live members for pickers (e.g. task

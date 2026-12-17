@@ -52,6 +52,10 @@ type ClassSource interface {
 	// whether a read may trigger session generation.
 	GetReadableWithRoles(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*classes.Class, []string, error)
 	ListEffectiveSchedules(ctx context.Context, sc authctx.Scope, classID uuid.UUID, from, to time.Time) ([]classes.Schedule, error)
+	// ListSchedulesAnchored lists the class's whole live timetable under its
+	// own anchor, with no permission check: the caller-independent
+	// projection billing needs after its own gate.
+	ListSchedulesAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) ([]classes.Schedule, error)
 }
 
 // TeacherSource is the slice of the teachers feature session generation
@@ -90,6 +94,91 @@ type Service struct {
 	// now is overridden in tests so "today" for ListPending's cutoff is
 	// deterministic; production always gets time.Now.
 	now func() time.Time
+	// cycles keeps class tuition cycles in step with session writes; nil
+	// until wired, and then those writes run without it.
+	cycles CycleBoundaryHook
+}
+
+// Causes a session write reports to CycleBoundaryHook.
+const (
+	BoundaryCauseCancel   = "session.cancel"
+	BoundaryCauseUncancel = "session.uncancel"
+	BoundaryCauseDelete   = "session.delete"
+	BoundaryCauseCreate   = "session.create"
+)
+
+// CycleBoundaryHook is billing's view of a write that adds or removes a
+// counted session of a class. *billing.CycleService satisfies it — declared
+// here because billing imports sessions. ClassCycleFree runs first, inside
+// the write's transaction: it holds the class against a cycle being opened
+// or retired and reports whether the class has no cycle at all, frozen
+// chains included. Only a class with cycles takes the exclusive class lock
+// and SessionCountChanged, which runs after the write in the same
+// transaction and may refuse it; the returned func runs after the commit.
+type CycleBoundaryHook interface {
+	ClassCycleFree(ctx context.Context, centerID, classID uuid.UUID) (bool, error)
+	SessionCountChanged(ctx context.Context, sc authctx.Scope, classID uuid.UUID, date time.Time, cause string) (func(), error)
+}
+
+// errClassHasCycles sends withCycleBoundary from the shared path to the
+// exclusive one; it never leaves the service.
+var errClassHasCycles = errors.New("class has tuition cycles")
+
+// SetCycleBoundaryHook wires billing's cycle hook in after both services
+// exist.
+func (s *Service) SetCycleBoundaryHook(h CycleBoundaryHook) {
+	s.cycles = h
+}
+
+// withCycleBoundary runs write, a change to the counted sessions of the
+// class on date, in one transaction. A class without cycles — every
+// per-session class — writes under a key-share hold on the class only, so
+// its session writes never queue behind one another nor wait on the cycle
+// path. A class with cycles writes under the exclusive class row lock with
+// the cycle hook after it; the class lock comes first, the order
+// reconciliation and the hook take theirs in. The shared attempt rolls back
+// before writing when it finds cycles, so the exclusive retry never
+// upgrades a lock it already holds.
+func (s *Service) withCycleBoundary(ctx context.Context, sc authctx.Scope, a authctx.Anchor, classID uuid.UUID, date time.Time, cause string, write func(ctx context.Context) error) error {
+	if s.cycles == nil {
+		return write(ctx)
+	}
+	err := s.repo.WithinTx(ctx, func(ctx context.Context) error {
+		free, err := s.cycles.ClassCycleFree(ctx, a.CenterID, classID)
+		if err != nil {
+			return err
+		}
+		if !free {
+			return errClassHasCycles
+		}
+		return write(ctx)
+	})
+	if !errors.Is(err, errClassHasCycles) {
+		return err
+	}
+	var publish func()
+	err = s.repo.WithinTx(ctx, func(ctx context.Context) error {
+		if _, err := s.repo.LockClass(ctx, a, classID, true); err != nil {
+			return translate(err)
+		}
+		if err := write(ctx); err != nil {
+			return err
+		}
+		var err error
+		publish, err = s.cycles.SessionCountChanged(ctx, sc, classID, date, cause)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if publish != nil {
+		publish()
+	}
+	return nil
+}
+
+func rowAnchor(row *Row) authctx.Anchor {
+	return authctx.Anchor{TeacherID: row.TeacherID, CenterID: row.CenterID}
 }
 
 // NewService builds the sessions service.
@@ -378,7 +467,8 @@ func (s *Service) ListUnconfirmedInWindow(ctx context.Context, sc authctx.Scope,
 // own teacher, never the acting caller's, so an owner closing a member's
 // period only ever blocks on that member's own unconfirmed sessions. Shares
 // every predicate and the limit/response-building rules with
-// ListUnconfirmedInWindow; only the scoping differs. It skips
+// ListUnconfirmedInWindow; the scoping differs, and it leaves out sessions a
+// class cycle covers, which never block a month's close. It skips
 // teacherLocation on purpose — an Anchor carries no "resolve the caller's own
 // timezone" step, since `before` here always arrives already resolved by the
 // caller (see billing's Close, which resolves it from the period's own
@@ -449,8 +539,12 @@ func (s *Service) CreateAdHoc(ctx context.Context, sc authctx.Scope, classID uui
 		StartTime:   startTime,
 		Status:      StatusPlanned,
 	}
-	if err := s.repo.Create(ctx, session); err != nil {
-		return nil, translate(err)
+	anchor := authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}
+	err = s.withCycleBoundary(ctx, sc, anchor, classID, sessionDate, BoundaryCauseCreate, func(ctx context.Context) error {
+		return translate(s.repo.Create(ctx, session))
+	})
+	if err != nil {
+		return nil, err
 	}
 	// Read back through the read port: the row inherits the class's anchors,
 	// so a writer who is not the anchored teacher would miss it on own-rows.
@@ -558,8 +652,76 @@ func (s *Service) Cancel(ctx context.Context, sc authctx.Scope, sessionID uuid.U
 		return nil, attendanceConfirmedConflict("cancel")
 	}
 	roles := authctx.StaffRolesFor(authctx.CapSessionsWrite)
-	if err := s.repo.UpdateStatus(ctx, sc, roles, sessionID, StatusCancelled, &reason); err != nil {
-		return nil, translate(err)
+	err = s.withCycleBoundary(ctx, sc, rowAnchor(row), row.ClassID, row.SessionDate, BoundaryCauseCancel, func(ctx context.Context) error {
+		return translate(s.repo.UpdateStatus(ctx, sc, roles, sessionID, StatusCancelled, &reason))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.GetReadable(ctx, sc, sessionID)
+}
+
+// CancelOnDate cancels the class's session on date, materialising it first
+// when the date is only projected from the timetable — a future session
+// has no row until someone opens its week. Same gate and rules as Cancel;
+// a date the class's calendar does not hold is 422.
+func (s *Service) CancelOnDate(ctx context.Context, sc authctx.Scope, classID uuid.UUID, req CancelOnDateRequest) (*Detail, error) {
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		return nil, reasonRequired()
+	}
+	date, err := parseDate("date", req.Date)
+	if err != nil {
+		return nil, err
+	}
+	class, err := s.classes.GetWritable(ctx, sc, classID, authctx.CapSessionsWrite)
+	if err != nil {
+		return nil, err
+	}
+	anchor := authctx.Anchor{TeacherID: class.TeacherID, CenterID: class.CenterID}
+	roles := authctx.StaffRolesFor(authctx.CapSessionsWrite)
+	var sessionID uuid.UUID
+	err = s.withCycleBoundary(ctx, sc, anchor, classID, date, BoundaryCauseCancel, func(ctx context.Context) error {
+		entries, err := s.ProjectClassAnchored(ctx, class, date, 1)
+		if err != nil {
+			return err
+		}
+		if len(entries) == 0 || !entries[0].Date.Equal(date) {
+			return apperror.Invalid("validation failed", map[string]string{"date": "is not a session date of the class"})
+		}
+		if existing := entries[0].SessionID; existing != nil {
+			row, err := s.getWritableRow(ctx, sc, *existing, authctx.CapSessionsWrite)
+			if err != nil {
+				return err
+			}
+			if row.Status == StatusCancelled {
+				return invalidTransition("cancel a session that is already cancelled")
+			}
+			if row.AttendanceConfirmedAt != nil {
+				return attendanceConfirmedConflict("cancel")
+			}
+			sessionID = row.ID
+			return translate(s.repo.UpdateStatus(ctx, sc, roles, row.ID, StatusCancelled, &reason))
+		}
+		schedules, err := s.classes.ListSchedulesAnchored(ctx, anchor, classID)
+		if err != nil {
+			return err
+		}
+		session := &Session{
+			ID:           id.New(),
+			TeacherID:    class.TeacherID,
+			CenterID:     class.CenterID,
+			ClassID:      classID,
+			SessionDate:  date,
+			StartTime:    startTimeFor(scheduleWindows(schedules), date),
+			Status:       StatusCancelled,
+			CancelReason: &reason,
+		}
+		sessionID = session.ID
+		return translate(s.repo.Create(ctx, session))
+	})
+	if err != nil {
+		return nil, err
 	}
 	return s.GetReadable(ctx, sc, sessionID)
 }
@@ -578,8 +740,11 @@ func (s *Service) Uncancel(ctx context.Context, sc authctx.Scope, sessionID uuid
 		return nil, invalidTransition("un-cancel a session that is not cancelled")
 	}
 	roles := authctx.StaffRolesFor(authctx.CapSessionsWrite)
-	if err := s.repo.UpdateStatus(ctx, sc, roles, sessionID, StatusPlanned, nil); err != nil {
-		return nil, translate(err)
+	err = s.withCycleBoundary(ctx, sc, rowAnchor(row), row.ClassID, row.SessionDate, BoundaryCauseUncancel, func(ctx context.Context) error {
+		return translate(s.repo.UpdateStatus(ctx, sc, roles, sessionID, StatusPlanned, nil))
+	})
+	if err != nil {
+		return nil, err
 	}
 	return s.GetReadable(ctx, sc, sessionID)
 }
@@ -614,7 +779,9 @@ func (s *Service) Delete(ctx context.Context, sc authctx.Scope, sessionID uuid.U
 		return attendanceConfirmedConflict("delete")
 	}
 	roles := authctx.StaffRolesFor(authctx.CapSessionsWrite)
-	return translate(s.repo.SoftDelete(ctx, sc, roles, sessionID))
+	return s.withCycleBoundary(ctx, sc, rowAnchor(row), row.ClassID, row.SessionDate, BoundaryCauseDelete, func(ctx context.Context) error {
+		return translate(s.repo.SoftDelete(ctx, sc, roles, sessionID))
+	})
 }
 
 // ReassignPlanned moves the class's future planned sessions to newTeacherID and

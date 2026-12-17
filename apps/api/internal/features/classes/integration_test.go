@@ -1285,3 +1285,60 @@ func pageParams(t *testing.T, page, perPage int) pagination.Params {
 	c.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?page=%d&per_page=%d", page, perPage), nil)
 	return pagination.Parse(c, "name", map[string]string{"name": "classes.name"})
 }
+
+// The tuition setting round-trips through the real columns, and the service
+// rules and the table's CHECK constraints agree: every setting the service
+// accepts is a row Postgres accepts, and going back to per session clears
+// the cycle columns.
+func TestTuitionSettingAgainstRealDB(t *testing.T) {
+	t.Parallel()
+	svc, db := newIntegrationService(t)
+	ctx := context.Background()
+	teacher, _ := testutil.Teacher(t, db)
+	sc := testutil.ScopeFor(t, db, teacher.ID)
+	require.True(t, sc.IsOwner)
+	n, due, k := 20, 0, 19
+
+	req := createRequest()
+	req.Tuition = &classes.TuitionRequest{Model: classes.TuitionCycle, SessionCount: &n, DueDays: &due, RemindAt: &k}
+	created, err := svc.Create(ctx, sc, req)
+	require.NoError(t, err)
+
+	got, err := svc.Get(ctx, sc, created.ID)
+	require.NoError(t, err)
+	tuition := classes.FromModel(got).Tuition
+	require.Equal(t, classes.TuitionCycle, tuition.Model)
+	require.Equal(t, 20, *tuition.SessionCount)
+	require.Equal(t, 0, *tuition.DueDays)
+	require.Equal(t, 19, *tuition.RemindAt)
+
+	_, err = svc.Update(ctx, sc, created.ID, classes.UpdateClassRequest{
+		Name: "Toán 8", StartDate: "2026-01-05", DefaultUnitPrice: int64Ptr(200_000),
+	})
+	var appErr *apperror.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, classes.CodeTuitionPriceLocked, appErr.Code)
+
+	_, err = svc.UpdateTuition(ctx, sc, created.ID, classes.UpdateTuitionRequest{
+		Model: classes.TuitionPerSession, DefaultUnitPrice: int64Ptr(0),
+	})
+	require.NoError(t, err)
+	var row struct {
+		TuitionModel      string
+		CycleSessionCount *int
+		CycleDueDays      *int
+		CycleRemindAt     *int
+		DefaultUnitPrice  int64
+	}
+	require.NoError(t, db.Raw(`SELECT tuition_model, cycle_session_count, cycle_due_days, cycle_remind_at, default_unit_price
+		FROM classes WHERE id = ?`, created.ID).Scan(&row).Error)
+	require.Equal(t, classes.TuitionPerSession, row.TuitionModel)
+	require.Nil(t, row.CycleSessionCount)
+	require.Nil(t, row.CycleDueDays)
+	require.Nil(t, row.CycleRemindAt)
+	require.Zero(t, row.DefaultUnitPrice)
+
+	plain, err := svc.Create(ctx, sc, createRequest())
+	require.NoError(t, err)
+	require.Equal(t, classes.TuitionPerSession, plain.TuitionModel, "a class created without the group is per session")
+}

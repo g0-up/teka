@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 
 	"teka/apps/api/internal/features/auth"
+	"teka/apps/api/internal/features/billing"
+	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/middleware"
@@ -281,6 +283,39 @@ func TestMemberJoinedMapping(t *testing.T) {
 	}
 }
 
+// TestTransferInfoChangedMapping proves a transfer line change is recorded
+// against the center with both the previous and the new value.
+func TestTransferInfoChangedMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	centerID := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	actorID := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), centers.TransferInfoChanged{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID,
+		Before: "", After: "VCB 0123456789 Trung tam A",
+	})
+
+	row := repo.batch(0)[0]
+	if row.Action != "center.transfer_info.update" || row.EntityType != "center" || row.EntityID != centerID.String() {
+		t.Errorf("row wrong: %+v", row)
+	}
+	if row.CenterID == nil || *row.CenterID != centerID {
+		t.Errorf("center = %v, want %v", row.CenterID, centerID)
+	}
+	if row.ActorUserID == nil || *row.ActorUserID != actorID {
+		t.Errorf("actor = %v, want %v", row.ActorUserID, actorID)
+	}
+	if row.Metadata["before"] != "" || row.Metadata["after"] != "VCB 0123456789 Trung tam A" {
+		t.Errorf("metadata = %v", row.Metadata)
+	}
+	if !row.OccurredAt.Equal(at) {
+		t.Errorf("occurred at = %v, want %v", row.OccurredAt, at)
+	}
+}
+
 // TestPlaceholderCreatedMapping proves each placeholder account a roster
 // import creates gets its own row naming the account, with the phone masked.
 func TestPlaceholderCreatedMapping(t *testing.T) {
@@ -309,6 +344,117 @@ func TestPlaceholderCreatedMapping(t *testing.T) {
 	}
 	if row.Metadata["phone_masked"] != "+84******321" || !row.OccurredAt.Equal(at) {
 		t.Errorf("row metadata wrong: %+v", row)
+	}
+}
+
+func TestCycleEventsMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 3, time.Hour)
+	defer s.Close()
+
+	actorID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	centerID := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	classID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), billing.CycleBoundaryMoved{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, ClassID: classID,
+		Cause: "session.cancel", Date: &day, CycleNos: []int{2, 3},
+	})
+	s.Handle(context.Background(), billing.CycleBoundaryMoved{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, ClassID: classID,
+		Cause: "timetable", CycleNos: []int{1},
+	})
+	s.Handle(context.Background(), billing.EnrollmentPricesRealigned{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, ClassID: classID,
+		UnitPrice: 150000, Count: 4,
+	})
+
+	rows := repo.batch(0)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3", len(rows))
+	}
+	for _, row := range rows {
+		if row.EntityType != "class" || row.EntityID != classID.String() {
+			t.Errorf("entity wrong: %+v", row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID || row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("center/actor wrong: %+v", row)
+		}
+	}
+	moved := rows[0]
+	if moved.Action != "billing.cycle.boundary_move" || moved.Metadata["cause"] != "session.cancel" ||
+		moved.Metadata["cycle_nos"] != "2,3" || moved.Metadata["date"] != "2026-12-24" {
+		t.Errorf("boundary row wrong: %+v", moved)
+	}
+	if _, ok := rows[1].Metadata["date"]; ok || rows[1].Metadata["cycle_nos"] != "1" {
+		t.Errorf("timetable row wrong: %+v", rows[1])
+	}
+	realign := rows[2]
+	if realign.Action != "enrollment.unit_price.realign" || realign.Metadata["count"] != "4" ||
+		realign.Metadata["unit_price"] != "150000" {
+		t.Errorf("realign row wrong: %+v", realign)
+	}
+}
+
+// TestRefundEventsMapping proves each refund write becomes one row keyed on
+// the enrollment, carrying amounts and ids only.
+func TestRefundEventsMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 3, time.Hour)
+	defer s.Close()
+
+	actorID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	centerID := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	enrollmentID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
+	refundID := uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+	invoiceID := uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+	cycleID := uuid.MustParse("cccccccc-cccc-cccc-cccc-cccccccccccc")
+	payoutID := uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd")
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), billing.RefundRecorded{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, RefundID: refundID,
+		EnrollmentID: enrollmentID, InvoiceID: invoiceID, CycleID: cycleID,
+		EndedOn: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), RemainingSessions: 2,
+		SuggestedAmount: 200000, Amount: 150000, PayoutAmount: 150000, PayoutPaymentID: &payoutID,
+	})
+	s.Handle(context.Background(), billing.RefundPayoutRecorded{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, RefundID: refundID,
+		EnrollmentID: enrollmentID, InvoiceID: invoiceID, PayoutPaymentID: payoutID, PayoutAmount: 150000,
+	})
+	s.Handle(context.Background(), billing.RefundCancelled{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, RefundID: refundID,
+		EnrollmentID: enrollmentID, InvoiceID: invoiceID, Amount: 150000,
+	})
+
+	rows := repo.batch(0)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want 3", len(rows))
+	}
+	for _, row := range rows {
+		if row.EntityType != "enrollment" || row.EntityID != enrollmentID.String() {
+			t.Errorf("entity wrong: %+v", row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID || row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("center/actor wrong: %+v", row)
+		}
+		if row.Metadata["refund_id"] != refundID.String() || row.Metadata["invoice_id"] != invoiceID.String() {
+			t.Errorf("ids wrong: %+v", row)
+		}
+	}
+	recorded := rows[0]
+	if recorded.Action != "enrollment.refund" || recorded.Metadata["amount"] != "150000" ||
+		recorded.Metadata["suggested_amount"] != "200000" || recorded.Metadata["payout_amount"] != "150000" ||
+		recorded.Metadata["payout_payment_id"] != payoutID.String() || recorded.Metadata["cycle_id"] != cycleID.String() ||
+		recorded.Metadata["ended_on"] != "2026-12-20" || recorded.Metadata["remaining_sessions"] != "2" {
+		t.Errorf("refund row wrong: %+v", recorded)
+	}
+	if rows[1].Action != "enrollment.refund.payout" || rows[1].Metadata["payout_amount"] != "150000" ||
+		rows[1].Metadata["payout_payment_id"] != payoutID.String() {
+		t.Errorf("payout row wrong: %+v", rows[1])
+	}
+	if rows[2].Action != "enrollment.refund.cancel" || rows[2].Metadata["amount"] != "150000" {
+		t.Errorf("cancel row wrong: %+v", rows[2])
 	}
 }
 

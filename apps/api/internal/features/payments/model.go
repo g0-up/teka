@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"teka/apps/api/internal/features/payments/ledgersign"
 )
 
 // Payment method values — mirrors payments.method CHECK
@@ -27,7 +29,16 @@ const (
 	AllocatedManual = "manual"
 )
 
-// Payment is one amount a contact handed over. Deliberately has no
+// Payment kinds — mirror chk_payments_kind. A live receipt adds its amount to
+// what a contact has paid and a live refund takes its amount away; amount is
+// positive either way. A reversal row carries the kind of the row it
+// reverses and cancels its contribution.
+const (
+	KindReceipt = ledgersign.Receipt
+	KindRefund  = ledgersign.Refund
+)
+
+// Payment is one amount a contact handed over, or a refund paid back. Deliberately has no
 // gorm.DeletedAt: this table has no deleted_at column — a mistaken payment is
 // reversed with a counter-entry (reverses_payment_id), never deleted (schema
 // note (i), docs/schema_design.sql:512).
@@ -36,8 +47,11 @@ type Payment struct {
 	TeacherID uuid.UUID
 	// CenterID anchors the row in the center it was created in; it never
 	// changes, even when the creating teacher later moves centers.
-	CenterID          uuid.UUID
-	ContactID         uuid.UUID
+	CenterID  uuid.UUID
+	ContactID uuid.UUID
+	// Kind is KindReceipt or KindRefund; left empty it takes the column
+	// default, KindReceipt.
+	Kind              string `gorm:"default:receipt"`
 	Amount            int64
 	Method            string
 	ReceivedOn        time.Time
@@ -45,8 +59,15 @@ type Payment struct {
 	Note              *string
 	ReversesPaymentID *uuid.UUID
 	ReversedAt        *time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// RecordedBy is the staff member who recorded the payment or its
+	// reversal; NULL on rows that predate the column.
+	RecordedBy *uuid.UUID
+	// TargetInvoiceID is the invoice the payment was recorded for: it took
+	// the money first and the rest followed the default order. A rebuild
+	// replays the payment the same way. NULL when none was chosen.
+	TargetInvoiceID *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // TableName pins the table explicitly so a later model rename cannot silently

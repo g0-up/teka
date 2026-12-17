@@ -12,7 +12,7 @@ export interface ClassCollectionGroupProps {
  * One class's invoice lines — each row is one student's charge for this
  * class, with the whole invoice's paid/outstanding shown alongside so an
  * underpaying, multi-class family still shows where the shortfall landed
- * (R7 AC 4) even from a single-class view.
+ * even from a single-class view.
  */
 export function ClassCollectionGroup({ className, rows }: ClassCollectionGroupProps) {
   const collected = rows.reduce((total, row) => total + row.invoice_paid_amount, 0);

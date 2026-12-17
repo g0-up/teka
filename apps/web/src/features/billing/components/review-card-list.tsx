@@ -1,13 +1,12 @@
-import { HvButton, HvCard } from "@/components/hv";
+import { HvCard } from "@/components/hv";
 import { formatMoney } from "@/lib/utils";
 
 import type { ReviewRow } from "../schemas/billing-schemas";
 import { PriorOutstandingAmount } from "./prior-outstanding-amount";
+import { OpenInvoiceLink } from "./review-table";
 
 export interface ReviewCardListProps {
   rows: ReviewRow[];
-  closed: boolean;
-  onAdjust: (row: ReviewRow) => void;
 }
 
 /**
@@ -15,7 +14,7 @@ export interface ReviewCardListProps {
  * components consume the identical `ReviewRow[]` shape, no second data
  * shape (Implementation Step 4).
  */
-export function ReviewCardList({ rows, closed, onAdjust }: ReviewCardListProps) {
+export function ReviewCardList({ rows }: ReviewCardListProps) {
   return (
     <div className="flex flex-col gap-3">
       {rows.map((row) => (
@@ -27,15 +26,7 @@ export function ReviewCardList({ rows, closed, onAdjust }: ReviewCardListProps) 
               </p>
               <p className="text-[length:var(--text-2xs)] text-ink-500">{row.contact_name}</p>
             </div>
-            <HvButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={closed || !row.invoice_id}
-              onClick={() => onAdjust(row)}
-            >
-              Sửa
-            </HvButton>
+            <OpenInvoiceLink row={row} />
           </div>
 
           {row.lines.length > 0 ? (

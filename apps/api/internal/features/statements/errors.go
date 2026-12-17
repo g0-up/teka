@@ -1,6 +1,9 @@
 package statements
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	// ErrNotFound covers both a missing statement and another teacher's — the
@@ -13,4 +16,11 @@ var (
 	// center, is soft-deleted, or that the caller holds no stint on — the
 	// class-scoped statement paths hide all three identically.
 	ErrClassNotFound = errors.New("class not found")
+	// ErrInvoiceNotFound covers an invoice missing from the caller's center.
+	ErrInvoiceNotFound = errors.New("invoice not found")
 )
+
+// errCycleHidden is a class cycle the caller may not read the money of. It
+// is a period-not-found to every caller (errors.Is ErrPeriodNotFound); the
+// class-scoped paths tell it apart only to answer it before their class gate.
+var errCycleHidden = fmt.Errorf("%w: class cycle outside the caller's reach", ErrPeriodNotFound)

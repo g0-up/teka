@@ -5,10 +5,12 @@ import { Link } from "react-router";
 import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
 import { InviteSection } from "@/features/invitation";
 
+import { BillingCatalogSection } from "../components/billing-catalog-section";
 import { MemberList } from "../components/member-list";
 import { MemberPermissionsDialog } from "../components/member-permissions-dialog";
 import { RemoveMemberDialog } from "../components/remove-member-dialog";
 import { RenameCenterDialog } from "../components/rename-center-dialog";
+import { TransferInfoSection } from "../components/transfer-info-section";
 import { useCenter } from "../hooks/use-center";
 import type { CenterMember } from "../schemas/center-schemas";
 
@@ -27,9 +29,10 @@ function CenterPageLayout({ children }: { children: ReactNode }) {
 
 /**
  * "Trung tâm" settings page. `GET /centers/me` is role-shaped: an owner gets
- * the full center plus roster and can rename, invite, and disable members; a
- * non-owner member gets only the center's name — accounts join exclusively
- * through an owner-issued invite, so there is no join or self-leave path.
+ * the full center plus roster and can rename, invite, disable members, and
+ * keep the billing catalogs; a non-owner member gets only the center's name
+ * (and never fetches the catalogs) — accounts join exclusively through an
+ * owner-issued invite, so there is no join or self-leave path.
  */
 export function CenterPage() {
   const { data, isPending, isError, refetch } = useCenter();
@@ -130,6 +133,13 @@ export function CenterPage() {
             <ChevronRightIcon aria-hidden className="size-5 shrink-0 text-ink-400" />
           </Link>
         </HvCard>
+
+        <TransferInfoSection
+          transferInfo={center.transfer_info}
+          updatedAt={center.transfer_info_updated_at}
+        />
+
+        <BillingCatalogSection />
 
         <InviteSection />
       </div>

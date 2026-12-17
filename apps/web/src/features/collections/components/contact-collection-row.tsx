@@ -5,41 +5,40 @@ import { HvButton, HvCard, StatusPill } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 import { formatMoney, formatPhoneLocal } from "@/lib/utils";
 
+import { InlinePaymentForm } from "./inline-payment-form";
 import type { ContactBalanceRow } from "../schemas/collections-schemas";
 
 export interface ContactCollectionRowProps {
   row: ContactBalanceRow;
   periodId: string;
-  onRecordPayment: (row: ContactBalanceRow) => void;
 }
 
 /**
  * One family per row — total due/paid/outstanding merged across every
  * child. Expanding reveals the per-child invoice breakdown so the
  * by-contact view can answer by-class questions without switching tabs.
- * "Nhắc nợ" links to the notifications screen rather than sending directly:
- * the real reminder endpoint (`POST .../notifications/bulk`,
- * `purpose=reminder`) has no `contact_ids` filter — it always targets every
- * contact with an outstanding balance in one call, so a single-contact
- * reminder trigger does not exist to wire here.
+ * "Thu tiền" opens the payment form in place with no target invoice: the
+ * money settles the family's oldest invoices first. "Nhắc nợ" on a month
+ * opens the notifications screen, where the month's reminders go out
+ * together.
  */
-export function ContactCollectionRow({
-  row,
-  periodId,
-  onRecordPayment,
-}: ContactCollectionRowProps) {
+export function ContactCollectionRow({ row, periodId }: ContactCollectionRowProps) {
   const [expanded, setExpanded] = useState(false);
+  const [paying, setPaying] = useState(false);
   const navigate = useNavigate();
+  const center = useCenterContext();
   // Creating sends takes reports.send (the owner holds it implicitly) — a
   // plain member keeps Thu tiền but loses the send entry point (server
   // enforces anyway).
-  const canRunSends = useCenterContext().has("reports.send");
+  const canRunSends = center.has("reports.send");
+  const canPay = center.has("payments.create");
 
   return (
     <HvCard variant="flat" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
+          aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
           className="flex flex-1 items-center gap-3 text-left"
         >
@@ -85,9 +84,16 @@ export function ContactCollectionRow({
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <HvButton variant="primary" size="sm" onClick={() => onRecordPayment(row)}>
-          Thu tiền
-        </HvButton>
+        {canPay ? (
+          <HvButton
+            variant="primary"
+            size="sm"
+            aria-expanded={paying}
+            onClick={() => setPaying((open) => !open)}
+          >
+            Thu tiền
+          </HvButton>
+        ) : null}
         {canRunSends ? (
           <HvButton
             variant="ghost"
@@ -98,6 +104,13 @@ export function ContactCollectionRow({
           </HvButton>
         ) : null}
       </div>
+      {paying ? (
+        <InlinePaymentForm
+          contactId={row.contact_id}
+          contactName={row.full_name}
+          onClose={() => setPaying(false)}
+        />
+      ) : null}
     </HvCard>
   );
 }

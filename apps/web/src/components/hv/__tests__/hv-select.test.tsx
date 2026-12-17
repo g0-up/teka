@@ -379,7 +379,7 @@ describe("HvSelect popover (sm and up)", () => {
         "disabled:text-ink-300",
         "aria-invalid:border-coral-400",
         "data-placeholder:font-bold",
-        "data-placeholder:text-ink-400",
+        "data-placeholder:text-ink-500",
       ]),
     );
 

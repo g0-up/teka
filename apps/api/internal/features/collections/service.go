@@ -2,9 +2,11 @@ package collections
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
+	"teka/apps/api/internal/features/classes"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/pagination"
@@ -15,12 +17,15 @@ import (
 // there is no transaction manager and no domain invariant beyond tenancy and
 // the view/class_id contract.
 type Service struct {
-	repo Repository
+	repo   Repository
+	cycles CycleCollections
+	today  func() time.Time
 }
 
-// NewService builds a Service over repo.
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+// NewService builds a Service over repo; cycles answers the cycle list.
+// Overdue counts against the center's calendar date (classes.Today).
+func NewService(repo Repository, cycles CycleCollections) *Service {
+	return &Service{repo: repo, cycles: cycles, today: classes.Today}
 }
 
 // ListResult holds exactly one of ContactRows or ClassRows, chosen by the

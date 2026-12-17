@@ -44,6 +44,21 @@ func date(s string) time.Time {
 // produce invoices and settle them.
 func newIntegrationDeps(t *testing.T) (*collections.Service, *billing.Service, *payments.Service, *gorm.DB) {
 	t.Helper()
+	d := newDeps(t)
+	return d.collections, d.billing, d.payments, d.db
+}
+
+// deps is the full wiring, the class cycle service included.
+type deps struct {
+	db          *gorm.DB
+	collections *collections.Service
+	billing     *billing.Service
+	cycles      *billing.CycleService
+	payments    *payments.Service
+}
+
+func newDeps(t *testing.T) deps {
+	t.Helper()
 	db := testutil.StartPostgres(t)
 	txMgr := database.NewTxManager(db)
 	classesSvc := classes.NewService(classes.NewRepository(db), txMgr, classstaff.NewRepository(db))
@@ -52,9 +67,12 @@ func newIntegrationDeps(t *testing.T) (*collections.Service, *billing.Service, *
 	sessionsSvc := sessions.NewService(sessions.NewRepository(db), classesSvc, teachersSvc, enrollmentsSvc)
 	attendanceSvc := attendance.NewService(attendance.NewRepository(db), enrollmentsSvc, sessionsSvc, txMgr)
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
-	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr)
-	collectionsSvc := collections.NewService(collections.NewRepository(db))
-	return collectionsSvc, billingSvc, paymentsSvc, db
+	cycleSvc := billing.NewCycleService(db, txMgr, sessionsSvc, enrollmentsSvc, nil)
+	sessionsSvc.SetCycleBoundaryHook(cycleSvc)
+	classesSvc.SetCycleBilling(cycleSvc)
+	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr, billingSvc)
+	collectionsSvc := collections.NewService(collections.NewRepository(db), cycleSvc)
+	return deps{db: db, collections: collectionsSvc, billing: billingSvc, cycles: cycleSvc, payments: paymentsSvc}
 }
 
 // seededChild is one class+student+enrollment fixture, along with the ids a

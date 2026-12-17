@@ -120,6 +120,39 @@ func (h *Handler) rename(c *gin.Context) {
 	response.OK(c, http.StatusOK, resp)
 }
 
+// setTransferInfo replaces the transfer line printed in cycle notices; owner
+// only and audited with its before and after value.
+//
+//	@Summary		Set the transfer information printed in cycle notices (owner-only)
+//	@Description	Trimmed; an empty value clears it. One line, at most 200 characters. The update time is returned and shown in every notice preview.
+//	@Tags			centers
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		TransferInfoRequest	true	"transfer line"
+//	@Success		200		{object}	response.Envelope{data=TransferInfoResponse}
+//	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"not the owner"
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"missing, multi-line or longer than 200 characters"
+//	@Security		BearerAuth
+//	@Router			/centers/me/transfer-info [put]
+func (h *Handler) setTransferInfo(c *gin.Context) {
+	scope, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	var req TransferInfoRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Err(c, validation.BindError(err))
+		return
+	}
+	resp, err := h.svc.SetTransferInfo(c.Request.Context(), scope, req)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, resp)
+}
+
 // removeMember offboards a member: owner-only. Closes the membership,
 // disables the account, and revokes its refresh tokens — no new center is
 // created.

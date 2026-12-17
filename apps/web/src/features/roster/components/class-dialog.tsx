@@ -3,9 +3,16 @@ import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 
 import { HvButton, HvModal } from "@/components/hv";
-import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useCenterContext } from "@/features/center";
+import {
+  defaultClassTuition,
+  TuitionDraftFields,
+  type DraftTimetable,
+  type TuitionFieldsValue,
+} from "@/features/tuition";
+import { ApiError } from "@/lib/api/errors";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { localTodayIso } from "@/lib/utils";
 
@@ -16,7 +23,9 @@ import { useCreateClass } from "../hooks/use-classes";
 import { emptySlot, weeklySessionCount } from "../lib/schedule-diff";
 import {
   classDialogInputSchema,
+  scheduleInputSchema,
   toClassCreateInput,
+  toDialogTuitionValue,
   type ClassDialogInput,
   type CourseOption,
 } from "../schemas/roster-schemas";
@@ -34,6 +43,31 @@ function toCreateDefaults(): ClassDialogInput {
     slots: [emptySlot()],
     duration_min: 90,
     course_id: "",
+    tuition: {
+      model: defaultClassTuition.model,
+      session_count: defaultClassTuition.session_count,
+      due_days: defaultClassTuition.due_days,
+      remind_at: defaultClassTuition.remind_at,
+    },
+  };
+}
+
+const TUITION_GROUP_KEYS = ["model", "session_count", "due_days", "remind_at"] as const;
+
+/**
+ * The dates and complete weekly rows the form holds, for the first-cycle
+ * preview; null until at least one row is complete.
+ */
+function toDraftTimetable(values: ClassDialogInput): DraftTimetable | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.start_date)) return null;
+  const { schedules } = toClassCreateInput(values);
+  const complete = schedules.filter((row) => scheduleInputSchema.safeParse(row).success);
+  if (complete.length === 0) return null;
+  return {
+    start_date: values.start_date,
+    // A blank end date means open-ended, which the preview takes as absent.
+    end_date: values.end_date === "" ? undefined : values.end_date,
+    schedules: complete,
   };
 }
 
@@ -62,7 +96,24 @@ function CreateClassForm({
     defaultValues: toCreateDefaults(),
   });
   const createMutation = useCreateClass();
-  const handleCreateApiError = useApiFormErrors(createForm);
+  const handleApiError = useApiFormErrors(createForm);
+  const { isOwner } = useCenterContext();
+
+  // The tuition group answers with nested keys ("tuition.session_count"),
+  // which the shared handler would only list at the form root.
+  function handleCreateApiError(error: unknown) {
+    if (error instanceof ApiError && error.fields) {
+      let placed = false;
+      for (const key of TUITION_GROUP_KEYS) {
+        const message = error.fields[`tuition.${key}`];
+        if (message === undefined) continue;
+        createForm.setError(`tuition.${key}`, { type: "server", message });
+        placed = true;
+      }
+      if (placed) return;
+    }
+    handleApiError(error);
+  }
 
   useEffect(() => {
     if (open) {
@@ -82,8 +133,17 @@ function CreateClassForm({
   });
 
   const { errors } = createForm.formState;
-  const slots = createForm.watch("slots");
-  const courseId = createForm.watch("course_id");
+  const values = createForm.watch();
+  const slots = values.slots;
+  const courseId = values.course_id;
+  const tuitionValue = toDialogTuitionValue(values);
+
+  function changeTuition(next: TuitionFieldsValue) {
+    const { default_unit_price, ...tuition } = next;
+    const options = { shouldDirty: true, shouldValidate: createForm.formState.isSubmitted };
+    createForm.setValue("default_unit_price", default_unit_price, options);
+    createForm.setValue("tuition", tuition, options);
+  }
   /** The price the dialog itself last put in the field; null until a course prefilled one. */
   const lastPrefill = useRef<number | null>(null);
 
@@ -173,22 +233,6 @@ function CreateClassForm({
             <FieldError errors={[errors.slots?.root]} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field data-invalid={Boolean(errors.default_unit_price)}>
-              <FieldLabel htmlFor="class-unit-price">Học phí / buổi</FieldLabel>
-              <MoneyInput
-                id="class-unit-price"
-                step={5000}
-                aria-invalid={Boolean(errors.default_unit_price)}
-                value={createForm.watch("default_unit_price")}
-                onChange={(value) =>
-                  createForm.setValue("default_unit_price", value, {
-                    shouldValidate: true,
-                    shouldDirty: true,
-                  })
-                }
-              />
-              <FieldError errors={[errors.default_unit_price]} />
-            </Field>
             <Field data-invalid={Boolean(errors.start_date)}>
               <FieldLabel htmlFor="class-start-date">Khai giảng</FieldLabel>
               <Input
@@ -198,6 +242,16 @@ function CreateClassForm({
                 {...createForm.register("start_date")}
               />
               <FieldError errors={[errors.start_date]} />
+            </Field>
+            <Field data-invalid={Boolean(errors.end_date)}>
+              <FieldLabel htmlFor="class-end-date">Ngày kết thúc</FieldLabel>
+              <Input
+                id="class-end-date"
+                type="date"
+                aria-invalid={Boolean(errors.end_date)}
+                {...createForm.register("end_date")}
+              />
+              <FieldError errors={[errors.end_date]} />
             </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -212,20 +266,32 @@ function CreateClassForm({
               />
               <FieldError errors={[errors.duration_min]} />
             </Field>
-            <Field data-invalid={Boolean(errors.end_date)}>
-              <FieldLabel htmlFor="class-end-date">Ngày kết thúc</FieldLabel>
-              <Input
-                id="class-end-date"
-                type="date"
-                aria-invalid={Boolean(errors.end_date)}
-                {...createForm.register("end_date")}
-              />
-              <FieldError errors={[errors.end_date]} />
-            </Field>
           </div>
-          <p className="text-[length:var(--text-2xs)] text-ink-500">
-            Học phí lưu ở từng lượt ghi danh (mặc định kế thừa học phí lớp).
-          </p>
+          <section aria-labelledby="class-dialog-tuition-title" className="flex flex-col gap-3">
+            <h3
+              id="class-dialog-tuition-title"
+              className="font-display text-[length:var(--text-sm)] font-extrabold text-ink-900"
+            >
+              Học phí
+            </h3>
+            <TuitionDraftFields
+              idPrefix="class-dialog-tuition"
+              value={tuitionValue}
+              onChange={changeTuition}
+              errors={{
+                model: errors.tuition?.model?.message,
+                default_unit_price: errors.default_unit_price?.message,
+                session_count: errors.tuition?.session_count?.message,
+                due_days: errors.tuition?.due_days?.message,
+                remind_at: errors.tuition?.remind_at?.message,
+              }}
+              editable={isOwner ? "all" : "price"}
+              timetable={toDraftTimetable(values)}
+            />
+            <p className="text-[length:var(--text-2xs)] text-ink-500">
+              Học phí lưu ở từng lượt ghi danh (mặc định kế thừa học phí lớp).
+            </p>
+          </section>
           <FieldError errors={[errors.root]} />
         </FieldGroup>
       </form>

@@ -9,6 +9,7 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	classGroup := rg.Group("/classes", auth...)
 	classGroup.GET("/:id/sessions", h.listRange)
 	classGroup.POST("/:id/sessions", h.createAdHoc)
+	classGroup.POST("/:id/sessions/cancel-on-date", h.cancelOnDate)
 
 	sessionGroup := rg.Group("/sessions", auth...)
 	// /pending must register before /:id — Gin matches routes in

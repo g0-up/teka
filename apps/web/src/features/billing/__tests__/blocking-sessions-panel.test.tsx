@@ -5,32 +5,28 @@ import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "@/test/utils";
 
 import { BlockingSessionsPanel } from "../components/blocking-sessions-panel";
-import type { BlockingSession } from "../schemas/billing-schemas";
+import type { UnconfirmedSession } from "../schemas/billing-schemas";
 
 function blockingSession(
-  overrides: Partial<BlockingSession> & Pick<BlockingSession, "session_id">,
-): BlockingSession {
+  overrides: Partial<UnconfirmedSession> & Pick<UnconfirmedSession, "session_id">,
+): UnconfirmedSession {
   return {
     class_id: "class-toan",
     class_name: "Toán 6A",
     session_date: "2026-09-01",
-    start_time: "18:00",
     status: "planned",
-    expected_student_count: 20,
-    days_overdue: 1,
     ...overrides,
   };
 }
 
 const sessions = [
-  blockingSession({ session_id: "toan-1", session_date: "2026-09-08", days_overdue: 20 }),
-  blockingSession({ session_id: "toan-2", session_date: "2026-09-15", days_overdue: 13 }),
+  blockingSession({ session_id: "toan-1", session_date: "2026-09-08" }),
+  blockingSession({ session_id: "toan-2", session_date: "2026-09-15" }),
   blockingSession({
     session_id: "van-1",
     class_id: "class-van",
     class_name: "Văn 7B",
     session_date: "2026-09-02",
-    days_overdue: 26,
   }),
 ];
 

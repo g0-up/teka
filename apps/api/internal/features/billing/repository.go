@@ -11,10 +11,10 @@ import (
 
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/attendance"
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/features/billing/invoicestatus"
 	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
-	"teka/apps/api/internal/shared/classscope"
 	"teka/apps/api/internal/shared/pagination"
 )
 
@@ -53,6 +53,9 @@ var (
 	// ErrClassNotFound covers both a missing class and another tenant's for
 	// ClassReadable.
 	ErrClassNotFound = errors.New("class not found")
+	// ErrAdjustmentNotFound covers a missing, removed, or other invoice's
+	// adjustment.
+	ErrAdjustmentNotFound = errors.New("adjustment not found")
 )
 
 // AttendanceSource is the slice of the attendance feature billing needs: the
@@ -190,6 +193,10 @@ type Repository interface {
 	// Close calls it first so two concurrent close requests for the same period
 	// serialise instead of double-issuing invoices.
 	LockPeriod(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (*Period, error)
+	// LockCenterBilling takes the center's billing advisory lock until the
+	// transaction ends. Close takes it before LockPeriod; the class-cycle
+	// writes that move sessions out of the monthly tally take it too.
+	LockCenterBilling(ctx context.Context, centerID uuid.UUID) error
 	// IssueDraftInvoices bulk-updates every remaining status='draft' invoice of
 	// periodID to status='issued', returning the number of rows changed. One
 	// statement regardless of student count. a must be the period's own
@@ -221,6 +228,10 @@ type Repository interface {
 	// carry against a stale already_adj and double-posting it. a is the
 	// period's own anchor, never the reconciling caller's.
 	LockInvoice(ctx context.Context, a authctx.Anchor, invoiceID uuid.UUID) (*Invoice, error)
+	// WithinSavepoint runs fn under a savepoint of the ambient transaction:
+	// an error from fn undoes fn's writes and releases the row locks fn took,
+	// and the transaction goes on.
+	WithinSavepoint(ctx context.Context, fn func(ctx context.Context) error) error
 	// VoidInvoice sets status='void', voided_at, void_reason on one invoice
 	// currently status IN (issued, partially_paid). Returns ErrInvoiceNotFound
 	// if no such row (missing, wrong tenant, or not in a voidable status).
@@ -235,6 +246,10 @@ type Repository interface {
 	// always posts an opposite-signed row rather than soft-deleting the
 	// original, so this is a complete, append-only history.
 	ListAdjustments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoiceAdjustment, error)
+	// InvoiceRefunds lists the refunds of one invoice of centerID,
+	// cancelled ones included, oldest first, with their payout state. The
+	// caller has already settled that it may read the invoice's money.
+	InvoiceRefunds(ctx context.Context, centerID, invoiceID uuid.UUID) ([]RefundRow, error)
 	// AdjustmentsBySourcePeriod sums invoice_adjustments.amount
 	// (deleted_at IS NULL) for one student whose source_session_id belongs to
 	// a session inside periodID's date window, regardless of which invoice
@@ -289,16 +304,48 @@ type Repository interface {
 	// so a post-close reconciliation posts the adjustment on the class
 	// teacher's billing, never the assistant's.
 	SessionMeta(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (classID uuid.UUID, className string, sessionDate time.Time, sessionAnchor authctx.Anchor, err error)
+	// SessionCycleCovered reports whether a class cycle of the session's
+	// class covers its date (cyclecover.Covered) — such a session is billed
+	// by the cycle, never by a teacher month, so a post-close attendance
+	// edit on it reconciles nothing here. Center-scoped like SessionMeta.
+	SessionCycleCovered(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (bool, error)
 	// StudentSnapshot resolves one student's live contact id and
 	// student/contact display names, used by ensureAdjustmentTarget to seed a
-	// brand-new draft invoice's name snapshots. a is the target
-	// period's own anchor, never the reconciling caller's.
-	StudentSnapshot(ctx context.Context, a authctx.Anchor, studentID uuid.UUID) (contactID uuid.UUID, studentName, contactName string, err error)
+	// brand-new draft invoice's name snapshots. The student is found through
+	// the enrollment being billed, inside a's center: a student row keeps the
+	// teacher who created it, which need not be the teacher whose period
+	// bills the enrollment.
+	StudentSnapshot(ctx context.Context, a authctx.Anchor, enrollmentID, studentID uuid.UUID) (contactID uuid.UUID, studentName, contactName string, err error)
 	// SessionAttendance passes through AttendanceSource.SessionAttendance —
 	// plan 04's entry point for discovering which students a post-close
 	// reconciliation must consider. Center-keyed on the reconciling caller,
 	// like SessionMeta.
 	SessionAttendance(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) ([]attendance.Record, error)
+	// InvoiceTarget loads one invoice of sc's center with the period it
+	// bills, whatever its teacher. It authorizes nothing: the caller gates
+	// on the period kind — a class cycle's money is the owner's (and
+	// billing.view_all's to read), a teacher month's goes through the
+	// teacher-narrowed invoice reads and writes.
+	InvoiceTarget(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*InvoiceTarget, error)
+	// CycleNoticeFigures compares what the latest delivered cycle notice to
+	// contactID told the parent with the contact's billed invoices of the
+	// cycle now. It authorizes nothing; the caller has already passed the
+	// cycle money gate.
+	CycleNoticeFigures(ctx context.Context, sc authctx.Scope, periodID, contactID uuid.UUID) (*CycleNoticeFigures, error)
+	// CatalogChargeItem loads a live other-charge item of sc's center;
+	// ErrCatalogItemNotFound for a missing, deleted, other-kind or other
+	// center's item.
+	CatalogChargeItem(ctx context.Context, sc authctx.Scope, itemID uuid.UUID) (*CatalogItem, error)
+	// LockAdjustment loads one live adjustment of invoiceID FOR UPDATE.
+	// ErrAdjustmentNotFound when it is missing, removed, or on another
+	// invoice. a is the invoice's own anchor, the write gate already settled.
+	LockAdjustment(ctx context.Context, a authctx.Anchor, invoiceID, adjustmentID uuid.UUID) (*InvoiceAdjustment, error)
+	// AdjustmentReversed reports whether a reversal row of adjustmentID was
+	// ever written, soft-deleted or not — the same reach as the unique index
+	// that allows one reversal per row.
+	AdjustmentReversed(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) (bool, error)
+	// SoftDeleteAdjustment removes one adjustment of a draft invoice.
+	SoftDeleteAdjustment(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) error
 }
 
 type gormRepository struct {
@@ -317,17 +364,25 @@ func NewRepository(db *gorm.DB, attendanceSvc AttendanceSource) Repository {
 // further narrowed to one teacher's own rows unless the caller sees billing
 // center-wide (the owner, or a billing.view_all holder). Columns are
 // table-qualified because callers join enrollments, students, contacts, and
-// classes, which carry the same center_id/teacher_id column names.
+// classes, which carry the same center_id/teacher_id column names. Like
+// every Period query it sees teacher months only (monthlyPeriods).
 func (r *gormRepository) readScoped(ctx context.Context, sc authctx.Scope) *gorm.DB {
-	q := database.FromContext(ctx, r.db).Where("billing_periods.center_id = ?", sc.CenterID)
+	q := monthlyPeriods(database.FromContext(ctx, r.db)).Where("billing_periods.center_id = ?", sc.CenterID)
 	return r.readNarrow(q, sc, "billing_periods.teacher_id")
+}
+
+// monthlyPeriods pins a billing_periods query to teacher months. Class
+// cycles share the table but have no year or month and are never listed,
+// drafted, closed, locked or matched by date as a month.
+func monthlyPeriods(db *gorm.DB) *gorm.DB {
+	return db.Where("billing_periods.kind = ?", PeriodKindTeacherMonth)
 }
 
 // writeScoped is readScoped's WRITE sibling: only the owner reaches another
 // teacher's period. billing.view_all is a visibility key — it widens reads
 // and nothing else — so lock, close, draft, and void resolve through here.
 func (r *gormRepository) writeScoped(ctx context.Context, sc authctx.Scope) *gorm.DB {
-	q := database.FromContext(ctx, r.db).Where("billing_periods.center_id = ?", sc.CenterID)
+	q := monthlyPeriods(database.FromContext(ctx, r.db)).Where("billing_periods.center_id = ?", sc.CenterID)
 	if !sc.WriteWide() {
 		q = q.Where("billing_periods.teacher_id = ?", sc.TeacherID)
 	}
@@ -363,9 +418,10 @@ func (r *gormRepository) invoiceWriteScoped(ctx context.Context, sc authctx.Scop
 // anchored returns a billing_periods query unconditionally filtered to a —
 // no permission branch, since the caller has already resolved whose rows to
 // touch (their own via sc.Self(), a target row's teacher via sc.AnchorTo, or
-// a plain Anchor literal when there is no caller scope in hand).
+// a plain Anchor literal when there is no caller scope in hand). Teacher
+// months only (monthlyPeriods).
 func (r *gormRepository) anchored(ctx context.Context, a authctx.Anchor) *gorm.DB {
-	return database.FromContext(ctx, r.db).
+	return monthlyPeriods(database.FromContext(ctx, r.db)).
 		Where("billing_periods.center_id = ? AND billing_periods.teacher_id = ?", a.CenterID, a.TeacherID)
 }
 
@@ -477,20 +533,11 @@ func (r *gormRepository) ListPeriodsRead(ctx context.Context, sc authctx.Scope, 
 }
 
 func (r *gormRepository) ClassReadable(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (bool, error) {
-	readFrag, _ := classscope.ReadExists("classes.id")
-	var rows []struct{ Readable bool }
-	err := database.FromContext(ctx, r.db).
-		Table("classes").
-		Select(readFrag+" AS readable", sc.TeacherID, sc.CenterID).
-		Where("classes.id = ? AND classes.center_id = ? AND classes.deleted_at IS NULL", classID, sc.CenterID).
-		Find(&rows).Error
-	if err != nil {
-		return false, err
-	}
-	if len(rows) == 0 {
-		return false, ErrClassNotFound
-	}
-	return rows[0].Readable, nil
+	return classReadableByStint(database.FromContext(ctx, r.db), sc, classID)
+}
+
+func (r *gormRepository) LockCenterBilling(ctx context.Context, centerID uuid.UUID) error {
+	return lockCenterBilling(database.FromContext(ctx, r.db), centerID)
 }
 
 // classInvoiceLinesExist reaches a period's class charges the same way
@@ -506,7 +553,7 @@ const classInvoiceLinesExist = `EXISTS (
 	  AND e.class_id = ?)`
 
 func (r *gormRepository) ListPeriodsClassRead(ctx context.Context, sc authctx.Scope, classID uuid.UUID, p pagination.Params) ([]PeriodWithTeacher, int64, error) {
-	q := database.FromContext(ctx, r.db).Model(&Period{}).
+	q := monthlyPeriods(database.FromContext(ctx, r.db)).Model(&Period{}).
 		Where("billing_periods.center_id = ?", sc.CenterID).
 		Where(classInvoiceLinesExist, InvoiceVoid, classID)
 	var total int64
@@ -651,8 +698,11 @@ func (r *gormRepository) IsCenterPlaceholder(ctx context.Context, sc authctx.Sco
 }
 
 // priorDebtsQuery resolves the current period (cur) under the
-// anchor first, then sums the billed invoices of every earlier period of
-// that same teacher, so a foreign periodID yields no rows at all. Payments
+// anchor first, then sums the billed invoices of every earlier month of
+// that same teacher, so a foreign periodID yields no rows at all. Earlier
+// class cycles are not prior debt: a cycle invoice is collected on its own
+// due date, never folded into a monthly statement, and a class cycle as cur
+// has no prior debt at all (its teacher_id is only a label). Payments
 // are still allocated FIFO across every invoice of the contact in the
 // center; this figure only drops once FIFO reaches this teacher's invoices.
 // The contact is the invoices' own, as statements group it; names come from
@@ -667,10 +717,12 @@ const priorDebtsQuery = `
 	FROM billing_periods cur
 	JOIN billing_periods bp ON bp.center_id = cur.center_id AND bp.teacher_id = cur.teacher_id
 	                       AND bp.period_start < cur.period_start
+	                       AND bp.kind = 'teacher_month'
 	JOIN invoices i         ON i.period_id = bp.id AND i.center_id = bp.center_id
 	JOIN students s         ON s.id = i.student_id AND s.center_id = i.center_id
 	JOIN contacts c         ON c.id = i.contact_id AND c.center_id = i.center_id
 	WHERE cur.id = ? AND cur.center_id = ? AND cur.teacher_id = ?
+	  AND cur.kind = 'teacher_month'
 	  AND cur.deleted_at IS NULL AND bp.deleted_at IS NULL
 	  AND i.status IN ('issued', 'partially_paid', 'paid')
 	GROUP BY i.student_id, i.contact_id, s.full_name, c.full_name
@@ -875,6 +927,10 @@ func (r *gormRepository) GetInvoice(ctx context.Context, sc authctx.Scope, invoi
 	return r.getInvoiceRow(ctx, sc, invoiceID)
 }
 
+func (r *gormRepository) WithinSavepoint(ctx context.Context, fn func(ctx context.Context) error) error {
+	return database.WithinSavepoint(ctx, r.db, fn)
+}
+
 func (r *gormRepository) LockInvoice(ctx context.Context, a authctx.Anchor, invoiceID uuid.UUID) (*Invoice, error) {
 	var inv Invoice
 	err := r.invoiceAnchored(ctx, a).
@@ -928,7 +984,8 @@ func (r *gormRepository) AdjustmentsBySourcePeriod(ctx context.Context, a authct
 		Select("COALESCE(SUM(invoice_adjustments.amount), 0)").
 		Joins("JOIN invoices ON invoices.id = invoice_adjustments.invoice_id AND invoices.center_id = invoice_adjustments.center_id").
 		Joins("JOIN class_sessions ON class_sessions.id = invoice_adjustments.source_session_id AND class_sessions.center_id = invoice_adjustments.center_id").
-		Joins("JOIN billing_periods ON billing_periods.id = ? AND billing_periods.center_id = invoice_adjustments.center_id", periodID).
+		Joins("JOIN billing_periods ON billing_periods.id = ? AND billing_periods.center_id = invoice_adjustments.center_id AND billing_periods.kind = ?",
+			periodID, PeriodKindTeacherMonth).
 		Where("invoice_adjustments.center_id = ? AND invoices.student_id = ? AND invoice_adjustments.deleted_at IS NULL", a.CenterID, studentID).
 		Where("invoice_adjustments.teacher_id = ?", a.TeacherID).
 		Where("class_sessions.session_date BETWEEN billing_periods.period_start AND billing_periods.period_end")
@@ -1030,6 +1087,19 @@ func (r *gormRepository) LiveBillableCounts(ctx context.Context, enrollmentIDs [
 	return out, nil
 }
 
+func (r *gormRepository) SessionCycleCovered(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (bool, error) {
+	q := database.FromContext(ctx, r.db).
+		Table("class_sessions").
+		Where("class_sessions.id = ? AND class_sessions.deleted_at IS NULL", sessionID).
+		Where(cyclecover.Covered("class_sessions.class_id", "class_sessions.session_date"))
+	q = r.centerScoped(q, sc, "class_sessions.center_id")
+	var n int64
+	if err := q.Count(&n).Error; err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 func (r *gormRepository) SessionMeta(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) (uuid.UUID, string, time.Time, authctx.Anchor, error) {
 	type row struct {
 		ClassID     uuid.UUID
@@ -1060,17 +1130,18 @@ func (r *gormRepository) SessionMeta(ctx context.Context, sc authctx.Scope, sess
 	return rows[0].ClassID, rows[0].ClassName, rows[0].SessionDate, sessionAnchor, nil
 }
 
-func (r *gormRepository) StudentSnapshot(ctx context.Context, a authctx.Anchor, studentID uuid.UUID) (uuid.UUID, string, string, error) {
+func (r *gormRepository) StudentSnapshot(ctx context.Context, a authctx.Anchor, enrollmentID, studentID uuid.UUID) (uuid.UUID, string, string, error) {
 	type row struct {
 		ContactID   uuid.UUID
 		StudentName string
 		ContactName string
 	}
 	q := database.FromContext(ctx, r.db).
-		Table("students").
+		Table("enrollments").
 		Select("students.contact_id AS contact_id, students.full_name AS student_name, contacts.full_name AS contact_name").
+		Joins("JOIN students ON students.id = enrollments.student_id AND students.center_id = enrollments.center_id").
 		Joins("JOIN contacts ON contacts.id = students.contact_id AND contacts.center_id = students.center_id").
-		Where("students.center_id = ? AND students.id = ? AND students.teacher_id = ?", a.CenterID, studentID, a.TeacherID)
+		Where("enrollments.center_id = ? AND enrollments.id = ? AND enrollments.student_id = ?", a.CenterID, enrollmentID, studentID)
 	var rows []row
 	err := q.Find(&rows).Error
 	if err != nil {
@@ -1084,4 +1155,87 @@ func (r *gormRepository) StudentSnapshot(ctx context.Context, a authctx.Anchor, 
 
 func (r *gormRepository) SessionAttendance(ctx context.Context, sc authctx.Scope, sessionID uuid.UUID) ([]attendance.Record, error) {
 	return r.attendance.SessionAttendance(ctx, sc, sessionID)
+}
+
+func (r *gormRepository) InvoiceTarget(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*InvoiceTarget, error) {
+	q := database.FromContext(ctx, r.db).
+		Table("invoices").
+		Select(`invoices.*,
+			billing_periods.kind AS period_kind,
+			billing_periods.year AS period_year,
+			billing_periods.month AS period_month,
+			billing_periods.cycle_no AS cycle_no,
+			billing_periods.class_id AS class_id,
+			classes.name AS class_name,
+			billing_periods.period_start AS period_start,
+			billing_periods.period_end AS period_end`).
+		Joins("JOIN billing_periods ON billing_periods.id = invoices.period_id AND billing_periods.center_id = invoices.center_id").
+		Joins("LEFT JOIN classes ON classes.id = billing_periods.class_id AND classes.center_id = billing_periods.center_id").
+		Where("invoices.id = ?", invoiceID)
+	q = r.centerScoped(q, sc, "invoices.center_id")
+	var rows []InvoiceTarget
+	if err := q.Limit(1).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, ErrInvoiceNotFound
+	}
+	return &rows[0], nil
+}
+
+func (r *gormRepository) CatalogChargeItem(ctx context.Context, sc authctx.Scope, itemID uuid.UUID) (*CatalogItem, error) {
+	var item CatalogItem
+	err := database.FromContext(ctx, r.db).
+		Where("billing_catalog_items.center_id = ? AND billing_catalog_items.id = ?", sc.CenterID, itemID).
+		Where("billing_catalog_items.kind = ? AND billing_catalog_items.deleted_at IS NULL", CatalogOtherCharge).
+		Take(&item).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrCatalogItemNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *gormRepository) LockAdjustment(ctx context.Context, a authctx.Anchor, invoiceID, adjustmentID uuid.UUID) (*InvoiceAdjustment, error) {
+	var adj InvoiceAdjustment
+	err := database.FromContext(ctx, r.db).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("invoice_adjustments.center_id = ? AND invoice_adjustments.teacher_id = ?", a.CenterID, a.TeacherID).
+		Where("invoice_adjustments.invoice_id = ? AND invoice_adjustments.id = ?", invoiceID, adjustmentID).
+		Take(&adj).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrAdjustmentNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &adj, nil
+}
+
+func (r *gormRepository) AdjustmentReversed(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) (bool, error) {
+	var n int64
+	// The bare table, not the soft-deleting model: the unique index on
+	// reverses_adjustment_id spans soft-deleted rows too, so a reversal that
+	// was ever written blocks a second one either way.
+	err := database.FromContext(ctx, r.db).
+		Table("invoice_adjustments").
+		Where("invoice_adjustments.center_id = ? AND invoice_adjustments.reverses_adjustment_id = ?", a.CenterID, adjustmentID).
+		Count(&n).Error
+	return n > 0, err
+}
+
+func (r *gormRepository) SoftDeleteAdjustment(ctx context.Context, a authctx.Anchor, adjustmentID uuid.UUID) error {
+	res := database.FromContext(ctx, r.db).
+		Where("invoice_adjustments.center_id = ? AND invoice_adjustments.teacher_id = ?", a.CenterID, a.TeacherID).
+		Where("invoice_adjustments.id = ?", adjustmentID).
+		Delete(&InvoiceAdjustment{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return ErrAdjustmentNotFound
+	}
+	return nil
 }

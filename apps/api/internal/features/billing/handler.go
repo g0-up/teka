@@ -192,6 +192,36 @@ func (h *Handler) preview(c *gin.Context) {
 	response.OK(c, http.StatusOK, resp)
 }
 
+// blockingSessions lists the sessions that would refuse the period's close
+// now — exactly the list POST /billing-periods/{id}/close checks.
+//
+//	@Summary		List the sessions blocking a billing period's close
+//	@Description	Pure read. Past sessions of the period's teacher, inside the period, without confirmed attendance, minus the sessions a class cycle covers (the cycle bills those, so they never block a month). This is the list a close refuses with 409; GET /sessions/pending is the dashboard feed and still lists cycle sessions. A class cycle id is 404.
+//	@Tags			billing
+//	@Produce		json
+//	@Param			id	path		string	true	"billing period id"
+//	@Success		200	{object}	response.Envelope{data=BlockingSessionsResponse}
+//	@Failure		401	{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		404	{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/billing-periods/{id}/blocking-sessions [get]
+func (h *Handler) blockingSessions(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	periodID, ok := pathID(c, "id", "billing period")
+	if !ok {
+		return
+	}
+	resp, err := h.svc.BlockingSessions(c.Request.Context(), sc, periodID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, resp)
+}
+
 // draft persists the current preview as draft invoices and invoice_lines, so
 // review adjustments (phase 4) have a row to attach to before the period
 // closes. Idempotent: calling it again after attendance changes updates the
@@ -269,7 +299,7 @@ func (h *Handler) close(c *gin.Context) {
 // can no longer be re-drafted. The period may already be closed.
 //
 //	@Summary		Void an invoice
-//	@Description	Only an issued or partially-paid invoice with paid_amount=0 can be voided. A paid invoice's payment must be reversed first.
+//	@Description	Only an issued or partially-paid invoice with paid_amount=0 can be voided. A paid invoice's payment must be reversed first. A class cycle's invoice is voided by the center owner alone.
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json
@@ -277,6 +307,7 @@ func (h *Handler) close(c *gin.Context) {
 //	@Param			request	body		VoidInvoiceRequest	true	"reason"
 //	@Success		200		{object}	response.Envelope{data=InvoiceResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"a class cycle's invoice and the caller is not the owner"
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"invoice not issued/partially paid, or has a recorded payment"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
@@ -304,21 +335,21 @@ func (h *Handler) voidInvoice(c *gin.Context) {
 	response.OK(c, http.StatusOK, resp)
 }
 
-// addAdjustment posts one manual, signed correction to an invoice (R4).
-// There is no delete endpoint: reversing a correction posts a new,
-// opposite-signed adjustment instead, so the audit trail stays complete.
+// addAdjustment posts one adjustment — a plain signed correction, an other
+// charge or a discount — to an invoice.
 //
-//	@Summary		Add a manual invoice adjustment
-//	@Description	Allowed while the invoice is draft, issued, or partially paid. Refused on void and paid — a paid invoice's correction belongs on the next period.
+//	@Summary		Add an invoice adjustment
+//	@Description	kind omitted or "adjustment": signed amount (non-zero) and reason (3–500). "other_charge": catalog_item_id (name copied from the item, unit_amount defaults to its price) or a free-form reason as the name (1–100); quantity 1–99 (default 1), unit_amount > 0; amount, if sent, must equal quantity × unit_amount. "discount": positive amount taken off, reason 3–500. "refund" is refused. An invoice of a class cycle takes adjustments from the center owner only (403 otherwise, checked before the body). Allowed while draft, issued or partially paid; 409 on void or paid. Every typed kind, and every kind on a cycle invoice, must keep the total at or above zero — and at or above the amount paid once issued (409 ADJUSTMENT_EXCEEDS_TOTAL with details.max_decrease).
 //	@Tags			billing
 //	@Accept			json
 //	@Produce		json
 //	@Param			id		path		string				true	"invoice id"
-//	@Param			request	body		AdjustmentRequest	true	"signed amount and reason"
+//	@Param			request	body		AdjustmentRequest	true	"adjustment"
 //	@Success		201		{object}	response.Envelope{data=AdjustmentResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"class-cycle invoice and the caller is not the owner"
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
-//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"invoice is void or fully paid"
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"invoice is void or fully paid, or ADJUSTMENT_EXCEEDS_TOTAL"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
 //	@Security		BearerAuth
 //	@Router			/invoices/{id}/adjustments [post]
@@ -336,12 +367,78 @@ func (h *Handler) addAdjustment(c *gin.Context) {
 		response.Err(c, validation.BindError(err))
 		return
 	}
-	adjResp, _, err := h.svc.AddAdjustment(c.Request.Context(), sc, invoiceID, req.Amount, req.Reason)
+	adjResp, _, err := h.svc.AddTypedAdjustment(c.Request.Context(), sc, invoiceID, req)
 	if err != nil {
 		response.Err(c, err)
 		return
 	}
 	response.OK(c, http.StatusCreated, adjResp)
+}
+
+// removeAdjustment takes one adjustment off an invoice.
+//
+//	@Summary		Remove an invoice adjustment
+//	@Description	On a draft the row is deleted (mode "deleted"). Once issued the row stays and an opposite-sign row linked by reverses_adjustment_id cancels it (mode "reversed"), at most once. Same owner gate as adding on a class-cycle invoice (403), same void/paid block (409) and the same total bounds (409 ADJUSTMENT_EXCEEDS_TOTAL). A refund, a reversal, an attendance-reconciliation row or an already reversed row is 409 ADJUSTMENT_NOT_REMOVABLE with details.reason.
+//	@Tags			billing
+//	@Produce		json
+//	@Param			id				path		string	true	"invoice id"
+//	@Param			adjustmentId	path		string	true	"adjustment id"
+//	@Success		200				{object}	response.Envelope{data=RemoveAdjustmentResponse}
+//	@Failure		401				{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403				{object}	response.Envelope{error=response.ErrorBody}	"class-cycle invoice and the caller is not the owner"
+//	@Failure		404				{object}	response.Envelope{error=response.ErrorBody}	"invoice or adjustment"
+//	@Failure		409				{object}	response.Envelope{error=response.ErrorBody}	"void or paid, ADJUSTMENT_EXCEEDS_TOTAL, or ADJUSTMENT_NOT_REMOVABLE"
+//	@Security		BearerAuth
+//	@Router			/invoices/{id}/adjustments/{adjustmentId} [delete]
+func (h *Handler) removeAdjustment(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	invoiceID, ok := pathID(c, "id", "invoice")
+	if !ok {
+		return
+	}
+	adjustmentID, ok := pathID(c, "adjustmentId", "adjustment")
+	if !ok {
+		return
+	}
+	resp, err := h.svc.RemoveAdjustment(c.Request.Context(), sc, invoiceID, adjustmentID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, resp)
+}
+
+// getInvoice returns one invoice with its lines, adjustments by kind,
+// totals and what the caller may do with it.
+//
+//	@Summary		Get an invoice
+//	@Description	A class-cycle invoice is readable by the center owner and billing.view_all holders only; a teacher-month invoice through the usual billing read scope. Anything else is 404.
+//	@Tags			billing
+//	@Produce		json
+//	@Param			id	path		string	true	"invoice id"
+//	@Success		200	{object}	response.Envelope{data=InvoiceDetailResponse}
+//	@Failure		401	{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		404	{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/invoices/{id} [get]
+func (h *Handler) getInvoice(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	invoiceID, ok := pathID(c, "id", "invoice")
+	if !ok {
+		return
+	}
+	resp, err := h.svc.InvoiceDetail(c.Request.Context(), sc, invoiceID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, resp)
 }
 
 // listAdjustments returns one invoice's adjustment audit trail (R4), oldest

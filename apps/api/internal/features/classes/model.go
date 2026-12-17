@@ -75,9 +75,18 @@ type Class struct {
 	// other packages' tests) must still land on a value the CHECK
 	// constraint accepts.
 	StudyMode string `gorm:"default:scheduled"`
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt gorm.DeletedAt
+	// TuitionModel is one of the Tuition* constants; the default tag works
+	// like StudyMode's, so a fixture that never sets it lands on
+	// per_session. The cycle fields are set only for a cycle class: N
+	// sessions per cycle, due days after its first session, and the
+	// remaining-session count that prompts the next cycle.
+	TuitionModel      string `gorm:"default:per_session"`
+	CycleSessionCount *int
+	CycleDueDays      *int
+	CycleRemindAt     *int
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	DeletedAt         gorm.DeletedAt
 	// Schedules holds the class's live schedule rows when preloaded.
 	Schedules []Schedule `gorm:"foreignKey:ClassID"`
 	// NextClassID is the earliest-created live child whose ParentClassID

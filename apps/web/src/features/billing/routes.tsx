@@ -22,4 +22,11 @@ export const billingRoutes: RouteObject[] = [
       Component: (await import("./pages/billing-review-page")).BillingReviewPage,
     }),
   },
+  {
+    path: "invoices/:invoiceId",
+    handle: { title: "Phiếu học phí" } satisfies RouteHandle,
+    lazy: async () => ({
+      Component: (await import("./pages/invoice-page")).InvoicePage,
+    }),
+  },
 ];

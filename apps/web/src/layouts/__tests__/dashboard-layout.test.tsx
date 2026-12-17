@@ -175,7 +175,6 @@ describe("bottom tab bar", () => {
     renderLayout();
     const { nav } = await findBottomNav();
 
-    // Thu tiền needs the current period; wait until its link resolves.
     await within(nav).findByRole("link", { name: "Thu tiền" });
 
     const tabLabels = within(nav)
@@ -289,7 +288,7 @@ describe("bottom tab bar", () => {
     expect(moreTab).toHaveClass("text-mint-600");
   });
 
-  it("renders only the period-scoped entries disabled while no period resolves", async () => {
+  it("renders only Chốt sổ disabled while no period resolves", async () => {
     server.use(
       http.post(`${API_URL}/billing-periods`, () =>
         HttpResponse.json(fail("INTERNAL_ERROR", "boom"), { status: 500 }),
@@ -298,8 +297,11 @@ describe("bottom tab bar", () => {
     const user = userEvent.setup();
     renderLayout();
     const { moreTab, nav } = await findBottomNav();
-    expect(await within(nav).findByText("Thu tiền")).toBeInTheDocument();
-    expect(within(nav).queryByRole("link", { name: "Thu tiền" })).not.toBeInTheDocument();
+    // Thu tiền lists every period's debts, so it never waits on the current one.
+    expect(await within(nav).findByRole("link", { name: "Thu tiền" })).toHaveAttribute(
+      "href",
+      "/collections",
+    );
 
     await user.click(moreTab);
     const sheet = await screen.findByRole("dialog");

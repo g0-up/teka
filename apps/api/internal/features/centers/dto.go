@@ -17,6 +17,27 @@ type CenterResponse struct {
 	ID      uuid.UUID `json:"id"`
 	Name    string    `json:"name"`
 	IsOwner bool      `json:"is_owner"`
+	// TransferInfo is the payment instruction printed in cycle notices;
+	// null when unset. Only the owner's read model carries it.
+	TransferInfo          *string    `json:"transfer_info"`
+	TransferInfoUpdatedAt *time.Time `json:"transfer_info_updated_at"`
+}
+
+// MaxTransferInfoLen caps the transfer line in characters, mirroring
+// chk_centers_transfer_info.
+const MaxTransferInfoLen = 200
+
+// TransferInfoRequest is the payload for PUT /centers/me/transfer-info. The
+// value is trimmed; an empty value clears the setting. It must be a single
+// line of at most MaxTransferInfoLen characters.
+type TransferInfoRequest struct {
+	TransferInfo *string `json:"transfer_info" binding:"required"`
+}
+
+// TransferInfoResponse is the stored transfer line after a write.
+type TransferInfoResponse struct {
+	TransferInfo          *string    `json:"transfer_info"`
+	TransferInfoUpdatedAt *time.Time `json:"transfer_info_updated_at"`
 }
 
 // MemberResponse is one member of the caller's center.

@@ -2,13 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { sessionsKeys } from "@/features/sessions";
 
-import {
-  cancelSession,
-  confirmAttendance,
-  getPeriodForDate,
-  getSessionRoster,
-} from "../api/attendance-api";
-import type { CancelSessionInput, ConfirmAttendanceInput } from "../schemas/attendance-schemas";
+import { confirmAttendance, getPeriodForDate, getSessionRoster } from "../api/attendance-api";
+import type { ConfirmAttendanceInput } from "../schemas/attendance-schemas";
 
 /**
  * `dashboard.dashboardKeys.pendingSessions()`
@@ -68,19 +63,6 @@ export function useSaveAttendance(sessionId: string) {
       void queryClient.invalidateQueries({ queryKey: sessionsKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: dashboardPendingSessionsKey });
       void queryClient.invalidateQueries({ queryKey: billingCurrentPeriodKey });
-    },
-  });
-}
-
-export function useCancelSession(sessionId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CancelSessionInput) => cancelSession(sessionId, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: sessionsKeys.detail(sessionId) });
-      void queryClient.invalidateQueries({ queryKey: sessionsKeys.roster(sessionId) });
-      void queryClient.invalidateQueries({ queryKey: sessionsKeys.lists() });
-      void queryClient.invalidateQueries({ queryKey: dashboardPendingSessionsKey });
     },
   });
 }

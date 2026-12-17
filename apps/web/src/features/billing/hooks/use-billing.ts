@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/
 
 import {
   closePeriod,
-  createAdjustment,
   getBlockingSessions,
   getCurrentPeriod,
   getPeriod,
@@ -10,7 +9,7 @@ import {
   getReview,
   openPeriodFor,
 } from "../api/billing-api";
-import type { AdjustmentInput, Period } from "../schemas/billing-schemas";
+import type { Period } from "../schemas/billing-schemas";
 
 export const billingKeys = {
   all: ["billing"] as const,
@@ -22,6 +21,11 @@ export const billingKeys = {
   review: (periodId: string) => [...billingKeys.reviews(), periodId] as const,
   blockingSessions: (periodId: string) =>
     [...billingKeys.all, "blocking-sessions", periodId] as const,
+  invoices: () => [...billingKeys.all, "invoice"] as const,
+  invoice: (invoiceId: string) => [...billingKeys.invoices(), invoiceId] as const,
+  invoicePayments: (invoiceId: string) => [...billingKeys.invoice(invoiceId), "payments"] as const,
+  invoiceNoticePreview: (invoiceId: string) =>
+    [...billingKeys.invoice(invoiceId), "notice-preview"] as const,
 };
 
 /**
@@ -89,29 +93,12 @@ export function useReview(periodId: string | undefined, status: Period["status"]
   });
 }
 
-/**
- * Proactive client-side mirror of the server-side close gate
- * (`close.go`'s `blockingSessions()`), scoped to one period's date range.
- */
-export function useBlockingSessions(
-  periodId: string | undefined,
-  periodStart?: string,
-  periodEnd?: string,
-) {
+/** The server's close gate for one period: the sessions a close would refuse. */
+export function useBlockingSessions(periodId: string | undefined) {
   return useQuery({
     queryKey: billingKeys.blockingSessions(periodId ?? ""),
-    queryFn: () => getBlockingSessions(periodStart!, periodEnd!),
-    enabled: Boolean(periodId && periodStart && periodEnd),
-  });
-}
-
-export function useCreateAdjustment(invoiceId: string, periodId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: AdjustmentInput) => createAdjustment(invoiceId, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: billingKeys.review(periodId) });
-    },
+    queryFn: () => getBlockingSessions(periodId!),
+    enabled: Boolean(periodId),
   });
 }
 

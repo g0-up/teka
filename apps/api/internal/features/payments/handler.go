@@ -88,7 +88,7 @@ func queryDate(c *gin.Context, name string) (*time.Time, bool) {
 // that family's outstanding invoices per D8.
 //
 //	@Summary		Record payment
-//	@Description	Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. Any amount that could not be placed is returned as unallocated_amount, never lost.
+//	@Description	Allocates the amount across the contact's outstanding invoices in one pass, oldest billing period first, ties broken by earlier class start date then invoice id. With target_invoice_id that invoice is paid first and the rest follows the same order; the target must be an outstanding issued or partially paid invoice of the contact (422 on target_invoice_id otherwise). A class cycle invoice chosen by a caller who is neither the owner nor a billing.view_all holder gets that same 422 before any other check, so its existence and balance stay hidden. expect_target_outstanding needs a target: when the target's outstanding amount under lock differs, nothing is written and the answer is 409 TARGET_OUTSTANDING_CHANGED with details.current_outstanding. Any amount that could not be placed is returned as unallocated_amount, never lost. An allocation's invoice figures are null for a class cycle invoice when the caller is neither the owner nor a billing.view_all holder.
 //	@Tags			payments
 //	@Accept			json
 //	@Produce		json
@@ -96,6 +96,7 @@ func queryDate(c *gin.Context, name string) (*time.Time, bool) {
 //	@Success		201		{object}	response.Envelope{data=PaymentResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}	"contact not found"
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody{details=TargetOutstandingDetails}}	"TARGET_OUTSTANDING_CHANGED"
 //	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
 //	@Security		BearerAuth
 //	@Router			/payments [post]
@@ -191,6 +192,35 @@ func (h *Handler) get(c *gin.Context) {
 		return
 	}
 	response.OK(c, http.StatusOK, FromDetail(*detail))
+}
+
+// invoicePayments lists the payments allocated to one invoice.
+//
+//	@Summary		List an invoice's payments
+//	@Description	Every allocation onto the invoice, oldest first, with its payment: amount (negative on a reversal's row), date, method, recorder, and whether it was reversed. The invoice must be readable by the caller — a class-cycle invoice by the center owner or a billing.view_all holder, a teacher-month invoice through the billing read scope — else 404.
+//	@Tags			payments
+//	@Produce		json
+//	@Param			id	path		string	true	"invoice id"
+//	@Success		200	{object}	response.Envelope{data=InvoicePaymentsResponse}
+//	@Failure		401	{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		404	{object}	response.Envelope{error=response.ErrorBody}
+//	@Security		BearerAuth
+//	@Router			/invoices/{id}/payments [get]
+func (h *Handler) invoicePayments(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	invoiceID, ok := pathID(c, "id", "invoice")
+	if !ok {
+		return
+	}
+	items, err := h.svc.InvoicePayments(c.Request.Context(), sc, invoiceID)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, InvoicePaymentsResponse{Items: items})
 }
 
 // reallocate overrides a payment's split with a teacher-supplied set of

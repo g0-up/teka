@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/billing/cyclecover"
 	"teka/apps/api/internal/features/teachers"
 	"teka/apps/api/internal/shared/authctx"
 )
@@ -166,6 +167,10 @@ type Repository interface {
 	// with no history in the center are absent.
 	PhoneDirectory(ctx context.Context, centerID uuid.UUID) ([]PhoneDirectoryRow, error)
 	Rename(ctx context.Context, centerID uuid.UUID, name string) error
+	// SetTransferInfo stores the transfer line (nil clears it), stamps its
+	// update time, and returns the previous value. ErrNotFound when the
+	// center is absent.
+	SetTransferInfo(ctx context.Context, centerID uuid.UUID, value *string) (before *string, updatedAt time.Time, err error)
 	CreateCenter(ctx context.Context, c *Center) error
 	// OpenMembership inserts the live stint, reopening a closed row from an
 	// earlier stint in the same center instead of duplicating the key. The
@@ -226,8 +231,9 @@ type Repository interface {
 	// without live records are absent from the map.
 	SessionStats(ctx context.Context, centerID uuid.UUID, sessionIDs []uuid.UUID) (map[uuid.UUID]SessionStatsRow, error)
 	// SessionInvoiced computes one session's invoiced revenue, or nil while
-	// no closed billing period covers its date; ErrNotFound when the session
-	// is not a live session of the center.
+	// no closed teacher month bills its date (a session a class cycle covers
+	// is never billed by a month); ErrNotFound when the session is not a live
+	// session of the center.
 	SessionInvoiced(ctx context.Context, centerID, sessionID uuid.UUID) (*int64, error)
 }
 
@@ -390,6 +396,30 @@ func (r *gormRepository) PhoneDirectory(ctx context.Context, centerID uuid.UUID)
 			"kactive": PhoneKindActive, "kplaceholder": PhoneKindPlaceholder, "kformer": PhoneKindFormer,
 		}).Scan(&rows).Error
 	return rows, err
+}
+
+func (r *gormRepository) SetTransferInfo(ctx context.Context, centerID uuid.UUID, value *string) (*string, time.Time, error) {
+	db := database.FromContext(ctx, r.db)
+	var prev struct{ TransferInfo *string }
+	// The row lock keeps the before value in the audit event exact when two
+	// owner sessions write concurrently.
+	err := db.Raw(`SELECT transfer_info FROM centers
+		WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, centerID).Scan(&prev).Error
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	var out struct{ TransferInfoUpdatedAt time.Time }
+	res := db.Raw(`UPDATE centers
+		SET transfer_info = ?, transfer_info_updated_at = now(), updated_at = now()
+		WHERE id = ? AND deleted_at IS NULL
+		RETURNING transfer_info_updated_at`, value, centerID).Scan(&out)
+	if res.Error != nil {
+		return nil, time.Time{}, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, time.Time{}, ErrNotFound
+	}
+	return prev.TransferInfo, out.TransferInfoUpdatedAt, nil
 }
 
 func (r *gormRepository) Rename(ctx context.Context, centerID uuid.UUID, name string) error {
@@ -818,7 +848,7 @@ func (r *gormRepository) InvoicedByClass(ctx context.Context, centerID uuid.UUID
 			JOIN classes cl ON cl.id = e.class_id AND cl.center_id = e.center_id AND cl.deleted_at IS NULL
 			JOIN invoices i ON i.id = il.invoice_id AND i.center_id = il.center_id AND i.status <> 'void'
 			JOIN billing_periods p ON p.id = i.period_id AND p.center_id = i.center_id AND p.deleted_at IS NULL
-				AND p.status = 'closed' AND p.year = @y AND p.month = @m
+				AND p.kind = 'teacher_month' AND p.status = 'closed' AND p.year = @y AND p.month = @m
 			WHERE il.center_id = @cid
 			UNION ALL
 			SELECT cl.id, a.amount
@@ -827,7 +857,7 @@ func (r *gormRepository) InvoicedByClass(ctx context.Context, centerID uuid.UUID
 			JOIN classes cl ON cl.id = s.class_id AND cl.center_id = s.center_id AND cl.deleted_at IS NULL
 			JOIN invoices i ON i.id = a.invoice_id AND i.center_id = a.center_id AND i.status <> 'void'
 			JOIN billing_periods p ON p.id = i.period_id AND p.center_id = i.center_id AND p.deleted_at IS NULL
-				AND p.status = 'closed' AND p.year = @y AND p.month = @m
+				AND p.kind = 'teacher_month' AND p.status = 'closed' AND p.year = @y AND p.month = @m
 			WHERE a.center_id = @cid AND a.deleted_at IS NULL
 		) x GROUP BY class_id`,
 		map[string]any{"cid": centerID, "y": year, "m": month}).Scan(&rows).Error
@@ -847,7 +877,8 @@ func (r *gormRepository) ClosedPeriodTeachers(ctx context.Context, centerID uuid
 	}
 	err := database.FromContext(ctx, r.db).Raw(`
 		SELECT teacher_id FROM billing_periods
-		WHERE center_id = ? AND year = ? AND month = ? AND status = 'closed' AND deleted_at IS NULL`,
+		WHERE center_id = ? AND kind = 'teacher_month' AND year = ? AND month = ?
+			AND status = 'closed' AND deleted_at IS NULL`,
 		centerID, year, month).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -903,14 +934,16 @@ func (r *gormRepository) SessionInvoiced(ctx context.Context, centerID, sessionI
 	// reconciler's post-close deltas, and the live records already embody the
 	// edited state those deltas paid for — adding both would double-count.
 	// No covering closed period for the session teacher's books → the number
-	// is not final → nil.
+	// is not final → nil. A class cycle is never closed, so only a teacher
+	// month can match; and a session a cycle covers is billed by that cycle,
+	// never by the month around it, so it reads nil too.
 	res := database.FromContext(ctx, r.db).Raw(`
 		SELECT EXISTS (
 			SELECT 1 FROM billing_periods p
 			WHERE p.teacher_id = s.teacher_id AND p.center_id = s.center_id
 				AND p.status = 'closed' AND p.deleted_at IS NULL
 				AND s.session_date BETWEEN p.period_start AND p.period_end
-		) AS covered,
+		) AND NOT `+cyclecover.Covered("s.class_id", "s.session_date")+` AS covered,
 		(
 			SELECT COALESCE(SUM(e.unit_price), 0)
 			FROM attendance_records ar

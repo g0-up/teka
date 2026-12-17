@@ -160,28 +160,96 @@ definitions:
     properties:
       amount:
         type: integer
-      reason:
-        maxLength: 500
-        minLength: 3
+      catalog_item_id:
         type: string
-    required:
-    - amount
-    - reason
+      kind:
+        enum:
+        - adjustment
+        - other_charge
+        - discount
+        type: string
+      quantity:
+        type: integer
+      reason:
+        type: string
+      unit_amount:
+        type: integer
     type: object
   billing.AdjustmentResponse:
     properties:
       amount:
         type: integer
+      catalog_item_id:
+        type: string
       created_at:
         type: string
       id:
         type: string
       invoice_id:
         type: string
+      kind:
+        enum:
+        - adjustment
+        - other_charge
+        - discount
+        - refund
+        type: string
+      quantity:
+        type: integer
       reason:
+        type: string
+      reverses_adjustment_id:
         type: string
       source_session_id:
         type: string
+      unit_amount:
+        type: integer
+    type: object
+  billing.BlockingSessionsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/billing.UnconfirmedSession'
+        type: array
+    type: object
+  billing.CatalogItemResponse:
+    properties:
+      created_at:
+        type: string
+      default_amount:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - other_charge
+        - refund_reason
+        type: string
+      name:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  billing.ClassCyclesResponse:
+    properties:
+      class_id:
+        type: string
+      cycles:
+        items:
+          $ref: '#/definitions/billing.CycleSummary'
+        type: array
+      model_locked:
+        type: boolean
+      step:
+        enum:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        type: integer
+      tuition:
+        $ref: '#/definitions/billing.CycleTuitionConfig'
     type: object
   billing.CloseResponse:
     properties:
@@ -212,6 +280,321 @@ definitions:
           $ref: '#/definitions/billing.UnconfirmedSession'
         type: array
     type: object
+  billing.CollectionCycle:
+    properties:
+      class_id:
+        type: string
+      class_name:
+        type: string
+      due_on:
+        format: date
+        type: string
+      ending_soon:
+        type: boolean
+      first:
+        format: date
+        type: string
+      frozen:
+        type: boolean
+      id:
+        type: string
+      invoices:
+        $ref: '#/definitions/billing.CycleInvoiceStats'
+      label:
+        type: string
+      last:
+        format: date
+        type: string
+      "no":
+        type: integer
+      passed:
+        type: integer
+      remaining:
+        type: integer
+      running:
+        type: boolean
+      session_count:
+        type: integer
+    type: object
+  billing.CreateCatalogItemRequest:
+    properties:
+      default_amount:
+        example: 150000
+        type: integer
+      kind:
+        enum:
+        - other_charge
+        - refund_reason
+        example: other_charge
+        type: string
+      name:
+        example: Giáo trình
+        type: string
+    type: object
+  billing.CreateCycleInvoiceRequest:
+    properties:
+      enrollment_id:
+        type: string
+    required:
+    - enrollment_id
+    type: object
+  billing.CreateRefundRequest:
+    properties:
+      amount:
+        minimum: 0
+        type: integer
+      ended_on:
+        type: string
+      note:
+        maxLength: 1000
+        type: string
+      reason_item_id:
+        type: string
+    required:
+    - amount
+    - ended_on
+    - reason_item_id
+    type: object
+  billing.CycleCandidate:
+    properties:
+      amount:
+        type: integer
+      due_on:
+        type: string
+      ended_on:
+        type: string
+      enrollment_id:
+        type: string
+      in_previous_cycle:
+        type: boolean
+      quantity:
+        type: integer
+      started_on:
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+    type: object
+  billing.CycleDetailResponse:
+    properties:
+      class_name:
+        type: string
+      cycle:
+        $ref: '#/definitions/billing.CycleSummary'
+      invoices:
+        items:
+          $ref: '#/definitions/billing.CycleInvoiceResponse'
+        type: array
+      track:
+        items:
+          $ref: '#/definitions/billing.CycleTrackEntry'
+        type: array
+      without_invoice:
+        items:
+          $ref: '#/definitions/billing.CycleCandidate'
+        type: array
+    type: object
+  billing.CycleDraftResponse:
+    properties:
+      available_sessions:
+        type: integer
+      blocking_dates:
+        items:
+          type: string
+        type: array
+      cycle_no:
+        type: integer
+      due_on:
+        type: string
+      first_allowed:
+        type: string
+      first_session:
+        type: string
+      kind:
+        enum:
+        - first
+        - next
+        type: string
+      projected_end:
+        type: string
+      session_count:
+        type: integer
+      status:
+        enum:
+        - ok
+        - schedule_too_short
+        - closed_month
+        - successor_exists
+        type: string
+      students:
+        items:
+          $ref: '#/definitions/billing.CycleCandidate'
+        type: array
+      unit_price:
+        type: integer
+    type: object
+  billing.CycleInvoiceResponse:
+    properties:
+      adjustment_total:
+        type: integer
+      contact_id:
+        type: string
+      contact_name:
+        type: string
+      created_at:
+        type: string
+      current_charge:
+        type: integer
+      cycle_id:
+        type: string
+      due_on:
+        type: string
+      enrollment_id:
+        type: string
+      id:
+        type: string
+      paid_amount:
+        type: integer
+      quantity:
+        type: integer
+      status:
+        enum:
+        - draft
+        - issued
+        - partially_paid
+        - paid
+        - void
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+      total_due:
+        type: integer
+      unit_price:
+        type: integer
+    type: object
+  billing.CycleInvoiceStats:
+    properties:
+      count:
+        type: integer
+      draft:
+        type: integer
+      draft_total:
+        type: integer
+      issued:
+        type: integer
+      paid:
+        type: integer
+      partially_paid:
+        type: integer
+      total_due:
+        type: integer
+      total_paid:
+        type: integer
+      total_remaining:
+        type: integer
+      void:
+        type: integer
+    type: object
+  billing.CycleSessionResponse:
+    properties:
+      cancel_reason:
+        type: string
+      cycle_no:
+        type: integer
+      date:
+        type: string
+      off_schedule:
+        type: boolean
+      position:
+        type: integer
+      session_count:
+        type: integer
+      session_id:
+        type: string
+      status:
+        enum:
+        - planned
+        - held
+        - cancelled
+        type: string
+    type: object
+  billing.CycleSummary:
+    properties:
+      anchor_start:
+        type: string
+      can_delete:
+        type: boolean
+      class_id:
+        type: string
+      coverage_until:
+        type: string
+      due_on:
+        type: string
+      ending_soon:
+        type: boolean
+      first:
+        type: string
+      frozen:
+        type: boolean
+      id:
+        type: string
+      invoices:
+        $ref: '#/definitions/billing.CycleInvoiceStats'
+      last:
+        type: string
+      "no":
+        type: integer
+      passed:
+        type: integer
+      remaining:
+        type: integer
+      running:
+        type: boolean
+      session_count:
+        type: integer
+      unit_price:
+        type: integer
+    type: object
+  billing.CycleTrackEntry:
+    properties:
+      cancel_reason:
+        type: string
+      counted:
+        type: boolean
+      date:
+        type: string
+      off_schedule:
+        type: boolean
+      position:
+        type: integer
+      session_id:
+        type: string
+      status:
+        enum:
+        - planned
+        - held
+        - cancelled
+        type: string
+    type: object
+  billing.CycleTuitionConfig:
+    properties:
+      due_days:
+        type: integer
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+      unit_price:
+        type: integer
+    type: object
   billing.EnsurePeriodRequest:
     properties:
       month:
@@ -227,6 +610,191 @@ definitions:
     required:
     - month
     - year
+    type: object
+  billing.InvoiceAdjustmentGroups:
+    properties:
+      adjustment:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+      discount:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+      other_charge:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+      refund:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailAdjustment'
+        type: array
+    type: object
+  billing.InvoiceDetailAdjustment:
+    properties:
+      amount:
+        type: integer
+      catalog_item_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      invoice_id:
+        type: string
+      kind:
+        enum:
+        - adjustment
+        - other_charge
+        - discount
+        - refund
+        type: string
+      quantity:
+        type: integer
+      reason:
+        type: string
+      removable:
+        type: boolean
+      reversed:
+        type: boolean
+      reverses_adjustment_id:
+        type: string
+      source_session_id:
+        type: string
+      unit_amount:
+        type: integer
+    type: object
+  billing.InvoiceDetailLine:
+    properties:
+      absent_count:
+        type: integer
+      amount:
+        type: integer
+      billable_count:
+        type: integer
+      class_name:
+        type: string
+      enrollment_id:
+        type: string
+      id:
+        type: string
+      unit_price:
+        type: integer
+    type: object
+  billing.InvoiceDetailResponse:
+    properties:
+      adjustments:
+        $ref: '#/definitions/billing.InvoiceAdjustmentGroups'
+      can_discard:
+        type: boolean
+      can_edit:
+        type: boolean
+      can_issue:
+        type: boolean
+      contact_id:
+        type: string
+      contact_name:
+        type: string
+      created_at:
+        type: string
+      due_on:
+        format: date
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/billing.InvoiceDetailLine'
+        type: array
+      notice_state:
+        description: |-
+          NoticeState tells whether the parent was told this cycle's current
+          figures; null on a teacher month. See NoticeState* for the values.
+        enum:
+        - not_sent
+        - sent
+        - changed_after_send
+        type: string
+      period:
+        $ref: '#/definitions/billing.InvoicePeriodInfo'
+      refunds:
+        description: |-
+          Refunds are the refunds of a class cycle's invoice, cancelled ones
+          included, oldest first; always empty on a teacher month.
+        items:
+          $ref: '#/definitions/billing.RefundResponse'
+        type: array
+      status:
+        enum:
+        - draft
+        - issued
+        - partially_paid
+        - paid
+        - void
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+      teacher_id:
+        type: string
+      totals:
+        $ref: '#/definitions/billing.InvoiceDetailTotals'
+      updated_at:
+        type: string
+      void_reason:
+        type: string
+      voided_at:
+        type: string
+    type: object
+  billing.InvoiceDetailTotals:
+    properties:
+      adjustment_total:
+        type: integer
+      adjustments:
+        type: integer
+      discounts:
+        type: integer
+      other_charges:
+        type: integer
+      outstanding:
+        type: integer
+      paid:
+        type: integer
+      refunds:
+        type: integer
+      total_due:
+        type: integer
+      tuition:
+        type: integer
+    type: object
+  billing.InvoicePeriodInfo:
+    properties:
+      class_id:
+        type: string
+      class_name:
+        type: string
+      cycle_no:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - teacher_month
+        - class_cycle
+        type: string
+      label:
+        type: string
+      month:
+        type: integer
+      period_end:
+        format: date
+        type: string
+      period_start:
+        format: date
+        type: string
+      year:
+        type: integer
     type: object
   billing.InvoiceResponse:
     properties:
@@ -261,6 +829,29 @@ definitions:
         type: string
       voided_at:
         type: string
+    type: object
+  billing.OpenCycleRequest:
+    properties:
+      cycle_no:
+        minimum: 1
+        type: integer
+      due_on:
+        type: string
+      enrollment_ids:
+        items:
+          type: string
+        maxItems: 500
+        minItems: 1
+        type: array
+      first_session:
+        type: string
+      session_count:
+        maximum: 60
+        minimum: 1
+        type: integer
+    required:
+    - cycle_no
+    - enrollment_ids
     type: object
   billing.PeriodResponse:
     properties:
@@ -375,6 +966,17 @@ definitions:
           counted here. Not part of TotalDue.
         type: integer
     type: object
+  billing.PriceMismatch:
+    properties:
+      enrollment_id:
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+      unit_price:
+        type: integer
+    type: object
   billing.PriorOnlyStudent:
     properties:
       contact_id:
@@ -388,6 +990,168 @@ definitions:
       student_name:
         type: string
     type: object
+  billing.RefundInvoiceFigures:
+    properties:
+      id:
+        type: string
+      paid_amount:
+        type: integer
+      status:
+        enum:
+        - issued
+        - partially_paid
+        - paid
+        - void
+        type: string
+      total_due:
+        type: integer
+    type: object
+  billing.RefundPreviewResponse:
+    properties:
+      backdated:
+        description: 'Backdated: ended_on is before today, so a note is required.'
+        type: boolean
+      cycle_id:
+        type: string
+      cycle_no:
+        type: integer
+      ended_on:
+        format: date
+        type: string
+      enrollment_ended_on:
+        description: |-
+          EnrollmentEndedOn is the enrollment's stored end date; once set,
+          ended_on can only be that date.
+        format: date
+        type: string
+      enrollment_id:
+        type: string
+      invoice_id:
+        type: string
+      invoice_status:
+        enum:
+        - issued
+        - partially_paid
+        - paid
+        type: string
+      max_amount:
+        description: |-
+          MaxAmount is the most a refund may take off: the tuition line amount,
+          never more than the invoice total.
+        type: integer
+      new_total:
+        type: integer
+      paid:
+        type: integer
+      payout:
+        type: integer
+      remaining_sessions:
+        type: integer
+      suggested_amount:
+        type: integer
+      today:
+        format: date
+        type: string
+      total_due:
+        type: integer
+      unit_price:
+        type: integer
+    type: object
+  billing.RefundResponse:
+    properties:
+      adjustment_id:
+        type: string
+      amount:
+        type: integer
+      can_cancel:
+        type: boolean
+      can_record_payout:
+        type: boolean
+      cancelled_at:
+        type: string
+      cancelled_by:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      cycle_id:
+        type: string
+      ended_on:
+        format: date
+        type: string
+      enrollment_id:
+        type: string
+      id:
+        type: string
+      invoice_id:
+        type: string
+      note:
+        type: string
+      payout_amount:
+        type: integer
+      payout_payment_id:
+        type: string
+      payout_state:
+        enum:
+        - none
+        - live
+        - reversed
+        type: string
+      reason_item_id:
+        type: string
+      reason_name:
+        type: string
+      remaining_sessions:
+        type: integer
+      suggested_amount:
+        type: integer
+    type: object
+  billing.RefundResultResponse:
+    properties:
+      invoice:
+        $ref: '#/definitions/billing.RefundInvoiceFigures'
+      refund:
+        $ref: '#/definitions/billing.RefundResponse'
+    type: object
+  billing.RemoveAdjustmentResponse:
+    properties:
+      invoice:
+        $ref: '#/definitions/billing.InvoiceResponse'
+      mode:
+        enum:
+        - deleted
+        - reversed
+        type: string
+      reversal:
+        $ref: '#/definitions/billing.AdjustmentResponse'
+    type: object
+  billing.SwitchPreviewResponse:
+    properties:
+      allowed:
+        type: boolean
+      blocking_dates:
+        items:
+          type: string
+        type: array
+      class_unit_price:
+        type: integer
+      coverage_until:
+        type: string
+      price_mismatches:
+        items:
+          $ref: '#/definitions/billing.PriceMismatch'
+        type: array
+      price_mode_options:
+        items:
+          enum:
+          - apply_class_price
+          - keep
+          type: string
+        type: array
+      running_cycle_no:
+        type: integer
+    type: object
   billing.UnconfirmedSession:
     properties:
       class_id:
@@ -400,6 +1164,22 @@ definitions:
         type: string
       status:
         type: string
+    type: object
+  billing.UpdateCatalogItemRequest:
+    properties:
+      default_amount:
+        example: 150000
+        type: integer
+      name:
+        example: Giáo trình
+        type: string
+    type: object
+  billing.UpdateDueDateRequest:
+    properties:
+      due_on:
+        type: string
+    required:
+    - due_on
     type: object
   billing.VoidInvoiceRequest:
     properties:
@@ -417,6 +1197,13 @@ definitions:
       is_owner:
         type: boolean
       name:
+        type: string
+      transfer_info:
+        description: |-
+          TransferInfo is the payment instruction printed in cycle notices;
+          null when unset. Only the owner's read model carries it.
+        type: string
+      transfer_info_updated_at:
         type: string
     type: object
   centers.DirectoryEntry:
@@ -697,6 +1484,20 @@ definitions:
       teacher:
         $ref: '#/definitions/centers.MemberResponse'
     type: object
+  centers.TransferInfoRequest:
+    properties:
+      transfer_info:
+        type: string
+    required:
+    - transfer_info
+    type: object
+  centers.TransferInfoResponse:
+    properties:
+      transfer_info:
+        type: string
+      transfer_info_updated_at:
+        type: string
+    type: object
   classchat.ListResponse:
     properties:
       items:
@@ -837,6 +1638,12 @@ definitions:
           roster import created and nobody has activated: it cannot sign in, so
           the owner opens its billing periods. Filled only by GET /classes/{id}.
         type: boolean
+      tuition:
+        allOf:
+        - $ref: '#/definitions/classes.TuitionResponse'
+        description: |-
+          Tuition is how the class collects tuition; its price is
+          default_unit_price above.
     type: object
   classes.ClassStatsResponse:
     properties:
@@ -919,8 +1726,38 @@ definitions:
           type: string
         maxItems: 10
         type: array
+      tuition:
+        allOf:
+        - $ref: '#/definitions/classes.TuitionRequest'
+        description: |-
+          Tuition sets how the class collects tuition; absent means per
+          session. Only the center owner may choose "cycle", which also needs a
+          scheduled class and a default_unit_price above 0.
     required:
     - name
+    - start_date
+    type: object
+  classes.DraftTuitionPreviewRequest:
+    properties:
+      default_unit_price:
+        type: integer
+      due_days:
+        type: integer
+      end_date:
+        type: string
+      remind_at:
+        type: integer
+      schedules:
+        items:
+          $ref: '#/definitions/classes.ScheduleRequest'
+        minItems: 1
+        type: array
+      session_count:
+        type: integer
+      start_date:
+        type: string
+    required:
+    - schedules
     - start_date
     type: object
   classes.ScheduleRequest:
@@ -960,6 +1797,60 @@ definitions:
       weekday:
         type: integer
     type: object
+  classes.TuitionPreviewResponse:
+    properties:
+      available_sessions:
+        type: integer
+      default_unit_price:
+        type: integer
+      due_date:
+        type: string
+      first_day:
+        type: string
+      from:
+        type: string
+      projected_end:
+        type: string
+      prompt_date:
+        type: string
+      session_count:
+        type: integer
+      status:
+        enum:
+        - ok
+        - schedule_too_short
+        type: string
+      tuition_per_cycle:
+        type: integer
+    type: object
+  classes.TuitionRequest:
+    properties:
+      due_days:
+        type: integer
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+    type: object
+  classes.TuitionResponse:
+    properties:
+      due_days:
+        type: integer
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+    type: object
   classes.UpdateClassRequest:
     properties:
       code:
@@ -972,6 +1863,10 @@ definitions:
           the same reason as on create: "" must reach the service.
         type: string
       default_unit_price:
+        description: |-
+          DefaultUnitPrice stays required (full replace). On a cycle class it
+          must equal the stored price: that price changes only through PUT
+          /classes/{id}/tuition.
         minimum: 0
         type: integer
       end_date:
@@ -1046,6 +1941,36 @@ definitions:
     - effective_from
     - start_time
     - weekday
+    type: object
+  classes.UpdateTuitionRequest:
+    properties:
+      default_unit_price:
+        minimum: 0
+        type: integer
+      due_days:
+        type: integer
+      enrollment_price_mode:
+        description: |-
+          EnrollmentPriceMode answers a switch from cycle to per-session tuition
+          while open enrollments carry a price other than default_unit_price:
+          apply_class_price sets them to it, keep leaves them. Required only
+          then; ignored otherwise.
+        enum:
+        - apply_class_price
+        - keep
+        type: string
+      model:
+        enum:
+        - per_session
+        - cycle
+        type: string
+      remind_at:
+        type: integer
+      session_count:
+        type: integer
+    required:
+    - default_unit_price
+    - model
     type: object
   classinvites.ConfirmResponse:
     properties:
@@ -1258,6 +2183,9 @@ definitions:
     type: object
   collections.ContactChildInvoiceRow:
     properties:
+      due_on:
+        format: date
+        type: string
       invoice_id:
         type: string
       outstanding:
@@ -1274,6 +2202,71 @@ definitions:
       contact_id:
         type: string
       outstanding:
+        type: integer
+    type: object
+  collections.OutstandingRow:
+    properties:
+      class_id:
+        type: string
+      class_name:
+        type: string
+      contact_id:
+        type: string
+      contact_name:
+        type: string
+      cycle_no:
+        type: integer
+      days_overdue:
+        type: integer
+      due_on:
+        format: date
+        type: string
+      invoice_id:
+        type: string
+      notice_state:
+        enum:
+        - not_sent
+        - sent
+        - changed_after_send
+        type: string
+      outstanding:
+        type: integer
+      overdue:
+        type: boolean
+      paid_amount:
+        type: integer
+      payment_status:
+        enum:
+        - unpaid
+        - partial
+        - paid
+        type: string
+      period_id:
+        type: string
+      period_kind:
+        enum:
+        - teacher_month
+        - class_cycle
+        type: string
+      period_label:
+        type: string
+      period_month:
+        type: integer
+      period_year:
+        type: integer
+      phone:
+        type: string
+      status:
+        enum:
+        - issued
+        - partially_paid
+        - paid
+        type: string
+      student_id:
+        type: string
+      student_name:
+        type: string
+      total_due:
         type: integer
     type: object
   collections.SummaryResponse:
@@ -2351,6 +3344,16 @@ definitions:
         type: string
       class_id:
         type: string
+      contact_ids:
+        description: |-
+          ContactIDs narrows a class cycle send to these contacts, intersected
+          with the cycle's own targets: ids that are not a target are ignored.
+          Sending one invoice's notice passes its contact here. Refused on any
+          other period.
+        items:
+          type: string
+        maxItems: 500
+        type: array
       purpose:
         enum:
         - statement
@@ -2445,6 +3448,65 @@ definitions:
         type: array
     required:
     - ids
+    type: object
+  notifications.NoticePreviewResponse:
+    properties:
+      amount_to_pay:
+        type: integer
+      char_count:
+        description: CharCount counts characters (not bytes) of Text.
+        type: integer
+      class_id:
+        type: string
+      contact_id:
+        type: string
+      due_on:
+        description: |-
+          DueOn is the earliest due date over the previewed invoices, as
+          YYYY-MM-DD; null when none carries one.
+        type: string
+      invoice_id:
+        type: string
+      invoice_status:
+        description: |-
+          InvoiceStatus is the previewed invoice's own status; a draft previews
+          but cannot be sent until it is issued.
+        type: string
+      longest_charges:
+        description: |-
+          LongestCharges names the longest charge and discount lines when
+          TooLong is set; empty otherwise.
+        items:
+          type: string
+        type: array
+      max_length:
+        description: MaxLength is the message limit Text was fitted to.
+        type: integer
+      period_id:
+        type: string
+      purpose:
+        type: string
+      text:
+        type: string
+      too_long:
+        description: |-
+          TooLong means the text does not fit even without the optional lines;
+          such a notice cannot be sent until a charge name is shortened.
+        type: boolean
+      total_due:
+        type: integer
+      transfer_info_updated_at:
+        description: |-
+          TransferInfoUpdatedAt is when the center's transfer line last changed,
+          so a recent change is visible before sending. Null when never set.
+        type: string
+      trimmed:
+        description: |-
+          Trimmed lists the optional lines dropped to fit, in drop order:
+          "contact", "thanks", "greeting".
+        items:
+          type: string
+        type: array
     type: object
   notifications.NotificationResponse:
     properties:
@@ -2668,6 +3730,57 @@ definitions:
       total_due:
         type: integer
     type: object
+  payments.InvoicePaymentResponse:
+    properties:
+      allocated_at:
+        type: string
+      allocated_by:
+        enum:
+        - auto
+        - manual
+        type: string
+      allocation_id:
+        type: string
+      amount:
+        type: integer
+      is_reversal:
+        type: boolean
+      kind:
+        enum:
+        - receipt
+        - refund
+        type: string
+      method:
+        enum:
+        - cash
+        - transfer
+        - other
+        type: string
+      payment_id:
+        type: string
+      received_on:
+        format: date
+        type: string
+      recorded_by:
+        type: string
+      recorded_by_name:
+        type: string
+      reference_code:
+        type: string
+      reversed:
+        type: boolean
+      reversed_at:
+        type: string
+      reverses_payment_id:
+        type: string
+    type: object
+  payments.InvoicePaymentsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/payments.InvoicePaymentResponse'
+        type: array
+    type: object
   payments.PaymentResponse:
     properties:
       allocations:
@@ -2681,6 +3794,11 @@ definitions:
       created_at:
         type: string
       id:
+        type: string
+      kind:
+        enum:
+        - receipt
+        - refund
         type: string
       method:
         type: string
@@ -2723,6 +3841,13 @@ definitions:
         type: integer
       contact_id:
         type: string
+      expect_target_outstanding:
+        description: |-
+          ExpectTargetOutstanding is what the caller saw still owed on the
+          target. When the locked invoice owes a different amount the payment
+          is refused with 409 and nothing is written. Requires TargetInvoiceID.
+        minimum: 0
+        type: integer
       method:
         enum:
         - cash
@@ -2736,6 +3861,12 @@ definitions:
         type: string
       reference_code:
         maxLength: 50
+        type: string
+      target_invoice_id:
+        description: |-
+          TargetInvoiceID names an invoice of the contact to settle first; the
+          rest of the amount follows the default order. It must be an issued or
+          partially paid invoice of the contact with money still owed.
         type: string
     required:
     - amount
@@ -2751,6 +3882,11 @@ definitions:
         type: string
     required:
     - reason
+    type: object
+  payments.TargetOutstandingDetails:
+    properties:
+      current_outstanding:
+        type: integer
     type: object
   response.Envelope:
     properties:
@@ -2770,7 +3906,8 @@ definitions:
         description: |-
           Details carries structured error context Fields' map[string]string
           cannot express — e.g. billing's list of unconfirmed sessions blocking a
-          period close. Only ErrWithDetails populates it; Err leaves it nil.
+          period close. ErrWithDetails sets it directly; Err sets it from a
+          Detailer in the error chain.
       fields:
         additionalProperties:
           type: string
@@ -2799,6 +3936,18 @@ definitions:
         type: integer
       present:
         type: integer
+    type: object
+  sessions.CancelOnDateRequest:
+    properties:
+      date:
+        type: string
+      reason:
+        maxLength: 500
+        minLength: 1
+        type: string
+    required:
+    - date
+    - reason
     type: object
   sessions.CancelRequest:
     properties:
@@ -3714,6 +4863,471 @@ paths:
       summary: Reset password
       tags:
       - auth
+  /billing-catalog:
+    get:
+      description: Live items of the caller's center, ordered by kind then name. Without
+        kind both lists are returned. other_charge items carry a default amount in
+        đồng; refund_reason items have default_amount null.
+      parameters:
+      - description: other_charge or refund_reason
+        enum:
+        - other_charge
+        - refund_reason
+        in: query
+        name: kind
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/billing.CatalogItemResponse'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: unknown kind
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List billing catalog items
+      tags:
+      - billing
+    post:
+      consumes:
+      - application/json
+      description: Center owner only. The name is trimmed and inner spaces folded;
+        it must be unique within its list, case aside (409 CATALOG_NAME_TAKEN). default_amount
+        is required and above 0 for other_charge, and must be null for refund_reason.
+      parameters:
+      - description: item
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.CreateCatalogItemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CatalogItemResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: CATALOG_NAME_TAKEN
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: validation failed
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Create billing catalog item
+      tags:
+      - billing
+  /billing-catalog/{id}:
+    delete:
+      description: 'Center owner only. Soft delete: the item leaves the list and its
+        name becomes free; invoices and refunds that used it keep their own copy of
+        the name.'
+      parameters:
+      - description: catalog item id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  type: object
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Delete billing catalog item
+      tags:
+      - billing
+    put:
+      consumes:
+      - application/json
+      description: Center owner only. The kind cannot change. Same name and amount
+        rules as create. Invoices and refunds that used the item keep their own copy
+        of its name.
+      parameters:
+      - description: catalog item id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: new name and default amount
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.UpdateCatalogItemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CatalogItemResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: CATALOG_NAME_TAKEN
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: validation failed
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Update billing catalog item
+      tags:
+      - billing
+  /billing-cycles/{id}:
+    delete:
+      description: 'Center owner only. Only the latest cycle of the active chain,
+        and only while every invoice of it is a draft; the drafts are deleted with
+        it and its number is free again. Deleting cycle 1 ends the chain, so it is
+        refused with 409 CYCLE_CLOSED_MONTH (details: dates) while a closed monthly
+        period holds a session of the class on or after the chain''s anchor. 409 CYCLE_NOT_DELETABLE
+        otherwise; 409 CYCLE_CHAIN_FROZEN for a frozen cycle.'
+      parameters:
+      - description: cycle id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  type: object
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Delete a tuition cycle
+      tags:
+      - billing
+    get:
+      description: Center owner or billing.view_all only; 404 otherwise. The cycle,
+        its session track, its invoices and, for the active chain, the class's enrollments
+        it does not bill yet with the quantity each would get.
+      parameters:
+      - description: cycle id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleDetailResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get a tuition cycle
+      tags:
+      - billing
+  /billing-cycles/{id}/invoices:
+    post:
+      consumes:
+      - application/json
+      description: 'Center owner only. Drafts the invoice of one enrollment of the
+        cycle''s class: quantity = the cycle''s session count minus its counted sessions
+        before the enrollment started; due on the student''s first session plus the
+        class''s due days (the cycle''s due date for a full cycle). Idempotent per
+        (cycle, student): 201 when created, 200 with the existing invoice otherwise.
+        409 CYCLE_CHAIN_FROZEN for a frozen cycle.'
+      parameters:
+      - description: cycle id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: enrollment to bill
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.CreateCycleInvoiceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: the cycle already bills the student
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleInvoiceResponse'
+              type: object
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleInvoiceResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Add a student's invoice to a cycle
+      tags:
+      - billing
   /billing-periods:
     get:
       parameters:
@@ -3883,6 +5497,54 @@ paths:
       security:
       - BearerAuth: []
       summary: Get billing period
+      tags:
+      - billing
+  /billing-periods/{id}/blocking-sessions:
+    get:
+      description: Pure read. Past sessions of the period's teacher, inside the period,
+        without confirmed attendance, minus the sessions a class cycle covers (the
+        cycle bills those, so they never block a month). This is the list a close
+        refuses with 409; GET /sessions/pending is the dashboard feed and still lists
+        cycle sessions. A class cycle id is 404.
+      parameters:
+      - description: billing period id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.BlockingSessionsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List the sessions blocking a billing period's close
       tags:
       - billing
   /billing-periods/{id}/close:
@@ -4179,14 +5841,20 @@ paths:
         contacts with outstanding > 0. One row per contact, never one per child. With
         class_id in the body, sends that class''s class-scoped statement copies instead
         — gated by class-send access (active sending-role stint or reports oversight)
-        rather than the send-reports permission.'
+        rather than the send-reports permission. A class cycle period needs class_id
+        (its own class), the cycle money gate (owner or billing.view_all; anyone else
+        gets 404) and at least one issued invoice; it targets issued, partially paid
+        and paid invoices only, never drafts, and contact_ids narrows it to those
+        contacts (ids that are not targets are ignored; refused with 400 on any other
+        period). A cycle notice that does not fit the message limit is refused with
+        422 NOTICE_TOO_LONG, error.details.longest_charges naming the lines to shorten.'
       parameters:
       - description: billing period id
         in: path
         name: id
         required: true
         type: string
-      - description: purpose, optional channel, optional class_id
+      - description: purpose, optional channel, optional class_id, optional contact_ids
         in: body
         name: request
         required: true
@@ -4203,6 +5871,15 @@ paths:
             - properties:
                 data:
                   $ref: '#/definitions/notifications.BulkSendResponse'
+              type: object
+        "400":
+          description: contact_ids on a period that is not a class cycle
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
               type: object
         "401":
           description: Unauthorized
@@ -4233,7 +5910,8 @@ paths:
                   $ref: '#/definitions/response.ErrorBody'
               type: object
         "409":
-          description: period is not closed
+          description: period is not closed, a class cycle without class_id, or a
+            cycle with no issued invoice
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'
@@ -4242,7 +5920,7 @@ paths:
                   $ref: '#/definitions/response.ErrorBody'
               type: object
         "422":
-          description: validation failed
+          description: validation failed, or NOTICE_TOO_LONG
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'
@@ -5498,6 +7176,63 @@ paths:
       summary: Replace a role's permission set (owner-only)
       tags:
       - centers
+  /centers/me/transfer-info:
+    put:
+      consumes:
+      - application/json
+      description: Trimmed; an empty value clears it. One line, at most 200 characters.
+        The update time is returned and shown in every notice preview.
+      parameters:
+      - description: transfer line
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/centers.TransferInfoRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/centers.TransferInfoResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: not the owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: missing, multi-line or longer than 200 characters
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Set the transfer information printed in cycle notices (owner-only)
+      tags:
+      - centers
   /class-invitations:
     get:
       description: The owner sees every invitation of the center; a member sees only
@@ -6318,6 +8053,296 @@ paths:
       summary: Replace class curriculum
       tags:
       - teaching
+  /classes/{id}/cycle-sessions:
+    get:
+      description: Readers of the class (classes.view_all or a stint on the class);
+        404 otherwise. Every projected date in [from, to] (at most 400 days) with
+        its cycle number and position; cycle fields are null outside any cycle and
+        session_id is null for a projected date with no stored session. Carries no
+        money.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: YYYY-MM-DD
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: YYYY-MM-DD
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/billing.CycleSessionResponse'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List a class's sessions by cycle
+      tags:
+      - billing
+  /classes/{id}/cycles:
+    get:
+      description: Center owner or billing.view_all only; anyone else gets 404, teachers
+        of the class included. Every cycle of every chain by number, with the class's
+        tuition setting and its step in the cycle flow (1 setting, 2 open the first
+        cycle, 3 drafts to issue, 4 running, 5 time to open the next). Dates of the
+        active chain are projected live from the calendar; a frozen chain (frozen=true)
+        shows its stored dates.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.ClassCyclesResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: class not found, or cycle money not readable
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List a class's tuition cycles
+      tags:
+      - billing
+    post:
+      consumes:
+      - application/json
+      description: 'Center owner only. Without an active chain it opens cycle 1 on
+        first_session, which must be a scheduled, non-cancelled session; otherwise
+        it opens the successor of the latest cycle, starting on the first counted
+        session after its last one (first_session must then be empty). The cycle freezes
+        its session count and the class price, and gets one draft invoice per enrollment_ids
+        entry. 409 CYCLE_CLOSED_MONTH (details: dates, first_allowed) when a closed
+        monthly period already holds sessions on or after the first session; cycle_no
+        is required and must be the draft''s cycle_no (GET /classes/{id}/cycles/draft):
+        409 CYCLE_ALREADY_EXISTS when it is not the next number — a repeated submit
+        — or the latest cycle has not started; 409 CYCLE_SCHEDULE_TOO_SHORT when the
+        timetable has no session left; 409 CLASS_NOT_CYCLE.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: cycle to open
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.OpenCycleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleDetailResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Open a tuition cycle
+      tags:
+      - billing
+  /classes/{id}/cycles/draft:
+    get:
+      description: 'Center owner only; writes nothing. What POST /classes/{id}/cycles
+        would open now: its number, first session, projected end, default due date
+        and each enrollment it could bill with the quantity. first_session defaults
+        to the next counted session from today for a first cycle and must be empty
+        for a next one. status says when opening would be refused: schedule_too_short,
+        closed_month (blocking_dates, first_allowed) or successor_exists.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: YYYY-MM-DD; first cycle of a chain only
+        in: query
+        name: first_session
+        type: string
+      - description: 1-60; defaults to the class setting
+        in: query
+        name: session_count
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleDraftResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: CLASS_NOT_CYCLE
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview the next tuition cycle
+      tags:
+      - billing
   /classes/{id}/enrollable-students:
     get:
       description: Autocomplete for enrolling an existing student. Rows carry id and
@@ -7768,6 +9793,89 @@ paths:
       summary: Add an ad-hoc session
       tags:
       - sessions
+  /classes/{id}/sessions/cancel-on-date:
+    post:
+      consumes:
+      - application/json
+      description: 'Same permission and rules as POST /sessions/{id}/cancel, addressed
+        by date so a future session that is only projected from the timetable (no
+        session row yet) can be cancelled: the row is created already cancelled. 422
+        when the date is not on the class''s calendar. For a class billed by cycle,
+        409 CYCLE_CHAIN_FROZEN when the date belongs to cycles the class has left.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: date and cancellation reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sessions.CancelOnDateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/sessions.SessionResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: role on the class does not allow it
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: already cancelled, attendance confirmed, or frozen cycle
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: date not on the calendar, or reason missing
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Cancel a class's session by date
+      tags:
+      - sessions
   /classes/{id}/staff:
     get:
       description: Every staff stint of the class (nhân sự lớp) — active and ended
@@ -8059,6 +10167,251 @@ paths:
       summary: Bàn giao lớp cho giáo viên khác
       tags:
       - classes
+  /classes/{id}/tuition:
+    put:
+      consumes:
+      - application/json
+      description: 'Owner only. Sets how the class collects tuition: per_session (billed
+        at the period close) or cycle (N sessions paid up front). A cycle needs session_count
+        1–60, due_days 0–60, remind_at with 1 ≤ remind_at < session_count, default_unit_price
+        above 0 and a scheduled class (409 TUITION_CYCLE_NEEDS_SCHEDULE otherwise).
+        For per_session the cycle fields are ignored and cleared. Saving creates no
+        cycle and no invoice. Switching a class with cycles from cycle to per_session
+        freezes its cycle chain (coverage up to the last cycle''s last session) and
+        is refused with 409 CYCLE_RUNNING while the latest cycle has sessions left,
+        or 409 CYCLE_CLOSED_MONTH (details.dates) while a closed month holds a session
+        after that coverage. When open enrollments are priced other than default_unit_price
+        the switch needs enrollment_price_mode, else 422 ENROLLMENT_PRICE_MODE_REQUIRED
+        with the enrollments in details. GET /classes/{id}/tuition/switch-preview
+        answers all of this ahead.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: tuition setting
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/classes.UpdateTuitionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classes.ClassResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: cycle tuition on a self-paced class, or a switch from cycle
+            refused
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Set class tuition
+      tags:
+      - classes
+  /classes/{id}/tuition-preview:
+    get:
+      description: Read-only. Each query value overrides the stored setting; default_unit_price
+        falls back to the class price. The cycle starts on the first counted session
+        on or after the later of the class start and the class teacher's today. Cancelled
+        sessions are not counted; makeup sessions are. Fewer counted dates than session_count
+        returns status schedule_too_short with available_sessions, not an error.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: sessions per cycle, 1–60
+        in: query
+        name: session_count
+        type: integer
+      - description: price per session in đồng, above 0
+        in: query
+        name: default_unit_price
+        type: integer
+      - description: days after the first session, 0–60
+        in: query
+        name: due_days
+        type: integer
+      - description: remaining sessions that prompt the next cycle, 1 ≤ remind_at
+          < session_count
+        in: query
+        name: remind_at
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classes.TuitionPreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview class tuition cycle
+      tags:
+      - classes
+  /classes/{id}/tuition/switch-preview:
+    get:
+      description: Center owner only; writes nothing. allowed is false while the latest
+        cycle has sessions to come (running_cycle_no) or while closed monthly periods
+        hold sessions after coverage_until (blocking_dates). price_mismatches lists
+        open enrollments priced other than default_unit_price (the stored class price
+        by default); when it is not empty, PUT /classes/{id}/tuition needs enrollment_price_mode.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: class price the switch would save
+        in: query
+        name: default_unit_price
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.SwitchPreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: CLASS_NOT_CYCLE
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview a return to per-session tuition
+      tags:
+      - billing
   /classes/availability:
     get:
       description: slot is repeatable, "<weekday 0-6>-<HH:MM>-<duration minutes>"
@@ -8159,6 +10512,56 @@ paths:
       summary: Class stats
       tags:
       - classes
+  /classes/tuition-preview:
+    post:
+      consumes:
+      - application/json
+      description: 'Read-only, for the create-class form: the cycle is projected from
+        the body''s start/end dates and weekly schedules, starting on the later of
+        start_date and the caller''s today. Same result shape and rules as GET /classes/{id}/tuition-preview;
+        session_count and default_unit_price are required here.'
+      parameters:
+      - description: draft class timetable and tuition
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/classes.DraftTuitionPreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classes.TuitionPreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview tuition cycle for a new class
+      tags:
+      - classes
   /collections/contact-balances:
     get:
       description: 'Sums each contact''s outstanding balance over every billing period
@@ -8231,6 +10634,158 @@ paths:
       security:
       - BearerAuth: []
       summary: List monthly outstanding balances per contact
+      tags:
+      - collections
+  /collections/cycles:
+    get:
+      description: Every cycle of the center with an issued invoice not fully collected,
+        plus the running cycle of each class, by class name then cycle number. invoices
+        sums the cycle's invoices (total_due, total_paid, total_remaining over billed
+        ones). Owner and billing.view_all holders only; anyone else gets 404.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/billing.CollectionCycle'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller lacks billing.read
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: caller outside the cycle money gate
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List class cycles to collect
+      tags:
+      - collections
+  /collections/outstanding:
+    get:
+      description: One row per billed invoice (issued, partially paid, or paid) across
+        classes, cycles and months, overdue first, then by due date (months, which
+        have none, last), student name and id. Without status only invoices with money
+        left are listed; status=paid lists settled ones; an invoice with nothing due
+        is never listed as debt. Class cycle invoices are listed for the owner and
+        billing.view_all holders only; anyone else reads the teacher months of their
+        own teacher, so kind=class_cycle answers an empty page. Phone is null, and
+        q does not match phones, unless the caller may see contacts' phones.
+      parameters:
+      - description: the cycle's class, or a class a month bills
+        in: query
+        name: class_id
+        type: string
+      - description: one billing period (month or cycle)
+        in: query
+        name: period_id
+        type: string
+      - description: teacher_month or class_cycle
+        in: query
+        name: kind
+        type: string
+      - description: unpaid, partial, or paid
+        in: query
+        name: status
+        type: string
+      - description: 'true: only overdue cycle invoices; false: only the others'
+        in: query
+        name: overdue
+        type: boolean
+      - description: substring match on student name, contact name, or phone
+        in: query
+        name: q
+        type: string
+      - description: page number
+        in: query
+        name: page
+        type: integer
+      - description: page size (max 100)
+        in: query
+        name: per_page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/collections.OutstandingRow'
+                  type: array
+                meta:
+                  $ref: '#/definitions/response.Meta'
+              type: object
+        "400":
+          description: malformed class_id or period_id
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller lacks billing.read
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: validation failed
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List outstanding invoices
       tags:
       - collections
   /contacts:
@@ -9408,6 +11963,181 @@ paths:
       summary: End enrollment
       tags:
       - enrollments
+  /enrollments/{id}/refund:
+    post:
+      consumes:
+      - application/json
+      description: 'Center owner only. One transaction under the invoice''s lock:
+        ends the enrollment on ended_on (unless already ended on that date), adds
+        a refund adjustment of −amount with the reason''s name to the invoice the
+        preview names, recomputes it, and when the invoice then holds more than its
+        total records a refund payout of min(amount, paid − new total) allocated to
+        it, dated today. amount is 0 to max_amount; 0 writes no adjustment. note is
+        required when amount differs from the suggestion or ended_on is before today.
+        reason_item_id must be a live refund_reason catalog item of the center (422
+        otherwise). Same 409s as the preview; REFUND_EXISTS also when another refund
+        wins a race.'
+      parameters:
+      - description: enrollment id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: refund
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.CreateRefundRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.RefundResultResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Refund tuition and end the enrollment
+      tags:
+      - billing
+  /enrollments/{id}/refund-preview:
+    get:
+      description: 'Center owner only; writes nothing. The invoice a refund on ended_on
+        would reduce — the enrollment''s first non-void class-cycle invoice, by cycle
+        number, whose cycle still has sessions after ended_on and carries no live
+        refund of it, else its latest — with the counted sessions left after ended_on
+        (a session on ended_on is the student''s last), the frozen line price, the
+        suggested amount (remaining × price, capped at max_amount), max_amount (the
+        line amount, never above the invoice total), collected so far, and the total
+        and payout the suggestion would leave. ended_on defaults to the enrollment''s
+        end date, or today while it is open; once ended, only its end date is accepted
+        (422 otherwise). 409 REFUND_NO_INVOICE: no class-cycle invoice; 409 REFUND_DRAFT_INVOICE
+        (details: invoice_id): the invoice is a draft, discard it with DELETE /invoices/{id}
+        instead; 409 REFUND_EXISTS (details: invoice_id): already refunded; 409 REFUND_INVOICE_AMBIGUOUS:
+        two invoices in one cycle.'
+      parameters:
+      - description: enrollment id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: YYYY-MM-DD withdrawal date
+        in: query
+        name: ended_on
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.RefundPreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview a tuition refund
+      tags:
+      - billing
   /imports/roster:
     post:
       consumes:
@@ -9591,6 +12321,116 @@ paths:
       summary: Preview an invitation
       tags:
       - invitations
+  /invoices/{id}:
+    delete:
+      description: Center owner only. Deletes a draft invoice of a class cycle with
+        its line and adjustments; the student shows again among the cycle's students
+        without an invoice. 409 when the invoice is not a draft; 409 INVOICE_NOT_CYCLE
+        for an invoice of a monthly period.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  type: object
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Discard a draft cycle invoice
+      tags:
+      - billing
+    get:
+      description: A class-cycle invoice is readable by the center owner and billing.view_all
+        holders only; a teacher-month invoice through the usual billing read scope.
+        Anything else is 404.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.InvoiceDetailResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get an invoice
+      tags:
+      - billing
   /invoices/{id}/adjustments:
     get:
       parameters:
@@ -9639,16 +12479,23 @@ paths:
     post:
       consumes:
       - application/json
-      description: Allowed while the invoice is draft, issued, or partially paid.
-        Refused on void and paid — a paid invoice's correction belongs on the next
-        period.
+      description: 'kind omitted or "adjustment": signed amount (non-zero) and reason
+        (3–500). "other_charge": catalog_item_id (name copied from the item, unit_amount
+        defaults to its price) or a free-form reason as the name (1–100); quantity
+        1–99 (default 1), unit_amount > 0; amount, if sent, must equal quantity ×
+        unit_amount. "discount": positive amount taken off, reason 3–500. "refund"
+        is refused. An invoice of a class cycle takes adjustments from the center
+        owner only (403 otherwise, checked before the body). Allowed while draft,
+        issued or partially paid; 409 on void or paid. Every typed kind, and every
+        kind on a cycle invoice, must keep the total at or above zero — and at or
+        above the amount paid once issued (409 ADJUSTMENT_EXCEEDS_TOTAL with details.max_decrease).'
       parameters:
       - description: invoice id
         in: path
         name: id
         required: true
         type: string
-      - description: signed amount and reason
+      - description: adjustment
         in: body
         name: request
         required: true
@@ -9675,6 +12522,15 @@ paths:
                 error:
                   $ref: '#/definitions/response.ErrorBody'
               type: object
+        "403":
+          description: class-cycle invoice and the caller is not the owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
         "404":
           description: Not Found
           schema:
@@ -9685,7 +12541,7 @@ paths:
                   $ref: '#/definitions/response.ErrorBody'
               type: object
         "409":
-          description: invoice is void or fully paid
+          description: invoice is void or fully paid, or ADJUSTMENT_EXCEEDS_TOTAL
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'
@@ -9704,15 +12560,373 @@ paths:
               type: object
       security:
       - BearerAuth: []
-      summary: Add a manual invoice adjustment
+      summary: Add an invoice adjustment
       tags:
       - billing
+  /invoices/{id}/adjustments/{adjustmentId}:
+    delete:
+      description: On a draft the row is deleted (mode "deleted"). Once issued the
+        row stays and an opposite-sign row linked by reverses_adjustment_id cancels
+        it (mode "reversed"), at most once. Same owner gate as adding on a class-cycle
+        invoice (403), same void/paid block (409) and the same total bounds (409 ADJUSTMENT_EXCEEDS_TOTAL).
+        A refund, a reversal, an attendance-reconciliation row or an already reversed
+        row is 409 ADJUSTMENT_NOT_REMOVABLE with details.reason.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: adjustment id
+        in: path
+        name: adjustmentId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.RemoveAdjustmentResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: class-cycle invoice and the caller is not the owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: invoice or adjustment
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: void or paid, ADJUSTMENT_EXCEEDS_TOTAL, or ADJUSTMENT_NOT_REMOVABLE
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Remove an invoice adjustment
+      tags:
+      - billing
+  /invoices/{id}/due-date:
+    patch:
+      consumes:
+      - application/json
+      description: Center owner only, while the invoice is not paid or void. 409 INVOICE_NOT_CYCLE
+        for an invoice of a monthly period.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: new due date
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/billing.UpdateDueDateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleInvoiceResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Change a cycle invoice's due date
+      tags:
+      - billing
+  /invoices/{id}/issue:
+    post:
+      description: Center owner only. Moves a draft invoice of a class cycle to issued;
+        payments can be recorded against it from then on. The due date must be set.
+        409 INVOICE_NOT_CYCLE for an invoice of a monthly period; 409 when it is not
+        a draft.
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.CycleInvoiceResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Issue a cycle invoice
+      tags:
+      - billing
+  /invoices/{id}/notice-preview:
+    get:
+      description: 'Renders, without writing anything, the notice the invoice''s contact
+        would receive now: this invoice (a draft included) plus the contact''s other
+        issued invoices of the same class cycle. Reports the character count, the
+        optional lines dropped to fit (contact, thanks, greeting), too_long with the
+        longest charge names when even the trimmed text does not fit (such a notice
+        cannot be sent), and when the center''s transfer line last changed. Gated
+        like a cycle send: the class-send gate on the cycle''s class and the cycle
+        money gate (owner or billing.view_all), checked first: a caller outside the
+        money gate gets 404 for every id, a monthly invoice included.'
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: statements (default) or reminder
+        in: query
+        name: purpose
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/notifications.NoticePreviewResponse'
+              type: object
+        "400":
+          description: unknown purpose
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: the caller's class role does not allow sending
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: not a class cycle invoice, or the invoice is void
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview an invoice's class cycle notice
+      tags:
+      - notifications
+  /invoices/{id}/payments:
+    get:
+      description: 'Every allocation onto the invoice, oldest first, with its payment:
+        amount (negative on a reversal''s row), date, method, recorder, and whether
+        it was reversed. The invoice must be readable by the caller — a class-cycle
+        invoice by the center owner or a billing.view_all holder, a teacher-month
+        invoice through the billing read scope — else 404.'
+      parameters:
+      - description: invoice id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/payments.InvoicePaymentsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List an invoice's payments
+      tags:
+      - payments
   /invoices/{id}/void:
     post:
       consumes:
       - application/json
       description: Only an issued or partially-paid invoice with paid_amount=0 can
-        be voided. A paid invoice's payment must be reversed first.
+        be voided. A paid invoice's payment must be reversed first. A class cycle's
+        invoice is voided by the center owner alone.
       parameters:
       - description: invoice id
         in: path
@@ -9739,6 +12953,15 @@ paths:
               type: object
         "401":
           description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: a class cycle's invoice and the caller is not the owner
           schema:
             allOf:
             - $ref: '#/definitions/response.Envelope'
@@ -13445,10 +16668,19 @@ paths:
     post:
       consumes:
       - application/json
-      description: Allocates the amount across the contact's outstanding invoices
+      description: 'Allocates the amount across the contact''s outstanding invoices
         in one pass, oldest billing period first, ties broken by earlier class start
-        date then invoice id. Any amount that could not be placed is returned as unallocated_amount,
-        never lost.
+        date then invoice id. With target_invoice_id that invoice is paid first and
+        the rest follows the same order; the target must be an outstanding issued
+        or partially paid invoice of the contact (422 on target_invoice_id otherwise).
+        A class cycle invoice chosen by a caller who is neither the owner nor a billing.view_all
+        holder gets that same 422 before any other check, so its existence and balance
+        stay hidden. expect_target_outstanding needs a target: when the target''s
+        outstanding amount under lock differs, nothing is written and the answer is
+        409 TARGET_OUTSTANDING_CHANGED with details.current_outstanding. Any amount
+        that could not be placed is returned as unallocated_amount, never lost. An
+        allocation''s invoice figures are null for a class cycle invoice when the
+        caller is neither the owner nor a billing.view_all holder.'
       parameters:
       - description: payment fields
         in: body
@@ -13485,6 +16717,20 @@ paths:
             - properties:
                 error:
                   $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: TARGET_OUTSTANDING_CHANGED
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/payments.TargetOutstandingDetails'
+                    type: object
               type: object
         "422":
           description: validation failed
@@ -13738,6 +16984,138 @@ paths:
       summary: Reverse payment
       tags:
       - payments
+  /refunds/{id}/cancel:
+    post:
+      description: 'Center owner only. Allowed while the refund has no live payout
+        (none recorded, or reversed): adds the opposite-sign adjustment, recomputes
+        the invoice and marks the refund cancelled, so the enrollment can be refunded
+        again with another amount. The enrollment stays ended. 409 REFUND_CANCELLED;
+        409 REFUND_PAYOUT_LIVE: reverse the payout first.'
+      parameters:
+      - description: refund id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.RefundResultResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Cancel a refund
+      tags:
+      - billing
+  /refunds/{id}/payout:
+    post:
+      description: 'Center owner only. After the refund''s payout was reversed (POST
+        /payments/{id}/reverse), pays back min(amount, paid − total) of the still
+        over-collected invoice as a new refund payout dated today, and points the
+        refund at it. 409 REFUND_CANCELLED; 409 REFUND_PAYOUT_LIVE: the payout stands;
+        409 REFUND_NOT_OVER_COLLECTED: the invoice holds no more than it is due.'
+      parameters:
+      - description: refund id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/billing.RefundResultResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: caller is not the center owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Record a refund payout again
+      tags:
+      - billing
   /sessions/{id}:
     delete:
       description: Refuses (409) a session whose attendance is already confirmed.

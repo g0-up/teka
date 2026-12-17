@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
+import { Link } from "react-router";
 
 import {
   HvButton,
@@ -12,7 +13,6 @@ import {
   hvToast,
   type HvSelectOption,
 } from "@/components/hv";
-import { MoneyInput } from "@/components/shared/money-input";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/features/auth";
@@ -22,7 +22,7 @@ import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { textareaClassName } from "@/lib/forms/textarea-class";
 import { useApiFormErrors } from "@/lib/forms/use-api-form-errors";
 import { useSearch } from "@/lib/hooks/use-search";
-import { cn, formatMoney, localTodayIso } from "@/lib/utils";
+import { cn, localTodayIso } from "@/lib/utils";
 
 import { CourseOptionSelect } from "./course-option-select";
 import { ScheduleRowsEditor, type ScheduleRowError } from "./schedule-rows-editor";
@@ -94,7 +94,6 @@ const ERROR_ORDER = [
   "name",
   "course_id",
   "code",
-  "default_unit_price",
   "tags",
   "parent_class_id",
   "next_class_id",
@@ -110,7 +109,6 @@ function toWizardDefaults(klass: Class): ClassWizardInput {
     name: klass.name,
     course_id: klass.course?.id ?? "",
     code: klass.code,
-    default_unit_price: klass.default_unit_price,
     tags: klass.tags,
     parent_class_id: klass.parent_class_id ?? "",
     next_class_id: klass.next_class_id ?? "",
@@ -290,7 +288,6 @@ export function ClassEditWizard({
       name: "",
       course_id: "",
       code: "",
-      default_unit_price: 0,
       tags: [],
       parent_class_id: "",
       next_class_id: "",
@@ -330,7 +327,7 @@ export function ClassEditWizard({
   const values = form.watch();
   const { errors } = form.formState;
   const canWrite = klass ? canWriteClass(isOwner, klass) : false;
-  // The price hint needs the course row: the picked one, else a lookup of the stored one.
+  // "Sao chép lịch khóa" needs the course row: the picked one, else a lookup of the stored one.
   const courseLookup = useCourseOption(
     open && values.course_id !== "" && pickedCourse?.id !== values.course_id
       ? values.course_id
@@ -349,7 +346,6 @@ export function ClassEditWizard({
     klass?.course?.id === values.course_id && klass.course
       ? { value: klass.course.id, label: klass.course.name, meta: klass.course.code }
       : undefined;
-  const rateChanged = klass !== undefined && values.default_unit_price !== klass.default_unit_price;
   const activeTeacherIds = new Set(
     (staff.data ?? []).filter((row) => row.ended_at === null).map((row) => row.teacher_id),
   );
@@ -363,6 +359,8 @@ export function ClassEditWizard({
   const pickedTeacher = teacherCandidates.find((entry) => entry.teacher_id === values.teacher_id);
   const tagOptions = [...new Set([...SUGGESTED_TAGS, ...(klass?.tags ?? []), ...values.tags])];
   const scheduled = values.study_mode === "scheduled";
+  // A cycle counts sessions on the timetable, so the API keeps such a class scheduled.
+  const cycleTuition = klass?.tuition.model === "cycle";
 
   function setField<K extends keyof ClassWizardInput>(key: K, value: ClassWizardInput[K]) {
     form.setValue(key, value as never, {
@@ -392,11 +390,9 @@ export function ClassEditWizard({
   }
 
   function pickCourse(nextId: string, picked: CourseOption | null) {
-    // Re-picking the current course must not reset a class-specific price.
     if (nextId === values.course_id) return;
     setField("course_id", nextId);
     setPickedCourse(picked);
-    if (picked) setField("default_unit_price", picked.default_unit_price);
   }
 
   function toggleTag(tag: string) {
@@ -643,28 +639,16 @@ export function ClassEditWizard({
                   <FieldError errors={[errors.code]} />
                 </Field>
               </div>
-              <Field className="sm:max-w-[320px]" data-invalid={Boolean(errors.default_unit_price)}>
-                <FieldLabel htmlFor="wiz-rate">Học phí / buổi</FieldLabel>
-                <MoneyInput
-                  id="wiz-rate"
-                  step={5000}
-                  aria-invalid={Boolean(errors.default_unit_price)}
-                  value={values.default_unit_price}
-                  onChange={(value) => setField("default_unit_price", value)}
-                />
-                <Hint>
-                  {course
-                    ? `Giá khóa ${course.name}: ${formatMoney(course.default_unit_price)}/buổi — lớp có thể đặt khác`
-                    : "Mặc định lấy theo giá khóa học"}
-                </Hint>
-                <FieldError errors={[errors.default_unit_price]} />
-              </Field>
-              {rateChanged ? (
-                <p className="rounded-[var(--radius-md)] bg-sun-100 px-4 py-3 text-[length:var(--text-xs)] font-bold text-sun-600">
-                  Học phí mới chỉ áp cho lượt ghi danh từ nay về sau và buổi học kế tiếp. Học phí đã
-                  chốt và đã gửi không thay đổi.
-                </p>
-              ) : null}
+              <p className="rounded-[var(--radius-md)] bg-cream-100 px-4 py-3 text-[length:var(--text-xs)] text-ink-700">
+                Học phí và cách thu của lớp nằm ở mục{" "}
+                <Link
+                  to={`/classes/${classId}?tab=tuition`}
+                  className="font-bold text-mint-600 underline-offset-2 hover:underline"
+                >
+                  Học phí
+                </Link>{" "}
+                trên trang lớp.
+              </p>
               <div>
                 <p
                   className="mb-2 text-[length:var(--text-xs)] font-extrabold text-ink-500"
@@ -731,16 +715,21 @@ export function ClassEditWizard({
               <div role="radiogroup" aria-label="Hình thức học" className="flex flex-wrap gap-5">
                 {MODE_OPTIONS.map((option) => {
                   const on = values.study_mode === option.value;
+                  const locked = cycleTuition && option.value !== "scheduled";
                   return (
                     <label
                       key={option.value}
-                      className="flex cursor-pointer items-center gap-2 text-[length:var(--text-body-sm)] font-bold text-ink-700"
+                      className={cn(
+                        "flex items-center gap-2 text-[length:var(--text-body-sm)] font-bold text-ink-700",
+                        locked ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                      )}
                     >
                       <input
                         type="radio"
                         name="study_mode"
                         value={option.value}
                         checked={on}
+                        disabled={locked}
                         onChange={() => setField("study_mode", option.value)}
                         className="peer sr-only"
                       />
@@ -758,7 +747,11 @@ export function ClassEditWizard({
                   );
                 })}
               </div>
-              <Hint>{MODE_HINT[values.study_mode]}</Hint>
+              <Hint>
+                {cycleTuition
+                  ? "Lớp thu học phí theo đợt cần học theo lịch. Muốn chuyển sang tự học, đổi cách thu ở mục Học phí trước."
+                  : MODE_HINT[values.study_mode]}
+              </Hint>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field data-invalid={Boolean(errors.start_date)}>
                   <FieldLabel htmlFor="wiz-start">

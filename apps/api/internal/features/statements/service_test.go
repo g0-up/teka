@@ -92,7 +92,7 @@ func newFakeRepository() *fakeRepository {
 // GetPeriodStatus fixture every Generate/Revoke test needs, mirroring the
 // (status, teacher_id) pair the real repository reads off billing_periods.
 func (f *fakeRepository) setPeriod(periodID uuid.UUID, status string, teacherID uuid.UUID) {
-	f.periods[periodID] = PeriodInfo{Status: status, TeacherID: teacherID, Year: 2026, Month: 11}
+	f.periods[periodID] = PeriodInfo{Status: status, TeacherID: teacherID, Year: new(2026), Month: new(11)}
 }
 
 func (f *fakeRepository) GetPeriodStatus(_ context.Context, sc authctx.Scope, periodID uuid.UUID) (PeriodInfo, error) {
@@ -225,6 +225,32 @@ func (f *fakeRepository) PeriodInvoiceLines(_ context.Context, _ authctx.Anchor,
 
 func (f *fakeRepository) PeriodClassInvoiceLines(_ context.Context, _ authctx.Anchor, periodID, classID uuid.UUID) ([]InvoiceLineRow, error) {
 	return f.classPeriodInvoiceRows[classPeriodKey{periodID: periodID, classID: classID}], nil
+}
+
+// The cycle reads are exercised against Postgres; the fake knows no cycle.
+
+func (f *fakeRepository) CycleTargets(context.Context, authctx.Anchor, uuid.UUID) ([]CycleTarget, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) CycleHeader(context.Context, authctx.Anchor, uuid.UUID) (CycleHeader, error) {
+	return CycleHeader{}, ErrPeriodNotFound
+}
+
+func (f *fakeRepository) CycleWeekdays(context.Context, authctx.Anchor, uuid.UUID, time.Time, time.Time) ([]int, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) CycleInvoices(context.Context, authctx.Anchor, uuid.UUID, CycleInvoiceFilter) ([]CycleInvoiceRow, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) CycleAdjustments(context.Context, authctx.Anchor, []uuid.UUID) ([]CycleAdjustmentRow, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) InvoicePeriod(context.Context, authctx.Scope, uuid.UUID) (InvoicePeriodRef, error) {
+	return InvoicePeriodRef{}, ErrInvoiceNotFound
 }
 
 // --- tests ---
@@ -549,5 +575,25 @@ func TestToResponseMasksPhoneWithoutContactsViewAll(t *testing.T) {
 	granted := svc.ToResponse(viewer, row)
 	if granted.Phone == nil || *granted.Phone != "+84900000000" {
 		t.Fatalf("a contacts.view_all holder must see the phone, got %v", granted.Phone)
+	}
+}
+
+func TestFormatPeriodLabel(t *testing.T) {
+	cases := []struct {
+		name                 string
+		year, month, cycleNo *int
+		want                 string
+	}{
+		{name: "teacher month", year: new(2026), month: new(3), want: "03/2026"},
+		{name: "class cycle", cycleNo: new(2), want: "Đợt 2"},
+		{name: "neither", want: ""},
+		{name: "half a month", year: new(2026), want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := formatPeriodLabel(tc.year, tc.month, tc.cycleNo); got != tc.want {
+				t.Fatalf("formatPeriodLabel = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

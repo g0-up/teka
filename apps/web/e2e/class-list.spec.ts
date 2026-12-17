@@ -130,7 +130,7 @@ test("owner filters the class list, opens a class and creates one from Danh mụ
   await classDialog.getByLabel("Tên lớp").fill(NEW_CLASS_NAME);
   await classDialog.getByRole("button", { name: "T2" }).click();
   await classDialog.getByLabel("Giờ học khung 1").fill("19:00");
-  await classDialog.getByLabel("Học phí / buổi").fill("120000");
+  await classDialog.getByLabel("Học phí mỗi buổi (₫)").fill("120000");
   const [createResponse] = await Promise.all([
     page.waitForResponse(
       (response) =>

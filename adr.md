@@ -1324,3 +1324,69 @@ và chốt kỳ sau trước kỳ trước làm số liệu càng lệch. Ngoài
   Muốn quay lại thì restore bản backup.
 - Contact bị bỏ qua và phiếu được giữ lại để xem xét cần người vận hành xử lý
   tay.
+
+## 2026-12-17 — Học phí thu trước theo đợt N buổi, song song với tính theo buổi
+
+Mở rộng mục 2026-12-03: thêm mô hình thứ hai bên cạnh kỳ tháng của giáo viên.
+Các mục cũ giữ nguyên. Hoàn tiền chỉ dành cho owner, thay quyết định 20 của
+`plans/reports/261211-2240-brainstorm-tuition-billing-models.md` (cho phép giao
+quyền hoàn tiền cho vai trò khác); quyết định 20 bị thay thế ngày 2026-12-16.
+
+**Bối cảnh.** Billing chỉ có một mô hình: trả sau, chốt theo tháng dương lịch
+của từng giáo viên. Trung tâm cần thu trước theo đợt N buổi và gửi thông báo
+"đợt N buổi" (số buổi đợt trước, ngày kết thúc dự kiến, hạn nộp). Người dùng
+chốt rằng điểm danh không ảnh hưởng tiền của đợt: chỉ lịch học và đơn giá. Hai
+mô hình phải chạy cạnh nhau trong cùng trung tâm mà không buổi nào bị tính hai
+lần hoặc không được tính.
+
+**Quyết định.**
+- Một bảng cho cả hai mô hình: `billing_periods.kind` là `teacher_month` hoặc
+  `class_cycle`. Đợt dùng lại hoá đơn, dòng hoá đơn, điều chỉnh, phân bổ và
+  statement sẵn có; không có bảng hoá đơn hay khoản thu song song. Mô hình là
+  cấu hình của lớp (`classes.tuition_model` và các cột `cycle_*`).
+- Chuỗi đợt được suy ra, không lưu danh sách buổi: đợt k gồm các buổi tính
+  được thứ ΣN(<k)+1 đến ΣN(≤k) kể từ buổi mốc của Đợt 1. Buổi tính được là buổi
+  theo lịch hoặc học bù, không bị huỷ; không đọc điểm danh. `period_start` và
+  `period_end` là bản chụp, làm mới trong cùng transaction khi thêm, huỷ, bỏ huỷ,
+  xoá buổi hoặc sửa lịch, ngày kết thúc của lớp. Số buổi, đơn giá và hạn nộp
+  chốt trên đợt lúc mở.
+- Phạm vi phủ: một buổi thuộc đợt nếu lớp có đợt còn hiệu lực với
+  `anchor_start <= ngày` và (`coverage_until` rỗng hoặc ngày ≤
+  `coverage_until`). Buổi được phủ bị bỏ khỏi tính tiền tháng, khỏi điều kiện
+  chặn chốt tháng và khỏi đối soát điểm danh.
+- Đóng băng khi quay về tính theo buổi: ghi `coverage_until` = buổi cuối của
+  đợt cuối. Bị từ chối khi đợt cuối còn buổi chưa qua, hoặc khi tháng đã chốt
+  chứa buổi sau chuỗi. Sau đó mọi thay đổi buổi trong khoảng đã phủ bị từ chối;
+  sai lệch sửa bằng điều chỉnh trên hoá đơn.
+- Điều chỉnh có loại: `adjustment`, `other_charge`, `discount`, `refund`, vẫn
+  giữ `total_due = current_charge + adjustment_total`. Loại có cấu trúc và mọi
+  điều chỉnh trên hoá đơn đợt không đưa tổng xuống dưới 0, và sau khi phát hành
+  không xuống dưới số đã thu. Gỡ một khoản trên hoá đơn đã phát hành ghi một
+  dòng đảo, không xoá.
+- Hoàn tiền = điều chỉnh `refund` trên hoá đơn đợt + khoản chi trả. Khoản chi
+  là dòng `payments` với `kind = 'refund'`: số tiền luôn dương, dấu nằm ở
+  `kind`. Tiền chi = min(số hoàn, max(đã thu − tổng mới, 0)). Khoản chi không
+  được phân bổ lại; khoản thu đang đỡ một khoản chi còn hiệu lực không đảo được
+  cho tới khi đảo khoản chi trước.
+- Mọi thao tác ghi của đợt (cấu hình lớp, mở, xoá, phát hành, điều chỉnh, hoàn
+  tiền, danh mục khoản thu, thông tin chuyển khoản) chỉ dành cho owner. Không
+  thêm khoá quyền mới. Đọc tiền của đợt dùng khoá sẵn có `billing.view_all`.
+
+**Hệ quả.**
+- Lớp theo buổi giữ nguyên kết quả chốt tháng. Hoá đơn đợt chưa trả không hiện
+  thành nợ cũ trên thông báo tháng, nhưng tiền thu của phụ huynh vẫn phân bổ
+  FIFO được vào nó.
+- Thành viên không có `billing.view_all` mất quyền xem tiền của lớp theo đợt,
+  kể cả lớp mình dạy; họ vẫn thấy lịch đợt. `reports.send` kéo theo
+  `billing.view_all`, nên người gửi báo cáo cũng xem được. Owner cần quyết định
+  trao quyền này trước khi cấu hình lớp theo đợt đầu tiên.
+- Chuỗi đợt kẹt khi lớp hết buổi theo lịch: không mở được đợt sau, không quay
+  về theo buổi được. Không có thao tác đóng đợt sớm; cách xử lý là thêm buổi
+  học bù hoặc sửa lịch, ngày kết thúc.
+- Hoá đơn được hoàn về 0 giữ trạng thái `issued` theo luật status của mục
+  2026-12-03; web hiện "Không phải nộp".
+- `migrate down` không dùng được trên dữ liệu thật: down của `000044` và
+  `000045` xoá đợt cùng hoá đơn, phân bổ của chúng và các điều chỉnh có loại;
+  down của `000048` bỏ bảng `refunds` và cột `payments.kind`, nên khoản chi hoàn
+  tiền còn lại sẽ trông như khoản thu. Quay lại thì restore bản backup trước
+  migration.

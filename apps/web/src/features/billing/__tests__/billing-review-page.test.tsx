@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,11 +13,13 @@ import type { ReviewRow } from "../schemas/billing-schemas";
 import {
   billingHandlers,
   fixtureBlockingSession,
+  fixtureCycleCoveredSession,
   fixturePeriodOpen,
   fixturePriorOnlyStudent,
   resetBillingStore,
   seedBlockingSession,
   seedClosedPeriod,
+  seedCycleCoveredSession,
   seedNoBilledStudents,
   seedPriorOnlyStudent,
 } from "./billing-handlers";
@@ -183,6 +185,70 @@ describe("BillingReviewPage", () => {
 
     const closeButton = screen.getByRole("button", { name: /Chốt kỳ/ });
     expect(closeButton).toBeDisabled();
+  });
+
+  it("counts only the sessions the close gate reports, not cycle-covered pending ones", async () => {
+    seedBlockingSession();
+    seedCycleCoveredSession();
+    renderReviewPage();
+
+    expect(await screen.findByText("Chưa thể chốt sổ")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Điểm danh buổi còn thiếu (1)" })).toHaveAttribute(
+      "href",
+      `/sessions/${fixtureBlockingSession.session_id}/attendance`,
+    );
+    expect(screen.queryByText(`${fixtureCycleCoveredSession.class_name} — 1 buổi`)).toBeNull();
+  });
+
+  it("keeps close enabled when the only pending session is covered by a tuition cycle", async () => {
+    seedCycleCoveredSession();
+    let gateAnswered = false;
+    const onResponse = ({ request }: { request: Request }) => {
+      if (new URL(request.url).pathname.endsWith("/blocking-sessions")) {
+        gateAnswered = true;
+      }
+    };
+    server.events.on("response:mocked", onResponse);
+    try {
+      renderReviewPage();
+
+      expect(
+        await screen.findByRole("heading", { level: 1, name: /^Chốt sổ tháng / }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(gateAnswered).toBe(true));
+      const closeButton = screen.getByRole("button", { name: /Chốt kỳ/ });
+      await waitFor(() => expect(closeButton).toBeEnabled());
+      expect(screen.queryByText("Chưa thể chốt sổ")).not.toBeInTheDocument();
+    } finally {
+      server.events.removeListener("response:mocked", onResponse);
+    }
+  });
+
+  it("links each student's invoice page from both the table and the card list", async () => {
+    renderReviewPage();
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("link", { name: "Mở phiếu Nguyễn Văn An" })).toHaveAttribute(
+      "href",
+      "/invoices/invoice-multi",
+    );
+    expect(within(table).getByRole("link", { name: "Mở phiếu Trần Thị Cúc" })).toHaveAttribute(
+      "href",
+      "/invoices/invoice-debt",
+    );
+    // The mobile card list renders alongside the table in jsdom.
+    const links = screen.getAllByRole("link", { name: "Mở phiếu Nguyễn Văn An" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/invoices/invoice-multi");
+    expect(screen.queryByRole("button", { name: /^Sửa/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no invoice link on a closed period, whose preview carries no invoice ids", async () => {
+    seedClosedPeriod();
+    renderReviewPage();
+
+    expect(await screen.findByText("✓ Đã chốt — kỳ đã khóa")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Mở phiếu/ })).not.toBeInTheDocument();
   });
 
   it("renders a closed period as a locked read-only view without a draft error", async () => {

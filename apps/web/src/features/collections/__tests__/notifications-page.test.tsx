@@ -132,7 +132,7 @@ describe("NotificationsPage action hierarchy", () => {
   });
 });
 
-describe("NotificationsPage member gating (D8)", () => {
+describe("NotificationsPage member gating", () => {
   it("renders a read-only ledger without send affordances for a plain member", async () => {
     server.use(
       http.get(`${API_URL}/centers/me`, () =>

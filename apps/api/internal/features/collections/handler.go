@@ -182,3 +182,68 @@ func (h *Handler) contactBalances(c *gin.Context) {
 	}
 	response.OK(c, http.StatusOK, rows)
 }
+
+// outstanding lists the center's billed invoices with money left to collect.
+//
+//	@Summary		List outstanding invoices
+//	@Description	One row per billed invoice (issued, partially paid, or paid) across classes, cycles and months, overdue first, then by due date (months, which have none, last), student name and id. Without status only invoices with money left are listed; status=paid lists settled ones; an invoice with nothing due is never listed as debt. Class cycle invoices are listed for the owner and billing.view_all holders only; anyone else reads the teacher months of their own teacher, so kind=class_cycle answers an empty page. Phone is null, and q does not match phones, unless the caller may see contacts' phones.
+//	@Tags			collections
+//	@Produce		json
+//	@Param			class_id	query		string	false	"the cycle's class, or a class a month bills"
+//	@Param			period_id	query		string	false	"one billing period (month or cycle)"
+//	@Param			kind		query		string	false	"teacher_month or class_cycle"
+//	@Param			status		query		string	false	"unpaid, partial, or paid"
+//	@Param			overdue		query		bool	false	"true: only overdue cycle invoices; false: only the others"
+//	@Param			q			query		string	false	"substring match on student name, contact name, or phone"
+//	@Param			page		query		int		false	"page number"
+//	@Param			per_page	query		int		false	"page size (max 100)"
+//	@Success		200			{object}	response.Envelope{data=[]OutstandingRow,meta=response.Meta}
+//	@Failure		400			{object}	response.Envelope{error=response.ErrorBody}	"malformed class_id or period_id"
+//	@Failure		401			{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403			{object}	response.Envelope{error=response.ErrorBody}	"caller lacks billing.read"
+//	@Failure		422			{object}	response.Envelope{error=response.ErrorBody}	"validation failed"
+//	@Security		BearerAuth
+//	@Router			/collections/outstanding [get]
+func (h *Handler) outstanding(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	filter, err := parseOutstandingFilter(c)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	params := pagination.Parse(c, "", nil)
+	rows, total, err := h.svc.Outstanding(c.Request.Context(), sc, filter, params)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.List(c, rows, params.Meta(total))
+}
+
+// cycles lists the center's cycles with money to collect.
+//
+//	@Summary		List class cycles to collect
+//	@Description	Every cycle of the center with an issued invoice not fully collected, plus the running cycle of each class, by class name then cycle number. invoices sums the cycle's invoices (total_due, total_paid, total_remaining over billed ones). Owner and billing.view_all holders only; anyone else gets 404.
+//	@Tags			collections
+//	@Produce		json
+//	@Success		200	{object}	response.Envelope{data=[]billing.CollectionCycle}
+//	@Failure		401	{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403	{object}	response.Envelope{error=response.ErrorBody}	"caller lacks billing.read"
+//	@Failure		404	{object}	response.Envelope{error=response.ErrorBody}	"caller outside the cycle money gate"
+//	@Security		BearerAuth
+//	@Router			/collections/cycles [get]
+func (h *Handler) cycles(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	rows, err := h.svc.Cycles(c.Request.Context(), sc)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, rows)
+}

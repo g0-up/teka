@@ -14,7 +14,7 @@ function initial(name: string): string {
 }
 
 /**
- * One card per contact — never per child, satisfying R7 AC5. `message_text`
+ * One card per contact — never per child, so a family reads one message. `message_text`
  * is rendered exactly as returned by `POST .../notifications/bulk`; this
  * component only ever displays and copies it, never recomputes it.
  */

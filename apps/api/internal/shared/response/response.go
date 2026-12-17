@@ -5,6 +5,7 @@
 package response
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -29,7 +30,8 @@ type ErrorBody struct {
 	Fields  map[string]string `json:"fields,omitempty"`
 	// Details carries structured error context Fields' map[string]string
 	// cannot express — e.g. billing's list of unconfirmed sessions blocking a
-	// period close. Only ErrWithDetails populates it; Err leaves it nil.
+	// period close. ErrWithDetails sets it directly; Err sets it from a
+	// Detailer in the error chain.
 	Details any `json:"details,omitempty"`
 }
 
@@ -51,22 +53,25 @@ func List(c *gin.Context, data any, meta Meta) {
 	c.JSON(http.StatusOK, Envelope{Success: true, Data: data, Meta: &meta})
 }
 
+// Detailer is an error that carries a structured payload for the envelope's
+// error.details, for a refusal whose explanation is a list (the dates that
+// block an action, say) rather than a flat field map.
+type Detailer interface {
+	ErrorDetails() any
+}
+
 // Err maps any error onto the envelope via apperror.From. Internal errors are
-// logged with their cause; the client only sees a generic message.
+// logged with their cause; the client only sees a generic message. An error
+// chain holding a Detailer also fills error.details, unless the status is a
+// 5xx: internal details never reach the client.
 func Err(c *gin.Context, err error) {
 	appErr := apperror.From(err)
-	if appErr.Status >= http.StatusInternalServerError {
-		logger.FromContext(c.Request.Context()).Error("request failed",
-			"code", appErr.Code, "error", appErr.Error())
+	var details any
+	var detailer Detailer
+	if appErr.Status < http.StatusInternalServerError && errors.As(err, &detailer) {
+		details = detailer.ErrorDetails()
 	}
-	c.AbortWithStatusJSON(appErr.Status, Envelope{
-		Success: false,
-		Error: &ErrorBody{
-			Code:    appErr.Code,
-			Message: appErr.Message,
-			Fields:  appErr.Fields,
-		},
-	})
+	ErrWithDetails(c, appErr, details)
 }
 
 // ErrWithDetails writes an error envelope like Err, plus a structured

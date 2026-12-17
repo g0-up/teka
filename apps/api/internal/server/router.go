@@ -199,6 +199,7 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// untouched future sessions in their own transaction; sessions is built
 	// from classesSvc, so it is wired back in here rather than at NewService.
 	classesSvc.SetSessionReconciler(sessionsSvc)
+	classesSvc.SetSessionProjector(sessionsSvc)
 
 	// handoff reassigns a class to another teacher. It coordinates classes and
 	// sessions through consumer interfaces and validates the target through
@@ -283,6 +284,16 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// case reuses — so it is constructed after all three.
 	billingSvc := billing.NewService(billing.NewRepository(db, attendanceSvc), txMgr, sessionsSvc, enrollmentsSvc)
 	billing.RegisterRoutes(v1, billing.NewHandler(billingSvc), authChain...)
+	billing.RegisterCatalogRoutes(v1, billing.NewCatalogHandler(billing.NewCatalogService(billing.NewCatalogRepository(db))), authChain...)
+
+	// Class tuition cycles read the class calendar from sessionsSvc and
+	// realign enrollment prices through enrollmentsSvc; sessions and classes
+	// call back into it on writes that move a cycle's sessions, so it is
+	// wired into both with setters (billing imports both).
+	cycleSvc := billing.NewCycleService(db, txMgr, sessionsSvc, enrollmentsSvc, bus)
+	billing.RegisterCycleRoutes(v1, billing.NewCycleHandler(cycleSvc), authChain...)
+	sessionsSvc.SetCycleBoundaryHook(cycleSvc)
+	classesSvc.SetCycleBilling(cycleSvc)
 
 	// attendance.Confirm carries a post-close attendance edit's money delta
 	// onto the next open period through billingSvc, which can only be wired in
@@ -292,12 +303,18 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// billing for reconciliation).
 	attendanceSvc.SetReconciler(billingSvc)
 
-	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr)
+	paymentsSvc := payments.NewService(payments.NewRepository(db), txMgr, billingSvc)
 	payments.RegisterRoutes(v1, payments.NewHandler(paymentsSvc), authChain...)
+
+	// A refund ends the enrollment through enrollmentsSvc and records its
+	// payout through paymentsSvc inside billing's transaction; both are
+	// consumer-defined ports, so neither feature imports the other.
+	refundSvc := billing.NewRefundService(db, txMgr, cycleSvc, enrollmentsSvc, paymentsSvc, bus)
+	billing.RegisterRefundRoutes(v1, billing.NewRefundHandler(refundSvc), authChain...)
 
 	// collections is read-only reporting over billing_periods/invoices/
 	// payments — no writes, so no transaction manager.
-	collectionsSvc := collections.NewService(collections.NewRepository(db))
+	collectionsSvc := collections.NewService(collections.NewRepository(db), cycleSvc)
 	collections.RegisterRoutes(v1, collections.NewHandler(collectionsSvc), authChain...)
 
 	statements.RegisterRoutes(v1, statements.NewHandler(statementsSvc), authChain...)

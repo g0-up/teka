@@ -163,6 +163,11 @@ func (f *fakeRepository) LockPeriod(ctx context.Context, sc authctx.Scope, perio
 	return f.GetPeriod(ctx, sc, periodID)
 }
 
+// LockCenterBilling is a no-op: the unit fakes run one request at a time.
+func (f *fakeRepository) LockCenterBilling(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
 func (f *fakeRepository) IssueDraftInvoices(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (int64, error) {
 	return 0, nil
 }
@@ -190,6 +195,10 @@ func (f *fakeRepository) GetInvoiceForWrite(ctx context.Context, sc authctx.Scop
 	return f.GetInvoice(ctx, sc, invoiceID)
 }
 
+func (f *fakeRepository) WithinSavepoint(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func (f *fakeRepository) LockInvoice(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (*Invoice, error) {
 	return nil, ErrInvoiceNotFound
 }
@@ -204,6 +213,10 @@ func (f *fakeRepository) VoidInvoice(_ context.Context, _ authctx.Scope, _ uuid.
 // against a real database instead of a richer fake.
 
 func (f *fakeRepository) CreateAdjustment(_ context.Context, _ *InvoiceAdjustment) error { return nil }
+
+func (f *fakeRepository) InvoiceRefunds(_ context.Context, _, _ uuid.UUID) ([]RefundRow, error) {
+	return nil, nil
+}
 
 func (f *fakeRepository) ListAdjustments(_ context.Context, _ authctx.Scope, _ uuid.UUID) ([]InvoiceAdjustment, error) {
 	return nil, nil
@@ -233,8 +246,36 @@ func (f *fakeRepository) SessionMeta(_ context.Context, _ authctx.Scope, _ uuid.
 	return uuid.UUID{}, "", time.Time{}, authctx.Anchor{}, ErrSessionNotFound
 }
 
-func (f *fakeRepository) StudentSnapshot(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (uuid.UUID, string, string, error) {
+func (f *fakeRepository) SessionCycleCovered(_ context.Context, _ authctx.Scope, _ uuid.UUID) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeRepository) StudentSnapshot(_ context.Context, _ authctx.Anchor, _, _ uuid.UUID) (uuid.UUID, string, string, error) {
 	return uuid.UUID{}, "", "", ErrStudentNotFound
+}
+
+func (f *fakeRepository) InvoiceTarget(_ context.Context, _ authctx.Scope, _ uuid.UUID) (*InvoiceTarget, error) {
+	return nil, ErrInvoiceNotFound
+}
+
+func (f *fakeRepository) CycleNoticeFigures(_ context.Context, _ authctx.Scope, _, _ uuid.UUID) (*CycleNoticeFigures, error) {
+	return &CycleNoticeFigures{}, nil
+}
+
+func (f *fakeRepository) CatalogChargeItem(_ context.Context, _ authctx.Scope, _ uuid.UUID) (*CatalogItem, error) {
+	return nil, ErrCatalogItemNotFound
+}
+
+func (f *fakeRepository) LockAdjustment(_ context.Context, _ authctx.Anchor, _, _ uuid.UUID) (*InvoiceAdjustment, error) {
+	return nil, ErrAdjustmentNotFound
+}
+
+func (f *fakeRepository) AdjustmentReversed(_ context.Context, _ authctx.Anchor, _ uuid.UUID) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeRepository) SoftDeleteAdjustment(_ context.Context, _ authctx.Anchor, _ uuid.UUID) error {
+	return ErrAdjustmentNotFound
 }
 
 func (f *fakeRepository) SessionAttendance(_ context.Context, _ authctx.Scope, _ uuid.UUID) ([]attendance.Record, error) {

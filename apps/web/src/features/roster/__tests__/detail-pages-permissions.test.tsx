@@ -81,6 +81,14 @@ describe("StudentDetailPage permissions", () => {
     expect(screen.queryByRole("button", { name: "Kết thúc ghi danh" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sửa" })).not.toBeInTheDocument();
   });
+
+  it("lets a member with `enrollments.end` end an enrollment, as the API allows", async () => {
+    asMember(["students.list", "enrollments.end"]);
+    renderStudentDetail();
+
+    expect(await screen.findByRole("button", { name: "Kết thúc ghi danh" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ghi danh vào lớp" })).not.toBeInTheDocument();
+  });
 });
 
 describe("ContactDetailPage permissions", () => {

@@ -57,6 +57,10 @@ type CreateClassRequest struct {
 	Room string `json:"room" binding:"omitempty,max=50"`
 	// StudyMode defaults to "scheduled" when absent.
 	StudyMode string `json:"study_mode" binding:"omitempty,oneof=scheduled self_paced"`
+	// Tuition sets how the class collects tuition; absent means per
+	// session. Only the center owner may choose "cycle", which also needs a
+	// scheduled class and a default_unit_price above 0.
+	Tuition *TuitionRequest `json:"tuition"`
 }
 
 // UpdateClassRequest edits the class's own fields; schedules are a
@@ -64,9 +68,12 @@ type CreateClassRequest struct {
 // keep their full-replace contract; the catalog fields below are pointers
 // where nil means "leave as stored", so a toggle can send only itself.
 type UpdateClassRequest struct {
-	Name             string    `json:"name" binding:"required,min=1,max=100"`
-	StartDate        string    `json:"start_date" binding:"required,datetime=2006-01-02"`
-	EndDate          string    `json:"end_date" binding:"omitempty,datetime=2006-01-02"`
+	Name      string `json:"name" binding:"required,min=1,max=100"`
+	StartDate string `json:"start_date" binding:"required,datetime=2006-01-02"`
+	EndDate   string `json:"end_date" binding:"omitempty,datetime=2006-01-02"`
+	// DefaultUnitPrice stays required (full replace). On a cycle class it
+	// must equal the stored price: that price changes only through PUT
+	// /classes/{id}/tuition.
 	DefaultUnitPrice *int64    `json:"default_unit_price" binding:"required,min=0"`
 	Code             *string   `json:"code" binding:"omitempty,max=20"`
 	Tags             *[]string `json:"tags" binding:"omitempty,max=10,dive,max=30"`
@@ -184,7 +191,10 @@ type ClassResponse struct {
 	// NextClassID is the earliest-created live child whose parent_class_id
 	// is this class (lớp kế tiếp); null when it has none.
 	NextClassID *uuid.UUID `json:"next_class_id"`
-	CreatedAt   time.Time  `json:"created_at"`
+	// Tuition is how the class collects tuition; its price is
+	// default_unit_price above.
+	Tuition   TuitionResponse `json:"tuition"`
+	CreatedAt time.Time       `json:"created_at"`
 }
 
 // FromSchedule maps a schedule row onto the response DTO.
@@ -229,6 +239,7 @@ func FromModel(class *Class) ClassResponse {
 		Room:             class.Room,
 		StudyMode:        class.StudyMode,
 		NextClassID:      class.NextClassID,
+		Tuition:          tuitionOf(class),
 		CreatedAt:        class.CreatedAt,
 	}
 }

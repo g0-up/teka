@@ -54,6 +54,82 @@ type Service struct {
 	// call site skips reconciliation while it is unset, so seeds and tests
 	// that never build sessions keep working unchanged.
 	sessions SessionReconciler
+	// projector is nil until SetSessionProjector wires it in router.go;
+	// only the tuition previews need it.
+	projector SessionProjector
+	// cycles is nil until SetCycleBilling wires it in router.go; tuition
+	// and timetable writes skip every cycle step while it is unset.
+	cycles CycleBilling
+}
+
+// CycleBilling is billing's side of a class billed by cycle.
+// *billing.CycleService satisfies it — declared here because billing imports
+// classes. Each method runs inside the caller's transaction; a returned func
+// publishes the audit event and must run after the commit.
+type CycleBilling interface {
+	// BeginTuitionChange takes the locks a tuition change needs ahead of
+	// the class row lock, in the order monthly close takes them.
+	BeginTuitionChange(ctx context.Context, sc authctx.Scope, classID uuid.UUID) error
+	// SwitchToPerSession freezes the class's cycle chain on a switch to
+	// per-session tuition, or refuses it.
+	SwitchToPerSession(ctx context.Context, sc authctx.Scope, class *Class, newPrice int64, priceMode *string) (func(), error)
+	// TimetableChanged refreshes the class's running cycles after an edit
+	// of its schedule or window.
+	TimetableChanged(ctx context.Context, actorID uuid.UUID, a authctx.Anchor, classID uuid.UUID) (func(), error)
+}
+
+// SetCycleBilling wires billing's cycle side in after both services exist.
+// Safe to leave unset.
+func (s *Service) SetCycleBilling(c CycleBilling) {
+	s.cycles = c
+}
+
+type afterCommitKey struct{}
+
+// afterCommit collects the publishes a transaction's cycle steps return,
+// with the user the audit events name.
+type afterCommit struct {
+	actor uuid.UUID
+	fns   []func()
+}
+
+// withinTx runs fn in a transaction and, once it committed, the publishes
+// collected on the way. A call nested in an outer transaction it did not
+// open runs them when its own fn returns.
+func (s *Service) withinTx(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error {
+	notices := &afterCommit{actor: actor}
+	if err := s.tx.WithinTx(context.WithValue(ctx, afterCommitKey{}, notices), fn); err != nil {
+		return err
+	}
+	for _, publish := range notices.fns {
+		publish()
+	}
+	return nil
+}
+
+// cycleTimetableChanged hands a live class's timetable or window edit to
+// billing on the context's transaction.
+func (s *Service) cycleTimetableChanged(ctx context.Context, a authctx.Anchor, class *Class) error {
+	if s.cycles == nil || class.DeletedAt.Valid {
+		return nil
+	}
+	notices, _ := ctx.Value(afterCommitKey{}).(*afterCommit)
+	actor := a.TeacherID
+	if notices != nil {
+		actor = notices.actor
+	}
+	publish, err := s.cycles.TimetableChanged(ctx, actor, a, class.ID)
+	if err != nil {
+		return err
+	}
+	if notices == nil {
+		// Every caller runs under withinTx; this keeps the event if a new
+		// one does not.
+		defer publish()
+		return nil
+	}
+	notices.fns = append(notices.fns, publish)
+	return nil
 }
 
 // NewService builds the classes service. staff is required: every class must
@@ -76,7 +152,8 @@ func classAnchor(c *Class) authctx.Anchor {
 }
 
 // reconcileSessions hands the class's full live timetable to the session
-// reconciler on the context's transaction. The caller must already hold the
+// reconciler on the context's transaction, then refreshes its running
+// cycles. The caller must already hold the
 // class row lock (LockAnchored) and have reached the class through a scoped
 // write or read.
 func (s *Service) reconcileSessions(ctx context.Context, a authctx.Anchor, class *Class) error {
@@ -87,7 +164,10 @@ func (s *Service) reconcileSessions(ctx context.Context, a authctx.Anchor, class
 	if err != nil {
 		return err
 	}
-	return s.sessions.ReconcileFutureSessions(ctx, a, *class, schedules)
+	if err := s.sessions.ReconcileFutureSessions(ctx, a, *class, schedules); err != nil {
+		return err
+	}
+	return s.cycleTimetableChanged(ctx, a, class)
 }
 
 // LockForReconcile locks the live class row (active or archived) that sc
@@ -124,6 +204,9 @@ func sameDate(a, b *time.Time) bool {
 // including an owner, who creates rows as themselves, never on behalf of
 // another teacher.
 func (s *Service) Create(ctx context.Context, sc authctx.Scope, req CreateClassRequest) (*Class, error) {
+	if err := tuitionForCreate(sc, req.Tuition); err != nil {
+		return nil, err
+	}
 	return s.CreateAnchored(ctx, sc.Self(), req)
 }
 
@@ -155,6 +238,17 @@ func (s *Service) CreateAnchored(ctx context.Context, a authctx.Anchor, req Crea
 	case studyMode == StudyModeScheduled && len(req.Schedules) == 0:
 		return nil, apperror.Invalid("validation failed",
 			map[string]string{"schedules": "is required for a scheduled class"})
+	}
+	tuition := tuitionSetting{model: TuitionPerSession}
+	if req.Tuition != nil {
+		if tuition, err = parseTuition("tuition.", req.Tuition.Model,
+			req.Tuition.SessionCount, req.Tuition.DueDays, req.Tuition.RemindAt); err != nil {
+			return nil, err
+		}
+	}
+	if tuition.cycle() && studyMode != StudyModeScheduled {
+		return nil, apperror.Invalid("validation failed",
+			map[string]string{"tuition.model": "cycle tuition needs a scheduled class"})
 	}
 
 	code, err := s.resolveCode(ctx, a, req.Code, uuid.Nil)
@@ -198,7 +292,15 @@ func (s *Service) CreateAnchored(ctx context.Context, a authctx.Anchor, req Crea
 		if err != nil {
 			return err
 		}
+		if tuition.cycle() {
+			fields := map[string]string{}
+			checkCyclePrice(fields, "default_unit_price", unitPrice, tuition.sessionCount)
+			if len(fields) > 0 {
+				return apperror.Invalid("validation failed", fields)
+			}
+		}
 		class.DefaultUnitPrice = unitPrice
+		tuition.apply(class)
 		class.Course = course
 		if course != nil {
 			class.CourseID = &course.ID
@@ -443,7 +545,7 @@ func (s *Service) TeacherAwaitsActivation(ctx context.Context, sc authctx.Scope,
 // (an archive, say) is what gets saved back, never an older copy.
 func (s *Service) Update(ctx context.Context, sc authctx.Scope, classID uuid.UUID, req UpdateClassRequest) (*Class, error) {
 	var class *Class
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.withinTx(ctx, sc.TeacherID, func(ctx context.Context) error {
 		// The class is resolved before the body is validated, so a caller
 		// outside the class's scope gets 404 whatever they send.
 		if _, err := s.repo.LockScoped(ctx, sc, classID); err != nil {
@@ -486,6 +588,16 @@ func (s *Service) applyUpdate(ctx context.Context, class *Class, req UpdateClass
 		if studyMode != StudyModeScheduled && studyMode != StudyModeSelfPaced {
 			return apperror.Invalid("validation failed",
 				map[string]string{"study_mode": "must be one of: scheduled, self_paced"})
+		}
+	}
+	if class.TuitionModel == TuitionCycle {
+		if *req.DefaultUnitPrice != class.DefaultUnitPrice {
+			return tuitionLockedError(CodeTuitionPriceLocked, "default_unit_price",
+				"the price of a cycle class changes only with its tuition setting", ErrTuitionPriceLocked)
+		}
+		if req.StudyMode != nil && studyMode != StudyModeScheduled {
+			return tuitionLockedError(CodeTuitionStudyModeLocked, "study_mode",
+				"a class collecting tuition in cycles must stay scheduled", ErrTuitionStudyModeLocked)
 		}
 	}
 	anchor := classAnchor(class)
@@ -711,7 +823,7 @@ func (s *Service) Stats(ctx context.Context, sc authctx.Scope, today time.Time, 
 // idempotent. Its untouched sessions from tomorrow on are removed in the same
 // transaction; generation never re-creates them for an archived class.
 func (s *Service) Archive(ctx context.Context, sc authctx.Scope, classID uuid.UUID) (*Class, error) {
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.withinTx(ctx, sc.TeacherID, func(ctx context.Context) error {
 		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
@@ -791,7 +903,7 @@ func (s *Service) addScheduleLocked(ctx context.Context, locked *Class, startDat
 // while the lock was pending stamps the new teacher instead of answering 404.
 func (s *Service) AddSchedule(ctx context.Context, sc authctx.Scope, classID uuid.UUID, req ScheduleRequest) (*Schedule, error) {
 	var schedule *Schedule
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.withinTx(ctx, sc.TeacherID, func(ctx context.Context) error {
 		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
@@ -815,7 +927,7 @@ func (s *Service) AddSchedule(ctx context.Context, sc authctx.Scope, classID uui
 // class that may already have sessions on file.
 func (s *Service) AddScheduleAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID, startDate time.Time, req ScheduleRequest) (*Schedule, error) {
 	var schedule *Schedule
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.withinTx(ctx, a.TeacherID, func(ctx context.Context) error {
 		locked, err := s.repo.LockAnchored(ctx, a, classID)
 		if err != nil {
 			return err
@@ -834,7 +946,7 @@ func (s *Service) AddScheduleAnchored(ctx context.Context, a authctx.Anchor, cla
 // old row and add a new one.
 func (s *Service) UpdateSchedule(ctx context.Context, sc authctx.Scope, classID, scheduleID uuid.UUID, req UpdateScheduleRequest) (*Schedule, error) {
 	var schedule *Schedule
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := s.withinTx(ctx, sc.TeacherID, func(ctx context.Context) error {
 		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
@@ -872,7 +984,7 @@ func (s *Service) UpdateSchedule(ctx context.Context, sc authctx.Scope, classID,
 // DeleteSchedule soft-deletes a timetable row and reconciles the class's
 // sessions in the same transaction.
 func (s *Service) DeleteSchedule(ctx context.Context, sc authctx.Scope, classID, scheduleID uuid.UUID) error {
-	return translate(s.tx.WithinTx(ctx, func(ctx context.Context) error {
+	return translate(s.withinTx(ctx, sc.TeacherID, func(ctx context.Context) error {
 		locked, err := s.repo.LockScoped(ctx, sc, classID)
 		if err != nil {
 			return err
@@ -892,6 +1004,18 @@ func (s *Service) ListEffectiveSchedules(ctx context.Context, sc authctx.Scope, 
 		return nil, translate(err)
 	}
 	return s.repo.ListEffectiveSchedules(ctx, sc, classID, from, to)
+}
+
+// ListSchedulesAnchored returns every live timetable row of the class under
+// its own anchor, whoever asks. It answers no permission question: callers
+// must already have resolved the class through a gate of their own, and pass
+// the class's anchor as read from that row.
+func (s *Service) ListSchedulesAnchored(ctx context.Context, a authctx.Anchor, classID uuid.UUID) ([]Schedule, error) {
+	schedules, err := s.repo.ListSchedulesAnchored(ctx, a, classID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return schedules, nil
 }
 
 // translate maps domain errors onto the API error contract, keeping the

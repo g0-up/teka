@@ -71,9 +71,9 @@ interface NavGroup {
  * Lớp học / Học liệu / Học phí / Trung tâm sections. Entries carrying a
  * `perm` render only after `/centers/me` resolves with that key in the
  * caller's effective set — rendering optimistically would flash entries a
- * narrowed role then loses. The two period-scoped routes (Chốt sổ, Thu tiền)
- * build their link once `useCurrentPeriod` resolves rather than routing
- * through a redirect page, since no `/billing/current`-style route exists.
+ * narrowed role then loses. The period-scoped Chốt sổ builds its link once
+ * `useCurrentPeriod` resolves rather than routing through a redirect page,
+ * since no `/billing/current`-style route exists.
  */
 function useNavGroups(): NavGroup[] {
   const { data: period } = useCurrentPeriod();
@@ -150,13 +150,9 @@ function useNavGroups(): NavGroup[] {
           perm: "reports.send",
           activePrefixes: ["/notifications"],
         },
-        {
-          label: "Thu tiền",
-          to: periodId ? `/collections/${periodId}` : null,
-          family: "/collections",
-          Icon: HvWalletIcon,
-          perm: "billing.read",
-        },
+        // The center-wide collections page needs no period: it lists every
+        // invoice with money left, and a month is one of its filters.
+        { label: "Thu tiền", to: "/collections", Icon: HvWalletIcon, perm: "billing.read" },
       ],
     },
     {

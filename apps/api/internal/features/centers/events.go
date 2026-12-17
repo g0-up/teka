@@ -56,6 +56,21 @@ type MemberOverridesChanged struct {
 // EventName implements events.Event.
 func (MemberOverridesChanged) EventName() string { return "centers.member_overrides_changed" }
 
+// TransferInfoChanged records the owner changing the transfer line printed
+// in cycle notices. Before and After are "" when the setting was or became
+// empty. The values are kept because whoever edits the line redirects
+// parents' payments.
+type TransferInfoChanged struct {
+	OccurredAt time.Time
+	CenterID   uuid.UUID
+	ActorID    uuid.UUID
+	Before     string
+	After      string
+}
+
+// EventName implements events.Event.
+func (TransferInfoChanged) EventName() string { return "centers.transfer_info_changed" }
+
 // MemberTasksHandedOver records a departing member's task board handover:
 // their assigned tasks are unassigned, and the tasks they created are
 // reassigned to SuccessorID (the center owner). Published after RemoveMember's

@@ -1,10 +1,17 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
-import { localTodayIso } from "@/lib/utils";
+import {
+  buildCycleSessions,
+  buildCycleSummary,
+  getCycleRequestLog,
+  resetCycleRequestLog,
+  seedCycles,
+} from "@/features/tuition/__tests__/tuition-handlers";
+import { addDaysIso, localTodayIso } from "@/lib/utils";
 import { API_URL } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
@@ -13,6 +20,7 @@ import { mockViewport } from "@/test/viewport";
 import { EnrollStudentDialog } from "../components/enroll-student-dialog";
 import {
   classWithSchedule,
+  getRosterStore,
   resetRosterStore,
   rosterHandlers,
   studentOnlyChild,
@@ -21,6 +29,8 @@ import {
 beforeEach(() => {
   mockViewport(1024);
   resetRosterStore();
+  resetCycleRequestLog();
+  seedCycles();
   server.use(...rosterHandlers);
   signInAs(testPrimaryTeacher);
 });
@@ -113,5 +123,38 @@ describe("EnrollStudentDialog", () => {
         started_on: localTodayIso(),
       },
     ]);
+  });
+
+  it("starts a student in a cycle class at a coming session and bills the rest of the cycle", async () => {
+    const user = userEvent.setup();
+    getRosterStore().classes[0]!.tuition = {
+      model: "cycle",
+      session_count: 8,
+      due_days: 7,
+      remind_at: 3,
+    };
+    const sessions = buildCycleSessions(addDaysIso(localTodayIso(), 1), 8, {
+      firstCycleNo: 1,
+      perCycle: 8,
+    });
+    seedCycles({ step: 3, sessions, cycles: [buildCycleSummary()] });
+    renderWithProviders(
+      <EnrollStudentDialog open onOpenChange={() => undefined} studentId={studentOnlyChild.id} />,
+    );
+    expect(await screen.findByText(studentOnlyChild.full_name)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Lớp" }));
+    await user.click(await screen.findByRole("option", { name: /Toán 6A/ }));
+    expect(
+      await screen.findByText(/Em vào từ buổi 1\/8, tính 8 buổi còn lại của Đợt 1/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Bắt đầu học từ buổi" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ghi danh vào lớp" }));
+    await waitFor(() => expect(getCycleRequestLog().invoices).toHaveLength(1));
+    const enrollment = getRosterStore().enrollments.find(
+      (item) => item.student_id === studentOnlyChild.id,
+    );
+    expect(enrollment?.started_on).toBe(sessions[0]!.date);
   });
 });

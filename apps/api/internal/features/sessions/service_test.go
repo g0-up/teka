@@ -106,6 +106,14 @@ func (f *fakeClassSource) ListEffectiveSchedules(_ context.Context, sc authctx.S
 	return out, nil
 }
 
+func (f *fakeClassSource) ListSchedulesAnchored(_ context.Context, a authctx.Anchor, classID uuid.UUID) ([]classes.Schedule, error) {
+	c, ok := f.rows[classID]
+	if !ok || c.teacherID != a.TeacherID {
+		return nil, nil
+	}
+	return c.schedules, nil
+}
+
 // --- fake TeacherSource ---
 
 type fakeTeacherSource struct {
@@ -197,6 +205,8 @@ type fakeRepository struct {
 	// gotNotBefore records the boundary the service resolved and passed to
 	// ReassignPlanned, so a test can assert it is teacher-local today.
 	gotNotBefore time.Time
+	// exclusiveLocks counts LockClass calls that asked for FOR UPDATE.
+	exclusiveLocks int
 }
 
 func newFakeRepository(classes *fakeClassSource) *fakeRepository {
@@ -236,7 +246,10 @@ func (f *fakeRepository) WithinTx(ctx context.Context, fn func(context.Context) 
 
 // LockClass reads the fixture class's status; the fake has no concurrency to
 // lock against, so only the status and center checks are faithful.
-func (f *fakeRepository) LockClass(_ context.Context, a authctx.Anchor, classID uuid.UUID, _ bool) (ClassLock, error) {
+func (f *fakeRepository) LockClass(_ context.Context, a authctx.Anchor, classID uuid.UUID, exclusive bool) (ClassLock, error) {
+	if exclusive {
+		f.exclusiveLocks++
+	}
 	c, ok := f.classes.rows[classID]
 	if !ok || c.class.CenterID != a.CenterID {
 		return ClassLock{}, ErrNotFound
@@ -406,6 +419,20 @@ func (f *fakeRepository) MarkHeldAndConfirmed(_ context.Context, sc authctx.Scop
 	r.Status = StatusHeld
 	r.AttendanceConfirmedAt = &at
 	return nil
+}
+
+// ListClassSessionsFrom mirrors the repository: every live row of the class
+// in the anchor's center from the given date, whoever it is anchored to.
+func (f *fakeRepository) ListClassSessionsFrom(_ context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error) {
+	var out []Session
+	for _, r := range f.rows {
+		if r.deleted || r.ClassID != classID || r.CenterID != a.CenterID || r.SessionDate.Before(from) {
+			continue
+		}
+		out = append(out, r.Session)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SessionDate.Before(out[j].SessionDate) })
+	return out, nil
 }
 
 // --- test wiring ---

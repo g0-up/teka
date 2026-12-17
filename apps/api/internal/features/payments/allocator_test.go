@@ -1,10 +1,12 @@
 package payments
 
 import (
+	"math/rand"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 func d(s string) time.Time {
@@ -309,6 +311,106 @@ func TestAllocateInvariantHoldsAcrossRandomizedAmounts(t *testing.T) {
 			if a.InvoiceID == mustID("rand-c") {
 				t.Fatalf("already fully paid invoice must never receive an allocation, got amount=%d", amount)
 			}
+		}
+	}
+}
+
+// randomCandidates builds n candidates over a few shared period starts and
+// class starts so the comparator's tie-breaks are exercised, with totals and
+// paid amounts that include fully paid, overpaid and zero-total invoices.
+func randomCandidates(r *rand.Rand, n int) []Candidate {
+	periods := []time.Time{d("2026-01-01"), d("2026-02-01"), d("2026-03-01")}
+	starts := []*time.Time{nil, dp("2026-01-05"), dp("2026-01-12")}
+	out := make([]Candidate, n)
+	for i := range out {
+		total := r.Int63n(5) * 50_000
+		out[i] = Candidate{
+			InvoiceID:          uuid.New(),
+			PeriodStart:        periods[r.Intn(len(periods))],
+			EarliestClassStart: starts[r.Intn(len(starts))],
+			TotalDue:           total,
+			PaidAmount:         r.Int63n(total/50_000+2) * 50_000,
+		}
+	}
+	return out
+}
+
+// With no target AllocateWithTarget is Allocate, for any candidate set and
+// amount; so is a target that is not among the candidates.
+func TestAllocateWithTargetWithoutTargetEqualsAllocate(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewSource(20261216))
+	for range 2000 {
+		candidates := randomCandidates(r, r.Intn(7))
+		amount := r.Int63n(700_000)
+		wantAllocs, wantUnalloc := Allocate(amount, candidates)
+
+		gotAllocs, gotUnalloc := AllocateWithTarget(amount, candidates, nil)
+		require.Equal(t, wantAllocs, gotAllocs)
+		require.Equal(t, wantUnalloc, gotUnalloc)
+
+		absent := uuid.New()
+		gotAllocs, gotUnalloc = AllocateWithTarget(amount, candidates, &absent)
+		require.Equal(t, wantAllocs, gotAllocs)
+		require.Equal(t, wantUnalloc, gotUnalloc)
+	}
+}
+
+// A target takes its outstanding first; the rest of the money follows the
+// default order over the other invoices, and nothing is lost or invented.
+func TestAllocateWithTargetSettlesTargetFirst(t *testing.T) {
+	t.Parallel()
+	older := Candidate{InvoiceID: mustID("older"), PeriodStart: d("2026-01-01"), TotalDue: 300_000}
+	middle := Candidate{InvoiceID: mustID("middle"), PeriodStart: d("2026-02-01"), TotalDue: 200_000, PaidAmount: 50_000}
+	newer := Candidate{InvoiceID: mustID("newer"), PeriodStart: d("2026-03-01"), TotalDue: 400_000}
+	candidates := []Candidate{newer, older, middle}
+	target := newer.InvoiceID
+
+	allocs, unallocated := AllocateWithTarget(500_000, candidates, &target)
+	assertInvariant(t, 500_000, allocs, unallocated)
+	require.Equal(t, []Allocation{
+		{InvoiceID: newer.InvoiceID, Amount: 400_000},
+		{InvoiceID: older.InvoiceID, Amount: 100_000},
+	}, allocs)
+	require.Zero(t, unallocated)
+
+	allocs, unallocated = AllocateWithTarget(250_000, candidates, &target)
+	require.Equal(t, []Allocation{{InvoiceID: newer.InvoiceID, Amount: 250_000}}, allocs)
+	require.Zero(t, unallocated)
+
+	allocs, unallocated = AllocateWithTarget(1_000_000, candidates, &target)
+	require.Equal(t, []Allocation{
+		{InvoiceID: newer.InvoiceID, Amount: 400_000},
+		{InvoiceID: older.InvoiceID, Amount: 300_000},
+		{InvoiceID: middle.InvoiceID, Amount: 150_000},
+	}, allocs)
+	require.EqualValues(t, 150_000, unallocated)
+}
+
+// A target with nothing left to pay takes nothing and the money follows the
+// default order; the arithmetic invariant holds for any target.
+func TestAllocateWithTargetInvariantAcrossRandomInputs(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewSource(17))
+	for range 2000 {
+		candidates := randomCandidates(r, 1+r.Intn(6))
+		amount := r.Int63n(700_000)
+		tc := candidates[r.Intn(len(candidates))]
+		allocs, unallocated := AllocateWithTarget(amount, candidates, &tc.InvoiceID)
+		assertInvariant(t, amount, allocs, unallocated)
+
+		outstanding := max(tc.TotalDue-tc.PaidAmount, 0)
+		got := allocMap(allocs)[tc.InvoiceID]
+		require.Equal(t, min(amount, outstanding), got, "the target takes what it can before any other invoice")
+		if outstanding == 0 {
+			want, wantUnalloc := Allocate(amount, candidates)
+			require.Equal(t, want, allocs)
+			require.Equal(t, wantUnalloc, unallocated)
+		}
+		seen := make(map[uuid.UUID]bool, len(allocs))
+		for _, a := range allocs {
+			require.False(t, seen[a.InvoiceID], "one allocation per invoice")
+			seen[a.InvoiceID] = true
 		}
 	}
 }

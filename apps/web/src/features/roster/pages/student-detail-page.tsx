@@ -26,9 +26,12 @@ export function StudentDetailPage() {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [ending, setEnding] = useState<Enrollment | undefined>(undefined);
   // Student records are owner-managed center data: only the owner edits,
-  // deletes, enrolls or ends an enrollment. The contact page needs
+  // deletes or enrolls. Ending an enrollment is the `enrollments.end` key the
+  // API routes on (the owner holds it too); a refund on the way out stays
+  // the owner's, decided inside the dialog. The contact page needs
   // contacts.view_all, so without it the contact name is plain text.
   const { isOwner, has } = useCenterContext();
+  const canEndEnrollment = has("enrollments.end");
   const canOpenContact = has("contacts.view_all");
   // The student list is the default way back, but only for a viewer it would
   // not bounce. A teacher opening the student from a class roster still gets a
@@ -126,7 +129,7 @@ export function StudentDetailPage() {
                 {formatMoney(enrollment.unit_price)}
               </p>
             </div>
-            {isOwner && !enrollment.ended_on ? (
+            {canEndEnrollment && !enrollment.ended_on ? (
               <HvButton variant="ghost" size="sm" onClick={() => setEnding(enrollment)}>
                 Kết thúc ghi danh
               </HvButton>

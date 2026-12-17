@@ -70,10 +70,10 @@ func mapUnconfirmedSessions(resp *sessions.PendingResponse) []UnconfirmedSession
 
 // blockingSessions returns every past session in the period without
 // confirmed attendance — the R4 hard block. before=today (the same cutoff
-// ListPending resolves for the dashboard) so this call is byte-identical to
-// what the dashboard's own feed would return over the same from/to window;
-// that agreement is what plan 03's contract promises and this package's
-// integration tests assert. a must be the period's own anchor, never the
+// ListPending resolves for the dashboard) so this call returns what the
+// dashboard's own feed would over the same from/to window, minus the
+// sessions a class cycle covers: the cycle bills those, so they never block
+// a teacher month. a must be the period's own anchor, never the
 // acting caller's — this is a date-range search with no id anchor, so an
 // owner's caller scope would otherwise widen it to every unconfirmed session
 // in the center.
@@ -91,6 +91,34 @@ func blockingSessions(ctx context.Context, pending PendingSource, a authctx.Anch
 		return nil, nil
 	}
 	return mapUnconfirmedSessions(resp), nil
+}
+
+// BlockingSessions lists the sessions that would refuse closing the period
+// today: blockingSessions under the period's own anchor and timezone, as
+// Close runs it, so a client gates its close button on the server's list
+// instead of a feed of its own. A read; it locks nothing, so a session
+// confirmed or added a moment later is Close's own check to settle.
+func (s *Service) BlockingSessions(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (*BlockingSessionsResponse, error) {
+	period, err := s.repo.GetPeriodRead(ctx, sc, periodID)
+	if errors.Is(err, ErrPeriodNotFound) {
+		return nil, apperror.NotFound("billing period")
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	loc, err := s.teacherLocation(ctx, period.TeacherID)
+	if err != nil {
+		return nil, err
+	}
+	today := dateOnly(s.now().In(loc))
+	items, err := blockingSessions(ctx, s.pending, sc.AnchorTo(period.TeacherID), &period.Period, today)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	if items == nil {
+		items = []UnconfirmedSession{}
+	}
+	return &BlockingSessionsResponse{Items: items}, nil
 }
 
 // futureUnconfirmedSessions returns every session dated after today but
@@ -154,6 +182,12 @@ func (s *Service) Close(ctx context.Context, sc authctx.Scope, periodID uuid.UUI
 	)
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		// The center's billing lock comes first: opening or deleting a class
+		// cycle takes it too, so a session is never tallied by this close
+		// and covered by a cycle committed in between.
+		if lockErr := s.repo.LockCenterBilling(txCtx, period0.CenterID); lockErr != nil {
+			return lockErr
+		}
 		locked, lockErr := s.repo.LockPeriod(txCtx, sc, periodID)
 		if lockErr != nil {
 			return lockErr
@@ -241,8 +275,11 @@ func (s *Service) Close(ctx context.Context, sc authctx.Scope, periodID uuid.UUI
 // The period may already be closed — that is the normal case. Refuses
 // (409) an invoice that still carries a payment: the payment must be
 // reversed first (plan 05), or voiding would leave allocated money pointing
-// at a void invoice.
+// at a void invoice. A class cycle's invoice is voided by the owner alone.
 func (s *Service) VoidInvoice(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID, reason string) (*InvoiceResponse, error) {
+	if _, err := s.adjustmentTarget(ctx, sc, invoiceID); err != nil {
+		return nil, err
+	}
 	// Re-validate the reason for parity with AddAdjustment: invoices.void_reason
 	// has no DB CHECK backstop, so a non-HTTP caller that skips Gin binding must
 	// not be able to persist an empty or over-long void reason.

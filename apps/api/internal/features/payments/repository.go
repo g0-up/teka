@@ -11,6 +11,7 @@ import (
 
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/features/billing/invoicestatus"
+	"teka/apps/api/internal/features/payments/ledgersign"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/pagination"
 )
@@ -39,6 +40,23 @@ type AllocationRow struct {
 	AllocatedBy string
 	TotalDue    int64
 	PaidAmount  int64
+	// PeriodKind is the invoice's billing period kind: teacher_month or
+	// class_cycle.
+	PeriodKind string
+	// MoneyHidden is set by the service, never read from the database: the
+	// invoice is a class cycle's and the caller may not read cycle money,
+	// so the response withholds its total, paid and outstanding.
+	MoneyHidden bool `gorm:"-"`
+}
+
+// TargetInvoice is the state of a payment's chosen invoice when it is not
+// among the contact's candidates: enough to tell a stale guard (409) from
+// an invoice that cannot take the payment at all (422).
+type TargetInvoice struct {
+	Status     string
+	TotalDue   int64
+	PaidAmount int64
+	PeriodKind string
 }
 
 // InvoiceRow is the slice of an invoice row Reallocate's validation and
@@ -80,6 +98,10 @@ type Repository interface {
 	// caller already having resolved contactID inside their own center is
 	// the gate; see invoiceCenterScoped.
 	CandidateInvoices(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) ([]Candidate, error)
+	// ContactInvoice reads one invoice of contactID in sc's center, unlocked,
+	// or reports it absent. Record uses it only to explain why a chosen
+	// invoice is not among the candidates; keyed like CandidateInvoices.
+	ContactInvoice(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID) (*TargetInvoice, bool, error)
 	// InvoicesByIDs loads every invoice in ids, FOR UPDATE, for Reallocate's
 	// validation and write path — the same lock discipline CandidateInvoices
 	// uses so a reallocation can never race a concurrent payment for the same
@@ -143,6 +165,29 @@ type Repository interface {
 	// ListAllocationsForPayments batches ListAllocations over several
 	// payments in one round trip — the list endpoint's N+1 guard.
 	ListAllocationsForPayments(ctx context.Context, sc authctx.Scope, paymentIDs []uuid.UUID) ([]AllocationRow, error)
+	// InvoicePayments lists every allocation onto invoiceID in sc's center
+	// with its payment, oldest first — a reversal's mirrored allocations
+	// included. Center-scoped only: the invoice read gate (InvoiceAccess)
+	// has already settled who may see the invoice's money.
+	InvoicePayments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoicePaymentRow, error)
+}
+
+// InvoicePaymentRow is one allocation onto an invoice joined with its
+// payment and the name of whoever recorded it.
+type InvoicePaymentRow struct {
+	AllocationID      uuid.UUID
+	PaymentID         uuid.UUID
+	Kind              string
+	Amount            int64
+	AllocatedBy       string
+	AllocatedAt       time.Time
+	ReceivedOn        time.Time
+	Method            string
+	ReferenceCode     *string
+	RecordedBy        *uuid.UUID
+	RecordedByName    *string
+	ReversesPaymentID *uuid.UUID
+	ReversedAt        *time.Time
 }
 
 type gormRepository struct {
@@ -299,7 +344,8 @@ const candidateInvoicesQuery = `
 	       bp.period_start AS period_start,
 	       lc.earliest_class_start AS earliest_class_start,
 	       i.total_due AS total_due,
-	       i.paid_amount AS paid_amount
+	       i.paid_amount AS paid_amount,
+	       bp.kind AS period_kind
 	` + contactInvoicesFrom + `
 	  AND i.status IN ('issued', 'partially_paid')
 	  AND i.total_due > i.paid_amount
@@ -331,6 +377,19 @@ func (r *gormRepository) CandidateInvoices(ctx context.Context, sc authctx.Scope
 		return nil, err
 	}
 	return rows, nil
+}
+
+func (r *gormRepository) ContactInvoice(ctx context.Context, sc authctx.Scope, contactID, invoiceID uuid.UUID) (*TargetInvoice, bool, error) {
+	var rows []TargetInvoice
+	err := r.invoiceCenterScoped(ctx, sc).
+		Select("status, total_due, paid_amount, "+
+			"(SELECT bp.kind FROM billing_periods bp WHERE bp.id = invoices.period_id) AS period_kind").
+		Where("contact_id = ? AND id = ?", contactID, invoiceID).
+		Find(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return nil, false, err
+	}
+	return &rows[0], true, nil
 }
 
 // insertAllocationsOnConflict merges an insert into an existing
@@ -393,8 +452,9 @@ func (r *gormRepository) MarkReversed(ctx context.Context, a authctx.Anchor, pay
 		Update("reversed_at", at).Error
 }
 
-// recalcInvoicePaidQuery re-derives paid_amount from scratch — the sum of
-// non-reversal allocations minus reversal allocations — and moves status by
+// recalcInvoicePaidQuery re-derives paid_amount from scratch — every
+// allocation signed by ledgersign: receipts add, refunds subtract, a
+// reversal cancels its original — and moves status by
 // invoicestatus's rule, the one billing's adjustment recompute applies too,
 // so the two packages can never disagree about what "paid" means. void and
 // draft are left untouched.
@@ -417,7 +477,7 @@ var recalcInvoicePaidQuery = `
 	FROM (SELECT ?::uuid AS invoice_id) target
 	LEFT JOIN (
 	  SELECT pa.invoice_id,
-	         SUM(CASE WHEN p.reverses_payment_id IS NULL THEN pa.amount ELSE -pa.amount END) AS paid
+	         SUM(` + ledgersign.Signed("p", "pa.amount") + `) AS paid
 	  FROM payment_allocations pa
 	  JOIN payments p ON p.id = pa.payment_id
 	  WHERE pa.invoice_id = ?
@@ -464,7 +524,13 @@ const allocationRowSelect = `pa.payment_id AS payment_id,
 	pa.amount AS amount,
 	pa.allocated_by AS allocated_by,
 	i.total_due AS total_due,
-	i.paid_amount AS paid_amount`
+	i.paid_amount AS paid_amount,
+	bp.kind AS period_kind`
+
+// allocationRowJoins joins the invoice and its billing period onto
+// payment_allocations for allocationRowSelect.
+const allocationRowJoins = `JOIN invoices i ON i.id = pa.invoice_id AND i.center_id = pa.center_id
+	JOIN billing_periods bp ON bp.id = i.period_id AND bp.center_id = i.center_id`
 
 // allocationsQuery is the shared base ListAllocations and AllocationsOf join
 // onto payment_allocations for one payment; each caller narrows to its own
@@ -474,7 +540,7 @@ func (r *gormRepository) allocationsQuery(ctx context.Context, centerID, payment
 	return database.FromContext(ctx, r.db).
 		Table("payment_allocations pa").
 		Select(allocationRowSelect).
-		Joins("JOIN invoices i ON i.id = pa.invoice_id AND i.center_id = pa.center_id").
+		Joins(allocationRowJoins).
 		Where("pa.center_id = ? AND pa.payment_id = ?", centerID, paymentID)
 }
 
@@ -499,7 +565,7 @@ func (r *gormRepository) ListAllocationsForPayments(ctx context.Context, sc auth
 	q := database.FromContext(ctx, r.db).
 		Table("payment_allocations pa").
 		Select(allocationRowSelect).
-		Joins("JOIN invoices i ON i.id = pa.invoice_id AND i.center_id = pa.center_id").
+		Joins(allocationRowJoins).
 		Where("pa.center_id = ? AND pa.payment_id IN ?", sc.CenterID, paymentIDs)
 	q = r.readNarrow(q, sc, "pa.teacher_id")
 	var rows []AllocationRow
@@ -585,7 +651,8 @@ func (r *gormRepository) LockRebuildInvoices(ctx context.Context, sc authctx.Sco
 //     voiding an invoice that had its own charges while a later invoice of
 //     the same student still carries a prior balance, or by a hand-entered
 //     negative adjustment on an invoice that carries one (adjustments made
-//     from attendance corrections carry source_session_id and do not count);
+//     from attendance corrections carry source_session_id and refunds carry
+//     their own kind, so neither counts);
 //   - reversal_mismatch: a reversed payment and its counter-entry do not
 //     cancel out invoice by invoice — a reversal is missing, duplicated,
 //     points at a payment not marked reversed, or splits differently.
@@ -618,6 +685,7 @@ const rebuildSkipQuery = `
 	    WHERE i.center_id = @center AND i.contact_id = @contact
 	      AND i.opening_balance <> 0
 	      AND ia.deleted_at IS NULL AND ia.amount < 0 AND ia.source_session_id IS NULL
+	      AND ia.kind <> 'refund'
 	  )) AS hand_fixed,
 	  EXISTS (
 	    SELECT 1 FROM payments o
@@ -699,14 +767,15 @@ func (r *gormRepository) LiveAllocations(ctx context.Context, sc authctx.Scope, 
 	return rows, err
 }
 
-// NetReceived is the money the contact has handed over in sc's center:
-// every payment's amount, minus every reversal's.
+// NetReceived is the money the contact has handed over in sc's center and
+// the center still holds: every payment signed by ledgersign — receipts add,
+// refunds paid back subtract, a reversal cancels its original.
 func (r *gormRepository) NetReceived(ctx context.Context, sc authctx.Scope, contactID uuid.UUID) (int64, error) {
 	var total int64
 	err := database.FromContext(ctx, r.db).
 		Table("payments").
 		Where("center_id = ? AND contact_id = ?", sc.CenterID, contactID).
-		Select("COALESCE(SUM(CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0)").
+		Select("COALESCE(SUM(" + ledgersign.Signed("payments", "amount") + "), 0)").
 		Scan(&total).Error
 	return total, err
 }
@@ -730,4 +799,29 @@ func (r *gormRepository) VoidCarriedOnlyInvoice(ctx context.Context, sc authctx.
 		return false, res.Error
 	}
 	return res.RowsAffected == 1, nil
+}
+
+func (r *gormRepository) InvoicePayments(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) ([]InvoicePaymentRow, error) {
+	rows := []InvoicePaymentRow{}
+	err := database.FromContext(ctx, r.db).
+		Table("payment_allocations pa").
+		Select(`pa.id AS allocation_id,
+			pa.payment_id AS payment_id,
+			p.kind AS kind,
+			pa.amount AS amount,
+			pa.allocated_by AS allocated_by,
+			pa.created_at AS allocated_at,
+			p.received_on AS received_on,
+			p.method AS method,
+			p.reference_code AS reference_code,
+			p.recorded_by AS recorded_by,
+			t.full_name AS recorded_by_name,
+			p.reverses_payment_id AS reverses_payment_id,
+			p.reversed_at AS reversed_at`).
+		Joins("JOIN payments p ON p.id = pa.payment_id AND p.center_id = pa.center_id").
+		Joins("LEFT JOIN teachers t ON t.id = p.recorded_by").
+		Where("pa.center_id = ? AND pa.invoice_id = ?", sc.CenterID, invoiceID).
+		Order("p.received_on, pa.created_at, pa.id").
+		Scan(&rows).Error
+	return rows, err
 }

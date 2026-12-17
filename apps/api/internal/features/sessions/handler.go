@@ -320,6 +320,45 @@ func (h *Handler) cancel(c *gin.Context) {
 	response.OK(c, http.StatusOK, FromDetail(row))
 }
 
+// cancelOnDate cancels the class's session on a date.
+//
+//	@Summary		Cancel a class's session by date
+//	@Description	Same permission and rules as POST /sessions/{id}/cancel, addressed by date so a future session that is only projected from the timetable (no session row yet) can be cancelled: the row is created already cancelled. 422 when the date is not on the class's calendar. For a class billed by cycle, 409 CYCLE_CHAIN_FROZEN when the date belongs to cycles the class has left.
+//	@Tags			sessions
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string				true	"class id"
+//	@Param			request	body		CancelOnDateRequest	true	"date and cancellation reason"
+//	@Success		200		{object}	response.Envelope{data=SessionResponse}
+//	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"role on the class does not allow it"
+//	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		409		{object}	response.Envelope{error=response.ErrorBody}	"already cancelled, attendance confirmed, or frozen cycle"
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"date not on the calendar, or reason missing"
+//	@Security		BearerAuth
+//	@Router			/classes/{id}/sessions/cancel-on-date [post]
+func (h *Handler) cancelOnDate(c *gin.Context) {
+	sc, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	classID, ok := pathID(c, "id", "class")
+	if !ok {
+		return
+	}
+	var req CancelOnDateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Err(c, validation.BindError(err))
+		return
+	}
+	row, err := h.svc.CancelOnDate(c.Request.Context(), sc, classID, req)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, FromDetail(row))
+}
+
 // uncancel returns a cancelled session to planned.
 //
 //	@Summary		Uncancel session

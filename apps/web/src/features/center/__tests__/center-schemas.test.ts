@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import { PERMISSION_CATALOG } from "@/test/msw/handlers";
 
-import { centerMeSchema, renameCenterInputSchema } from "../schemas/center-schemas";
+import {
+  catalogItemFormSchema,
+  catalogItemSchema,
+  toCatalogItemPayload,
+} from "../schemas/billing-catalog-schemas";
+import {
+  centerMeSchema,
+  renameCenterInputSchema,
+  transferInfoInputSchema,
+} from "../schemas/center-schemas";
 import {
   buildCatalogTabs,
   centerPermissionsSchema,
@@ -23,6 +32,9 @@ describe("centerMeSchema", () => {
     }
     expect(me.center.is_owner).toBe(true);
     expect(me.members).toHaveLength(2);
+    // An API without the transfer line still parses, as "not set".
+    expect(me.center.transfer_info).toBeNull();
+    expect(me.center.transfer_info_updated_at).toBeNull();
   });
 
   it("parses the member-shaped GET /centers/me contract", () => {
@@ -43,6 +55,26 @@ describe("renameCenterInputSchema", () => {
   it("trims and requires a non-empty name", () => {
     expect(renameCenterInputSchema.parse({ name: "  Bình Minh  " }).name).toBe("Bình Minh");
     expect(renameCenterInputSchema.safeParse({ name: "   " }).success).toBe(false);
+  });
+});
+
+describe("transferInfoInputSchema", () => {
+  it("trims, allows a blank value to clear the line, and caps at 200 characters", () => {
+    expect(transferInfoInputSchema.parse({ transfer_info: "  VCB 0123  " }).transfer_info).toBe(
+      "VCB 0123",
+    );
+    expect(transferInfoInputSchema.parse({ transfer_info: "   " }).transfer_info).toBe("");
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "ă".repeat(200) }).success).toBe(
+      true,
+    );
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "ă".repeat(201) }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses a line break", () => {
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "VCB\n0123" }).success).toBe(false);
+    expect(transferInfoInputSchema.safeParse({ transfer_info: "VCB\r0123" }).success).toBe(false);
   });
 });
 
@@ -194,5 +226,78 @@ describe("buildCatalogTabs", () => {
       }).catalog[0]!,
     ]);
     expect(tabs.map((tab) => tab.label)).toEqual(["exports"]);
+  });
+});
+
+describe("catalogItemSchema", () => {
+  it("parses an other charge and a refund reason with a null price", () => {
+    const base = { created_at: "2026-12-01T03:00:00Z", updated_at: "2026-12-01T03:00:00Z" };
+    expect(
+      catalogItemSchema.parse({
+        ...base,
+        id: "i1",
+        kind: "other_charge",
+        name: "Giáo trình",
+        default_amount: 150000,
+      }).default_amount,
+    ).toBe(150000);
+    expect(
+      catalogItemSchema.parse({
+        ...base,
+        id: "i2",
+        kind: "refund_reason",
+        name: "Chuyển trường",
+        default_amount: null,
+      }).default_amount,
+    ).toBeNull();
+  });
+
+  it("rejects an unknown kind", () => {
+    expect(
+      catalogItemSchema.safeParse({
+        id: "i1",
+        kind: "discount",
+        name: "Giảm",
+        default_amount: null,
+        created_at: "x",
+        updated_at: "x",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("catalogItemFormSchema", () => {
+  it("requires a non-blank name of at most 100 characters", () => {
+    const schema = catalogItemFormSchema("refund_reason");
+    expect(schema.safeParse({ name: "   ", default_amount: 0 }).success).toBe(false);
+    expect(schema.safeParse({ name: "a".repeat(101), default_amount: 0 }).success).toBe(false);
+    expect(schema.parse({ name: `  ${"a".repeat(100)}  `, default_amount: 0 }).name).toHaveLength(
+      100,
+    );
+  });
+
+  it("requires a price above 0 for an other charge only", () => {
+    const charge = catalogItemFormSchema("other_charge");
+    const zero = charge.safeParse({ name: "Sách", default_amount: 0 });
+    expect(zero.success).toBe(false);
+    expect(zero.error?.issues[0]?.path).toEqual(["default_amount"]);
+    expect(charge.safeParse({ name: "Sách", default_amount: 120000 }).success).toBe(true);
+    expect(
+      catalogItemFormSchema("refund_reason").safeParse({ name: "Ốm dài ngày", default_amount: 0 })
+        .success,
+    ).toBe(true);
+  });
+});
+
+describe("toCatalogItemPayload", () => {
+  it("sends the price for an other charge and null for a refund reason", () => {
+    expect(toCatalogItemPayload("other_charge", { name: "Sách", default_amount: 120000 })).toEqual({
+      name: "Sách",
+      default_amount: 120000,
+    });
+    expect(toCatalogItemPayload("refund_reason", { name: "Ốm", default_amount: 5000 })).toEqual({
+      name: "Ốm",
+      default_amount: null,
+    });
   });
 });

@@ -120,7 +120,6 @@ describe("ClassDialog edit mode (class wizard)", () => {
       "aria-pressed",
       "false",
     );
-    expect(screen.getByText("Mặc định lấy theo giá khóa học")).toBeInTheDocument();
     expect(screen.getByText("Chưa có phòng học; có thể bỏ qua.")).toBeInTheDocument();
   });
 
@@ -139,33 +138,39 @@ describe("ClassDialog edit mode (class wizard)", () => {
     expect(savedClass()?.course).toBeNull();
   });
 
-  it("takes the course price when a course is picked", async () => {
+  it("points the price to the class's tuition tab and keeps the stored price on save", async () => {
     const user = userEvent.setup();
-    renderWizard();
+    const onOpenChange = vi.fn();
+    renderWizard(onOpenChange);
 
     await readyToSave(user);
+    const dialog = screen.getByRole("dialog", { name: "Sửa lớp học" });
+    expect(within(dialog).queryByLabelText(/Học phí/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Học phí" })).toHaveAttribute(
+      "href",
+      `/classes/${classWithSchedule.id}?tab=tuition`,
+    );
 
-    expect(
-      screen.getByText(/^Giá khóa Toán 6 nền tảng: 180\.000\s₫\/buổi — lớp có thể đặt khác$/),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Học phí / buổi")).toHaveValue("180.000");
-    // The price moved away from the class's own, so the wizard says what it affects.
-    expect(
-      screen.getByText(/Học phí mới chỉ áp cho lượt ghi danh từ nay về sau/),
-    ).toBeInTheDocument();
+    // Picking a course no longer reprices the class: the price belongs to the tuition tab.
+    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(savedClass()?.course?.name).toBe("Toán 6 nền tảng");
+    expect(savedClass()?.default_unit_price).toBe(classWithSchedule.default_unit_price);
   });
 
-  it("keeps a class-specific price when the current course is picked again", async () => {
-    const user = userEvent.setup();
+  it("keeps a cycle class scheduled", async () => {
+    getRosterStore().classes[0]!.tuition = {
+      model: "cycle",
+      session_count: 8,
+      due_days: 7,
+      remind_at: 3,
+    };
     renderWizard();
 
-    await readyToSave(user);
-    const rate = screen.getByLabelText("Học phí / buổi");
-    await user.clear(rate);
-    await user.type(rate, "150000");
-    await pickOption(user, "Khóa học", /Toán 6 nền tảng/);
-
-    expect(rate).toHaveValue("150.000");
+    const scheduled = await screen.findByRole("radio", { name: "Học theo lịch" });
+    await waitFor(() => expect(scheduled).toBeChecked());
+    expect(screen.getByRole("radio", { name: "Tự học" })).toBeDisabled();
+    expect(screen.getByText(/Lớp thu học phí theo đợt cần học theo lịch/)).toBeInTheDocument();
   });
 
   it("saves info, room and a changed time, closing the old schedule row", async () => {
@@ -190,7 +195,7 @@ describe("ClassDialog edit mode (class wizard)", () => {
     const saved = savedClass();
     expect(saved?.name).toBe("Toán 6A nâng cao");
     expect(saved?.course?.name).toBe("Toán 6 nền tảng");
-    expect(saved?.default_unit_price).toBe(180000);
+    expect(saved?.default_unit_price).toBe(classWithSchedule.default_unit_price);
     expect(saved?.tags).toEqual(["Toán", "Khối 6", "Ưu tiên"]);
     expect(saved?.room).toBe("P.201");
     expect(saved?.note).toBe("Mang máy tính");
@@ -353,12 +358,14 @@ describe("ClassDialog edit mode (class wizard)", () => {
       http.get(`${API_URL}/classes`, () => HttpResponse.json(ok([], listMeta(0)))),
       http.get(`${API_URL}/courses`, () => HttpResponse.json(ok([], listMeta(0)))),
     );
+    const user = userEvent.setup();
     renderWizard();
 
     const course = await screen.findByRole("combobox", { name: "Khóa học" });
     await waitFor(() => expect(course).toHaveTextContent("Văn 9 luyện thi"));
+    await user.click(screen.getByRole("button", { name: "Chọn nhanh" }));
     expect(
-      await screen.findByText(/^Giá khóa Văn 9 luyện thi: 200\.000\s₫\/buổi/),
+      await screen.findByRole("button", { name: "Sao chép lịch khóa Văn 9 luyện thi" }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Lớp sau" })).toHaveTextContent(

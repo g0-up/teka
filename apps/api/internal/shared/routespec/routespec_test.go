@@ -14,10 +14,12 @@ func mutating(method string) bool { return IsMutating(method) }
 // the public invitation routes never carry a session, so the request
 // middleware's authenticated-actor gate always skips them regardless of
 // Source, and accept is audited instead through the invitations service's
-// own MemberJoined event.
+// own MemberJoined event. The draft tuition preview is a read that needs a
+// request body, and writes nothing.
 var noSourceAllowlist = map[string]bool{
-	"POST /api/v1/invitations/preview": true,
-	"POST /api/v1/invitations/accept":  true,
+	"POST /api/v1/invitations/preview":     true,
+	"POST /api/v1/invitations/accept":      true,
+	"POST /api/v1/classes/tuition-preview": true,
 }
 
 // TestNoDuplicateRoute proves the manifest declares each (method, path) at
@@ -86,7 +88,7 @@ func TestEveryValidAuditSource(t *testing.T) {
 
 // TestMutatingRoutesHaveAnAuditSource proves every mutating route (POST,
 // PUT, PATCH, DELETE) carries a real audit classification — SourceNone is
-// reserved for non-mutating routes, except the two documented exceptions in
+// reserved for non-mutating routes, except the documented exceptions in
 // noSourceAllowlist. A mutating route silently defaulting to SourceNone
 // would mean a write nobody decided whether to audit.
 func TestMutatingRoutesHaveAnAuditSource(t *testing.T) {
@@ -230,7 +232,10 @@ func TestKnownSkipSetsUnchanged(t *testing.T) {
 		{SourceAuthSession, []string{
 			"/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
 		}},
-		{SourceService, []string{"/api/v1/enrollments"}},
+		{SourceService, []string{
+			"/api/v1/enrollments",
+			"/api/v1/enrollments/:id/refund", "/api/v1/refunds/:id/payout", "/api/v1/refunds/:id/cancel",
+		}},
 		{SourceAnonymous, []string{
 			"/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
 		}},

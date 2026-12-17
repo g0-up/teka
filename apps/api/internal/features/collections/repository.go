@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"teka/apps/api/internal/database"
+	"teka/apps/api/internal/features/payments/ledgersign"
 	"teka/apps/api/internal/shared/authctx"
 	"teka/apps/api/internal/shared/pagination"
 )
@@ -33,6 +34,7 @@ type Repository interface {
 	ClassCollections(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, filter Filter, p pagination.Params) ([]ClassCollectionRow, int64, error)
 	PeriodSummary(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (*SummaryResponse, error)
 	ContactOutstandingByMonth(ctx context.Context, sc authctx.Scope, year, month int) ([]ContactOutstanding, error)
+	OutstandingInvoices(ctx context.Context, sc authctx.Scope, f OutstandingFilter, today time.Time, p pagination.Params) ([]OutstandingRow, int64, error)
 }
 
 type gormRepository struct {
@@ -61,12 +63,13 @@ func readWide(sc authctx.Scope) bool {
 // the key it implies) matches any teacher's period in the center (this
 // feature is read-only end to end — Goal 2's "read debt" lives here),
 // mirroring the widening rule every other scoped query in this package
-// applies.
+// applies. Only teacher months qualify: the collection board is a monthly
+// view, and a class cycle's invoices are collected on their own due date.
 func (r *gormRepository) PeriodExists(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (bool, error) {
 	var count int64
 	q := database.FromContext(ctx, r.db).
 		Table("billing_periods").
-		Where("id = ? AND center_id = ? AND deleted_at IS NULL", periodID, sc.CenterID)
+		Where("id = ? AND center_id = ? AND deleted_at IS NULL AND kind = 'teacher_month'", periodID, sc.CenterID)
 	if !readWide(sc) {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
 	}
@@ -199,10 +202,11 @@ func (r *gormRepository) childInvoicesByContact(ctx context.Context, sc authctx.
 		StudentName string
 		TotalDue    int64
 		PaidAmount  int64
+		DueOn       *time.Time
 	}
 	q := database.FromContext(ctx, r.db).
 		Table("invoices").
-		Select("contact_id AS contact_id, id AS invoice_id, student_name AS student_name, total_due AS total_due, paid_amount AS paid_amount").
+		Select("contact_id AS contact_id, id AS invoice_id, student_name AS student_name, total_due AS total_due, paid_amount AS paid_amount, due_on AS due_on").
 		Where("center_id = ? AND period_id = ? AND contact_id IN ? AND status <> ?", sc.CenterID, periodID, contactIDs, statusVoid)
 	if !readWide(sc) {
 		q = q.Where("teacher_id = ?", sc.TeacherID)
@@ -213,12 +217,18 @@ func (r *gormRepository) childInvoicesByContact(ctx context.Context, sc authctx.
 		return nil, err
 	}
 	for _, sr := range rows {
+		var dueOn *string
+		if sr.DueOn != nil {
+			d := sr.DueOn.Format(time.DateOnly)
+			dueOn = &d
+		}
 		out[sr.ContactID] = append(out[sr.ContactID], ContactChildInvoiceRow{
 			InvoiceID:   sr.InvoiceID,
 			StudentName: sr.StudentName,
 			TotalDue:    sr.TotalDue,
 			PaidAmount:  sr.PaidAmount,
 			Outstanding: sr.TotalDue - sr.PaidAmount,
+			DueOn:       dueOn,
 		})
 	}
 	return out, nil
@@ -369,7 +379,10 @@ func (r *gormRepository) PeriodSummary(ctx context.Context, sc authctx.Scope, pe
 	// that are neither reversed nor themselves a reversal entry, the same
 	// pair of flags Reverse() uses to keep a corrected payment from counting
 	// twice (repository.go's RecalcInvoicePaid in the payments package nets
-	// a reversal's allocations the same way for the identical reason).
+	// a reversal's allocations the same way for the identical reason). A
+	// refund payout is signed by ledgersign; it is always fully allocated
+	// to the invoice it refunded, so it adds nothing here and the figure
+	// stays at or above zero.
 	//
 	// Every fragment below repeats the (? OR x.teacher_id = ?) pair so
 	// billing.view_all short-circuits the teacher_id check via SQL OR — the same
@@ -381,7 +394,7 @@ func (r *gormRepository) PeriodSummary(ctx context.Context, sc authctx.Scope, pe
 	var unallocated int64
 	row := database.FromContext(ctx, r.db).
 		Table("payments AS p").
-		Select("COALESCE(SUM(p.amount - COALESCE(alloc.total, 0)), 0)").
+		Select("COALESCE(SUM("+ledgersign.KindSign("p")+" * (p.amount - COALESCE(alloc.total, 0))), 0)").
 		Joins(`LEFT JOIN (
 			SELECT payment_id, SUM(amount) AS total FROM payment_allocations
 			WHERE center_id = ? AND (? OR teacher_id = ?) GROUP BY payment_id
@@ -416,14 +429,15 @@ func (r *gormRepository) PeriodSummary(ctx context.Context, sc authctx.Scope, pe
 // teacher, so one family can owe on several periods in the same month; this
 // collapses them into one row. It reads v_contact_balance exactly like the
 // collection board — draft invoices of an open period count, void ones do
-// not — and drops families whose sum is zero. Center-wide by construction:
-// the service admits only billing.view_all callers.
+// not — and drops families whose sum is zero. Teacher months only: a class
+// cycle has no month. Center-wide by construction: the service admits only
+// billing.view_all callers.
 func (r *gormRepository) ContactOutstandingByMonth(ctx context.Context, sc authctx.Scope, year, month int) ([]ContactOutstanding, error) {
 	rows := []ContactOutstanding{}
 	err := database.FromContext(ctx, r.db).
 		Table("v_contact_balance AS vcb").
 		Select("vcb.contact_id, SUM(vcb.outstanding) AS outstanding").
-		Joins("JOIN billing_periods bp ON bp.id = vcb.period_id AND bp.center_id = vcb.center_id AND bp.deleted_at IS NULL").
+		Joins("JOIN billing_periods bp ON bp.id = vcb.period_id AND bp.center_id = vcb.center_id AND bp.deleted_at IS NULL AND bp.kind = 'teacher_month'").
 		Where("vcb.center_id = ? AND bp.year = ? AND bp.month = ?", sc.CenterID, year, month).
 		Group("vcb.contact_id").
 		Having("SUM(vcb.outstanding) <> 0").

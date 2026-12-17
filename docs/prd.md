@@ -41,14 +41,31 @@ Phương án thay thế hiện tại (thuê trợ giảng làm sổ sách) đắ
 | Cổng thanh toán tự động (thu hộ) | Cần giấy phép trung gian thanh toán hoặc đối tác. V1 chỉ hiển thị QR chuyển khoản, giáo viên tự xác nhận. |
 
 > **Hiện trạng code (29/11/2026):** hai dòng "Chat, bảng tin…" và "Điểm số, nhận xét, giao bài, học liệu" đã được build: chat nội bộ của lớp (giữa nhân sự, không phải với phụ huynh), sổ điểm, nhận xét theo buổi, giáo án và kho học liệu. Xem R12 và R13. Bảng trên giữ nguyên để lưu lại quyết định ban đầu; cần chốt lại xem đây là mở rộng phạm vi có chủ ý hay không.
+>
+> **Hiện trạng code (17/12/2026):** dòng "V1 chỉ hỗ trợ một mô hình" không còn đúng: mỗi lớp chọn một trong hai mô hình học phí (Mục 4). Vẫn không có chính sách học phí tuỳ biến ngoài hai mô hình đó.
 
 ## 4. Quyết định phạm vi quan trọng nhất
 
-**V1 chỉ hỗ trợ một mô hình học phí duy nhất: trả sau, tính theo buổi thực học, chốt theo tháng dương lịch.**
+**Học phí có hai mô hình, chọn theo từng lớp: trả sau theo buổi (mặc định) và thu trước theo đợt N buổi.**
 
-Lý do chọn mô hình này chứ không phải mô hình phổ biến nhất: đây là mô hình duy nhất mà Excel thực sự sập. Lớp thu trước theo khoá cố định thì Excel vẫn dùng tốt — họ không đau, không trả tiền. Ta nhắm đúng nhóm đang đau.
+Mô hình gốc là trả sau, tính theo buổi thực học, chốt theo tháng dương lịch. Lý do chọn nó trước mô hình phổ biến nhất: đây là mô hình duy nhất mà Excel thực sự sập. Lớp thu trước theo khoá cố định thì Excel vẫn dùng tốt — họ không đau, không trả tiền. Ta nhắm đúng nhóm đang đau.
 
-Các mô hình sau **không hỗ trợ ở V1**, và giáo viên dùng chúng tạm thời không phải khách hàng: thu trước theo khoá; gói buổi trả trước; học phí trọn gói không phụ thuộc số buổi; giá khác nhau theo từng học sinh trong cùng lớp.
+Mô hình thu trước theo đợt được thêm sau, theo yêu cầu gửi thông báo "đợt N buổi" (số buổi đợt trước, ngày kết thúc dự kiến, hạn nộp). Lớp theo buổi giữ nguyên cách chốt tháng và hoá đơn cũ. Quyết định thiết kế: xem `adr.md`, mục 2026-12-17.
+
+Quy tắc của mô hình theo đợt:
+- Mô hình, số buổi mỗi đợt, hạn nộp và mốc nhắc là cấu hình của lớp; chỉ owner đổi. Lớp theo đợt cần lịch học cố định và đơn giá lớn hơn 0. Lưu cấu hình không tạo đợt hay hoá đơn.
+- Mở đợt là thao tác riêng của owner. Đợt 1 bắt đầu từ một buổi chọn trong lịch; đợt sau bắt đầu ở buổi tính được đầu tiên sau buổi thứ N của đợt trước. Số buổi và đơn giá chốt lúc mở đợt; sửa cấu hình chỉ áp từ đợt sau.
+- Chỉ đếm theo lịch: buổi tính được là buổi theo lịch hoặc học bù, không bị huỷ. Điểm danh không ảnh hưởng số tiền, số buổi đã qua hay ngày kết thúc. Huỷ buổi làm đợt lùi ngày kết thúc, không trừ tiền.
+- Học sinh vào giữa đợt có hoá đơn nháp cho số buổi còn lại, với hạn nộp riêng.
+- Buổi thuộc chuỗi đợt không vào chốt tháng của giáo viên và không chặn chốt tháng. Khi lớp quay về tính theo buổi, chuỗi đợt bị đóng băng: buổi trong khoảng đã thu theo đợt không sửa được nữa, sai lệch thì sửa bằng điều chỉnh trên hoá đơn. Không chuyển được khi đợt cuối còn buổi chưa qua.
+- Mở nhầm: owner xoá được đợt mới nhất khi mọi hoá đơn của đợt còn là nháp, và bỏ được từng hoá đơn nháp.
+- Mọi hoá đơn (cả theo tháng) có thể thêm khoản thu khác (theo danh mục hoặc tên tự do, số lượng × đơn giá) và giảm giá (bắt buộc lý do). Tổng không xuống dưới 0, và sau khi phát hành không xuống dưới số đã thu. Hoá đơn đã trả đủ không nhận thêm khoản: thu ở hoá đơn đợt sau.
+- Thông báo theo đợt gửi theo từng phụ huynh, từng lớp, chỉ cho hoá đơn đã phát hành; kèm dòng thông tin chuyển khoản owner cấu hình. Hoá đơn đợt chưa trả không hiện thành nợ cũ trên thông báo tháng.
+- Tiền của đợt chỉ owner và người có `billing.view_all` xem được. Người khác vẫn thấy lịch đợt của lớp mình nhưng không thấy tiền.
+- Một trang "Thu tiền" cho toàn trung tâm: theo đợt, mọi hoá đơn còn nợ, hoặc theo kỳ tháng (theo phụ huynh / theo lớp).
+- Hoàn tiền khi cho học sinh nghỉ giữa đợt: chỉ owner, không giao cho vai trò khác. Mức gợi ý là số buổi chưa học; owner sửa được số tiền, bắt buộc chọn lý do trong danh mục.
+
+Các mô hình sau **chưa hỗ trợ**, và giáo viên dùng chúng tạm thời không phải khách hàng: học phí trọn gói không phụ thuộc số buổi; giá khác nhau theo từng học sinh trong cùng lớp; gói buổi riêng cho từng học sinh; thu trước theo tháng. Cũng chưa có: giảm giá theo phần trăm hoặc tự động; thêm một khoản cho cả lớp trong một thao tác; lịch nghỉ lễ; cổng thanh toán; gửi vào nhóm Zalo; doanh thu theo đợt trên trang Tổng quan.
 
 ## 5. User Stories
 
@@ -266,7 +283,7 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
   - các trường nhật ký buổi học;
   - bộ đầu điểm có trọng số, tối đa 20 đầu điểm.
 - Ngân hàng nội dung (link, tài liệu, video…) và ngân hàng bài tập (độ khó 1–5, kỹ năng, cấp độ, tag).
-- Khoá học gồm mã, đơn giá mặc định, chương trình mẫu mặc định và tối đa 20 gói học phí. **Gói học phí chưa được dùng khi tính học phí**, hiện chỉ để hiển thị; Mục 4 vẫn giữ nguyên.
+- Khoá học gồm mã, đơn giá mặc định, chương trình mẫu mặc định và tối đa 20 gói học phí. **Gói học phí chưa được dùng khi tính học phí**, hiện chỉ để hiển thị. Lớp thu theo đợt lấy số buổi và đơn giá từ cấu hình học phí của lớp, không từ gói (xem Mục 4).
 - Lộ trình học gồm nhiều chặng, mỗi chặng tối đa 20 khoá học. Giao diện nằm trong mục Khoá học.
 
 **R14. Gửi thông báo qua Zalo cá nhân** *(hiện thực R5, R6; trả lời Q1)*
@@ -285,7 +302,7 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
 - ZNS và SMS có trong schema API nhưng chưa dùng được: ZNS báo chưa cấu hình, SMS chưa có bộ gửi.
 
 **R15. Thu tiền, điều chỉnh và công nợ** *(hiện thực R4, R7; trả lời Q5, Q8)*
-- Ghi nhận khoản thu theo phụ huynh (tiền mặt, chuyển khoản hoặc khác). Hệ thống phân bổ ngay xuống hoá đơn của từng con theo thứ tự: kỳ cũ trước, rồi lớp bắt đầu sớm hơn. Trong mỗi hoá đơn, nợ cũ được trừ trước phát sinh mới.
+- Ghi nhận khoản thu theo phụ huynh (tiền mặt, chuyển khoản hoặc khác), có thể chọn một hoá đơn để trả trước. Hệ thống phân bổ ngay vào hoá đơn đã chọn, phần còn lại xuống hoá đơn của từng con theo thứ tự: kỳ hoặc đợt bắt đầu sớm hơn trước, rồi lớp bắt đầu sớm hơn. Trong mỗi hoá đơn, nợ cũ được trừ trước phát sinh mới.
 - Phần trả dư thành tiền dư chưa phân bổ, không tự áp vào kỳ sau.
 - Giáo viên sửa phân bổ tay được. Khoản thu không bị xoá mà được đảo bằng một bút toán ngược.
 - Chốt sổ:
@@ -294,7 +311,7 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
   - khi chốt, hoá đơn bằng 0 bị huỷ, các hoá đơn còn lại được phát hành và kỳ bị khoá.
 - Điều chỉnh tay cộng hoặc trừ tiền, bắt buộc ghi lý do (tối đa 500 ký tự).
 - Sửa điểm danh sau khi chốt: hoá đơn cũ giữ nguyên, phần chênh lệch chuyển sang kỳ đang mở kế tiếp (tạo kỳ mới nếu chưa có).
-- Bảng thu tiền xem theo phụ huynh hoặc theo lớp, gồm tổng phải thu, đã thu, còn thiếu, số phụ huynh đã đóng / chưa đóng / đóng thiếu. Tab Người liên hệ có công nợ theo tháng.
+- Trang "Thu tiền" chung cho toàn trung tâm (xem Mục 4). Khi xem một kỳ tháng, bảng thu tiền xem theo phụ huynh hoặc theo lớp, gồm tổng phải thu, đã thu, còn thiếu, số phụ huynh đã đóng / chưa đóng / đóng thiếu. Tab Người liên hệ có công nợ theo tháng.
 
 **R16. Công việc, nhật ký, tổng quan**
 - Bảng công việc Kanban: mặc định 3 cột, tối đa 8, đổi màu cột được. Lọc theo của tôi / quá hạn / hôm nay / chưa giao. Kéo thả thẻ và khôi phục thẻ đã xoá. Chỉ người tạo hoặc owner sửa được nội dung thẻ; người được giao chỉ chuyển cột.

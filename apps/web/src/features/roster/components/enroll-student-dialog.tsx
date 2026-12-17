@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import { HvButton, HvModal, HvSelect, type HvSelectOption } from "@/components/hv";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { useCenterContext } from "@/features/center";
+import { EnrollFromSessionField } from "@/features/tuition";
 import { formatMoney, localTodayIso } from "@/lib/utils";
 
 import { useClassesList } from "../hooks/use-classes";
@@ -57,11 +59,14 @@ function StudentChip({ student }: { student: Student }) {
 export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
   const { open, onOpenChange, studentId, stepBadge, onLater, onSuccess } = props;
   const [pickedClass, setPickedClass] = useState<Class | undefined>(undefined);
+  const { isOwner, has } = useCenterContext();
   const enroll = useEnrollSubmit({
     missingPickError: "Chọn một lớp",
     onClose: () => handleOpenChange(false),
     onSuccess,
+    createCycleInvoice: isOwner,
   });
+  const cycleClass = pickedClass?.tuition.model === "cycle";
 
   /**
    * Clears the form as it closes (any path: Cancel, Esc, overlay click, or a
@@ -92,6 +97,7 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
         studentName: fixedStudent.data?.full_name,
         classId: pickedClass.id,
         className: pickedClass.name,
+        cycle: cycleClass,
       }
     : undefined;
 
@@ -163,6 +169,20 @@ export function EnrollStudentDialog(props: EnrollStudentDialogProps) {
             onStartedOnChange={enroll.setStartedOn}
             unitPrice={pickedClass?.default_unit_price}
             error={enroll.error}
+            cycle={cycleClass}
+            startField={
+              pickedClass && cycleClass ? (
+                <EnrollFromSessionField
+                  key={pickedClass.id}
+                  id="enroll-started-on"
+                  classId={pickedClass.id}
+                  today={localTodayIso()}
+                  value={enroll.startedOn}
+                  onChange={enroll.setStartedOn}
+                  showAmounts={isOwner || has("billing.view_all")}
+                />
+              ) : undefined
+            }
           />
         </FieldGroup>
       </form>

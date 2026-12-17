@@ -3,20 +3,20 @@ import { Link } from "react-router";
 import { hvButtonVariants } from "@/components/hv";
 import { cn, formatSessionDate } from "@/lib/utils";
 
-import type { BlockingSession } from "../schemas/billing-schemas";
+import type { UnconfirmedSession } from "../schemas/billing-schemas";
 
 export interface BlockingSessionsPanelProps {
-  sessions: BlockingSession[];
+  sessions: UnconfirmedSession[];
 }
 
 interface ClassGroup {
   classId: string;
   className: string;
-  sessions: BlockingSession[];
+  sessions: UnconfirmedSession[];
 }
 
 /** Groups sessions by class, keeping the server's order within and across groups. */
-function groupByClass(sessions: BlockingSession[]): ClassGroup[] {
+function groupByClass(sessions: UnconfirmedSession[]): ClassGroup[] {
   const groups = new Map<string, ClassGroup>();
   for (const session of sessions) {
     const group = groups.get(session.class_id) ?? {
@@ -30,20 +30,25 @@ function groupByClass(sessions: BlockingSession[]): ClassGroup[] {
   return [...groups.values()];
 }
 
-/** The most overdue session: the one a single "start here" action should open. */
-function mostOverdue(sessions: BlockingSession[]): BlockingSession | undefined {
-  return sessions.reduce<BlockingSession | undefined>(
-    (oldest, session) => (!oldest || session.days_overdue > oldest.days_overdue ? session : oldest),
+/**
+ * The most overdue session — the earliest date, first in server order on a
+ * tie: the one a single "start here" action should open. `session_date` is
+ * `YYYY-MM-DD`, so string order is date order.
+ */
+function mostOverdue(sessions: UnconfirmedSession[]): UnconfirmedSession | undefined {
+  return sessions.reduce<UnconfirmedSession | undefined>(
+    (oldest, session) => (!oldest || session.session_date < oldest.session_date ? session : oldest),
     undefined,
   );
 }
 
 /**
  * Chốt sổ (`close`) prototype's blocked panel: `--coral-100` bg,
- * `--radius-xl`, title `--coral-600`. Mirrors the server-side gate
- * (`close.go`'s `blockingSessions()`) — every past session in the period
- * without confirmed attendance must be resolved before the close button
- * enables, both here and (authoritatively) on the server.
+ * `--radius-xl`, title `--coral-600`. Lists the server's close gate
+ * (`GET /billing-periods/{id}/blocking-sessions`) — every past session in the
+ * period without confirmed attendance, other than those a class tuition cycle
+ * covers, must be resolved before the close button enables, both here and
+ * (authoritatively) on the server.
  *
  * One primary action opens the most overdue session; the full list stays
  * reachable as plain links grouped per class in collapsed `<details>`, so a

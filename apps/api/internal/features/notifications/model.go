@@ -68,6 +68,13 @@ type Notification struct {
 	// FK clears it (SET NULL) if the run record is ever deleted — the ledger
 	// row outlives its run.
 	RunID *uuid.UUID
+	// RenderedTotalDue and RenderedDueOn are the figures a class cycle
+	// notice was rendered with: the contact's billed total and earliest due
+	// date at that moment. An invoice compares them with its current figures
+	// to tell whether the parent's copy is still accurate. Nil on monthly
+	// rows.
+	RenderedTotalDue *int64
+	RenderedDueOn    *time.Time
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

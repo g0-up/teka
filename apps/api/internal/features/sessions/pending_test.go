@@ -56,6 +56,9 @@ func (f *fakePendingRepo) ListByClassAndRange(context.Context, authctx.Scope, uu
 func (f *fakePendingRepo) GetByID(context.Context, authctx.Scope, uuid.UUID) (*Row, error) {
 	return nil, ErrNotFound
 }
+func (f *fakePendingRepo) ListClassSessionsFrom(context.Context, authctx.Anchor, uuid.UUID, time.Time) ([]Session, error) {
+	return nil, nil
+}
 func (f *fakePendingRepo) ListByClassAndRangeReadable(context.Context, authctx.Scope, uuid.UUID, time.Time, time.Time) ([]Row, error) {
 	return nil, nil
 }

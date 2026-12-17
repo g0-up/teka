@@ -51,6 +51,13 @@ type Repository interface {
 	// on, ended stints included.
 	ListByClassAndRangeReadable(ctx context.Context, sc authctx.Scope, classID uuid.UUID, from, to time.Time) ([]Row, error)
 	GetReadableByID(ctx context.Context, sc authctx.Scope, id uuid.UUID) (*Row, error)
+	// ListClassSessionsFrom returns every live session of the class dated on
+	// or after from, ordered by date, for the read-only calendar projection.
+	// It filters on the class and the anchor's center only, never the
+	// anchor's teacher: sessions anchored to a previous teacher of a
+	// handed-off class are still on the class's calendar. Callers pass the
+	// class's own anchor after resolving the class through a classes gate.
+	ListClassSessionsFrom(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error)
 	// GetWritableByID is the WRITE port: the session is reachable only through
 	// an ACTIVE class_staff stint on its class whose role is in roles (owner
 	// bypasses via CenterWide). The service resolves roles from the capability
@@ -79,7 +86,9 @@ type Repository interface {
 	// gate — billing's period close runs it anchored on the period's own
 	// teacher, never the acting caller's, so an owner closing a member's period
 	// only ever blocks on that member's own unconfirmed sessions. Shares
-	// ListPending's predicate and query builder; only the scoping differs.
+	// ListPending's predicate and query builder; the scoping differs, and it
+	// leaves out sessions a class cycle covers (the cycle bills them, so they
+	// never block a month's close).
 	ListPendingAnchored(ctx context.Context, a authctx.Anchor, before time.Time, from, to *time.Time, limit int) ([]PendingRow, int64, error)
 	// ReassignPlanned moves this class's future planned sessions to newTeacherID
 	// on the context's transaction and returns how many moved. Only
@@ -294,6 +303,16 @@ func (r *gormRepository) GetByID(ctx context.Context, sc authctx.Scope, id uuid.
 		return nil, err
 	}
 	return &row, nil
+}
+
+func (r *gormRepository) ListClassSessionsFrom(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error) {
+	var rows []Session
+	err := database.FromContext(ctx, r.db).
+		Where("class_sessions.center_id = ? AND class_sessions.class_id = ?", a.CenterID, classID).
+		Where("class_sessions.session_date >= ?", from).
+		Order("class_sessions.session_date").
+		Find(&rows).Error
+	return rows, err
 }
 
 func (r *gormRepository) ListByClassAndRangeReadable(ctx context.Context, sc authctx.Scope, classID uuid.UUID, from, to time.Time) ([]Row, error) {

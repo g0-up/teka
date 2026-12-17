@@ -62,12 +62,15 @@ inside the contact's transaction before it commits:
   <mode> move    <center> <contact> <payment> <invoice> <old amount> <new amount>
   <mode> void    <center> <contact> <invoice>
   <mode> review  <center> <contact> <invoice>
+  <mode> untargeted <center> <contact> <payment>
   <mode> credit  <center> <contact> <amount>
 
 "move" is undone by setting the payment's allocation on the invoice back to
 <old amount> (0 means no row) and recomputing the invoice; "void" by
 clearing the invoice's voided_at and void_reason and recomputing its status. "review" names a carried-only invoice left
-in place because it still holds allocations. The log file must not exist
+in place because it still holds allocations. "untargeted" names a payment
+recorded for a chosen invoice that is no longer billed; the replay placed
+it oldest invoice first instead. The log file must not exist
 yet — it is created exclusively and never overwritten — so a dry run and the
 --apply that follows need different paths.`,
 	RunE: func(cmd *cobra.Command, _ []string) (err error) {
@@ -200,13 +203,13 @@ func printRebuildSummary(r *reportWriter, label string, s payments.RebuildSummar
 	}
 	r.printf("%s: contacts %d, changed %d, unchanged %d, mismatched %d, skipped %d (%s)\n",
 		label, s.Contacts, s.Changed, s.Unchanged, s.Mismatched, s.Skipped, strings.Join(skipped, ", "))
-	r.printf("  invoices changed %d, money moved %d, invoices voided %d, carried-only kept for review %d, contacts with credit moved forward %d, contacts with an invoice below zero %d\n",
-		s.InvoicesChanged, s.MoneyMoved, s.InvoicesVoided, s.CarriedKept, s.CreditForward, s.NegativeTotal)
+	r.printf("  invoices changed %d, money moved %d, invoices voided %d, carried-only kept for review %d, contacts with credit moved forward %d, contacts with an invoice below zero %d, payments whose chosen invoice is gone %d\n",
+		s.InvoicesChanged, s.MoneyMoved, s.InvoicesVoided, s.CarriedKept, s.CreditForward, s.NegativeTotal, s.UntargetedPayments)
 }
 
 // writeRebuildLog appends the contact's lines — its outcome, then any skip
-// reasons, moved splits, voided and kept invoices, and applied credit — and
-// syncs the log. A nil log writes nothing.
+// reasons, moved splits, voided and kept invoices, payments whose chosen
+// invoice is gone, and applied credit — and syncs the log. A nil log writes nothing.
 func writeRebuildLog(log changeLog, mode string, centerID uuid.UUID, c payments.ContactRebuild) error {
 	if log == nil {
 		return nil
@@ -226,6 +229,9 @@ func writeRebuildLog(log changeLog, mode string, centerID uuid.UUID, c payments.
 	}
 	for _, invoiceID := range c.CarriedKept {
 		lines = append(lines, prefix("review")+"\t"+invoiceID.String())
+	}
+	for _, paymentID := range c.UntargetedPayments {
+		lines = append(lines, prefix("untargeted")+"\t"+paymentID.String())
 	}
 	if c.CreditApplied > 0 {
 		lines = append(lines, fmt.Sprintf("%s\t%d", prefix("credit"), c.CreditApplied))

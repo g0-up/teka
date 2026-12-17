@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,9 @@ type StatementsSource interface {
 	// oversight or an active sending-role stint on the class, 403 for a
 	// readable-but-not-sendable role, neutral 404 otherwise.
 	AuthorizeClassSend(ctx context.Context, sc authctx.Scope, classID uuid.UUID) error
+	// InvoiceNotice is the class cycle notice one invoice's contact would
+	// receive, gated like a class cycle send.
+	InvoiceNotice(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID) (*statements.InvoiceNotice, error)
 }
 
 // classSendRoles is the capability map's answer to which class-staff roles
@@ -115,7 +119,28 @@ func (s *Service) Close() {
 // teacher's period from her own Zalo (delegated send); an owner still cannot
 // — zalo_personal refuses the owner's cross-teacher combination with a 409,
 // since the owner reaches a member's period through manual channels only.
+// A class cycle additionally needs the cycle money gate (checked first, so a
+// caller outside it gets the same 404 as for a missing period), is sent as
+// class copies only, never targets a draft invoice, and may be narrowed to
+// req.ContactIDs.
 func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, req BulkSendRequest) (*BulkSendResponse, error) {
+	cycle, err := s.cyclePeriod(ctx, sc, periodID)
+	if err != nil {
+		return nil, err
+	}
+	if cycle && req.ClassID == nil {
+		return nil, errCycleNeedsClass()
+	}
+	if !cycle && len(req.ContactIDs) > 0 {
+		return nil, apperror.BadRequest("contact_ids applies to a class cycle send only")
+	}
+	var only map[uuid.UUID]struct{}
+	if len(req.ContactIDs) > 0 {
+		only = make(map[uuid.UUID]struct{}, len(req.ContactIDs))
+		for _, contactID := range req.ContactIDs {
+			only[contactID] = struct{}{}
+		}
+	}
 	classID := req.ClassID
 	if classID != nil {
 		// The class dimension has its own gate: an active sending-role stint on
@@ -241,12 +266,17 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 			for _, target := range genResult.Statements {
 				contactIDs = append(contactIDs, target.ContactID)
 			}
-			if classID != nil {
+			switch {
+			case cycle:
+				// A cycle reaches everyone billed in it, a family whose child
+				// has left the class included.
+				mappings, err = s.repo.ZaloMappingsCycle(ctx, sc, periodID, contactIDs)
+			case classID != nil:
 				// The class sender is usually not the contacts' own teacher, so
 				// mappings are resolved by class membership, not by the caller's
 				// teacher scope.
 				mappings, err = s.repo.ZaloMappingsClass(ctx, sc, *classID, contactIDs)
-			} else {
+			default:
 				mappings, err = s.repo.ZaloMappings(ctx, sc, contactIDs)
 			}
 			if err != nil {
@@ -260,8 +290,14 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 		skippedPaid := 0
 		collapsedCount := 0
 		fallbackManual := 0
+		now := time.Now()
 
 		for _, target := range genResult.Statements {
+			if only != nil {
+				if _, wanted := only[target.ContactID]; !wanted {
+					continue
+				}
+			}
 			cf, ok := figures[target.ContactID]
 			if !ok {
 				// Generate's target set and PeriodFigures read the same
@@ -281,8 +317,12 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 				continue
 			}
 
-			text, collapsed := s.renderMessage(cf)
-			if collapsed {
+			msg, err := s.renderMessage(cf, purpose, now)
+			if err != nil {
+				return err
+			}
+			text := msg.text
+			if msg.collapsed {
 				collapsedCount++
 			}
 
@@ -309,6 +349,10 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 				Channel:     rowChannel,
 				Purpose:     purpose,
 				Status:      StatusQueued,
+				// The figures the text states, kept so the invoice can tell
+				// whether the parent's copy is still accurate.
+				RenderedTotalDue: msg.totalDue,
+				RenderedDueOn:    msg.dueOn,
 			}
 			if toUID != "" {
 				n.RunID = &runID
@@ -334,7 +378,7 @@ func (s *Service) BulkSend(ctx context.Context, sc authctx.Scope, periodID uuid.
 				Status:         n.Status,
 				MessageText:    text,
 				URL:            "",
-				Collapsed:      collapsed,
+				Collapsed:      msg.collapsed,
 			})
 		}
 
@@ -450,18 +494,42 @@ func (s *Service) overlapWarning(ctx context.Context, centerID, periodID uuid.UU
 	return ptr(overlapFamilyAlreadySent)
 }
 
+// renderedMessage is one contact's message text plus, on a class cycle, the
+// figures it states: the contact's billed total and earliest due date.
+type renderedMessage struct {
+	text      string
+	collapsed bool
+	totalDue  *int64
+	dueOn     *time.Time
+}
+
 // renderMessage builds one contact's message text. The message states the
-// amounts only — it carries no statement link.
+// amounts only — it carries no statement link. A class cycle renders its own
+// notice, or the overdue reminder under PurposeReminder; collapsed then means
+// optional lines were dropped to fit, and a notice that cannot fit at all is
+// refused with errNoticeTooLong rather than cut.
 // statements.ChildFigures and statements.ChildSummary carry the same fields in
 // the same order by design (PeriodFigures produces exactly what Build
 // consumes) — a plain conversion, not a second field-by-field mapping to keep
 // in sync.
-func (s *Service) renderMessage(cf statements.ContactFigures) (text string, collapsed bool) {
+func (s *Service) renderMessage(cf statements.ContactFigures, purpose string, now time.Time) (renderedMessage, error) {
+	if cf.Cycle != nil {
+		msg := cf.Cycle.Render(purpose == PurposeReminder, now, s.cfg.MaxMessageLen)
+		if msg.TooLong {
+			return renderedMessage{}, errNoticeTooLong(msg.LongestCharges)
+		}
+		total := cf.TotalDue
+		out := renderedMessage{text: msg.Text, collapsed: len(msg.Trimmed) > 0, totalDue: &total}
+		if due := cf.Cycle.Input.DueOn(); !due.IsZero() {
+			out.dueOn = &due
+		}
+		return out, nil
+	}
 	children := make([]statements.ChildSummary, 0, len(cf.Children))
 	for _, c := range cf.Children {
 		children = append(children, statements.ChildSummary(c))
 	}
-	return statements.Build(statements.MessageInput{
+	text, collapsed := statements.Build(statements.MessageInput{
 		ContactName:      cf.ContactName,
 		PeriodLabel:      cf.PeriodLabel,
 		Children:         children,
@@ -469,6 +537,28 @@ func (s *Service) renderMessage(cf statements.ContactFigures) (text string, coll
 		Outstanding:      cf.Outstanding,
 		PriorOutstanding: cf.PriorOutstanding,
 	}, s.cfg.MaxMessageLen)
+	return renderedMessage{text: text, collapsed: collapsed}, nil
+}
+
+// cyclePeriod applies the cycle money gate to a call keyed by period id and
+// reports whether the period is a class cycle. A cycle outside the caller's
+// reach answers the same 404 as a period that does not exist; a period that
+// does not exist reports false, so each caller keeps its own answer for it.
+func (s *Service) cyclePeriod(ctx context.Context, sc authctx.Scope, periodID uuid.UUID) (bool, error) {
+	kind, err := s.repo.PeriodKind(ctx, sc, periodID)
+	if errors.Is(err, ErrPeriodNotFound) {
+		return false, apperror.NotFound("billing period")
+	}
+	if err != nil {
+		return false, apperror.From(err)
+	}
+	return kind == periodKindCycle, nil
+}
+
+// errCycleNeedsClass answers a family-dimension call on a class cycle: a
+// cycle's notices are class copies only.
+func errCycleNeedsClass() error {
+	return apperror.Conflict("class_id is required for a class cycle")
 }
 
 // verifyPersonalSession relogins the teacher's cached Zalo session and maps
@@ -504,6 +594,13 @@ func mapZaloAccountError(err error) error {
 // neutral not-found on a foreign period, and the owner's cross-teacher
 // personal refusal preserved on the family dimension.
 func (s *Service) SendPreview(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, purpose string, classID *uuid.UUID) (*SendPreviewResponse, error) {
+	cycle, err := s.cyclePeriod(ctx, sc, periodID)
+	if err != nil {
+		return nil, err
+	}
+	if cycle && classID == nil {
+		return nil, errCycleNeedsClass()
+	}
 	if classID != nil {
 		if err := s.statements.AuthorizeClassSend(ctx, sc, *classID); err != nil {
 			return nil, err
@@ -547,9 +644,12 @@ func (s *Service) SendPreview(ctx context.Context, sc authctx.Scope, periodID uu
 	}
 
 	var mappings map[uuid.UUID]string
-	if classID != nil {
+	switch {
+	case cycle:
+		mappings, err = s.repo.ZaloMappingsCycle(ctx, sc, periodID, contactIDs)
+	case classID != nil:
 		mappings, err = s.repo.ZaloMappingsClass(ctx, sc, *classID, contactIDs)
-	} else {
+	default:
 		mappings, err = s.repo.ZaloMappings(ctx, sc, contactIDs)
 	}
 	if err != nil {
@@ -599,6 +699,9 @@ func (s *Service) SendPreview(ctx context.Context, sc authctx.Scope, periodID uu
 // ledgers of their own periods — delegated rows a secretary sent on them
 // included.
 func (s *Service) List(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, filter ListFilter) ([]NotificationResponse, error) {
+	if _, err := s.cyclePeriod(ctx, sc, periodID); err != nil {
+		return nil, err
+	}
 	rows, err := s.repo.ListByPeriod(ctx, sc, periodID, filter)
 	if err != nil {
 		return nil, apperror.From(err)
@@ -633,6 +736,9 @@ func (s *Service) MarkSent(ctx context.Context, sc authctx.Scope, ids []uuid.UUI
 // authorization, so without it any center member could poll another class's
 // send progress.
 func (s *Service) RunSnapshot(ctx context.Context, sc authctx.Scope, periodID uuid.UUID, classID *uuid.UUID) (*RunSnapshotResponse, error) {
+	if _, err := s.cyclePeriod(ctx, sc, periodID); err != nil {
+		return nil, err
+	}
 	if classID != nil {
 		if err := s.statements.AuthorizeClassSend(ctx, sc, *classID); err != nil {
 			return nil, err
@@ -671,6 +777,7 @@ const (
 	resumePaidFailureMessage     = "Đã thanh toán đủ"
 	resumeStaleFailureMessage    = "Không còn dữ liệu để gửi"
 	orphanedRunFailureMessage    = "Đợt gửi mới đã thay thế đợt gửi bị bỏ dở"
+	resumeTooLongFailureMessage  = "Tin quá dài, cần rút gọn tên khoản thu"
 )
 
 // ResumeRun restarts the period's latest run after an interruption. Only a
@@ -684,7 +791,12 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 	// Resuming is sending — the same exclusivity gate as BulkSend, per
 	// dimension. This is also the revocation re-check: the scope (or the class
 	// standing) is loaded fresh per request, so a sender revoked after the
-	// interruption fails here, before any session or run work.
+	// interruption fails here, before any session or run work. A class cycle
+	// takes the cycle money gate first, like every period-keyed call.
+	cycle, err := s.cyclePeriod(ctx, sc, periodID)
+	if err != nil {
+		return nil, err
+	}
 	if classID != nil {
 		if err := s.statements.AuthorizeClassSend(ctx, sc, *classID); err != nil {
 			return nil, err
@@ -760,9 +872,12 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 			contactIDs = append(contactIDs, row.ContactID)
 		}
 		var mappings map[uuid.UUID]string
-		if classID != nil {
+		switch {
+		case cycle:
+			mappings, err = s.repo.ZaloMappingsCycle(ctx, sc, periodID, contactIDs)
+		case classID != nil:
 			mappings, err = s.repo.ZaloMappingsClass(ctx, sc, *classID, contactIDs)
-		} else {
+		default:
 			mappings, err = s.repo.ZaloMappings(ctx, sc, contactIDs)
 		}
 		if err != nil {
@@ -772,6 +887,7 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 		for _, target := range genResult.Statements {
 			targets[target.ContactID] = target
 		}
+		now := time.Now()
 
 		for _, row := range queued {
 			fail := func(reason string) error {
@@ -800,8 +916,22 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 				}
 				continue
 			}
-			text, _ := s.renderMessage(cf)
-			items = append(items, RunItem{NotificationID: row.NotificationID, ToUID: uid, Text: text})
+			msg, err := s.renderMessage(cf, run.Purpose, now)
+			if errors.Is(err, errNoticeTooLongSentinel) {
+				if err := fail(resumeTooLongFailureMessage); err != nil {
+					return apperror.From(err)
+				}
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if msg.totalDue != nil {
+				if err := s.repo.UpdateRenderedFigures(ctx, sc.Self(), row.NotificationID, msg.totalDue, msg.dueOn); err != nil {
+					return apperror.From(err)
+				}
+			}
+			items = append(items, RunItem{NotificationID: row.NotificationID, ToUID: uid, Text: msg.text})
 		}
 
 		// A resume that finds nothing sendable left still resolves the run:
@@ -826,6 +956,92 @@ func (s *Service) ResumeRun(ctx context.Context, sc authctx.Scope, periodID uuid
 		reservation.Start(run.ID, items, runGrant(sc, crossTeacher, classID))
 	}
 	return s.RunSnapshot(ctx, sc, periodID, classID)
+}
+
+// CodeNoticeTooLong marks a class cycle notice that does not fit the message
+// limit even without its optional lines. Nothing is ever cut from the money
+// lines, so the send is refused; error.details.longest_charges names the
+// lines a sender can shorten.
+const CodeNoticeTooLong = "NOTICE_TOO_LONG"
+
+// errNoticeTooLongSentinel is what a too-long notice matches with errors.Is.
+var errNoticeTooLongSentinel = errors.New("class cycle notice exceeds the message limit")
+
+// NoticeTooLongDetails is the error.details payload of CodeNoticeTooLong.
+type NoticeTooLongDetails struct {
+	LongestCharges []string `json:"longest_charges"`
+}
+
+// noticeTooLongError is the 422 a too-long notice answers with. It unwraps to
+// both its AppError (status and code) and the sentinel.
+type noticeTooLongError struct {
+	app     *apperror.AppError
+	details NoticeTooLongDetails
+}
+
+func (e *noticeTooLongError) Error() string { return e.app.Error() }
+
+func (e *noticeTooLongError) Unwrap() []error {
+	return []error{e.app, errNoticeTooLongSentinel}
+}
+
+// ErrorDetails is the payload response.Err renders under "details".
+func (e *noticeTooLongError) ErrorDetails() any { return e.details }
+
+func errNoticeTooLong(names []string) error {
+	msg := "the notice is too long for one message"
+	if len(names) > 0 {
+		msg += "; shorten these charge names: " + strings.Join(names, ", ")
+	}
+	return &noticeTooLongError{
+		app:     apperror.New(CodeNoticeTooLong, http.StatusUnprocessableEntity, msg),
+		details: NoticeTooLongDetails{LongestCharges: append([]string{}, names...)},
+	}
+}
+
+// NoticePreview renders, without writing anything, the class cycle notice
+// invoiceID's contact would receive now: built from that invoice (a draft
+// included, so it can be checked before it is issued) and the contact's
+// other billed invoices of the cycle. Gated like a cycle send: the class-send
+// gate on the cycle's class and the cycle money gate, a caller outside the
+// latter getting the same 404 as for a missing invoice. purpose is
+// PurposeStatements or PurposeReminder. A too-long notice is reported in the
+// response, not refused, so the sender sees what to shorten.
+func (s *Service) NoticePreview(ctx context.Context, sc authctx.Scope, invoiceID uuid.UUID, purpose string) (*NoticePreviewResponse, error) {
+	purpose = normalizePurpose(purpose)
+	notice, err := s.statements.InvoiceNotice(ctx, sc, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	cf := notice.Figures
+	if cf.Cycle == nil {
+		return nil, apperror.Internal(errors.New("invoice notice without cycle figures"))
+	}
+	msg := cf.Cycle.Render(purpose == PurposeReminder, time.Now(), s.cfg.MaxMessageLen)
+	resp := &NoticePreviewResponse{
+		InvoiceID:             invoiceID,
+		PeriodID:              notice.PeriodID,
+		ClassID:               notice.ClassID,
+		ContactID:             cf.ContactID,
+		InvoiceStatus:         notice.Status,
+		Purpose:               purpose,
+		Text:                  msg.Text,
+		CharCount:             msg.Length,
+		MaxLength:             s.cfg.MaxMessageLen,
+		Trimmed:               append([]string{}, msg.Trimmed...),
+		TooLong:               msg.TooLong,
+		LongestCharges:        []string{},
+		TransferInfoUpdatedAt: cf.Cycle.TransferInfoUpdatedAt,
+		TotalDue:              cf.TotalDue,
+		AmountToPay:           cf.AmountToPay(),
+	}
+	if msg.TooLong {
+		resp.LongestCharges = append(resp.LongestCharges, msg.LongestCharges...)
+	}
+	if due := cf.Cycle.Input.DueOn(); !due.IsZero() {
+		resp.DueOn = ptr(due.Format(time.DateOnly))
+	}
+	return resp, nil
 }
 
 // ReconcileInterrupted marks every run a previous process left in

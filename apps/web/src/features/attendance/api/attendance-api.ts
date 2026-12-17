@@ -1,13 +1,11 @@
 import type { Period } from "@/features/billing";
 import { periodSchema } from "@/features/billing";
-import { sessionSchema, type Session } from "@/features/sessions";
 import { apiClient } from "@/lib/api/client";
 import { parseData } from "@/lib/api/envelope";
 
 import {
   attendanceResponseSchema,
   type AttendanceResponse,
-  type CancelSessionInput,
   type ConfirmAttendanceInput,
 } from "../schemas/attendance-schemas";
 
@@ -33,15 +31,6 @@ export async function confirmAttendance(
 ): Promise<AttendanceResponse> {
   const res = await apiClient.post<unknown>(`/sessions/${sessionId}/attendance`, input);
   return parseData(attendanceResponseSchema, res.data);
-}
-
-/** `POST /sessions/:id/cancel` — `reason` is required; refuses (409) an already-confirmed session. */
-export async function cancelSession(
-  sessionId: string,
-  input: CancelSessionInput,
-): Promise<Session> {
-  const res = await apiClient.post<unknown>(`/sessions/${sessionId}/cancel`, input);
-  return parseData(sessionSchema, res.data);
 }
 
 /**

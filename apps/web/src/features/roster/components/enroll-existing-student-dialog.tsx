@@ -3,6 +3,9 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { HvButton, HvModal, HvStateBlock } from "@/components/hv";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useCenterContext } from "@/features/center";
+import { EnrollFromSessionField } from "@/features/tuition";
+import { localTodayIso } from "@/lib/utils";
 
 import { useEnrollSubmit } from "../hooks/use-enroll-submit";
 import { useEnrollableStudents } from "../hooks/use-enrollments";
@@ -36,10 +39,13 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [picked, setPicked] = useState<EnrollableStudent | undefined>(undefined);
+  const { isOwner, has } = useCenterContext();
+  const cycleClass = klass.tuition.model === "cycle";
   const enroll = useEnrollSubmit({
     missingPickError: "Chọn một học sinh",
     onClose: () => handleOpenChange(false),
     onSuccess,
+    createCycleInvoice: isOwner,
   });
   /** Index of the option the keyboard (or focus) is on; -1 when none is. */
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -104,6 +110,7 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
         studentName: picked.full_name,
         classId: klass.id,
         className: klass.name,
+        cycle: cycleClass,
       }
     : undefined;
 
@@ -203,6 +210,19 @@ export function EnrollExistingStudentDialog(props: EnrollExistingStudentDialogPr
             onStartedOnChange={enroll.setStartedOn}
             unitPrice={klass.default_unit_price}
             error={enroll.error}
+            cycle={cycleClass}
+            startField={
+              cycleClass && open ? (
+                <EnrollFromSessionField
+                  id="enroll-existing-started-on"
+                  classId={klass.id}
+                  today={localTodayIso()}
+                  value={enroll.startedOn}
+                  onChange={enroll.setStartedOn}
+                  showAmounts={isOwner || has("billing.view_all")}
+                />
+              ) : undefined
+            }
           />
         </FieldGroup>
       </form>

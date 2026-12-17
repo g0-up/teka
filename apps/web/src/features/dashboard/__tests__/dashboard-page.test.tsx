@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
 import {
@@ -19,14 +20,53 @@ import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils"
 
 import { DashboardPage } from "../pages/dashboard-page";
 
+import { dashboardHandlers, makeCollectionCycle, makeCycleClass } from "./dashboard-handlers";
+
 function renderDashboard() {
   signInAs(testPrimaryTeacher);
   return renderWithProviders(<DashboardPage />);
 }
 
+beforeEach(() => {
+  server.use(...dashboardHandlers);
+});
+
 afterEach(() => {
   useAuthStore.getState().clearSession();
 });
+
+function signInAsMember(permissions: readonly string[]) {
+  server.use(
+    http.get(`${API_URL}/centers/me`, () =>
+      HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh", permissions })),
+    ),
+  );
+}
+
+/** A running cycle with two sessions left and no next cycle yet. */
+function endingCycle(classId: string, className: string) {
+  return makeCollectionCycle({
+    class_id: classId,
+    class_name: className,
+    no: 2,
+    label: "Đợt 2",
+    passed: 6,
+    remaining: 2,
+    last: "2026-10-12",
+    ending_soon: true,
+  });
+}
+
+function serveCycles(cycles: unknown[]) {
+  const requests: string[] = [];
+  server.use(
+    http.get(`${API_URL}/collections/cycles`, ({ request }) => {
+      requests.push(request.url);
+      return HttpResponse.json(ok(cycles));
+    }),
+  );
+  return requests;
+}
 
 describe("DashboardPage", () => {
   it("greets the signed-in teacher with a time-of-day salutation", async () => {
@@ -256,5 +296,197 @@ describe("DashboardPage", () => {
     // bounce a member straight back here, so it never renders for them.
     expect(screen.queryByText("Toán 7C")).not.toBeInTheDocument();
     expect(screen.queryByText("Lớp mới")).not.toBeInTheDocument();
+  });
+});
+
+describe("DashboardPage — cycles ending soon", () => {
+  it("lists the owner's classes whose running cycle is ending, each linking to its tuition tab", async () => {
+    serveCycles([
+      endingCycle("class-ending", "Toán 8 - Tối Thứ Ba"),
+      makeCollectionCycle({ class_id: "class-steady", class_name: "Văn 7" }),
+      makeCollectionCycle({
+        class_id: "class-frozen",
+        class_name: "Lý 9",
+        remaining: 1,
+        ending_soon: true,
+        frozen: true,
+      }),
+    ]);
+    renderDashboard();
+
+    const card = await screen.findByRole("region", { name: "Sắp hết đợt" });
+    const links = within(card).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/classes/class-ending?tab=tuition");
+    expect(links[0]).toHaveTextContent("Toán 8 - Tối Thứ Ba · Đợt 2");
+    expect(links[0]).toHaveTextContent(/Còn 2 buổi nữa hết Đợt 2, dự kiến kết thúc T2 12\/10$/);
+    expect(within(card).queryByText(/Văn 7|Lý 9/)).not.toBeInTheDocument();
+  });
+
+  it("reads a cycle already past its last session as ended", async () => {
+    serveCycles([
+      makeCollectionCycle({
+        class_id: "class-over",
+        class_name: "Hoá 9",
+        passed: 8,
+        remaining: 0,
+        ending_soon: true,
+      }),
+    ]);
+    renderDashboard();
+
+    const card = await screen.findByRole("region", { name: "Sắp hết đợt" });
+    expect(within(card).getByRole("link")).toHaveTextContent(/Đã hết Đợt 1/);
+  });
+
+  it("shows the card to a collector holding billing.view_all", async () => {
+    signInAsMember(["billing.read", "billing.view_all"]);
+    serveCycles([endingCycle("class-ending", "Toán 8 - Tối Thứ Ba")]);
+    renderDashboard();
+
+    const card = await screen.findByRole("region", { name: "Sắp hết đợt" });
+    expect(within(card).getByRole("link")).toHaveAttribute(
+      "href",
+      "/classes/class-ending?tab=tuition",
+    );
+  });
+
+  it("never asks for cycles on behalf of a member with only billing.read", async () => {
+    signInAsMember(["billing.read"]);
+    const requests = serveCycles([endingCycle("class-ending", "Toán 8 - Tối Thứ Ba")]);
+    renderDashboard();
+
+    await screen.findByText("HỌC SINH");
+    await waitFor(() => expect(screen.queryByText("Đang tải danh sách lớp…")).toBeNull());
+    expect(requests).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Sắp hết đợt" })).not.toBeInTheDocument();
+  });
+
+  it("renders no card when no class is ending", async () => {
+    const requests = serveCycles([makeCollectionCycle()]);
+    renderDashboard();
+
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await screen.findByText("HỌC SINH");
+    expect(screen.queryByRole("region", { name: "Sắp hết đợt" })).not.toBeInTheDocument();
+  });
+
+  it("stays quiet when the cycles read fails", async () => {
+    const requests: string[] = [];
+    server.use(
+      http.get(`${API_URL}/collections/cycles`, ({ request }) => {
+        requests.push(request.url);
+        return HttpResponse.json(
+          { success: false, error: { code: "INTERNAL", message: "boom" } },
+          { status: 500 },
+        );
+      }),
+    );
+    renderDashboard();
+
+    await waitFor(() => expect(requests.length).toBeGreaterThan(0));
+    await screen.findByText("HỌC SINH");
+    expect(screen.queryByText("Sắp hết đợt")).not.toBeInTheDocument();
+  });
+});
+
+describe("DashboardPage — a cycle class's pending session that never took place", () => {
+  function servePending(classes: unknown[]) {
+    server.use(
+      http.get(`${API_URL}/classes`, () =>
+        HttpResponse.json(ok(classes, listMeta(classes.length))),
+      ),
+      http.get(`${API_URL}/sessions/pending`, () =>
+        HttpResponse.json(
+          ok({
+            total: 2,
+            items: [
+              makePendingSession({
+                session_id: "session-cycle",
+                class_id: "class-cycle",
+                class_name: "Toán 8 - Tối Thứ Ba",
+                session_date: "2026-09-22",
+              }),
+              makePendingSession({
+                session_id: "session-month",
+                class_id: "class-month",
+                class_name: "Văn 7",
+                session_date: "2026-09-21",
+              }),
+            ],
+          }),
+        ),
+      ),
+    );
+  }
+
+  const cycleClass = () => makeCycleClass({ id: "class-cycle", name: "Toán 8 - Tối Thứ Ba" });
+  const monthClass = () => makeClass({ id: "class-month", name: "Văn 7" });
+
+  it("offers the owner 'Lớp không học buổi này' on the cycle class's row only, and cancels the session", async () => {
+    servePending([cycleClass(), monthClass()]);
+    const cancelled: { id: string; body: unknown }[] = [];
+    server.use(
+      http.post(`${API_URL}/sessions/:id/cancel`, async ({ params, request }) => {
+        cancelled.push({ id: params.id as string, body: await request.json() });
+        return HttpResponse.json(
+          ok(
+            makeClassSession({
+              id: params.id as string,
+              class_id: "class-cycle",
+              status: "cancelled",
+              cancel_reason: "Nghỉ lễ",
+              attendance_confirmed_at: null,
+            }),
+          ),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderDashboard();
+
+    const rows = await screen.findByRole("list", {
+      name: "Buổi chưa điểm danh của lớp thu theo đợt",
+    });
+    const buttons = within(rows).getAllByRole("button", { name: /^Lớp không học buổi này/ });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAccessibleName(/Toán 8 - Tối Thứ Ba/);
+    expect(within(rows).queryByText(/Văn 7/)).not.toBeInTheDocument();
+
+    await user.click(buttons[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Huỷ buổi học" });
+    expect(
+      within(dialog).getByText(/Đợt học phí của lớp không tính buổi này và lùi thêm một buổi\./),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Lý do huỷ"), "Nghỉ lễ");
+    await user.click(within(dialog).getByRole("button", { name: "Xác nhận huỷ" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(cancelled).toEqual([{ id: "session-cycle", body: { reason: "Nghỉ lễ" } }]);
+  });
+
+  it("offers the shortcut to the cycle class's giáo viên", async () => {
+    signInAsMember(["billing.read"]);
+    servePending(
+      [cycleClass(), monthClass()].map((cls) => ({ ...cls, my_staff_roles: ["giao_vien"] })),
+    );
+    renderDashboard();
+
+    const rows = await screen.findByRole("list", {
+      name: "Buổi chưa điểm danh của lớp thu theo đợt",
+    });
+    expect(within(rows).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("keeps the shortcut from a member who may not cancel the class's sessions", async () => {
+    signInAsMember(["billing.read", "billing.view_all"]);
+    servePending([{ ...cycleClass(), my_staff_roles: ["tro_giang"] }, monthClass()]);
+    renderDashboard();
+
+    expect(await screen.findByText("Có 2 buổi đã dạy nhưng chưa điểm danh")).toBeInTheDocument();
+    await screen.findByText("Toán 8 - Tối Thứ Ba");
+    expect(
+      screen.queryByRole("button", { name: /^Lớp không học buổi này/ }),
+    ).not.toBeInTheDocument();
   });
 });

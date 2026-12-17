@@ -115,6 +115,23 @@ async function firstTemplateLessonPath(page: Page): Promise<string> {
   );
 }
 
+/**
+ * The first outstanding invoice, opened from "Thu tiền". The month review
+ * ("Chốt sổ") links its invoices only while the month is open, and the billing
+ * spec closes the current month earlier in a full run; the collections list
+ * holds every issued invoice still owed (the seed's closed month included)
+ * whatever state the current month is in.
+ */
+async function firstInvoicePath(page: Page): Promise<string> {
+  await page.goto("/collections?view=all");
+  return openFirstLink(
+    page,
+    'a[href^="/invoices/"]',
+    /\/invoices\/[^/?]+$/,
+    "no outstanding invoice to open at /collections",
+  );
+}
+
 export const UX_ROUTES: readonly UxRoute[] = [
   { name: "home", path: "/", auth: "owner" },
   { name: "sessions", path: "/sessions", auth: "owner" },
@@ -128,11 +145,8 @@ export const UX_ROUTES: readonly UxRoute[] = [
   { name: "library-materials", path: "/library/materials", auth: "owner" },
   { name: "library-exercises", path: "/library/exercises", auth: "owner" },
   { name: "billing", path: currentBillingPath, auth: "owner" },
-  {
-    name: "collections",
-    path: async (page) => `/collections/${await currentBillingPeriodId(page)}`,
-    auth: "owner",
-  },
+  { name: "invoice", path: firstInvoicePath, auth: "owner" },
+  { name: "collections", path: "/collections", auth: "owner" },
   {
     name: "notifications",
     path: async (page) => `/notifications/${await currentBillingPeriodId(page)}`,
