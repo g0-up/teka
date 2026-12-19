@@ -102,7 +102,7 @@ Bấm **Lưu** để lưu, **Huỷ** để đóng, hoặc **Xoá** để xóa c�
   - **Phân quyền**: cấp hoặc chặn quyền riêng cho người này.
   - **Xoá**: đưa người này ra khỏi trung tâm.
 - **Phân quyền vai trò:** lối tắt tới [trang phân quyền](#phân-quyền-vai-trò).
-- **Thông tin chuyển khoản:** dòng in ở cuối thông báo học phí của lớp thu theo đợt. Chỉ chủ trung tâm sửa được. Xem [Thông tin chuyển khoản](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
+- **Thông tin chuyển khoản:** ngân hàng, số tài khoản và chủ tài khoản nhận học phí, in ở cuối thông báo học phí của lớp thu theo đợt. Mỗi trung tâm có một tài khoản, chỉ chủ trung tâm sửa được. Xem [Thông tin chuyển khoản](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
 - **Danh mục học phí:** hai danh sách **Khoản thu khác** và **Lý do hoàn tiền**, dùng khi lập hoá đơn đợt và khi hoàn tiền. Chỉ chủ trung tâm sửa được. Xem [Danh mục học phí](08-hoc-phi-theo-dot.md#danh-mục-học-phí).
 
   ![Thông tin chuyển khoản và Danh mục học phí](images/tuition-cycle-center.png)
