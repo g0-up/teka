@@ -117,11 +117,11 @@ func (h *Handler) revoke(c *gin.Context) {
 // view returns the public calendar a token opens.
 //
 //	@Summary		View a class schedule through its public link
-//	@Description	No authentication: the token from the shared URL is the only credential. Returns the class's weekly timetable and its sessions from the start of the current week through nine weeks, with no teacher, student, attendance or tuition data. Every token that opens nothing (unknown, revoked, replaced, expired, archived class) gets the same 404.
+//	@Description	No authentication: the token from the shared URL is the only credential. Returns the class's weekly timetable and its sessions for one calendar month (the Monday-to-Sunday weeks covering it), chosen with `month` (YYYY-MM) inside the class's start and end months, or six months past the current one for a class with no end date; a missing or malformed month means the current one and an out-of-range month moves to the nearest bound. No teacher, student, attendance or tuition data. Every token that opens nothing (unknown, revoked, replaced, expired, archived class) gets the same 404.
 //	@Tags			schedule-links
 //	@Accept			json
 //	@Produce		json
-//	@Param			body	body		ViewRequest	true	"token from the shared URL"
+//	@Param			body	body		ViewRequest	true	"token from the shared URL and an optional month"
 //	@Success		200		{object}	response.Envelope{data=PublicSchedule}
 //	@Failure		404		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		429		{object}	response.Envelope{error=response.ErrorBody}
@@ -133,7 +133,7 @@ func (h *Handler) view(c *gin.Context) {
 		response.Err(c, errLinkGone())
 		return
 	}
-	schedule, err := h.svc.View(c.Request.Context(), req.Token)
+	schedule, err := h.svc.View(c.Request.Context(), req.Token, req.Month)
 	if err != nil {
 		response.Err(c, err)
 		return

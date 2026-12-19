@@ -612,7 +612,14 @@ introduced the field wrapped legacy rows, so old clients keep line breaks.
   per minute per token (`middleware.JSONBodyKey`), plus 120 per minute per IP
   under the same trusted-proxy rule as login. Every dead or malformed token
   gets one identical 404, and the response is an allow-list DTO whose key set
-  is pinned by tests; see the 2026-12-19 entry of [`adr.md`](../adr.md).
+  is pinned by tests. An optional `month` (`YYYY-MM`) picks the calendar
+  month; a missing or malformed month means the current Vietnam month, and a
+  month outside the class's range (start month to end month, or current
+  month + 6 when open-ended) is clamped to the nearest bound. The token is
+  judged before the month, so a dead token answers the same 404 whatever the
+  month. A `month` that is not a JSON string makes the body unreadable and
+  gets that same 404, even for a live token. See the 2026-12-19 entry of
+  [`adr.md`](../adr.md).
 - **Roles**: `teachers`, `parent`, `students` (mirroring the
   `user_accounts.role` CHECK constraint). V1 only issues teacher accounts;
   registration hard-codes the role server-side. `middleware.RequireRole`

@@ -88,7 +88,7 @@ Các mô hình sau **chưa hỗ trợ**, và giáo viên dùng chúng tạm th�
 2. Là phụ huynh, tôi muốn thấy chi tiết từng buổi con đi và vắng, để tôi tin con số học phí là đúng.
 3. Là phụ huynh, tôi muốn có mã QR chuyển khoản ngay trên màn hình đó, để tôi trả luôn khi đang cầm điện thoại.
 
-> **Cập nhật 19/12/2026:** phụ huynh có thêm một bề mặt không đăng nhập: link lịch học theo lớp (`/lich/<token>`), do chủ trung tâm bật cho từng lớp. Trang chỉ hiện tên trung tâm, tên lớp, phòng, thời khoá biểu và các buổi sắp tới (nghỉ, học bù); không có học phí, điểm danh hay tên học sinh, nên ba story trên vẫn chưa được đáp ứng. Xem ADR "Link lịch học công khai theo lớp" trong `adr.md`.
+> **Cập nhật 19/12/2026:** phụ huynh có thêm một bề mặt không đăng nhập: link lịch học theo lớp (`/lich/<token>`), do chủ trung tâm bật cho từng lớp. Trang chỉ hiện tên trung tâm, tên lớp, phòng, thời khoá biểu và lịch tháng của lớp (buổi có học, học bù, nghỉ, đã học; xem được trên điện thoại và máy tính); không có học phí, điểm danh hay tên học sinh, nên ba story trên vẫn chưa được đáp ứng. Xem ADR "Link lịch học công khai theo lớp" trong `adr.md`.
 
 ### Edge case cần cover
 

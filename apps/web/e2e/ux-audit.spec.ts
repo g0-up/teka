@@ -4,6 +4,7 @@ import { expect, test as base, type BrowserContext, type Page } from "@playwrigh
 
 import { loginAsOwner } from "./helpers/auth.js";
 import {
+  AXE_RULES,
   AXE_VIEWPORTS,
   SeedDataMissing,
   UX_ROUTES,
@@ -26,24 +27,6 @@ import {
  */
 
 const SCREENSHOT_DIR = "test-results/ux-audit";
-
-/**
- * Contrast and target size, plus the ARIA structure rules that catch a tab
- * outside a tablist, a radio outside a radiogroup, a listbox without options,
- * an IDREF to a missing element, and controls or links without a name.
- */
-const AXE_RULES = [
-  "color-contrast",
-  "target-size",
-  "aria-required-children",
-  "aria-required-parent",
-  "aria-valid-attr-value",
-  "aria-allowed-attr",
-  "aria-allowed-role",
-  "button-name",
-  "link-name",
-  "label",
-];
 
 const test = base.extend<object, { ownerContext: BrowserContext }>({
   ownerContext: [
