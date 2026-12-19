@@ -64,8 +64,12 @@ export function makePublicSchedule(overrides: Partial<PublicSchedule> = {}): Pub
     center_name: "Trung Tâm Bình Minh",
     class_name: "Toán 9A",
     room: "P.201",
-    from: "2026-12-14",
-    to: "2027-02-14",
+    month: "2026-12",
+    min_month: "2026-09",
+    max_month: "2027-06",
+    today: "2026-12-19",
+    from: "2026-11-30",
+    to: "2027-01-03",
     timetable: [{ weekday: 3, start_time: "18:00", duration_min: 90 }],
     sessions: [
       { date: "2026-12-16", start_time: "18:00", duration_min: 90, status: "held", makeup: false },
@@ -88,23 +92,29 @@ export function makePublicSchedule(overrides: Partial<PublicSchedule> = {}): Pub
   };
 }
 
+/** A month's answer, or a function of the month the page asked for. */
+export type PublicSchedulePayload =
+  PublicSchedule | ((month: string | undefined) => PublicSchedule);
+
 /**
  * Answers `POST /schedule-links/view` for exactly one token; any other token
  * gets the API's single neutral 404. Later payloads are served on later
- * calls, repeating the last, so a test can script a reload.
+ * calls, repeating the last, so a test can script a reload. `months` records
+ * the month each call asked for (undefined: the server's default).
  */
-export function mockPublicSchedule(token: string, ...payloads: PublicSchedule[]) {
-  const record = { calls: 0, sawAuthorization: false };
+export function mockPublicSchedule(token: string, ...payloads: PublicSchedulePayload[]) {
+  const record = { calls: 0, sawAuthorization: false, months: [] as (string | undefined)[] };
   server.use(
     http.post(`${API_URL}/schedule-links/view`, async ({ request }) => {
-      const body = (await request.json()) as { token?: string };
+      const body = (await request.json()) as { token?: string; month?: string };
       record.sawAuthorization ||= request.headers.has("authorization");
       if (body.token !== token || payloads.length === 0) {
         return HttpResponse.json(fail("NOT_FOUND", "schedule link not found"), { status: 404 });
       }
-      const payload = payloads[Math.min(record.calls, payloads.length - 1)];
+      record.months.push(body.month);
+      const payload = payloads[Math.min(record.calls, payloads.length - 1)]!;
       record.calls += 1;
-      return HttpResponse.json(ok(payload));
+      return HttpResponse.json(ok(typeof payload === "function" ? payload(body.month) : payload));
     }),
   );
   return record;

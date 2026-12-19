@@ -42,27 +42,3 @@ export function resolveAnchor(
 export function monthOf(iso: string): string {
   return iso.slice(0, 7);
 }
-
-/** First and last day of `month` (`YYYY-MM`) as ISO dates. */
-export function monthBounds(month: string): { from: string; to: string } {
-  const [year, monthNumber] = month.split("-").map(Number);
-  return {
-    from: `${month}-01`,
-    // Day 0 of the next month = the last day of this one.
-    to: new Date(Date.UTC(year!, monthNumber, 0)).toISOString().slice(0, 10),
-  };
-}
-
-/** Every day of `month` in order, as ISO dates. */
-export function monthDays(month: string): string[] {
-  const { to } = monthBounds(month);
-  const dayCount = Number(to.slice(8, 10));
-  return Array.from({ length: dayCount }, (_, index) => {
-    return `${month}-${String(index + 1).padStart(2, "0")}`;
-  });
-}
-
-/** Monday-first column index (0–6) of an ISO date, for the 7-column grid. */
-export function mondayFirstWeekday(iso: string): number {
-  return (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
-}

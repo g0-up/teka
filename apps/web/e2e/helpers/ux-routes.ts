@@ -17,6 +17,24 @@ export type ViewportName = keyof typeof VIEWPORTS;
 /** Viewports where the axe contrast/target-size scan runs (kept to two for run time). */
 export const AXE_VIEWPORTS: readonly ViewportName[] = ["desktop", "phone"];
 
+/**
+ * Contrast and target size, plus the ARIA structure rules that catch a tab
+ * outside a tablist, a radio outside a radiogroup, a listbox without options,
+ * an IDREF to a missing element, and controls or links without a name.
+ */
+export const AXE_RULES = [
+  "color-contrast",
+  "target-size",
+  "aria-required-children",
+  "aria-required-parent",
+  "aria-valid-attr-value",
+  "aria-allowed-attr",
+  "aria-allowed-role",
+  "button-name",
+  "link-name",
+  "label",
+];
+
 export interface UxRoute {
   /** Test and screenshot name. */
   name: string;

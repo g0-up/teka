@@ -29,9 +29,14 @@ export async function revokeClassScheduleLink(classId: string): Promise<void> {
 /**
  * The token travels in the body, not the URL, so it stays out of access logs.
  * Every dead link (unknown, replaced, revoked, expired, archived class)
- * answers the same 404; the caller renders one neutral message.
+ * answers the same 404; the caller renders one neutral message. Without
+ * `month` (YYYY-MM) the server answers the current month; a month outside
+ * the class's bounds comes back as the nearest bound.
  */
-export async function viewPublicSchedule(token: string): Promise<PublicSchedule> {
-  const res = await apiClient.post<unknown>("/schedule-links/view", { token });
+export async function viewPublicSchedule(token: string, month?: string): Promise<PublicSchedule> {
+  const res = await apiClient.post<unknown>(
+    "/schedule-links/view",
+    month ? { token, month } : { token },
+  );
   return parseData(publicScheduleSchema, res.data);
 }
