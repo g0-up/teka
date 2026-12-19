@@ -56,16 +56,16 @@ type MemberOverridesChanged struct {
 // EventName implements events.Event.
 func (MemberOverridesChanged) EventName() string { return "centers.member_overrides_changed" }
 
-// TransferInfoChanged records the owner changing the transfer line printed
-// in cycle notices. Before and After are "" when the setting was or became
-// empty. The values are kept because whoever edits the line redirects
+// TransferInfoChanged records the owner changing the transfer account
+// printed in cycle notices. Before and After are nil when no account was or
+// is set. The values are kept because whoever edits the account redirects
 // parents' payments.
 type TransferInfoChanged struct {
 	OccurredAt time.Time
 	CenterID   uuid.UUID
 	ActorID    uuid.UUID
-	Before     string
-	After      string
+	Before     *TransferAccount
+	After      *TransferAccount
 }
 
 // EventName implements events.Event.

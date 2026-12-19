@@ -65,9 +65,16 @@ type PreviousCycle struct {
 	Last         time.Time
 }
 
+// TransferAccount is the center's account as a notice prints it.
+type TransferAccount struct {
+	BankName      string
+	AccountNumber string
+	AccountHolder string
+}
+
 // CycleNoticeInput is everything a cycle notice prints for one contact: the
 // cycle itself, one entry per child of that contact in the class, and the
-// center's transfer line (empty means the line is left out).
+// center's transfer account (nil means the line is left out).
 type CycleNoticeInput struct {
 	ClassCode    string
 	CycleNo      int
@@ -77,7 +84,7 @@ type CycleNoticeInput struct {
 	Weekdays     []time.Weekday
 	Previous     *PreviousCycle
 	Children     []CycleChild
-	TransferInfo string
+	Transfer     *TransferAccount
 }
 
 // Total is the grand total over every child.
@@ -282,9 +289,13 @@ func cycleSentence(in CycleNoticeInput) string {
 	return b.String()
 }
 
+// formatTransferAccount is the one place that words the account in a notice.
+func formatTransferAccount(a TransferAccount) string {
+	return fmt.Sprintf("%s · STK %s · %s", a.BankName, a.AccountNumber, a.AccountHolder)
+}
+
 func transferLine(in CycleNoticeInput) string {
-	info := strings.TrimSpace(in.TransferInfo)
-	if info == "" {
+	if in.Transfer == nil {
 		return ""
 	}
 	names := make([]string, 0, len(in.Children))
@@ -292,7 +303,7 @@ func transferLine(in CycleNoticeInput) string {
 		names = append(names, c.StudentName)
 	}
 	return fmt.Sprintf("Chuyển khoản: %s, nội dung “%s %s Đ%d”.",
-		info, joinVietnamese(names), strings.ToUpper(in.ClassCode), in.CycleNo)
+		formatTransferAccount(*in.Transfer), joinVietnamese(names), strings.ToUpper(in.ClassCode), in.CycleNo)
 }
 
 // kidName lowercases a leading "Bé " so the name reads naturally mid-sentence.

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -13,6 +15,7 @@ import (
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/banks"
 	"teka/apps/api/internal/shared/events"
 	"teka/apps/api/internal/shared/logger"
 	"teka/apps/api/internal/shared/validation"
@@ -307,7 +310,8 @@ func (s *Service) Me(ctx context.Context, scope authctx.Scope) (any, error) {
 	resp := &MeResponse{
 		Center: CenterResponse{
 			ID: center.ID, Name: center.Name, IsOwner: true,
-			TransferInfo: center.TransferInfo, TransferInfoUpdatedAt: center.TransferInfoUpdatedAt,
+			TransferAccount:       transferAccountResponse(center.TransferAccount()),
+			TransferInfoUpdatedAt: center.TransferInfoUpdatedAt,
 		},
 		Permissions: scope.EffectiveKeys(),
 	}
@@ -332,47 +336,115 @@ func (s *Service) Rename(ctx context.Context, scope authctx.Scope, req RenameReq
 	return nil
 }
 
-// normalizeTransferInfo trims the transfer line and enforces the column's
-// rule: one line of at most MaxTransferInfoLen characters. Empty means clear.
-func normalizeTransferInfo(raw string) (*string, error) {
-	v := strings.TrimSpace(raw)
-	if v == "" {
+// accountNumberPattern mirrors chk_centers_transfer_account_number.
+var accountNumberPattern = regexp.MustCompile(`^[A-Za-z0-9]{4,30}$`)
+
+// normalizeTransferAccount applies the columns' rules to a request. All
+// three fields empty means clear (nil). Otherwise every field must be valid,
+// and each invalid one is reported under its own key.
+func normalizeTransferAccount(req TransferAccountRequest) (*TransferAccount, error) {
+	if req.BankBIN == nil || req.AccountNumber == nil || req.AccountHolder == nil {
+		fields := map[string]string{}
+		if req.BankBIN == nil {
+			fields["bank_bin"] = "is required"
+		}
+		if req.AccountNumber == nil {
+			fields["account_number"] = "is required"
+		}
+		if req.AccountHolder == nil {
+			fields["account_holder"] = "is required"
+		}
+		return nil, apperror.Invalid("validation failed", fields)
+	}
+	bin := strings.TrimSpace(*req.BankBIN)
+	number := strings.Join(strings.Fields(*req.AccountNumber), "")
+	holder := strings.TrimSpace(*req.AccountHolder)
+	if bin == "" && number == "" && holder == "" {
 		return nil, nil
 	}
-	if strings.ContainsAny(v, "\r\n") {
-		return nil, apperror.Invalid("validation failed", map[string]string{
-			"transfer_info": "must be a single line",
-		})
+	fields := map[string]string{}
+	if bin == "" {
+		fields["bank_bin"] = "is required"
+	} else if _, ok := banks.ByBIN(bin); !ok {
+		fields["bank_bin"] = "is not a known bank"
 	}
-	if utf8.RuneCountInString(v) > MaxTransferInfoLen {
-		return nil, apperror.Invalid("validation failed", map[string]string{
-			"transfer_info": fmt.Sprintf("must be at most %d characters", MaxTransferInfoLen),
-		})
+	if number == "" {
+		fields["account_number"] = "is required"
+	} else if !accountNumberPattern.MatchString(number) {
+		fields["account_number"] = "must be 4 to 30 letters or digits"
 	}
-	return &v, nil
+	switch {
+	case holder == "":
+		fields["account_holder"] = "is required"
+	case strings.IndexFunc(holder, breaksLine) >= 0:
+		fields["account_holder"] = "must be a single line"
+	case utf8.RuneCountInString(holder) > MaxTransferAccountHolderLen:
+		fields["account_holder"] = fmt.Sprintf("must be at most %d characters", MaxTransferAccountHolderLen)
+	}
+	if len(fields) > 0 {
+		return nil, apperror.Invalid("validation failed", fields)
+	}
+	return &TransferAccount{BankBIN: bin, AccountNumber: number, AccountHolder: holder}, nil
 }
 
-// SetTransferInfo replaces the transfer line printed in cycle notices;
-// owner only, because whoever edits it redirects parents' payments. The
-// change is published with its before and after value for the audit trail.
-func (s *Service) SetTransferInfo(ctx context.Context, scope authctx.Scope, req TransferInfoRequest) (*TransferInfoResponse, error) {
+// breaksLine reports a rune that would split or garble the notice line the
+// holder is printed in: control characters (line feeds, tabs, NEL) and the
+// Unicode line and paragraph separators.
+func breaksLine(r rune) bool {
+	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+}
+
+// transferAccountResponse adds the bank's short name to a stored account.
+// A BIN the list no longer has is shown as itself, so the account stays
+// readable until the owner picks the bank again.
+func transferAccountResponse(a *TransferAccount) *TransferAccountResponse {
+	if a == nil {
+		return nil
+	}
+	name := a.BankBIN
+	if b, ok := banks.ByBIN(a.BankBIN); ok {
+		name = b.ShortName
+	}
+	return &TransferAccountResponse{
+		BankBIN:       a.BankBIN,
+		BankName:      name,
+		AccountNumber: a.AccountNumber,
+		AccountHolder: a.AccountHolder,
+	}
+}
+
+// TransferBanks lists the banks the owner can pick for the transfer
+// account; owner only, like the write it serves.
+func (s *Service) TransferBanks(scope authctx.Scope) ([]BankResponse, error) {
 	if !scope.IsOwner {
 		return nil, apperror.Forbidden("only the owner can change the transfer information")
 	}
-	if req.TransferInfo == nil {
-		return nil, apperror.Invalid("validation failed", map[string]string{"transfer_info": "is required"})
+	all := banks.All()
+	out := make([]BankResponse, len(all))
+	for i, b := range all {
+		out[i] = BankResponse{BIN: b.BIN, ShortName: b.ShortName, Name: b.Name}
 	}
-	value, err := normalizeTransferInfo(*req.TransferInfo)
+	return out, nil
+}
+
+// SetTransferAccount replaces the transfer account printed in cycle notices;
+// owner only, because whoever edits it redirects parents' payments. The
+// change is published with its before and after value for the audit trail.
+func (s *Service) SetTransferAccount(ctx context.Context, scope authctx.Scope, req TransferAccountRequest) (*TransferInfoResponse, error) {
+	if !scope.IsOwner {
+		return nil, apperror.Forbidden("only the owner can change the transfer information")
+	}
+	value, err := normalizeTransferAccount(req)
 	if err != nil {
 		return nil, err
 	}
 	var (
-		before    *string
+		before    *TransferAccount
 		updatedAt time.Time
 	)
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
-		before, updatedAt, err = s.repo.SetTransferInfo(ctx, scope.CenterID, value)
+		before, updatedAt, err = s.repo.SetTransferAccount(ctx, scope.CenterID, value)
 		return err
 	})
 	if errors.Is(err, ErrNotFound) {
@@ -385,17 +457,13 @@ func (s *Service) SetTransferInfo(ctx context.Context, scope authctx.Scope, req 
 		OccurredAt: time.Now(),
 		CenterID:   scope.CenterID,
 		ActorID:    scope.TeacherID,
-		Before:     derefString(before),
-		After:      derefString(value),
+		Before:     before,
+		After:      value,
 	})
-	return &TransferInfoResponse{TransferInfo: value, TransferInfoUpdatedAt: &updatedAt}, nil
-}
-
-func derefString(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
+	return &TransferInfoResponse{
+		TransferAccount:       transferAccountResponse(value),
+		TransferInfoUpdatedAt: &updatedAt,
+	}, nil
 }
 
 // Directory lists the caller's center's live members for pickers (e.g. task

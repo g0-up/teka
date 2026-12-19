@@ -167,10 +167,10 @@ type Repository interface {
 	// with no history in the center are absent.
 	PhoneDirectory(ctx context.Context, centerID uuid.UUID) ([]PhoneDirectoryRow, error)
 	Rename(ctx context.Context, centerID uuid.UUID, name string) error
-	// SetTransferInfo stores the transfer line (nil clears it), stamps its
-	// update time, and returns the previous value. ErrNotFound when the
+	// SetTransferAccount stores the transfer account (nil clears it), stamps
+	// its update time, and returns the previous account. ErrNotFound when the
 	// center is absent.
-	SetTransferInfo(ctx context.Context, centerID uuid.UUID, value *string) (before *string, updatedAt time.Time, err error)
+	SetTransferAccount(ctx context.Context, centerID uuid.UUID, value *TransferAccount) (before *TransferAccount, updatedAt time.Time, err error)
 	CreateCenter(ctx context.Context, c *Center) error
 	// OpenMembership inserts the live stint, reopening a closed row from an
 	// earlier stint in the same center instead of duplicating the key. The
@@ -398,28 +398,34 @@ func (r *gormRepository) PhoneDirectory(ctx context.Context, centerID uuid.UUID)
 	return rows, err
 }
 
-func (r *gormRepository) SetTransferInfo(ctx context.Context, centerID uuid.UUID, value *string) (*string, time.Time, error) {
+func (r *gormRepository) SetTransferAccount(ctx context.Context, centerID uuid.UUID, value *TransferAccount) (*TransferAccount, time.Time, error) {
 	db := database.FromContext(ctx, r.db)
-	var prev struct{ TransferInfo *string }
+	var prev Center
 	// The row lock keeps the before value in the audit event exact when two
 	// owner sessions write concurrently.
-	err := db.Raw(`SELECT transfer_info FROM centers
+	err := db.Raw(`SELECT transfer_bank_bin, transfer_account_number, transfer_account_holder
+		FROM centers
 		WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, centerID).Scan(&prev).Error
 	if err != nil {
 		return nil, time.Time{}, err
 	}
+	var bin, number, holder *string
+	if value != nil {
+		bin, number, holder = &value.BankBIN, &value.AccountNumber, &value.AccountHolder
+	}
 	var out struct{ TransferInfoUpdatedAt time.Time }
 	res := db.Raw(`UPDATE centers
-		SET transfer_info = ?, transfer_info_updated_at = now(), updated_at = now()
+		SET transfer_bank_bin = ?, transfer_account_number = ?, transfer_account_holder = ?,
+		    transfer_info_updated_at = now(), updated_at = now()
 		WHERE id = ? AND deleted_at IS NULL
-		RETURNING transfer_info_updated_at`, value, centerID).Scan(&out)
+		RETURNING transfer_info_updated_at`, bin, number, holder, centerID).Scan(&out)
 	if res.Error != nil {
 		return nil, time.Time{}, res.Error
 	}
 	if res.RowsAffected == 0 {
 		return nil, time.Time{}, ErrNotFound
 	}
-	return prev.TransferInfo, out.TransferInfoUpdatedAt, nil
+	return prev.TransferAccount(), out.TransferInfoUpdatedAt, nil
 }
 
 func (r *gormRepository) Rename(ctx context.Context, centerID uuid.UUID, name string) error {

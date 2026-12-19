@@ -174,8 +174,10 @@ var Specs = []Spec{
 		req("center.member.role_update", "teacher", "teacherId")),
 	classified("PUT", "/api/v1/centers/me/members/:teacherId/overrides", KindOwnerOnly,
 		req("center.member.overrides_update", "teacher", "teacherId")),
-	// The transfer line tells parents where to pay, so only the owner may
-	// change it; it is deliberately not part of the delegable PATCH.
+	// The transfer account tells parents where to pay, so only the owner may
+	// change it; it is deliberately not part of the delegable PATCH. The bank
+	// list only serves that form.
+	classified("GET", "/api/v1/centers/me/transfer-info/banks", KindOwnerOnly, none()),
 	classified("PUT", "/api/v1/centers/me/transfer-info", KindOwnerOnly,
 		req("center.transfer_info.update", "center", "")),
 	classified("POST", "/api/v1/classes/:id/staff", KindOwnerOnly, req("class.staff.assign", "class", "id")),

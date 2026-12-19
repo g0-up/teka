@@ -19,11 +19,14 @@ type Center struct {
 	ID      uuid.UUID `gorm:"type:uuid;primaryKey"`
 	Name    string
 	OwnerID uuid.UUID `gorm:"type:uuid"`
-	// TransferInfo is the owner's payment instruction printed in cycle
-	// notices; NULL means none is set and the notice omits the line.
-	TransferInfo *string
-	// TransferInfoUpdatedAt is when TransferInfo last changed, shown in every
-	// notice preview so a recent edit is visible before a send.
+	// The transfer account parents pay to, printed in cycle notices. The
+	// three columns are set or NULL together (chk_centers_transfer_account_complete);
+	// NULL means none is set and the notice omits the line.
+	TransferBankBIN       *string `gorm:"column:transfer_bank_bin"`
+	TransferAccountNumber *string `gorm:"column:transfer_account_number"`
+	TransferAccountHolder *string `gorm:"column:transfer_account_holder"`
+	// TransferInfoUpdatedAt is when the transfer account last changed, shown
+	// in every notice preview so a recent edit is visible before a send.
 	TransferInfoUpdatedAt *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
@@ -32,6 +35,26 @@ type Center struct {
 
 // TableName pins the table name explicitly.
 func (Center) TableName() string { return "centers" }
+
+// TransferAccount is the center's one transfer destination: the bank's NAPAS
+// BIN, the account number and the holder's name as the owner typed it.
+type TransferAccount struct {
+	BankBIN       string
+	AccountNumber string
+	AccountHolder string
+}
+
+// TransferAccount returns the stored account, or nil when none is set.
+func (c *Center) TransferAccount() *TransferAccount {
+	if c.TransferBankBIN == nil || c.TransferAccountNumber == nil || c.TransferAccountHolder == nil {
+		return nil
+	}
+	return &TransferAccount{
+		BankBIN:       *c.TransferBankBIN,
+		AccountNumber: *c.TransferAccountNumber,
+		AccountHolder: *c.TransferAccountHolder,
+	}
+}
 
 // Member mirrors center_members: one row per (teacher, center) pair. The
 // live membership has left_at NULL (at most one per teacher —

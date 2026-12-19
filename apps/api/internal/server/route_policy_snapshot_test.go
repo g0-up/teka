@@ -32,6 +32,7 @@ var routePolicySnapshot = []RoutePolicy{
 	{Method: "PUT", Path: "/api/v1/centers/me/roles/:roleId/permissions", Kind: PolicyOwnerOnly, Key: ""},
 	{Method: "PUT", Path: "/api/v1/centers/me/members/:teacherId/role", Kind: PolicyOwnerOnly, Key: ""},
 	{Method: "PUT", Path: "/api/v1/centers/me/members/:teacherId/overrides", Kind: PolicyOwnerOnly, Key: ""},
+	{Method: "GET", Path: "/api/v1/centers/me/transfer-info/banks", Kind: PolicyOwnerOnly, Key: ""},
 	{Method: "PUT", Path: "/api/v1/centers/me/transfer-info", Kind: PolicyOwnerOnly, Key: ""},
 	{Method: "POST", Path: "/api/v1/classes/:id/staff", Kind: PolicyOwnerOnly, Key: ""},
 	{Method: "DELETE", Path: "/api/v1/classes/:id/staff/:staffId", Kind: PolicyOwnerOnly, Key: ""},

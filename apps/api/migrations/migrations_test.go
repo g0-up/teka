@@ -326,10 +326,9 @@ func TestDownFoldsPersonalChannelIntoManual(t *testing.T) {
 		 VALUES (?, ?, ?, ?, 'zalo_personal')`,
 		notifID, f.teacherID, f.centerID, f.statementID).Error)
 
-	// Roll back through 000005 (zalo_personal_mapping): forty-four steps now
-	// that the additive 000008-000048 sit on top of the migrations this test
-	// predates.
-	require.NoError(t, database.MigrateDown(m, 44))
+	// Roll back through 000005 (zalo_personal_mapping) by target version, so
+	// later migrations on top do not change what this test undoes.
+	require.NoError(t, m.Migrate(4))
 
 	var channel string
 	require.NoError(t, db.Raw(
@@ -4386,4 +4385,71 @@ func TestRefundsRoundTrip(t *testing.T) {
 	payCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'payments'`)
 	require.False(t, payCols["kind"], "down must drop payments.kind")
 	require.NoError(t, m.Migrate(48), "re-applying after a down must succeed")
+}
+
+// The center's transfer account is three columns that are set or cleared
+// together, each with its own format check. Down folds a set account back
+// into the old single transfer line, and re-applying works.
+func TestCenterTransferAccountRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(50))
+
+	db := openDB(t, url)
+	f := seedNotificationParents(t, db, "+84900005001")
+	other := seedNotificationParents(t, db, "+84900005002")
+	set := func(center uuid.UUID, bin, number, holder any) error {
+		return db.Exec(`UPDATE centers
+			SET transfer_bank_bin = ?, transfer_account_number = ?, transfer_account_holder = ?
+			WHERE id = ?`, bin, number, holder, center).Error
+	}
+	require.NoError(t, set(f.centerID, "970436", "0123456789", "Nguyễn Thị Hoa"))
+	require.NoError(t, set(f.centerID, "970436", "HOA2026", strings.Repeat("đ", 80)),
+		"letters are allowed and 80 characters fit, whatever their byte size")
+	require.NoError(t, set(f.centerID, nil, nil, nil), "all three cleared together")
+
+	require.ErrorContains(t, set(f.centerID, "970436", "0123456789", nil), "chk_centers_transfer_account_complete")
+	require.ErrorContains(t, set(f.centerID, nil, "0123456789", "Hoa"), "chk_centers_transfer_account_complete")
+	require.ErrorContains(t, set(f.centerID, "97043", "0123456789", "Hoa"), "chk_centers_transfer_bank_bin")
+	require.ErrorContains(t, set(f.centerID, "VCB123", "0123456789", "Hoa"), "chk_centers_transfer_bank_bin")
+	require.ErrorContains(t, set(f.centerID, "970436", "123", "Hoa"), "chk_centers_transfer_account_number")
+	require.ErrorContains(t, set(f.centerID, "970436", "0123 456789", "Hoa"), "chk_centers_transfer_account_number")
+	require.ErrorContains(t, set(f.centerID, "970436", "0123-456789", "Hoa"), "chk_centers_transfer_account_number")
+	require.ErrorContains(t, set(f.centerID, "970436", strings.Repeat("1", 31), "Hoa"), "chk_centers_transfer_account_number")
+	require.ErrorContains(t, set(f.centerID, "970436", "0123456789", ""), "chk_centers_transfer_account_holder")
+	require.ErrorContains(t, set(f.centerID, "970436", "0123456789", strings.Repeat("a", 81)), "chk_centers_transfer_account_holder")
+	require.ErrorContains(t, set(f.centerID, "970436", "0123456789", "Nguyễn\nHoa"), "chk_centers_transfer_account_holder")
+
+	require.NoError(t, set(f.centerID, "970436", "0123456789", "Nguyễn Thị Hoa"))
+	require.NoError(t, m.Migrate(48))
+	centerCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'centers'`)
+	for _, gone := range []string{"transfer_bank_bin", "transfer_account_number", "transfer_account_holder"} {
+		require.False(t, centerCols[gone], "down must drop %s", gone)
+	}
+	require.True(t, centerCols["transfer_info_updated_at"], "the update stamp is kept")
+	var lines []struct {
+		ID           uuid.UUID
+		TransferInfo *string
+	}
+	require.NoError(t, db.Raw(`SELECT id, transfer_info FROM centers WHERE id IN (?, ?)`,
+		f.centerID, other.centerID).Scan(&lines).Error)
+	require.Len(t, lines, 2)
+	for _, l := range lines {
+		if l.ID == f.centerID {
+			require.NotNil(t, l.TransferInfo)
+			require.Equal(t, "970436 0123456789 - Nguyễn Thị Hoa", *l.TransferInfo)
+		} else {
+			require.Nil(t, l.TransferInfo, "a center without an account keeps no line")
+		}
+	}
+	require.ErrorContains(t, db.Exec(`UPDATE centers SET transfer_info = ? WHERE id = ?`,
+		"dòng một\ndòng hai", f.centerID).Error, "chk_centers_transfer_info", "down restores the old check")
+
+	require.NoError(t, m.Migrate(50), "re-applying after a down must succeed")
+	centerCols = nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'centers'`)
+	require.False(t, centerCols["transfer_info"], "up drops the old line")
 }

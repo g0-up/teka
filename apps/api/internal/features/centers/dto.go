@@ -17,27 +17,48 @@ type CenterResponse struct {
 	ID      uuid.UUID `json:"id"`
 	Name    string    `json:"name"`
 	IsOwner bool      `json:"is_owner"`
-	// TransferInfo is the payment instruction printed in cycle notices;
-	// null when unset. Only the owner's read model carries it.
-	TransferInfo          *string    `json:"transfer_info"`
-	TransferInfoUpdatedAt *time.Time `json:"transfer_info_updated_at"`
+	// TransferAccount is the account printed in cycle notices; null when
+	// unset. Only the owner's read model carries it.
+	TransferAccount       *TransferAccountResponse `json:"transfer_account"`
+	TransferInfoUpdatedAt *time.Time               `json:"transfer_info_updated_at"`
 }
 
-// MaxTransferInfoLen caps the transfer line in characters, mirroring
-// chk_centers_transfer_info.
-const MaxTransferInfoLen = 200
+// MaxTransferAccountHolderLen caps the holder's name in characters,
+// mirroring chk_centers_transfer_account_holder.
+const MaxTransferAccountHolderLen = 80
 
-// TransferInfoRequest is the payload for PUT /centers/me/transfer-info. The
-// value is trimmed; an empty value clears the setting. It must be a single
-// line of at most MaxTransferInfoLen characters.
-type TransferInfoRequest struct {
-	TransferInfo *string `json:"transfer_info" binding:"required"`
+// TransferAccountRequest is the payload for PUT /centers/me/transfer-info.
+// Every field is required but may be empty: all three empty clears the
+// account, otherwise all three must be valid. bank_bin is a BIN from
+// GET /centers/me/transfer-info/banks; account_number loses every space and
+// must then be 4-30 letters or digits; account_holder is trimmed and must be
+// one line of at most MaxTransferAccountHolderLen characters.
+type TransferAccountRequest struct {
+	BankBIN       *string `json:"bank_bin" binding:"required"`
+	AccountNumber *string `json:"account_number" binding:"required"`
+	AccountHolder *string `json:"account_holder" binding:"required"`
 }
 
-// TransferInfoResponse is the stored transfer line after a write.
+// TransferAccountResponse is the stored account. BankName is the bank's
+// short name from the bank list, or the BIN when the list no longer has it.
+type TransferAccountResponse struct {
+	BankBIN       string `json:"bank_bin"`
+	BankName      string `json:"bank_name"`
+	AccountNumber string `json:"account_number"`
+	AccountHolder string `json:"account_holder"`
+}
+
+// TransferInfoResponse is the stored account after a write.
 type TransferInfoResponse struct {
-	TransferInfo          *string    `json:"transfer_info"`
-	TransferInfoUpdatedAt *time.Time `json:"transfer_info_updated_at"`
+	TransferAccount       *TransferAccountResponse `json:"transfer_account"`
+	TransferInfoUpdatedAt *time.Time               `json:"transfer_info_updated_at"`
+}
+
+// BankResponse is one bank the owner can pick for the transfer account.
+type BankResponse struct {
+	BIN       string `json:"bin"`
+	ShortName string `json:"short_name"`
+	Name      string `json:"name"`
 }
 
 // MemberResponse is one member of the caller's center.
