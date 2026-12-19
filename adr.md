@@ -1418,7 +1418,8 @@ không thu hồi được từng link, và không ai chủ động bật nó cho
   khoá biểu tuần và từng buổi (ngày, giờ, thời lượng, trạng thái, cờ học bù)
   từ thứ Hai tuần này đến 62 ngày sau, không quá ngày kết thúc lớp; khi lớp đã
   kết thúc, cửa sổ lùi về tuần cuối của lớp để những ngày ân hạn vẫn hiện các
-  buổi cuối. Không có
+  buổi cuối. *(Cửa sổ 62 ngày đã được thay bằng một tháng do trang chọn: xem
+  phụ lục "Lịch tháng" cuối mục này.)* Không có
   tên giáo viên, học sinh, sĩ số, điểm danh, học phí, lý do nghỉ hay ID nội
   bộ. Test khoá tập khoá JSON.
 - Đường đọc không ghi DB: nó chiếu lịch từ thời khoá biểu và các buổi đã lưu,
@@ -1454,3 +1455,34 @@ không thu hồi được từng link, và không ai chủ động bật nó cho
 - Tạo/đổi và tắt link ghi nhật ký `class.schedule_link.issue` và
   `class.schedule_link.revoke`; lượt xem công khai không ghi nhật ký.
 - Migration `000049` chỉ thêm bảng; down bỏ bảng và mọi link đang sống.
+
+**Phụ lục 2026-12-19 — Lịch tháng.** Trang `/lich/:token` đổi từ danh sách
+tuần sang lưới tháng (điện thoại và máy tính, cùng một trang responsive). Điều
+này đảo quyết định ban đầu "client không chọn khoảng ngày": giờ client gửi
+tháng, nhưng server vẫn tự tính cửa sổ và giới hạn.
+- Body của `POST /schedule-links/view` nhận thêm `month` (`YYYY-MM`, tuỳ chọn).
+  Thiếu hoặc sai dạng (kể cả tháng 00/13, có khoảng trắng, chữ số không phải
+  ASCII, hay một ngày đầy đủ) nghĩa là tháng hiện tại theo ngày Việt Nam; không
+  trả 400. Riêng `month` không phải chuỗi JSON (số, mảng…) làm cả body không đọc
+  được, nên nhận cùng 404 như link chết, kể cả khi token còn sống.
+- Giới hạn: từ tháng khai giảng (`start_date`) đến tháng của `end_date`; lớp
+  chưa có ngày kết thúc thì đến tháng hiện tại + 6. Nếu ngày kết thúc trước
+  ngày khai giảng, cả hai giới hạn là tháng khai giảng. Tháng ngoài giới hạn
+  được kéo về giới hạn gần nhất, không báo lỗi.
+- Cửa sổ trả về là các tuần thứ Hai–Chủ nhật phủ tháng đó, cắt tại ngày kết
+  thúc lớp. Lớp đã kết thúc nhưng còn trong 3 ngày ân hạn vẫn mở được, và
+  tháng mặc định khi đó là tháng cuối của lớp (do kéo về giới hạn).
+- Token luôn được kiểm trước tháng: token chết với bất kỳ `month` nào vẫn nhận
+  đúng một 404 giống hệt, và không chạy truy vấn lịch.
+- Allow-list thêm bốn khoá: `month`, `min_month`, `max_month`, `today` (ngày
+  của trung tâm theo giờ Việt Nam, để trang không đọc đồng hồ trình duyệt).
+  Test vẫn khoá tập khoá JSON.
+- Người cầm link giờ xem được các buổi đã qua từ tháng khai giảng (chỉ ngày,
+  giờ, trạng thái, cờ học bù — không lý do nghỉ, không điểm danh). Giới hạn
+  `min_month`/`max_month` cho biết tháng khai giảng và tháng kết thúc; điều đó
+  vốn đã suy ra được bằng cách lật tháng.
+- Giới hạn tốc độ không đổi (120/phút theo token, cộng theo IP khi có trusted
+  proxies). Lật một tháng là một request, nên một phụ huynh lật hết các tháng
+  của lớp vẫn nằm xa dưới ngưỡng.
+- Tháng chỉ nằm trong state của trang, không đưa vào URL: link gửi trong nhóm
+  chat luôn mở tháng hiện tại.
