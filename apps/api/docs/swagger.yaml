@@ -3926,6 +3926,70 @@ definitions:
       total_pages:
         type: integer
     type: object
+  schedulelinks.LinkResponse:
+    properties:
+      active:
+        description: |-
+          Active is false when there is no link, or the class is archived or
+          past ExpiresOn, so the stored link opens nothing right now.
+        type: boolean
+      created_at:
+        type: string
+      expires_on:
+        description: ExpiresOn is the last date (YYYY-MM-DD) the link opens.
+        type: string
+      url:
+        type: string
+    type: object
+  schedulelinks.PublicSchedule:
+    properties:
+      center_name:
+        type: string
+      class_name:
+        type: string
+      from:
+        description: From and To bound the listed sessions (YYYY-MM-DD, inclusive).
+        type: string
+      room:
+        type: string
+      sessions:
+        items:
+          $ref: '#/definitions/schedulelinks.PublicSession'
+        type: array
+      timetable:
+        items:
+          $ref: '#/definitions/schedulelinks.PublicTimetableRow'
+        type: array
+      to:
+        type: string
+    type: object
+  schedulelinks.PublicSession:
+    properties:
+      date:
+        type: string
+      duration_min:
+        type: integer
+      makeup:
+        type: boolean
+      start_time:
+        type: string
+      status:
+        type: string
+    type: object
+  schedulelinks.PublicTimetableRow:
+    properties:
+      duration_min:
+        type: integer
+      start_time:
+        type: string
+      weekday:
+        type: integer
+    type: object
+  schedulelinks.ViewRequest:
+    properties:
+      token:
+        type: string
+    type: object
   sessions.AttendanceSummary:
     properties:
       absent:
@@ -4586,6 +4650,218 @@ info:
   title: Teka API
   version: "1.0"
 paths:
+  /api/v1/classes/{id}/schedule-link:
+    delete:
+      description: Owner only. The link stops working immediately. Succeeds when the
+        class has no link.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Revoke a class's public schedule link
+      tags:
+      - schedule-links
+    get:
+      description: Owner only. Returns the link families open without logging in.
+        url, created_at and expires_on are null when the class has no link; expires_on
+        is also null when the class has no end date. active is false when the class
+        is archived or more than three days past its end date, so the link opens nothing.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/schedulelinks.LinkResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get a class's public schedule link
+      tags:
+      - schedule-links
+    post:
+      description: Owner only. Issues a fresh link; a link the class already had stops
+        working immediately. 409 when the class is archived or more than three days
+        past its end date.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/schedulelinks.LinkResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Create or rotate a class's public schedule link
+      tags:
+      - schedule-links
+  /api/v1/schedule-links/view:
+    post:
+      consumes:
+      - application/json
+      description: 'No authentication: the token from the shared URL is the only credential.
+        Returns the class''s weekly timetable and its sessions from the start of the
+        current week through nine weeks, with no teacher, student, attendance or tuition
+        data. Every token that opens nothing (unknown, revoked, replaced, expired,
+        archived class) gets the same 404.'
+      parameters:
+      - description: token from the shared URL
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/schedulelinks.ViewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/schedulelinks.PublicSchedule'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      summary: View a class schedule through its public link
+      tags:
+      - schedule-links
   /audit-logs:
     get:
       description: Owner-only. Keyset-paginated, newest first; pass next_cursor back

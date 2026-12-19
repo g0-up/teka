@@ -89,6 +89,8 @@ var actionSnapshot = []struct {
 	{"PUT", "/api/v1/classes/:id/teacher", ActionSpec{Action: "class.teacher.reassign", EntityType: "class", IDParam: "id"}},
 	{"PUT", "/api/v1/classes/:id/tuition", ActionSpec{Action: "class.tuition.update", EntityType: "class", IDParam: "id"}},
 	{"DELETE", "/api/v1/classes/:id/staff/:staffId", ActionSpec{Action: "class.staff.remove", EntityType: "class_staff", IDParam: "staffId"}},
+	{"POST", "/api/v1/classes/:id/schedule-link", ActionSpec{Action: "class.schedule_link.issue", EntityType: "class", IDParam: "id"}},
+	{"DELETE", "/api/v1/classes/:id/schedule-link", ActionSpec{Action: "class.schedule_link.revoke", EntityType: "class", IDParam: "id"}},
 	{"POST", "/api/v1/classes/:id/invitations", ActionSpec{Action: "class_invitation.send", EntityType: "class", IDParam: "id"}},
 	{"POST", "/api/v1/class-invitations/:id/accept", ActionSpec{Action: "class_invitation.accept", EntityType: "class_invitation", IDParam: "id"}},
 	{"POST", "/api/v1/class-invitations/:id/decline", ActionSpec{Action: "class_invitation.decline", EntityType: "class_invitation", IDParam: "id"}},
