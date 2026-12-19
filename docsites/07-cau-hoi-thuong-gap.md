@@ -21,9 +21,13 @@ Teka chưa có chức năng đổi mật khẩu trong ứng dụng. Hãy đăng 
 
 Không đổi được trong hồ sơ. **Số điện thoại (Zalo)** trên trang Hồ sơ chính là số đăng nhập và chỉ hiển thị để xem. Xem [Hồ sơ giáo viên](README.md#hồ-sơ-giáo-viên).
 
-### Vì sao ô Môn dạy và Tài khoản nhận học phí không được lưu?
+### Vì sao ô Môn dạy không được lưu?
 
-Hai phần này đang được phát triển nên chưa được lưu trên máy chủ. Hiện chỉ **Tên hiển thị** được lưu khi bấm **Lưu hồ sơ**.
+Ô này đang được phát triển nên chưa được lưu trên máy chủ. Hiện chỉ **Tên hiển thị** được lưu khi bấm **Lưu hồ sơ**.
+
+### Nhập tài khoản nhận học phí ở đâu?
+
+Tài khoản nhận học phí là của trung tâm, mỗi trung tâm một tài khoản. Chủ trung tâm nhập ngân hàng, số tài khoản và chủ tài khoản ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản). Trang Hồ sơ giáo viên không còn phần này.
 
 ### Sửa tên hiển thị có làm đổi các tin nhắn đã gửi không?
 

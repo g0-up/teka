@@ -22,8 +22,9 @@ const DATA_PROMISES = [
 
 /**
  * "Hồ sơ giáo viên" (prototype `isProfile` screen). Only "Tên hiển thị"
- * persists (PUT /me); môn dạy and bank fields have no server columns yet, so
- * they render empty, feed the live Zalo-footer preview, and reset on reload.
+ * persists (PUT /me); môn dạy has no server column yet, so it renders empty,
+ * feeds the live Zalo-footer preview, and resets on reload. The transfer
+ * account is the center's, set in the center settings.
  * The .xlsx export is later scope — its control matches the prototype but only
  * announces that via toast.
  */
@@ -39,9 +40,6 @@ export function ProfilePage() {
     defaultValues: {
       full_name: user?.full_name ?? "",
       subject: "",
-      bank: "",
-      account: "",
-      holder: "",
     },
   });
   const handleApiError = useApiFormErrors(form);
@@ -126,33 +124,6 @@ export function ProfilePage() {
           </HvCard>
 
           <ZaloConnectCard />
-
-          <HvCard>
-            <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
-              Tài khoản nhận học phí
-            </p>
-            <p className="mt-0.5 text-[length:var(--text-2xs)] text-ink-500">
-              Tin nhắn học phí chưa kèm thông tin này — trung tâm tự gửi thông tin chuyển khoản cho
-              phụ huynh.
-            </p>
-            <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="profile-bank">Ngân hàng</FieldLabel>
-                <Input id="profile-bank" {...form.register("bank")} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="profile-account">Số tài khoản</FieldLabel>
-                <Input id="profile-account" {...form.register("account")} />
-              </Field>
-            </div>
-            <Field className="mt-3">
-              <FieldLabel htmlFor="profile-holder">Chủ tài khoản</FieldLabel>
-              <Input id="profile-holder" {...form.register("holder")} />
-            </Field>
-            <p className="mt-2.5 text-[length:var(--text-2xs)] text-ink-500">
-              Chưa lưu trên máy chủ — tính năng đang phát triển.
-            </p>
-          </HvCard>
 
           <div className="flex justify-end">
             <HvButton type="submit" disabled={updateMutation.isPending}>

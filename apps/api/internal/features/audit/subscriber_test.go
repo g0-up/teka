@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -283,8 +284,8 @@ func TestMemberJoinedMapping(t *testing.T) {
 	}
 }
 
-// TestTransferInfoChangedMapping proves a transfer line change is recorded
-// against the center with both the previous and the new value.
+// TestTransferInfoChangedMapping proves a transfer account change is
+// recorded against the center with both the previous and the new account.
 func TestTransferInfoChangedMapping(t *testing.T) {
 	repo := &fakeRepo{}
 	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
@@ -295,7 +296,8 @@ func TestTransferInfoChangedMapping(t *testing.T) {
 	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	s.Handle(context.Background(), centers.TransferInfoChanged{
 		OccurredAt: at, CenterID: centerID, ActorID: actorID,
-		Before: "", After: "VCB 0123456789 Trung tam A",
+		Before: nil,
+		After:  &centers.TransferAccount{BankBIN: "970436", AccountNumber: "0123456789", AccountHolder: "Trung tam A"},
 	})
 
 	row := repo.batch(0)[0]
@@ -308,8 +310,12 @@ func TestTransferInfoChangedMapping(t *testing.T) {
 	if row.ActorUserID == nil || *row.ActorUserID != actorID {
 		t.Errorf("actor = %v, want %v", row.ActorUserID, actorID)
 	}
-	if row.Metadata["before"] != "" || row.Metadata["after"] != "VCB 0123456789 Trung tam A" {
-		t.Errorf("metadata = %v", row.Metadata)
+	want := Metadata{
+		"before_bank_bin": "", "before_account_number": "", "before_account_holder": "",
+		"after_bank_bin": "970436", "after_account_number": "0123456789", "after_account_holder": "Trung tam A",
+	}
+	if !reflect.DeepEqual(row.Metadata, want) {
+		t.Errorf("metadata = %#v, want %#v", row.Metadata, want)
 	}
 	if !row.OccurredAt.Equal(at) {
 		t.Errorf("occurred at = %v, want %v", row.OccurredAt, at)

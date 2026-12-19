@@ -120,19 +120,44 @@ func (h *Handler) rename(c *gin.Context) {
 	response.OK(c, http.StatusOK, resp)
 }
 
-// setTransferInfo replaces the transfer line printed in cycle notices; owner
-// only and audited with its before and after value.
+// transferBanks lists the banks the owner picks the transfer account from;
+// owner only, like the write.
 //
-//	@Summary		Set the transfer information printed in cycle notices (owner-only)
-//	@Description	Trimmed; an empty value clears it. One line, at most 200 characters. The update time is returned and shown in every notice preview.
+//	@Summary		List the banks for the transfer account (owner-only)
+//	@Description	NAPAS member banks and wallets, sorted by short name. The list is built into the server.
+//	@Tags			centers
+//	@Produce		json
+//	@Success		200	{object}	response.Envelope{data=[]BankResponse}
+//	@Failure		401	{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403	{object}	response.Envelope{error=response.ErrorBody}	"not the owner"
+//	@Security		BearerAuth
+//	@Router			/centers/me/transfer-info/banks [get]
+func (h *Handler) transferBanks(c *gin.Context) {
+	scope, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	resp, err := h.svc.TransferBanks(scope)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, resp)
+}
+
+// setTransferInfo replaces the transfer account printed in cycle notices;
+// owner only and audited with its before and after value.
+//
+//	@Summary		Set the transfer account printed in cycle notices (owner-only)
+//	@Description	All three fields empty clears the account; otherwise all three are required. bank_bin must come from the bank list; spaces are removed from account_number, which must then be 4-30 letters or digits; account_holder is one line of at most 80 characters. The update time is returned and shown in every notice preview.
 //	@Tags			centers
 //	@Accept			json
 //	@Produce		json
-//	@Param			request	body		TransferInfoRequest	true	"transfer line"
+//	@Param			request	body		TransferAccountRequest	true	"transfer account"
 //	@Success		200		{object}	response.Envelope{data=TransferInfoResponse}
 //	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
 //	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"not the owner"
-//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"missing, multi-line or longer than 200 characters"
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"a field is missing, partly filled or invalid; reported per field"
 //	@Security		BearerAuth
 //	@Router			/centers/me/transfer-info [put]
 func (h *Handler) setTransferInfo(c *gin.Context) {
@@ -140,12 +165,12 @@ func (h *Handler) setTransferInfo(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var req TransferInfoRequest
+	var req TransferAccountRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Err(c, validation.BindError(err))
 		return
 	}
-	resp, err := h.svc.SetTransferInfo(c.Request.Context(), scope, req)
+	resp, err := h.svc.SetTransferAccount(c.Request.Context(), scope, req)
 	if err != nil {
 		response.Err(c, err)
 		return

@@ -243,7 +243,7 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 			},
 		}, true
 	case centers.TransferInfoChanged:
-		// The request row cannot see the body; this row keeps the value a
+		// The request row cannot see the body; this row keeps the account a
 		// parent was told to pay to before and after the change.
 		return Log{
 			ID:          id.New(),
@@ -253,10 +253,7 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 			Action:      "center.transfer_info.update",
 			EntityType:  "center",
 			EntityID:    ev.CenterID.String(),
-			Metadata: Metadata{
-				"before": ev.Before,
-				"after":  ev.After,
-			},
+			Metadata:    transferAccountMetadata(ev.Before, ev.After),
 		}, true
 	case centers.MemberOverridesChanged:
 		return Log{
@@ -493,4 +490,21 @@ func joinInts(vs []int) string {
 		parts[i] = strconv.Itoa(v)
 	}
 	return strings.Join(parts, ",")
+}
+
+// transferAccountMetadata flattens the account before and after a change
+// into before_* and after_* keys (bank_bin, account_number, account_holder).
+// A side with no account has empty values.
+func transferAccountMetadata(before, after *centers.TransferAccount) Metadata {
+	m := Metadata{}
+	for prefix, a := range map[string]*centers.TransferAccount{"before_": before, "after_": after} {
+		var v centers.TransferAccount
+		if a != nil {
+			v = *a
+		}
+		m[prefix+"bank_bin"] = v.BankBIN
+		m[prefix+"account_number"] = v.AccountNumber
+		m[prefix+"account_holder"] = v.AccountHolder
+	}
+	return m
 }

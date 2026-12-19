@@ -33,7 +33,9 @@ func baseCycle() CycleNoticeInput {
 			Total:       1200000,
 			DueOn:       day("2026-11-06"),
 		}},
-		TransferInfo: "VCB 0123456789 Nguyễn Thị Hoa",
+		Transfer: &TransferAccount{
+			BankName: "Vietcombank", AccountNumber: "0123456789", AccountHolder: "Nguyễn Thị Hoa",
+		},
 	}
 }
 
@@ -48,7 +50,7 @@ Ba mẹ bé An thân mến,
 • Học phí đợt 2: 8 buổi × 150.000 = 1.200.000 đ
 Tổng cần đóng: 1.200.000 đ
 Hạn đóng: T6 06/11.
-Chuyển khoản: VCB 0123456789 Nguyễn Thị Hoa, nội dung “Bé An TA3 Đ2”.
+Chuyển khoản: Vietcombank · STK 0123456789 · Nguyễn Thị Hoa, nội dung “Bé An TA3 Đ2”.
 
 Ba mẹ cần hỏi thêm xin nhắn lại tin này cho trung tâm.
 Trung tâm cảm ơn ba mẹ nhiều ạ!`
@@ -139,7 +141,7 @@ Tổng cần đóng: 1.875.000 đ
 Đã đóng: 200.000 đ
 Còn phải nộp: 1.675.000 đ
 Hạn đóng: T4 04/11.
-Chuyển khoản: VCB 0123456789 Nguyễn Thị Hoa, nội dung “Bé An và Bé Bo TA3 Đ2”.
+Chuyển khoản: Vietcombank · STK 0123456789 · Nguyễn Thị Hoa, nội dung “Bé An và Bé Bo TA3 Đ2”.
 
 Ba mẹ cần hỏi thêm xin nhắn lại tin này cho trung tâm.
 Trung tâm cảm ơn ba mẹ nhiều ạ!`
@@ -147,9 +149,9 @@ Trung tâm cảm ơn ba mẹ nhiều ạ!`
 	require.Equal(t, 1, strings.Count(got.Text, "Tổng cần đóng"), "one grand total")
 }
 
-func TestBuildCycleWithoutTransferInfo(t *testing.T) {
+func TestBuildCycleWithoutTransferAccount(t *testing.T) {
 	in := baseCycle()
-	in.TransferInfo = "   "
+	in.Transfer = nil
 	got := BuildCycle(in, wide)
 	require.NotContains(t, got.Text, "Chuyển khoản")
 	require.Contains(t, got.Text, "Hạn đóng: T6 06/11.\n\nBa mẹ cần hỏi thêm")
@@ -178,6 +180,39 @@ func TestBuildCycleTrimsSoftLinesInOrder(t *testing.T) {
 	require.NotContains(t, got.Text, "thân mến")
 	require.False(t, got.TooLong)
 	require.Equal(t, full.Length-contact-thanks-greeting-1, got.Length)
+}
+
+// A holder at its 80-character limit makes the transfer line long, yet it is
+// a hard line: soft lines still go first and in the same order.
+func TestBuildCycleLongHolderKeepsTransferLine(t *testing.T) {
+	in := baseCycle()
+	in.Transfer.AccountHolder = strings.Repeat("Ă", 80)
+	full := BuildCycle(in, wide)
+	line := "Chuyển khoản: Vietcombank · STK 0123456789 · " + strings.Repeat("Ă", 80) + ", nội dung “Bé An TA3 Đ2”."
+	require.Contains(t, full.Text, line)
+
+	got := BuildCycle(in, full.Length-1)
+	require.Equal(t, []string{SoftLineContact}, got.Trimmed)
+	require.Contains(t, got.Text, line)
+
+	got = BuildCycle(in, 1)
+	require.True(t, got.TooLong)
+	require.Equal(t, []string{SoftLineContact, SoftLineThanks, SoftLineGreeting}, got.Trimmed)
+	require.Contains(t, got.Text, line, "the transfer line is never cut")
+}
+
+func TestCycleHeaderTransferAccount(t *testing.T) {
+	s := func(v string) *string { return &v }
+	h := CycleHeader{TransferBankBIN: s("970436"), TransferAccountNumber: s("0123456789"), TransferAccountHolder: s("Hoa")}
+	require.Equal(t, &TransferAccount{BankName: "Vietcombank", AccountNumber: "0123456789", AccountHolder: "Hoa"},
+		h.transferAccount())
+
+	h.TransferBankBIN = s("999999")
+	require.Equal(t, "999999", h.transferAccount().BankName, "a BIN missing from the list prints as itself")
+
+	h.TransferAccountHolder = nil
+	require.Nil(t, h.transferAccount())
+	require.Nil(t, CycleHeader{}.transferAccount())
 }
 
 func TestBuildCycleTooLongCutsNothing(t *testing.T) {
@@ -210,7 +245,7 @@ func TestBuildCycleReminder(t *testing.T) {
 	got := BuildCycleReminder(in, day("2026-11-16"), wide)
 	want := `[NHẮC HỌC PHÍ · TA3 · ĐỢT 2]
 Ba mẹ bé An thân mến, học phí Đợt 2 của bé An còn 700.000 đ, hạn đóng T6 06/11 đã qua 10 ngày.
-Chuyển khoản: VCB 0123456789 Nguyễn Thị Hoa, nội dung “Bé An TA3 Đ2”.
+Chuyển khoản: Vietcombank · STK 0123456789 · Nguyễn Thị Hoa, nội dung “Bé An TA3 Đ2”.
 Trung tâm cảm ơn ba mẹ ạ!`
 	require.Equal(t, want, got.Text)
 	require.False(t, got.TooLong)
@@ -218,7 +253,7 @@ Trung tâm cảm ơn ba mẹ ạ!`
 
 func TestBuildCycleReminderBeforeDueAndSiblingPaid(t *testing.T) {
 	in := baseCycle()
-	in.TransferInfo = ""
+	in.Transfer = nil
 	in.Children = append(in.Children, CycleChild{
 		StudentName: "Bé Bo", Sessions: 8, UnitPrice: 150000, Tuition: 1200000,
 		Total: 1200000, Paid: 1200000, DueOn: day("2026-11-03"),

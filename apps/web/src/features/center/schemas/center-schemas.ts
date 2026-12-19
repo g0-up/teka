@@ -10,6 +10,16 @@ export const centerMemberSchema = z.object({
 
 export type CenterMember = z.infer<typeof centerMemberSchema>;
 
+/** `centers.TransferAccountResponse` — `bank_name` is the bank's short name. */
+export const transferAccountSchema = z.object({
+  bank_bin: z.string(),
+  bank_name: z.string(),
+  account_number: z.string(),
+  account_holder: z.string(),
+});
+
+export type TransferAccount = z.infer<typeof transferAccountSchema>;
+
 /**
  * `center.is_owner` is the caller's role in this center, not a property of
  * the center itself — the whole page role-gates on it.
@@ -18,9 +28,9 @@ export const centerSchema = z.object({
   id: z.string(),
   name: z.string(),
   is_owner: z.boolean(),
-  // The owner-only payment line printed on tuition notices. Defaulted so an
+  // The owner-only account printed on tuition notices. Defaulted so an
   // older API still parses during rollout.
-  transfer_info: z.string().nullable().default(null),
+  transfer_account: transferAccountSchema.nullable().default(null),
   transfer_info_updated_at: z.string().nullable().default(null),
 });
 
@@ -84,30 +94,79 @@ export const renameCenterInputSchema = z.object({
 
 export type RenameCenterInput = z.infer<typeof renameCenterInputSchema>;
 
-/** `centers.MaxTransferInfoLen` — the server counts characters, not bytes. */
-export const TRANSFER_INFO_MAX_LENGTH = 200;
+/** `centers.MaxTransferAccountHolderLen` — the server counts characters, not bytes. */
+export const TRANSFER_ACCOUNT_HOLDER_MAX_LENGTH = 80;
+
+const ACCOUNT_NUMBER_PATTERN = /^[A-Za-z0-9]{4,30}$/;
 
 /**
- * `centers.TransferInfoRequest` — one line, at most 200 characters; a blank
- * value clears the line so notices go out without it.
+ * `centers.TransferAccountRequest` — the same rules as the server: spaces
+ * leave the account number, the other fields are trimmed, three empty fields
+ * clear the account, and otherwise every field is required. Errors land on
+ * the field they concern.
  */
-export const transferInfoInputSchema = z.object({
-  transfer_info: z
-    .string()
-    .trim()
-    .refine((value) => !/[\r\n]/.test(value), "Thông tin chuyển khoản chỉ được nằm trên một dòng")
-    .refine(
-      (value) => Array.from(value).length <= TRANSFER_INFO_MAX_LENGTH,
-      `Thông tin chuyển khoản tối đa ${TRANSFER_INFO_MAX_LENGTH} ký tự`,
-    ),
-});
+export const transferAccountInputSchema = z
+  .object({
+    bank_bin: z.string().trim(),
+    account_number: z.string().transform((value) => value.replace(/\s+/g, "")),
+    account_holder: z.string().trim(),
+  })
+  .superRefine((values, ctx) => {
+    if (!values.bank_bin && !values.account_number && !values.account_holder) {
+      return;
+    }
+    if (!values.bank_bin) {
+      ctx.addIssue({ code: "custom", path: ["bank_bin"], message: "Chọn ngân hàng" });
+    }
+    if (!values.account_number) {
+      ctx.addIssue({ code: "custom", path: ["account_number"], message: "Nhập số tài khoản" });
+    } else if (!ACCOUNT_NUMBER_PATTERN.test(values.account_number)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["account_number"],
+        message: "Số tài khoản gồm 4–30 chữ hoặc số",
+      });
+    }
+    if (!values.account_holder) {
+      ctx.addIssue({ code: "custom", path: ["account_holder"], message: "Nhập tên chủ tài khoản" });
+    } else if (/[\p{Cc}\u2028\u2029]/u.test(values.account_holder)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["account_holder"],
+        message: "Tên chủ tài khoản chỉ được nằm trên một dòng",
+      });
+    } else if (Array.from(values.account_holder).length > TRANSFER_ACCOUNT_HOLDER_MAX_LENGTH) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["account_holder"],
+        message: `Tên chủ tài khoản tối đa ${TRANSFER_ACCOUNT_HOLDER_MAX_LENGTH} ký tự`,
+      });
+    }
+  });
 
-export type TransferInfoInput = z.infer<typeof transferInfoInputSchema>;
+export type TransferAccountFormValues = z.input<typeof transferAccountInputSchema>;
+export type TransferAccountInput = z.output<typeof transferAccountInputSchema>;
 
-/** `centers.TransferInfoResponse` — `null` once the line is cleared. */
+/** Three empty fields: the request that clears the account. */
+export const CLEAR_TRANSFER_ACCOUNT: TransferAccountInput = {
+  bank_bin: "",
+  account_number: "",
+  account_holder: "",
+};
+
+/** `centers.TransferInfoResponse` — `transfer_account` is `null` once cleared. */
 export const transferInfoResponseSchema = z.object({
-  transfer_info: z.string().nullable(),
+  transfer_account: transferAccountSchema.nullable(),
   transfer_info_updated_at: z.string().nullable(),
 });
 
 export type TransferInfo = z.infer<typeof transferInfoResponseSchema>;
+
+/** `centers.BankResponse` — one entry of the built-in bank list. */
+export const bankSchema = z.object({
+  bin: z.string(),
+  short_name: z.string(),
+  name: z.string(),
+});
+
+export type Bank = z.infer<typeof bankSchema>;

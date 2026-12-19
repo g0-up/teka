@@ -379,8 +379,9 @@ func TestCycleNoticePreviewShowsTheDraftAndTheTransferLine(t *testing.T) {
 	require.Nil(t, preview.TransferInfoUpdatedAt)
 	require.NotContains(t, preview.Text, "Chuyển khoản")
 
-	require.NoError(t, d.db.Exec(`UPDATE centers SET transfer_info = ?, transfer_info_updated_at = now() WHERE id = ?`,
-		"VCB 0123456789 - Trung tâm", fx.center).Error)
+	require.NoError(t, d.db.Exec(`UPDATE centers SET transfer_bank_bin = ?, transfer_account_number = ?,
+		transfer_account_holder = ?, transfer_info_updated_at = now() WHERE id = ?`,
+		"970407", "19033344455566", "Trung tâm", fx.center).Error)
 	preview, err = d.notifications.NoticePreview(ctx, owner, draft.ID, notifications.PurposeStatements)
 	require.NoError(t, err)
 	require.Equal(t, draft.ID, preview.InvoiceID)
@@ -390,7 +391,7 @@ func TestCycleNoticePreviewShowsTheDraftAndTheTransferLine(t *testing.T) {
 	require.Equal(t, billing.InvoiceDraft, preview.InvoiceStatus)
 	require.Equal(t, notifications.PurposeStatements, preview.Purpose)
 	require.Contains(t, preview.Text, "[THÔNG BÁO HỌC PHÍ · TA3 · ĐỢT 1]")
-	require.Contains(t, preview.Text, "Chuyển khoản: VCB 0123456789 - Trung tâm, nội dung “Bé Ngọc TA3 Đ1”.")
+	require.Contains(t, preview.Text, "Chuyển khoản: Techcombank · STK 19033344455566 · Trung tâm, nội dung “Bé Ngọc TA3 Đ1”.")
 	require.Equal(t, utf8.RuneCountInString(preview.Text), preview.CharCount)
 	require.Equal(t, 1000, preview.MaxLength)
 	require.False(t, preview.TooLong)

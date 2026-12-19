@@ -28,9 +28,8 @@ describe("ProfilePage", () => {
     const phoneInput = screen.getByLabelText("Số điện thoại (Zalo)");
     expect(phoneInput).toHaveValue(formatPhoneLocal(testPrimaryTeacher.phone));
     expect(phoneInput).toHaveAttribute("readonly");
-    // Unbacked prototype fields start empty — no server column yet.
+    // Môn dạy has no server column yet, so it starts empty.
     expect(screen.getByLabelText("Môn dạy")).toHaveValue("");
-    expect(screen.getByLabelText("Ngân hàng")).toHaveValue("");
   });
 
   it("saves the display name via PUT /me and updates the auth store", async () => {
@@ -83,18 +82,22 @@ describe("ProfilePage", () => {
     expect(putCalls).toBe(0);
   });
 
-  it("feeds the Zalo-footer preview from the live form values without the bank details", async () => {
+  it("feeds the Zalo-footer preview from the live subject", async () => {
     renderProfile();
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText("Môn dạy"), "Toán");
-    await user.type(screen.getByLabelText("Chủ tài khoản"), "NGUYEN THI LAN");
-    await user.type(screen.getByLabelText("Ngân hàng"), "VCB");
-    await user.type(screen.getByLabelText("Số tài khoản"), "00123");
 
     expect(screen.getByText(/— Toán$/)).toBeInTheDocument();
-    // Fee messages carry no bank details, so the preview must not suggest they do.
-    expect(screen.queryByText(/Chuyển khoản/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/NGUYEN THI LAN/)).not.toBeInTheDocument();
+  });
+
+  it("leaves the transfer account to the center settings", async () => {
+    renderProfile();
+
+    expect(await screen.findByLabelText("Môn dạy")).toBeInTheDocument();
+    expect(screen.queryByText("Tài khoản nhận học phí")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Ngân hàng")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Số tài khoản")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Chủ tài khoản")).not.toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	g.GET("/me", h.me)
 	g.GET("/me/members/directory", h.directory)
 	g.PATCH("/me", h.rename)
+	g.GET("/me/transfer-info/banks", h.transferBanks)
 	g.PUT("/me/transfer-info", h.setTransferInfo)
 	g.DELETE("/me/members/:teacherId", h.removeMember)
 	g.GET("/me/permissions", h.permissions)

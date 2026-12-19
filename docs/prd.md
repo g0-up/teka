@@ -60,7 +60,7 @@ Quy tắc của mô hình theo đợt:
 - Buổi thuộc chuỗi đợt không vào chốt tháng của giáo viên và không chặn chốt tháng. Khi lớp quay về tính theo buổi, chuỗi đợt bị đóng băng: buổi trong khoảng đã thu theo đợt không sửa được nữa, sai lệch thì sửa bằng điều chỉnh trên hoá đơn. Không chuyển được khi đợt cuối còn buổi chưa qua.
 - Mở nhầm: owner xoá được đợt mới nhất khi mọi hoá đơn của đợt còn là nháp, và bỏ được từng hoá đơn nháp.
 - Mọi hoá đơn (cả theo tháng) có thể thêm khoản thu khác (theo danh mục hoặc tên tự do, số lượng × đơn giá) và giảm giá (bắt buộc lý do). Tổng không xuống dưới 0, và sau khi phát hành không xuống dưới số đã thu. Hoá đơn đã trả đủ không nhận thêm khoản: thu ở hoá đơn đợt sau.
-- Thông báo theo đợt gửi theo từng phụ huynh, từng lớp, chỉ cho hoá đơn đã phát hành; kèm dòng thông tin chuyển khoản owner cấu hình. Hoá đơn đợt chưa trả không hiện thành nợ cũ trên thông báo tháng.
+- Thông báo theo đợt gửi theo từng phụ huynh, từng lớp, chỉ cho hoá đơn đã phát hành; kèm dòng chuyển khoản lấy từ tài khoản nhận học phí của trung tâm (ngân hàng, số tài khoản, chủ tài khoản). Mỗi trung tâm có một tài khoản, chỉ owner cấu hình trong Cài đặt trung tâm. Hoá đơn đợt chưa trả không hiện thành nợ cũ trên thông báo tháng.
 - Tiền của đợt chỉ owner và người có `billing.view_all` xem được. Người khác vẫn thấy lịch đợt của lớp mình nhưng không thấy tiền.
 - Một trang "Thu tiền" cho toàn trung tâm: theo đợt, mọi hoá đơn còn nợ, hoặc theo kỳ tháng (theo phụ huynh / theo lớp).
 - Hoàn tiền khi cho học sinh nghỉ giữa đợt: chỉ owner, không giao cho vai trò khác. Mức gợi ý là số buổi chưa học; owner sửa được số tiền, bắt buộc chọn lý do trong danh mục.

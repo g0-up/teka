@@ -77,8 +77,8 @@ Tên hiển thị trong hồ sơ xuất hiện ở chân tin nhắn học phí g
 - Bấm **Ngắt kết nối** để gỡ liên kết.
 
 **Tài khoản nhận học phí**
-- Nhập Ngân hàng, Số tài khoản và Chủ tài khoản.
-- Thông tin này chưa được lưu trên máy chủ (tính năng đang phát triển). Thông báo học phí theo tháng chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh. Riêng lớp thu theo đợt, thông báo in dòng chuyển khoản mà chủ trung tâm nhập ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
+- Tài khoản nhận học phí là của trung tâm, không nằm trong hồ sơ giáo viên. Chủ trung tâm nhập ngân hàng, số tài khoản và chủ tài khoản ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
+- Thông báo học phí theo tháng chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh. Riêng lớp thu theo đợt, thông báo in dòng chuyển khoản từ tài khoản này.
 
 **Dữ liệu của bạn**
 - Teka chỉ lưu tên, ngày nhập học và lớp của học sinh.

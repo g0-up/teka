@@ -210,7 +210,8 @@ func TestCycleFiguresPrintAdjustmentsBySiblings(t *testing.T) {
 	parent := testutil.Contact(t, db, fx.teacher)
 	first := testutil.CycleInvoice(t, db, fx.cycle, fx.enrol(t, db, fx.class, parent.ID, "Bé Khoa"), billing.InvoiceIssued)
 	testutil.CycleInvoice(t, db, fx.cycle, fx.enrol(t, db, fx.class, parent.ID, "Bé Lan"), billing.InvoiceIssued)
-	require.NoError(t, db.Exec("UPDATE centers SET transfer_info = ? WHERE id = ?", "VCB 0123456789 – Trung tâm", fx.center).Error)
+	require.NoError(t, db.Exec(`UPDATE centers SET transfer_bank_bin = ?, transfer_account_number = ?,
+		transfer_account_holder = ? WHERE id = ?`, "970436", "0123456789", "Trung tâm Bình Minh", fx.center).Error)
 
 	qty, unit := 2, int64(45_000)
 	_, _, err := billingSvc.AddTypedAdjustment(ctx, sc, first.ID, billing.AdjustmentRequest{
@@ -240,7 +241,7 @@ func TestCycleFiguresPrintAdjustmentsBySiblings(t *testing.T) {
 	require.Contains(t, msg.Text, "• Giảm anh chị em: -50.000 đ")
 	require.NotContains(t, msg.Text, "Đồng phục", "a charge taken back is not shown, nor its reversal")
 	require.Contains(t, msg.Text, "Tổng cần đóng: 2.440.000 đ")
-	require.Contains(t, msg.Text, "Chuyển khoản: VCB 0123456789 – Trung tâm, nội dung “Bé Khoa và Bé Lan TA3 Đ1”.")
+	require.Contains(t, msg.Text, "Chuyển khoản: Vietcombank · STK 0123456789 · Trung tâm Bình Minh, nội dung “Bé Khoa và Bé Lan TA3 Đ1”.")
 	require.Equal(t, 1, strings.Count(msg.Text, "Tổng cần đóng"))
 }
 

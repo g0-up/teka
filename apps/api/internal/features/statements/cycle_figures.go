@@ -10,6 +10,7 @@ import (
 	"teka/apps/api/internal/database"
 	"teka/apps/api/internal/shared/apperror"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/banks"
 )
 
 // Adjustment kinds a cycle notice prints, mirroring
@@ -28,7 +29,9 @@ type CycleHeader struct {
 	PeriodStart           time.Time
 	PeriodEnd             time.Time
 	Timezone              string
-	TransferInfo          *string
+	TransferBankBIN       *string
+	TransferAccountNumber *string
+	TransferAccountHolder *string
 	TransferInfoUpdatedAt *time.Time
 	PrevCycleNo           *int
 	PrevSessionCount      *int
@@ -96,7 +99,8 @@ func (f CycleFigures) Render(reminder bool, now time.Time, maxLen int) CycleMess
 const cycleHeaderQuery = `
 	SELECT bp.class_id, cl.code AS class_code, bp.cycle_no, bp.session_count,
 	       bp.period_start, bp.period_end,
-	       t.timezone, ce.transfer_info, ce.transfer_info_updated_at,
+	       t.timezone, ce.transfer_bank_bin, ce.transfer_account_number,
+	       ce.transfer_account_holder, ce.transfer_info_updated_at,
 	       prev.cycle_no AS prev_cycle_no, prev.session_count AS prev_session_count,
 	       prev.period_start AS prev_start, prev.period_end AS prev_end
 	FROM billing_periods bp
@@ -221,9 +225,7 @@ func assembleCycleFigures(h CycleHeader, weekdays []int, invoices []CycleInvoice
 			Last:         *h.PrevEnd,
 		}
 	}
-	if h.TransferInfo != nil {
-		base.TransferInfo = *h.TransferInfo
-	}
+	base.Transfer = h.transferAccount()
 	loc := time.UTC
 	if h.Timezone != "" {
 		if l, err := time.LoadLocation(h.Timezone); err == nil {
@@ -368,4 +370,18 @@ func (s *Service) InvoiceNotice(ctx context.Context, sc authctx.Scope, invoiceID
 		return nil, apperror.NotFound("invoice")
 	}
 	return &InvoiceNotice{PeriodID: ref.PeriodID, ClassID: *info.ClassID, Status: ref.Status, Figures: cf}, nil
+}
+
+// transferAccount is the center's account as a notice prints it, or nil when
+// the center has none. A BIN missing from the bank list prints as itself, so
+// a later list change never drops the line.
+func (h CycleHeader) transferAccount() *TransferAccount {
+	if h.TransferBankBIN == nil || h.TransferAccountNumber == nil || h.TransferAccountHolder == nil {
+		return nil
+	}
+	name := *h.TransferBankBIN
+	if b, ok := banks.ByBIN(name); ok {
+		name = b.ShortName
+	}
+	return &TransferAccount{BankName: name, AccountNumber: *h.TransferAccountNumber, AccountHolder: *h.TransferAccountHolder}
 }

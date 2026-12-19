@@ -57,7 +57,8 @@ Kết nối Zalo cần cho ba việc: gửi thông báo học phí và nhắc n�
 
 > **Lưu ý về hồ sơ**
 > - **Số điện thoại (Zalo)** là số đăng nhập của bạn và không sửa được ở đây.
-> - Ô **Môn dạy** và thẻ **Tài khoản nhận học phí** chưa được lưu trên máy chủ (tính năng đang phát triển). Tin nhắn học phí hiện chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
+> - Ô **Môn dạy** chưa được lưu trên máy chủ (tính năng đang phát triển).
+> - Tài khoản nhận học phí là của trung tâm: chủ trung tâm nhập ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản), không nhập trong hồ sơ.
 > - Phiên Zalo có thể hết hạn. Khi thẻ báo "Phiên Zalo đã hết hạn", quay lại đây và bấm **Quét lại mã**.
 
 ## Bước 3: Đặt tên trung tâm

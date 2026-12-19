@@ -44,11 +44,17 @@ Phần này làm một lần cho cả trung tâm. Có thể bỏ qua và quay l�
 
 Dòng này được in ở cuối thông báo học phí theo đợt và tin nhắc nợ của đợt, kèm nội dung chuyển khoản do Teka tự ghép từ tên học sinh, mã lớp và số đợt.
 
-1. Ở thẻ **Thông tin chuyển khoản**, bấm **Sửa**.
-2. Nhập ngân hàng, số tài khoản và tên chủ tài khoản vào ô **Thông tin chuyển khoản**, ví dụ `Vietcombank 0123456789 - Nguyễn Văn A`.
-3. Bấm **Lưu thay đổi**.
+Mỗi trung tâm có một tài khoản nhận học phí. Chỉ chủ trung tâm xem và sửa được thẻ này.
 
-Nếu để trống, thông báo không có dòng chuyển khoản.
+1. Ở thẻ **Thông tin chuyển khoản**, bấm **Sửa**.
+2. Chọn **Ngân hàng** trong danh sách (gõ tên viết tắt như `Vietcombank`, `MBBank` để tìm nhanh).
+3. Nhập **Số tài khoản**: 4–30 chữ hoặc số. Khoảng trắng được bỏ tự động.
+4. Nhập **Chủ tài khoản**, tối đa 80 ký tự. Tên được in đúng như bạn gõ.
+5. Bấm **Lưu thay đổi**.
+
+Thông báo sẽ có dòng như: `Chuyển khoản: Vietcombank · STK 0123456789 · Nguyễn Văn A, nội dung “…”.`
+
+Muốn bỏ dòng này, mở lại thẻ và bấm **Xoá thông tin chuyển khoản**. Khi chưa có tài khoản, thông báo không có dòng chuyển khoản.
 
 > Dòng chuyển khoản hiện chỉ có trong tin của lớp thu theo đợt. Thông báo học phí theo tháng (trang [Gửi thông báo](05-hoc-phi.md#gửi-thông-báo)) chưa kèm dòng này.
 

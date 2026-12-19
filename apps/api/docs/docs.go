@@ -5017,7 +5017,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Trimmed; an empty value clears it. One line, at most 200 characters. The update time is returned and shown in every notice preview.",
+                "description": "All three fields empty clears the account; otherwise all three are required. bank_bin must come from the bank list; spaces are removed from account_number, which must then be 4-30 letters or digits; account_holder is one line of at most 80 characters. The update time is returned and shown in every notice preview.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5027,15 +5027,15 @@ const docTemplate = `{
                 "tags": [
                     "centers"
                 ],
-                "summary": "Set the transfer information printed in cycle notices (owner-only)",
+                "summary": "Set the transfer account printed in cycle notices (owner-only)",
                 "parameters": [
                     {
-                        "description": "transfer line",
+                        "description": "transfer account",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/centers.TransferInfoRequest"
+                            "$ref": "#/definitions/centers.TransferAccountRequest"
                         }
                     }
                 ],
@@ -5095,7 +5095,83 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "missing, multi-line or longer than 200 characters",
+                        "description": "a field is missing, partly filled or invalid; reported per field",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/centers/me/transfer-info/banks": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "NAPAS member banks and wallets, sorted by short name. The list is built into the server.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "centers"
+                ],
+                "summary": "List the banks for the transfer account (owner-only)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/centers.BankResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Envelope"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": {
+                                            "$ref": "#/definitions/response.ErrorBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "not the owner",
                         "schema": {
                             "allOf": [
                                 {
@@ -27700,6 +27776,20 @@ const docTemplate = `{
                 }
             }
         },
+        "centers.BankResponse": {
+            "type": "object",
+            "properties": {
+                "bin": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "short_name": {
+                    "type": "string"
+                }
+            }
+        },
         "centers.CenterResponse": {
             "type": "object",
             "properties": {
@@ -27712,9 +27802,13 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "transfer_info": {
-                    "description": "TransferInfo is the payment instruction printed in cycle notices;\nnull when unset. Only the owner's read model carries it.",
-                    "type": "string"
+                "transfer_account": {
+                    "description": "TransferAccount is the account printed in cycle notices; null when\nunset. Only the owner's read model carries it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/centers.TransferAccountResponse"
+                        }
+                    ]
                 },
                 "transfer_info_updated_at": {
                     "type": "string"
@@ -28107,13 +28201,38 @@ const docTemplate = `{
                 }
             }
         },
-        "centers.TransferInfoRequest": {
+        "centers.TransferAccountRequest": {
             "type": "object",
             "required": [
-                "transfer_info"
+                "account_holder",
+                "account_number",
+                "bank_bin"
             ],
             "properties": {
-                "transfer_info": {
+                "account_holder": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "bank_bin": {
+                    "type": "string"
+                }
+            }
+        },
+        "centers.TransferAccountResponse": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "bank_bin": {
+                    "type": "string"
+                },
+                "bank_name": {
                     "type": "string"
                 }
             }
@@ -28121,8 +28240,8 @@ const docTemplate = `{
         "centers.TransferInfoResponse": {
             "type": "object",
             "properties": {
-                "transfer_info": {
-                    "type": "string"
+                "transfer_account": {
+                    "$ref": "#/definitions/centers.TransferAccountResponse"
                 },
                 "transfer_info_updated_at": {
                     "type": "string"

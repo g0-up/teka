@@ -10,7 +10,7 @@ import {
 import {
   centerMeSchema,
   renameCenterInputSchema,
-  transferInfoInputSchema,
+  transferAccountInputSchema,
 } from "../schemas/center-schemas";
 import {
   buildCatalogTabs,
@@ -32,8 +32,8 @@ describe("centerMeSchema", () => {
     }
     expect(me.center.is_owner).toBe(true);
     expect(me.members).toHaveLength(2);
-    // An API without the transfer line still parses, as "not set".
-    expect(me.center.transfer_info).toBeNull();
+    // An API without the transfer account still parses, as "not set".
+    expect(me.center.transfer_account).toBeNull();
     expect(me.center.transfer_info_updated_at).toBeNull();
   });
 
@@ -58,23 +58,72 @@ describe("renameCenterInputSchema", () => {
   });
 });
 
-describe("transferInfoInputSchema", () => {
-  it("trims, allows a blank value to clear the line, and caps at 200 characters", () => {
-    expect(transferInfoInputSchema.parse({ transfer_info: "  VCB 0123  " }).transfer_info).toBe(
-      "VCB 0123",
-    );
-    expect(transferInfoInputSchema.parse({ transfer_info: "   " }).transfer_info).toBe("");
-    expect(transferInfoInputSchema.safeParse({ transfer_info: "ă".repeat(200) }).success).toBe(
-      true,
-    );
-    expect(transferInfoInputSchema.safeParse({ transfer_info: "ă".repeat(201) }).success).toBe(
-      false,
-    );
+describe("transferAccountInputSchema", () => {
+  function issues(input: {
+    bank_bin: string;
+    account_number: string;
+    account_holder: string;
+  }): Record<string, string> {
+    const result = transferAccountInputSchema.safeParse(input);
+    if (result.success) {
+      return {};
+    }
+    return Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message]));
+  }
+
+  it("trims, removes spaces from the number, and keeps the holder as typed", () => {
+    expect(
+      transferAccountInputSchema.parse({
+        bank_bin: " 970436 ",
+        account_number: " 0123 456 789 ",
+        account_holder: "  nguyễn Thị HOA  ",
+      }),
+    ).toEqual({
+      bank_bin: "970436",
+      account_number: "0123456789",
+      account_holder: "nguyễn Thị HOA",
+    });
   });
 
-  it("refuses a line break", () => {
-    expect(transferInfoInputSchema.safeParse({ transfer_info: "VCB\n0123" }).success).toBe(false);
-    expect(transferInfoInputSchema.safeParse({ transfer_info: "VCB\r0123" }).success).toBe(false);
+  it("accepts three empty fields as clearing the account", () => {
+    expect(
+      transferAccountInputSchema.parse({ bank_bin: "", account_number: "  ", account_holder: " " }),
+    ).toEqual({ bank_bin: "", account_number: "", account_holder: "" });
+  });
+
+  it("names every missing field of a partial account", () => {
+    expect(issues({ bank_bin: "970436", account_number: "", account_holder: "" })).toEqual({
+      account_number: "Nhập số tài khoản",
+      account_holder: "Nhập tên chủ tài khoản",
+    });
+    expect(issues({ bank_bin: "", account_number: "", account_holder: "Hoa" })).toEqual({
+      bank_bin: "Chọn ngân hàng",
+      account_number: "Nhập số tài khoản",
+    });
+  });
+
+  it("takes 4 to 30 letters or digits as the number", () => {
+    const base = { bank_bin: "970436", account_holder: "Hoa" };
+    expect(issues({ ...base, account_number: "TCB1" })).toEqual({});
+    expect(issues({ ...base, account_number: "1".repeat(30) })).toEqual({});
+    for (const bad of ["123", "1".repeat(31), "0123-4567", "0123.4567"]) {
+      expect(issues({ ...base, account_number: bad })).toEqual({
+        account_number: "Số tài khoản gồm 4–30 chữ hoặc số",
+      });
+    }
+  });
+
+  it("caps the holder at 80 characters on one line", () => {
+    const base = { bank_bin: "970436", account_number: "0123456789" };
+    expect(issues({ ...base, account_holder: "ă".repeat(80) })).toEqual({});
+    expect(issues({ ...base, account_holder: "ă".repeat(81) })).toEqual({
+      account_holder: "Tên chủ tài khoản tối đa 80 ký tự",
+    });
+    for (const broken of ["Hoa\nMai", "Hoa\u2028Mai", "Hoa\tMai", "Hoa\u0085Mai"]) {
+      expect(issues({ ...base, account_holder: broken })).toEqual({
+        account_holder: "Tên chủ tài khoản chỉ được nằm trên một dòng",
+      });
+    }
   });
 });
 
