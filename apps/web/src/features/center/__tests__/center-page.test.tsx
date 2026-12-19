@@ -23,7 +23,8 @@ import {
   mockBillingCatalog,
   mockCenterMe,
   mockCenterPermissions,
-  mockSetTransferInfo,
+  mockSetTransferAccount,
+  mockTransferBanks,
 } from "./center-handlers";
 
 function renderCenter(route = "/center") {
@@ -347,16 +348,23 @@ describe("CenterPage — regular member", () => {
   });
 });
 
-describe("CenterPage — transfer information", () => {
+describe("CenterPage — transfer account", () => {
   beforeEach(() => {
     mockBillingCatalog();
     mockInvites([]);
   });
 
-  function mockOwner(transferInfo: string | null, updatedAt: string | null = null) {
+  const saved = {
+    bank_bin: "970436",
+    bank_name: "Vietcombank",
+    account_number: "0123456789",
+    account_holder: "Trung tâm Bình Minh",
+  };
+
+  function mockOwner(account: typeof saved | null, updatedAt: string | null = null) {
     return mockCenterMe(
       makeCenterMeOwner({
-        center: { transfer_info: transferInfo, transfer_info_updated_at: updatedAt },
+        center: { transfer_account: account, transfer_info_updated_at: updatedAt },
         members: [selfMember(true)],
       }),
     );
@@ -365,73 +373,147 @@ describe("CenterPage — transfer information", () => {
   async function openDialog() {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Sửa thông tin chuyển khoản" }));
-    return { user, input: await screen.findByLabelText("Thông tin chuyển khoản") };
+    const dialog = await screen.findByRole("dialog", { name: "Sửa thông tin chuyển khoản" });
+    return {
+      user,
+      dialog,
+      number: within(dialog).getByLabelText("Số tài khoản"),
+      holder: within(dialog).getByLabelText("Chủ tài khoản"),
+    };
   }
 
-  it("says the line is missing until the owner sets one", async () => {
+  it("says the account is missing until the owner sets one", async () => {
     mockOwner(null);
+    const banks = mockTransferBanks();
     renderCenter();
 
     expect(await screen.findByText("Chưa có")).toBeInTheDocument();
     expect(screen.queryByText(/Cập nhật lúc/)).not.toBeInTheDocument();
+    expect(banks.calls).toBe(0);
   });
 
-  it("shows the saved line and when it was last changed", async () => {
-    mockOwner("VCB 0123456789 - Trung tâm Bình Minh", "2026-12-15T02:00:00Z");
+  it("shows the bank, number and holder and when they last changed", async () => {
+    mockOwner(saved, "2026-12-15T02:00:00Z");
     renderCenter();
 
-    expect(await screen.findByText("VCB 0123456789 - Trung tâm Bình Minh")).toBeInTheDocument();
+    expect(await screen.findByText("Vietcombank")).toBeInTheDocument();
+    expect(screen.getByText("0123456789")).toBeInTheDocument();
+    expect(screen.getByText("Trung tâm Bình Minh")).toBeInTheDocument();
+    expect(screen.getByText("Ngân hàng")).toBeInTheDocument();
+    expect(screen.getByText("Số tài khoản")).toBeInTheDocument();
+    expect(screen.getByText("Chủ tài khoản")).toBeInTheDocument();
     expect(screen.getByText(/Cập nhật lúc \d{2}\/12\/2026/)).toBeInTheDocument();
   });
 
-  it("saves a trimmed line and shows it without a refetch", async () => {
+  it("saves the picked bank with a cleaned number and shows it without a refetch", async () => {
     const me = mockOwner(null);
-    const put = mockSetTransferInfo();
+    const banks = mockTransferBanks();
+    const put = mockSetTransferAccount();
     renderCenter();
-    const { user, input } = await openDialog();
+    const { user, dialog, number, holder } = await openDialog();
 
-    await user.type(input, "  ACB 999888777 - Cô Lan  ");
-    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("combobox", { name: /Ngân hàng/ })).toBeEnabled(),
+    );
+    await pickOption(user, within(dialog), /Ngân hàng/, /^ACB/);
+    await user.type(number, " 9704 1234 5678 ");
+    await user.type(holder, "  Cô Lan  ");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
     expect(await screen.findByText("Đã lưu thông tin chuyển khoản")).toBeInTheDocument();
-    expect(put.bodies).toEqual([{ transfer_info: "ACB 999888777 - Cô Lan" }]);
-    expect(await screen.findByText("ACB 999888777 - Cô Lan")).toBeInTheDocument();
+    expect(put.bodies).toEqual([
+      { bank_bin: "970416", account_number: "970412345678", account_holder: "Cô Lan" },
+    ]);
+    expect(await screen.findByText("ACB")).toBeInTheDocument();
+    expect(screen.getByText("970412345678")).toBeInTheDocument();
     expect(screen.getByText(/Cập nhật lúc/)).toBeInTheDocument();
     expect(me.calls).toBe(1);
+    expect(banks.calls).toBe(1);
   });
 
-  it("clears the line with a blank value", async () => {
-    mockOwner("VCB 0123456789");
-    const put = mockSetTransferInfo();
+  it("opens with the saved account and clears it with the delete action", async () => {
+    mockOwner(saved);
+    mockTransferBanks();
+    const put = mockSetTransferAccount();
     renderCenter();
-    const { user, input } = await openDialog();
+    const { user, dialog, number, holder } = await openDialog();
 
-    expect(input).toHaveValue("VCB 0123456789");
-    await user.clear(input);
-    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    expect(number).toHaveValue("0123456789");
+    expect(holder).toHaveValue("Trung tâm Bình Minh");
+    expect(within(dialog).getByRole("combobox", { name: /Ngân hàng/ })).toHaveTextContent(
+      "Vietcombank",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Xoá thông tin chuyển khoản" }));
 
     expect(await screen.findByText("Đã xoá thông tin chuyển khoản")).toBeInTheDocument();
-    expect(put.bodies).toEqual([{ transfer_info: "" }]);
+    expect(put.bodies).toEqual([{ bank_bin: "", account_number: "", account_holder: "" }]);
     expect(await screen.findByText("Chưa có")).toBeInTheDocument();
   });
 
-  it("shows the server's field error and keeps the dialog open", async () => {
+  it("offers no delete action while nothing is saved", async () => {
     mockOwner(null);
-    mockSetTransferInfo({
+    mockTransferBanks();
+    renderCenter();
+    const { dialog } = await openDialog();
+
+    expect(
+      within(dialog).queryByRole("button", { name: "Xoá thông tin chuyển khoản" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names each missing or invalid field without sending anything", async () => {
+    mockOwner(null);
+    mockTransferBanks();
+    const put = mockSetTransferAccount();
+    renderCenter();
+    const { user, dialog, number } = await openDialog();
+
+    await user.type(number, "12-34");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
+
+    await waitFor(() =>
+      expect(
+        within(dialog)
+          .getAllByRole("alert")
+          .map((alert) => alert.textContent),
+      ).toEqual(["Chọn ngân hàng", "Số tài khoản gồm 4–30 chữ hoặc số", "Nhập tên chủ tài khoản"]),
+    );
+    expect(number).toHaveAttribute("aria-invalid", "true");
+    expect(put.bodies).toEqual([]);
+  });
+
+  it("puts the server's field error on its input and keeps the dialog open", async () => {
+    mockOwner(saved);
+    mockTransferBanks();
+    mockSetTransferAccount({
       status: 422,
       code: "VALIDATION_ERROR",
-      message: "invalid transfer information",
-      fields: { transfer_info: "must be at most 200 characters" },
+      message: "invalid transfer account",
+      fields: { account_number: "must be 4 to 30 letters or digits" },
     });
     renderCenter();
-    const { user, input } = await openDialog();
+    const { user, dialog, number } = await openDialog();
 
-    await user.type(input, "VCB 0123456789");
-    await user.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
-    expect(await screen.findByText("must be at most 200 characters")).toBeInTheDocument();
-    expect(screen.getByLabelText("Thông tin chuyển khoản")).toBeInTheDocument();
-    expect(screen.getByText("Chưa có")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("must be 4 to 30 letters or digits"),
+    ).toBeInTheDocument();
+    expect(number).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("dialog", { name: "Sửa thông tin chuyển khoản" })).toBeInTheDocument();
+    expect(screen.queryByText("Đã lưu thông tin chuyển khoản")).not.toBeInTheDocument();
+  });
+
+  it("says when the bank list cannot load", async () => {
+    mockOwner(null);
+    mockTransferBanks({ fails: true });
+    renderCenter();
+    const { dialog } = await openDialog();
+
+    expect(
+      await within(dialog).findByText("Không tải được danh sách ngân hàng"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: /Ngân hàng/ })).toBeDisabled();
   });
 });
 

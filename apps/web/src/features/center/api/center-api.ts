@@ -6,13 +6,15 @@ import {
   centerMeOwnerSchema,
   centerMeSchema,
   memberDirectoryEntrySchema,
+  bankSchema,
   transferInfoResponseSchema,
+  type Bank,
   type CenterMe,
   type CenterMeOwner,
   type MemberDirectoryEntry,
   type RenameCenterInput,
+  type TransferAccountInput,
   type TransferInfo,
-  type TransferInfoInput,
 } from "../schemas/center-schemas";
 
 export async function getCenterMe(): Promise<CenterMe> {
@@ -30,10 +32,16 @@ export async function renameCenter(input: RenameCenterInput): Promise<CenterMeOw
   return parseData(centerMeOwnerSchema, res.data);
 }
 
-/** Owner-only: sets or (with a blank value) clears the notices' transfer line. */
-export async function setTransferInfo(input: TransferInfoInput): Promise<TransferInfo> {
+/** Owner-only: sets or (with three empty fields) clears the notices' transfer account. */
+export async function setTransferAccount(input: TransferAccountInput): Promise<TransferInfo> {
   const res = await apiClient.put<unknown>("/centers/me/transfer-info", input);
   return parseData(transferInfoResponseSchema, res.data);
+}
+
+/** Owner-only: the built-in bank list the transfer account picks from. */
+export async function getTransferBanks(): Promise<Bank[]> {
+  const res = await apiClient.get<unknown>("/centers/me/transfer-info/banks");
+  return parseArray(bankSchema, res.data);
 }
 
 /**

@@ -16,12 +16,13 @@ import type {
   UpdateCatalogItemInput,
 } from "../schemas/billing-catalog-schemas";
 import type {
+  Bank,
   CenterMe,
   CenterMeMember,
   CenterMeOwner,
   CenterMember,
+  TransferAccountInput,
   TransferInfo,
-  TransferInfoInput,
 } from "../schemas/center-schemas";
 import type { CenterPermissions, MemberPermissions } from "../schemas/permission-schemas";
 
@@ -49,7 +50,7 @@ export function makeCenterMeOwner(
       id: "30000000-0000-4000-8000-000000000001",
       name: "Trung Tâm Bình Minh",
       is_owner: true,
-      transfer_info: null,
+      transfer_account: null,
       transfer_info_updated_at: null,
       ...overrides.center,
     },
@@ -220,30 +221,64 @@ export function mockBillingCatalog(initial: CatalogItem[] = []) {
   return record;
 }
 
+/** A slice of the server's built-in bank list. */
+export const TEST_BANKS: Bank[] = [
+  { bin: "970416", short_name: "ACB", name: "Ngân hàng TMCP Á Châu" },
+  { bin: "970418", short_name: "BIDV", name: "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam" },
+  { bin: "970422", short_name: "MBBank", name: "Ngân hàng TMCP Quân đội" },
+  { bin: "970407", short_name: "Techcombank", name: "Ngân hàng TMCP Kỹ thương Việt Nam" },
+  { bin: "970436", short_name: "Vietcombank", name: "Ngân hàng TMCP Ngoại Thương Việt Nam" },
+  { bin: "970415", short_name: "VietinBank", name: "Ngân hàng TMCP Công thương Việt Nam" },
+];
+
+/** `GET /centers/me/transfer-info/banks`, counting calls; `fails` answers 500. */
+export function mockTransferBanks(options: { fails?: boolean } = {}): { calls: number } {
+  const record = { calls: 0 };
+  server.use(
+    http.get(`${API_URL}/centers/me/transfer-info/banks`, () => {
+      record.calls += 1;
+      if (options.fails) {
+        return HttpResponse.json(fail("INTERNAL", "boom"), { status: 500 });
+      }
+      return HttpResponse.json(ok(TEST_BANKS));
+    }),
+  );
+  return record;
+}
+
 /**
- * `PUT /centers/me/transfer-info`: echoes the trimmed value back the way the
- * server does (blank clears to null) unless `failure` scripts an error, and
- * records every body it receives.
+ * `PUT /centers/me/transfer-info`: echoes the account back the way the
+ * server does (three empty fields clear it to null, the bank name comes from
+ * the list) unless `failure` scripts an error, and records every body it
+ * receives.
  */
-export function mockSetTransferInfo(failure?: {
+export function mockSetTransferAccount(failure?: {
   status: number;
   code: string;
   message: string;
   fields?: Record<string, string>;
-}): { bodies: TransferInfoInput[] } {
-  const record = { bodies: [] as TransferInfoInput[] };
+}): { bodies: TransferAccountInput[] } {
+  const record = { bodies: [] as TransferAccountInput[] };
   server.use(
     http.put(`${API_URL}/centers/me/transfer-info`, async ({ request }) => {
-      const body = (await request.json()) as TransferInfoInput;
+      const body = (await request.json()) as TransferAccountInput;
       record.bodies.push(body);
       if (failure) {
         return HttpResponse.json(fail(failure.code, failure.message, failure.fields), {
           status: failure.status,
         });
       }
-      const value = body.transfer_info.trim();
+      const bank = TEST_BANKS.find((b) => b.bin === body.bank_bin);
       const saved: TransferInfo = {
-        transfer_info: value === "" ? null : value,
+        transfer_account:
+          body.bank_bin === ""
+            ? null
+            : {
+                bank_bin: body.bank_bin,
+                bank_name: bank?.short_name ?? body.bank_bin,
+                account_number: body.account_number,
+                account_holder: body.account_holder,
+              },
         transfer_info_updated_at: "2026-12-16T09:30:00Z",
       };
       return HttpResponse.json(ok(saved));

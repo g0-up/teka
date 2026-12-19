@@ -135,7 +135,7 @@ export function CenterPage() {
         </HvCard>
 
         <TransferInfoSection
-          transferInfo={center.transfer_info}
+          account={center.transfer_account}
           updatedAt={center.transfer_info_updated_at}
         />
 
