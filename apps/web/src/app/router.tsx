@@ -16,6 +16,7 @@ import { profileRoutes } from "@/features/profile/routes";
 import { reportsRoutes } from "@/features/reports";
 import { libraryRoutes } from "@/features/library/routes";
 import { rosterRoutes } from "@/features/roster/routes";
+import { scheduleLinkRoutes } from "@/features/schedule-link";
 import { tasksRoutes } from "@/features/tasks/routes";
 import { teachingRoutes } from "@/features/teaching/routes";
 import { AuthLayout } from "@/layouts/auth-layout";
@@ -34,6 +35,9 @@ export const router = createBrowserRouter([
         element: <AuthLayout />,
         children: [...authRoutes, ...invitationRoutes],
       },
+      // Public and session-agnostic: outside the auth layout, which would
+      // redirect a signed-in owner checking their own link.
+      ...scheduleLinkRoutes,
       {
         element: (
           <ProtectedRoute>

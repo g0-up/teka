@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { useCenter } from "@/features/center";
+import { ClassScheduleLinkCard } from "@/features/schedule-link";
 
 import { useClassStaff } from "../hooks/use-class-staff";
 import { formatScheduleLabel, formatWeekday } from "../lib/roster-format";
@@ -81,6 +82,10 @@ export function ClassInfoTab({
           </>
         )}
       </SectionCard>
+
+      {isOwner ? (
+        <ClassScheduleLinkCard classId={klass.id} status={klass.status} endDate={klass.end_date} />
+      ) : null}
 
       <ClassOpsCard klass={klass} canWrite={canWrite} />
 
