@@ -1390,3 +1390,67 @@ lần hoặc không được tính.
   down của `000048` bỏ bảng `refunds` và cột `payments.kind`, nên khoản chi hoàn
   tiền còn lại sẽ trông như khoản thu. Quay lại thì restore bản backup trước
   migration.
+
+## 2026-12-19 — Link lịch học công khai theo lớp cho phụ huynh
+
+Không thay mục 2026-12-02 (gỡ trang phiếu học phí công khai): mục đó vẫn đúng
+với dữ liệu học phí và học sinh. Mục này mở lại một bề mặt không đăng nhập,
+hẹp hơn nhiều, và ghi lý do nó khác trang đã gỡ.
+
+**Bối cảnh.** Phụ huynh không có tài khoản. Chủ trung tâm muốn gửi vào nhóm
+Zalo của lớp một link để phụ huynh tự xem thời khoá biểu, buổi nghỉ và buổi
+học bù, thay vì hỏi lại từng lần. Trang phiếu công khai bị gỡ vì ba lý do: nó
+trả dữ liệu của từng học sinh và số tiền, token tất định theo một khoá nên
+không thu hồi được từng link, và không ai chủ động bật nó cho từng trường hợp.
+
+**Quyết định.**
+- Mỗi lớp có tối đa một link, do **chủ trung tâm** bật, đổi và tắt
+  (`owner_only` trong route manifest; không thêm permission key). Mặc định lớp
+  không có link.
+- Token là 32 byte `crypto/rand`, lưu dạng rõ trong `class_schedule_links` để
+  chủ trung tâm chép lại được link. Token không suy ra từ khoá hay dữ liệu nào,
+  nên đổi link ghi đè token và tắt chia sẻ xoá dòng: link cũ chết ngay và
+  revert code không làm nó sống lại.
+- Đọc công khai qua `POST /api/v1/schedule-links/view`, token nằm trong body
+  (theo mẫu `invitations/preview`) nên không vào access log của API. Trang web
+  là `/lich/:token`.
+- Dữ liệu trả về là allow-list cố định: tên trung tâm, tên lớp, phòng, thời
+  khoá biểu tuần và từng buổi (ngày, giờ, thời lượng, trạng thái, cờ học bù)
+  từ thứ Hai tuần này đến 62 ngày sau, không quá ngày kết thúc lớp; khi lớp đã
+  kết thúc, cửa sổ lùi về tuần cuối của lớp để những ngày ân hạn vẫn hiện các
+  buổi cuối. Không có
+  tên giáo viên, học sinh, sĩ số, điểm danh, học phí, lý do nghỉ hay ID nội
+  bộ. Test khoá tập khoá JSON.
+- Đường đọc không ghi DB: nó chiếu lịch từ thời khoá biểu và các buổi đã lưu,
+  không materialise `class_sessions` như đường đọc của nhân sự.
+- Link hết hạn 3 ngày sau `classes.end_date`, tính lúc đọc theo ngày Việt Nam;
+  không lưu `expires_at`, nên dời ngày kết thúc thì hạn đi theo. Lớp chưa có
+  ngày kết thúc thì link không hết hạn. Lớp đã lưu trữ thì link chết ngay.
+- Token sai, đã đổi, đã tắt, hết hạn, lớp lưu trữ và body không đọc được đều
+  trả cùng một 404, kèm `Cache-Control: no-store`.
+- Giới hạn 120 lần/phút theo token, cộng 120 lần/phút theo IP khi
+  `API_HTTP_TRUSTED_PROXIES` được cấu hình. Ngưỡng rộng vì cả lớp mở link cùng
+  lúc và phụ huynh dùng chung IP mạng di động; token 256 bit không đoán được,
+  nên giới hạn này chặn tải trên một link chứ không chặn dò. Chỉ token đúng
+  dạng mới có bucket; token sai dạng không chạm DB. Khi chưa cấu hình trusted
+  proxies, người gọi vẫn có thể gửi nhiều token đúng dạng khác nhau, mỗi cái
+  tốn một truy vấn theo index — cùng giới hạn với `invitations/preview`.
+- Trang công khai đặt `noindex` và `referrer: no-referrer`.
+
+**Hệ quả.**
+- Ai cầm link đều biết giờ và phòng học của một lớp trẻ em. Link gửi trong
+  nhóm chat có thể bị chuyển tiếp; cách xử lý là đổi link. Thẻ chia sẻ luôn
+  hiện cảnh báo này.
+- Trung tâm cá nhân mặc định mang tên chủ trung tâm (backfill của migration
+  `000007`), nên dòng tên trung tâm trên trang công khai có thể chính là tên
+  giáo viên cho đến khi chủ trung tâm đổi tên trung tâm. Quyết định "không
+  hiện tên giáo viên" được giữ ở mức trường dữ liệu, không lọc nội dung tên
+  trung tâm.
+- Token nằm trong đường dẫn `/lich/<token>` nên vẫn vào access log của web
+  server và proxy phía trước, giống link `/invite/<token>`.
+- Bảng lưu token dạng rõ: ai đọc được DB hoặc bản backup thì mở được mọi lịch
+  đang chia sẻ. Chấp nhận, vì dữ liệu sau link chỉ là lịch học và người đọc
+  được DB đã thấy nhiều hơn thế.
+- Tạo/đổi và tắt link ghi nhật ký `class.schedule_link.issue` và
+  `class.schedule_link.revoke`; lượt xem công khai không ghi nhật ký.
+- Migration `000049` chỉ thêm bảng; down bỏ bảng và mọi link đang sống.
