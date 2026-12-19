@@ -152,6 +152,9 @@ var Specs = []Spec{
 	// from the request-audit path, not merely unmapped.
 	classified("POST", "/api/v1/invitations/preview", KindPublicToken, none()),
 	classified("POST", "/api/v1/invitations/accept", KindPublicToken, none()),
+	// A family opens a class's shared calendar with the token from the link;
+	// the read writes nothing, so there is nothing to audit.
+	classified("POST", "/api/v1/schedule-links/view", KindPublicToken, none()),
 
 	// Authenticated self: own profile, own Zalo link, own center membership.
 	classified("GET", "/api/v1/me", KindSelf, none()),
@@ -205,6 +208,12 @@ var Specs = []Spec{
 	// the invitee's accept/decline are decided in the service (an owner sees
 	// the whole center, a member only their own rows), so they stay service-
 	// classified rather than behind a catalog key.
+	// Sharing a class's calendar with people outside the center is the
+	// owner's call alone, reading the current link included (it is a bearer
+	// credential).
+	classified("GET", "/api/v1/classes/:id/schedule-link", KindOwnerOnly, none()),
+	classified("POST", "/api/v1/classes/:id/schedule-link", KindOwnerOnly, req("class.schedule_link.issue", "class", "id")),
+	classified("DELETE", "/api/v1/classes/:id/schedule-link", KindOwnerOnly, req("class.schedule_link.revoke", "class", "id")),
 	classified("POST", "/api/v1/classes/:id/invitations", KindOwnerOnly, req("class_invitation.send", "class", "id")),
 	classified("GET", "/api/v1/class-invitations", KindService, none()),
 	classified("POST", "/api/v1/class-invitations/:id/accept", KindService,

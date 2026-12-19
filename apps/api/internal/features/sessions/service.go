@@ -305,6 +305,7 @@ func scheduleWindows(schedules []classes.Schedule) []ScheduleWindow {
 		windows[i] = ScheduleWindow{
 			Weekday:       sched.Weekday,
 			StartTime:     string(sched.StartTime),
+			DurationMin:   sched.DurationMin,
 			EffectiveFrom: sched.EffectiveFrom,
 			EffectiveTo:   sched.EffectiveTo,
 		}

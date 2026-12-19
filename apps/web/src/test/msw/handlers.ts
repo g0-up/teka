@@ -809,6 +809,10 @@ export const handlers = [
     ),
   ),
   http.get(`${API_URL}/classes/:id/sessions`, () => HttpResponse.json(ok([]))),
+  // No link by default; the owner's class page reads this on every render.
+  http.get(`${API_URL}/classes/:id/schedule-link`, () =>
+    HttpResponse.json(ok({ url: null, created_at: null, expires_on: null, active: false })),
+  ),
   // Teaching defaults: nothing saved yet. Stateful round-trip handlers live in
   // `@/features/teaching/__tests__/teaching-handlers.ts`; tests that write
   // register those with server.use().

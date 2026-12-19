@@ -83,6 +83,9 @@ func TestOwnerOnlyRoutesStayHardGated(t *testing.T) {
 		"POST /api/v1/classes/:id/lesson-plans/:index/reopen",
 		"PUT /api/v1/classes/:id/program",
 		"DELETE /api/v1/classes/:id/program",
+		"GET /api/v1/classes/:id/schedule-link",
+		"POST /api/v1/classes/:id/schedule-link",
+		"DELETE /api/v1/classes/:id/schedule-link",
 	}
 	byID := map[string]RoutePolicy{}
 	for _, p := range routePolicies {

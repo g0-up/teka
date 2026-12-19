@@ -6,7 +6,7 @@ import { refreshSession } from "../api/auth-api";
 import { hasSessionHint, useAuthStore } from "../stores/auth-store";
 
 /** Pages a signed-out visitor lands on, where a refresh usually just 401s. */
-const PUBLIC_AUTH_PATHS = ["/login", "/forgot-password", "/reset-password/", "/invite/"];
+const PUBLIC_AUTH_PATHS = ["/login", "/forgot-password", "/reset-password/", "/invite/", "/lich/"];
 
 function isPublicAuthPath(pathname: string): boolean {
   return PUBLIC_AUTH_PATHS.some((path) =>

@@ -126,6 +126,14 @@ release that removes the public statement page overwrites every
   only steps the recorded version back to 37, so the old hashes stay
   overwritten), then deploy the old image.
 
+**Public class schedule links (`000049_class_schedule_links`)**: additive, one
+new table, no backfill and no ordering constraint between API and migration
+beyond the usual migrate-first. The links the API hands out are
+`<API_STATEMENTS_PUBLIC_BASE_URL>/lich/<token>`, so that variable must be the
+public web origin. The token is part of the web path and therefore appears in
+the web server's and the tunnel's access logs. `migrate down` drops the table
+and with it every live link.
+
 **Per-period invoice totals (`000039_invoice_total_excludes_opening_balance`)**:
 an invoice now carries only its own period's debt
 (`total_due = current_charge + adjustment_total`); an earlier period's unpaid
