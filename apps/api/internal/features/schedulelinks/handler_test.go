@@ -213,7 +213,8 @@ func TestViewReturnsOnlyTheAllowedFields(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	requireKeys(t, "schedule", envelope.Data,
-		"center_name", "class_name", "room", "from", "to", "timetable", "sessions")
+		"center_name", "class_name", "room", "month", "min_month", "max_month", "today",
+		"from", "to", "timetable", "sessions")
 	var data struct {
 		Timetable []json.RawMessage `json:"timetable"`
 		Sessions  []json.RawMessage `json:"sessions"`
@@ -257,6 +258,12 @@ func TestViewGivesEveryDeadTokenTheSameBytes(t *testing.T) {
 	same("missing token", do(r, http.MethodPost, "/api/v1/schedule-links/view", `{}`, ""))
 	same("unreadable body", do(r, http.MethodPost, "/api/v1/schedule-links/view", `{"token":`, ""))
 	same("non-string token", do(r, http.MethodPost, "/api/v1/schedule-links/view", `{"token":12}`, ""))
+	viewPath := "/api/v1/schedule-links/view"
+	for _, month := range []string{`"2027-01"`, `"2030-01"`, `"2026-13"`, `"abc"`, `5`} {
+		same("unknown token with month "+month,
+			do(r, http.MethodPost, viewPath, `{"token":"`+unknown+`","month":`+month+`}`, ""))
+	}
+	same("live token with a non-string month", do(r, http.MethodPost, viewPath, `{"token":"`+live+`","month":5}`, ""))
 
 	d.class().EndDate = dayPtr("2026-12-15") // today is the 19th
 	same("expired class", view(r, live))

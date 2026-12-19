@@ -435,6 +435,17 @@ func (f *fakeRepository) ListClassSessionsFrom(_ context.Context, a authctx.Anch
 	return out, nil
 }
 
+func (f *fakeRepository) ListClassSessionsBetween(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from, to time.Time) ([]Session, error) {
+	rows, _ := f.ListClassSessionsFrom(ctx, a, classID, from)
+	out := make([]Session, 0, len(rows))
+	for _, r := range rows {
+		if !r.SessionDate.After(to) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // --- test wiring ---
 
 type testDeps struct {

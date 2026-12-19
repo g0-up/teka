@@ -17,9 +17,13 @@ type LinkResponse struct {
 	Active bool `json:"active"`
 }
 
-// ViewRequest is the public read's body: the token from the shared URL.
+// ViewRequest is the public read's body: the token from the shared URL and,
+// optionally, the month (YYYY-MM) to show. A missing or malformed month
+// means the current one; a month outside the class's bounds is moved to the
+// nearest bound.
 type ViewRequest struct {
 	Token string `json:"token"`
+	Month string `json:"month"`
 }
 
 // PublicSchedule is everything the public page may show. It is written out
@@ -29,7 +33,15 @@ type PublicSchedule struct {
 	CenterName string `json:"center_name"`
 	ClassName  string `json:"class_name"`
 	Room       string `json:"room"`
-	// From and To bound the listed sessions (YYYY-MM-DD, inclusive).
+	// Month is the month shown (YYYY-MM); MinMonth and MaxMonth are the
+	// first and last months the link pages to.
+	Month    string `json:"month"`
+	MinMonth string `json:"min_month"`
+	MaxMonth string `json:"max_month"`
+	// Today is the center's calendar date (YYYY-MM-DD, Vietnam time).
+	Today string `json:"today"`
+	// From and To bound the listed sessions (YYYY-MM-DD, inclusive): the
+	// Monday-to-Sunday weeks covering Month, cut at the class's end date.
 	From      string               `json:"from"`
 	To        string               `json:"to"`
 	Timetable []PublicTimetableRow `json:"timetable"`

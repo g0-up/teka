@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -50,6 +51,17 @@ func (e *policyEnv) issueScheduleLink(t *testing.T, token string, classID uuid.U
 func (e *policyEnv) viewSchedule(t *testing.T, linkToken string) *httptest.ResponseRecorder {
 	t.Helper()
 	return e.send(t, http.MethodPost, "/api/v1/schedule-links/view", "", fmt.Sprintf(`{"token":%q}`, linkToken))
+}
+
+// viewScheduleMonth opens a link for one chosen month.
+func (e *policyEnv) viewScheduleMonth(t *testing.T, linkToken, month string) *httptest.ResponseRecorder {
+	t.Helper()
+	return e.send(t, http.MethodPost, "/api/v1/schedule-links/view", "", fmt.Sprintf(`{"token":%q,"month":%q}`, linkToken, month))
+}
+
+func dateOnly(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 func (e *policyEnv) sessionRowCount(t *testing.T, classID uuid.UUID) int64 {
@@ -104,12 +116,19 @@ func TestPublicScheduleLinkShowsTheCalendarWithoutWriting(t *testing.T) {
 		Data json.RawMessage `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
-	require.Equal(t, []string{"center_name", "class_name", "from", "room", "sessions", "timetable", "to"},
-		jsonKeys(t, envelope.Data))
+	require.Equal(t, []string{
+		"center_name", "class_name", "from", "max_month", "min_month", "month", "room", "sessions", "timetable", "to", "today",
+	}, jsonKeys(t, envelope.Data))
 	var data struct {
 		CenterName string            `json:"center_name"`
 		ClassName  string            `json:"class_name"`
 		Room       string            `json:"room"`
+		Month      string            `json:"month"`
+		MinMonth   string            `json:"min_month"`
+		MaxMonth   string            `json:"max_month"`
+		Today      string            `json:"today"`
+		From       string            `json:"from"`
+		To         string            `json:"to"`
 		Timetable  []json.RawMessage `json:"timetable"`
 		Sessions   []json.RawMessage `json:"sessions"`
 	}
@@ -119,8 +138,26 @@ func TestPublicScheduleLinkShowsTheCalendarWithoutWriting(t *testing.T) {
 	require.Equal(t, "P.201", data.Room)
 	require.Len(t, data.Timetable, 1)
 	require.Equal(t, []string{"duration_min", "start_time", "weekday"}, jsonKeys(t, data.Timetable[0]))
-	// One weekly slot over a nine-week window that starts this week.
-	require.Len(t, data.Sessions, 9)
+	// No month asked: the current one, bounded by the start month and six
+	// months ahead for a class with no end date.
+	require.Equal(t, today.Format("2006-01"), data.Month)
+	require.Equal(t, today.AddDate(0, 0, -28).Format("2006-01"), data.MinMonth)
+	require.Equal(t, time.Date(today.Year(), today.Month()+6, 1, 0, 0, 0, 0, time.UTC).Format("2006-01"), data.MaxMonth)
+	require.Equal(t, today.Format("2006-01-02"), data.Today)
+	// One weekly slot: every matching weekday of the month's grid weeks on or
+	// after the start date.
+	from, err := time.Parse("2006-01-02", data.From)
+	require.NoError(t, err)
+	to, err := time.Parse("2006-01-02", data.To)
+	require.NoError(t, err)
+	start := dateOnly(today.AddDate(0, 0, -28))
+	want := 0
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		if d.Weekday() == today.Weekday() && !d.Before(start) {
+			want++
+		}
+	}
+	require.Len(t, data.Sessions, want)
 	for _, s := range data.Sessions {
 		require.Equal(t, []string{"date", "duration_min", "makeup", "start_time", "status"}, jsonKeys(t, s))
 	}
@@ -131,37 +168,47 @@ func TestPublicScheduleLinkShowsTheCalendarWithoutWriting(t *testing.T) {
 		testutil.WithSessionStatus(sessions.StatusCancelled), testutil.WithSessionCancelReason("Giáo viên ốm nặng"))
 	testutil.Session(t, e.db, owner.ID, class.ID, today.AddDate(0, 0, 1), testutil.WithSessionStartTime("09:15"))
 
-	rec = e.viewSchedule(t, token)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	var listed struct {
-		Data struct {
-			Sessions []struct {
-				Date        string  `json:"date"`
-				StartTime   *string `json:"start_time"`
-				DurationMin *int    `json:"duration_min"`
-				Status      string  `json:"status"`
-				Makeup      bool    `json:"makeup"`
-			} `json:"sessions"`
-		} `json:"data"`
+	// Today's month and tomorrow's may differ; read both so the two sessions
+	// are listed whatever day the suite runs on.
+	type listedSession struct {
+		Date        string  `json:"date"`
+		StartTime   *string `json:"start_time"`
+		DurationMin *int    `json:"duration_min"`
+		Status      string  `json:"status"`
+		Makeup      bool    `json:"makeup"`
 	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listed))
+	var all []listedSession
+	var body string
+	for _, month := range []string{today.Format("2006-01"), today.AddDate(0, 0, 1).Format("2006-01")} {
+		rec = e.viewScheduleMonth(t, token, month)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var listed struct {
+			Data struct {
+				Sessions []listedSession `json:"sessions"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listed))
+		all = append(all, listed.Data.Sessions...)
+		body += rec.Body.String()
+	}
 	byDate := map[string]int{}
-	for i, s := range listed.Data.Sessions {
+	for i, s := range all {
 		byDate[s.Date] = i
 	}
-	cancelled := listed.Data.Sessions[byDate[today.Format("2006-01-02")]]
+	cancelledIdx, ok := byDate[today.Format("2006-01-02")]
+	require.True(t, ok, "the cancelled session is listed")
+	cancelled := all[cancelledIdx]
 	require.Equal(t, sessions.StatusCancelled, cancelled.Status)
 	require.False(t, cancelled.Makeup)
 	require.Equal(t, "18:00", *cancelled.StartTime)
 	require.Equal(t, 90, *cancelled.DurationMin)
 	makeupIdx, ok := byDate[today.AddDate(0, 0, 1).Format("2006-01-02")]
 	require.True(t, ok, "the makeup session is listed")
-	makeup := listed.Data.Sessions[makeupIdx]
+	makeup := all[makeupIdx]
 	require.True(t, makeup.Makeup)
 	require.Equal(t, "09:15", *makeup.StartTime)
 	require.Nil(t, makeup.DurationMin)
 
-	body := rec.Body.String()
 	for _, hidden := range []string{"Giáo viên ốm nặng", "Cô Lan Bí Mật", owner.ID.String(), class.ID.String(), owner.CenterID.String()} {
 		require.NotContains(t, body, hidden)
 	}

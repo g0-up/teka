@@ -58,6 +58,9 @@ type Repository interface {
 	// handed-off class are still on the class's calendar. Callers pass the
 	// class's own anchor after resolving the class through a classes gate.
 	ListClassSessionsFrom(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error)
+	// ListClassSessionsBetween is ListClassSessionsFrom closed at to as well,
+	// for a calendar that shows a bounded window.
+	ListClassSessionsBetween(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from, to time.Time) ([]Session, error)
 	// GetWritableByID is the WRITE port: the session is reachable only through
 	// an ACTIVE class_staff stint on its class whose role is in roles (owner
 	// bypasses via CenterWide). The service resolves roles from the capability
@@ -306,12 +309,22 @@ func (r *gormRepository) GetByID(ctx context.Context, sc authctx.Scope, id uuid.
 }
 
 func (r *gormRepository) ListClassSessionsFrom(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time) ([]Session, error) {
-	var rows []Session
-	err := database.FromContext(ctx, r.db).
+	return r.listClassSessions(ctx, a, classID, from, nil)
+}
+
+func (r *gormRepository) ListClassSessionsBetween(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from, to time.Time) ([]Session, error) {
+	return r.listClassSessions(ctx, a, classID, from, &to)
+}
+
+func (r *gormRepository) listClassSessions(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from time.Time, to *time.Time) ([]Session, error) {
+	q := database.FromContext(ctx, r.db).
 		Where("class_sessions.center_id = ? AND class_sessions.class_id = ?", a.CenterID, classID).
-		Where("class_sessions.session_date >= ?", from).
-		Order("class_sessions.session_date").
-		Find(&rows).Error
+		Where("class_sessions.session_date >= ?", from)
+	if to != nil {
+		q = q.Where("class_sessions.session_date <= ?", *to)
+	}
+	var rows []Session
+	err := q.Order("class_sessions.session_date").Find(&rows).Error
 	return rows, err
 }
 

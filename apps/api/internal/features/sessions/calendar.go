@@ -59,7 +59,7 @@ func (s *Service) CalendarWindowAnchored(ctx context.Context, class *classes.Cla
 	if err != nil {
 		return nil, err
 	}
-	stored, err := s.repo.ListClassSessionsFrom(ctx, anchor, class.ID, start)
+	stored, err := s.repo.ListClassSessionsBetween(ctx, anchor, class.ID, start, end)
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}

@@ -3,6 +3,7 @@ package schedulelinks
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,9 +15,15 @@ import (
 	"teka/apps/api/internal/shared/authctx"
 )
 
-// windowDays is how far past the start of the current week the public
-// calendar reaches: nine weeks in all, this one included.
-const windowDays = 62
+const monthLayout = "2006-01"
+
+// openEndedMonths is how many months past the current one a class with no
+// end date may be paged to.
+const openEndedMonths = 6
+
+// monthPattern is the only month spelling the public read honours; anything
+// else is ignored in favour of the current month.
+var monthPattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
 
 // ClassReader resolves a class the caller's scope may read.
 type ClassReader interface {
@@ -105,10 +112,13 @@ func (s *Service) Revoke(ctx context.Context, sc authctx.Scope, classID uuid.UUI
 	return nil
 }
 
-// View resolves a token to the public calendar of its class. Every token
-// that opens nothing gets the same not-found answer. The window is chosen
-// here, never by the caller, and nothing is written.
-func (s *Service) View(ctx context.Context, token string) (*PublicSchedule, error) {
+// View resolves a token to one calendar month of its class. Every token that
+// opens nothing gets the same not-found answer, whatever month it asks for:
+// the token is judged before the month is read. The caller picks the month
+// only inside the bounds set here (the class's start month through its end
+// month, or six months past the current one when it has no end); a missing
+// or malformed month means the current one. Nothing is written.
+func (s *Service) View(ctx context.Context, token, month string) (*PublicSchedule, error) {
 	if !ValidShape(token) {
 		return nil, errLinkGone()
 	}
@@ -124,7 +134,10 @@ func (s *Service) View(ctx context.Context, token string) (*PublicSchedule, erro
 		return nil, errLinkGone()
 	}
 
-	from, to := window(today, shared.EndDate)
+	today = dateUTC(today)
+	minMonth, maxMonth := monthBounds(shared.StartDate, shared.EndDate, today)
+	shown := clampMonth(requestedMonth(month, today), minMonth, maxMonth)
+	from, to := monthWindow(shown, shared.EndDate)
 	calendar, err := s.calendar.CalendarWindowAnchored(ctx, &classes.Class{
 		ID:        shared.ClassID,
 		TeacherID: shared.TeacherID,
@@ -137,7 +150,12 @@ func (s *Service) View(ctx context.Context, token string) (*PublicSchedule, erro
 		// a not-found from below would differ from the neutral dead-link one.
 		return nil, apperror.Internal(err)
 	}
-	return publicSchedule(shared, from, to, calendar), nil
+	out := publicSchedule(shared, from, to, calendar)
+	out.Month = shown.Format(monthLayout)
+	out.MinMonth = minMonth.Format(monthLayout)
+	out.MaxMonth = maxMonth.Format(monthLayout)
+	out.Today = today.Format(dateLayout)
+	return out, nil
 }
 
 // ownedClass gates the owner operations and loads the class through the
@@ -171,26 +189,63 @@ func (s *Service) linkResponse(class *classes.Class, link *Link) *LinkResponse {
 	return resp
 }
 
-// window is the span the public calendar lists: from the Monday of today's
-// week through windowDays later, cut at the class's end date. Once the class
-// has ended, the window starts at the Monday of its last week instead, so a
-// link in its grace days still shows the final sessions.
-func window(today time.Time, endDate *time.Time) (from, to time.Time) {
-	anchor := dateUTC(today)
-	var end *time.Time
+// monthBounds are the first and last months the public calendar pages to,
+// each as the 1st of its month: the start date's month through the end
+// date's month, or through six months past today's for a class with no end.
+// An end date before the start date collapses both bounds onto the start.
+func monthBounds(startDate time.Time, endDate *time.Time, today time.Time) (minMonth, maxMonth time.Time) {
+	minMonth = firstOfMonth(startDate)
 	if endDate != nil {
-		e := dateUTC(*endDate)
-		end = &e
-		if e.Before(anchor) {
-			anchor = e
+		maxMonth = firstOfMonth(*endDate)
+	} else {
+		maxMonth = firstOfMonth(today).AddDate(0, openEndedMonths, 0)
+	}
+	if maxMonth.Before(minMonth) {
+		maxMonth = minMonth
+	}
+	return minMonth, maxMonth
+}
+
+// requestedMonth reads the caller's YYYY-MM, falling back to today's month
+// for anything absent or malformed: a bad value is ignored, never an error.
+func requestedMonth(month string, today time.Time) time.Time {
+	if monthPattern.MatchString(month) {
+		if parsed, err := time.Parse(monthLayout, month); err == nil {
+			return parsed
 		}
 	}
-	from = anchor.AddDate(0, 0, -((int(anchor.Weekday()) + 6) % 7))
-	to = from.AddDate(0, 0, windowDays)
-	if end != nil && end.Before(to) {
-		to = *end
+	return firstOfMonth(today)
+}
+
+func clampMonth(month, minMonth, maxMonth time.Time) time.Time {
+	if month.Before(minMonth) {
+		return minMonth
+	}
+	if month.After(maxMonth) {
+		return maxMonth
+	}
+	return month
+}
+
+// monthWindow is the span a month grid shows: from the Monday on or before
+// the 1st through the Sunday on or after the last day, cut at the class's
+// end date. Days before the start date stay in the span; the calendar holds
+// nothing for them.
+func monthWindow(month time.Time, endDate *time.Time) (from, to time.Time) {
+	last := month.AddDate(0, 1, -1)
+	from = month.AddDate(0, 0, -((int(month.Weekday()) + 6) % 7))
+	to = last.AddDate(0, 0, (7-int(last.Weekday()))%7)
+	if endDate != nil {
+		if end := dateUTC(*endDate); end.Before(to) {
+			to = end
+		}
 	}
 	return from, to
+}
+
+func firstOfMonth(t time.Time) time.Time {
+	y, m, _ := t.Date()
+	return time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
 }
 
 func dateUTC(t time.Time) time.Time {

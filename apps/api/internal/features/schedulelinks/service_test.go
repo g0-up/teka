@@ -173,9 +173,9 @@ func TestIssueAgainReplacesTheToken(t *testing.T) {
 	if tokenOf(t, first) == tokenOf(t, second) {
 		t.Fatal("rotating must mint a different token")
 	}
-	_, err = svc.View(context.Background(), tokenOf(t, first))
+	_, err = svc.View(context.Background(), tokenOf(t, first), "")
 	requireStatus(t, err, 404)
-	if _, err := svc.View(context.Background(), tokenOf(t, second)); err != nil {
+	if _, err := svc.View(context.Background(), tokenOf(t, second), ""); err != nil {
 		t.Fatalf("the new link must open: %v", err)
 	}
 }
@@ -188,7 +188,7 @@ func TestRevokeIsIdempotent(t *testing.T) {
 			t.Fatalf("revoke #%d: %v", i+1, err)
 		}
 	}
-	_, err := svc.View(context.Background(), tokenOf(t, issued))
+	_, err := svc.View(context.Background(), tokenOf(t, issued), "")
 	requireStatus(t, err, 404)
 }
 
@@ -260,16 +260,16 @@ func TestViewExpiresThreeDaysAfterTheEndDate(t *testing.T) {
 	token := tokenOf(t, issued)
 
 	d.today = day("2026-12-23")
-	if _, err := svc.View(context.Background(), token); err != nil {
+	if _, err := svc.View(context.Background(), token, ""); err != nil {
 		t.Fatalf("end date + 3 days must still open: %v", err)
 	}
 	d.today = day("2026-12-24")
-	_, err := svc.View(context.Background(), token)
+	_, err := svc.View(context.Background(), token, "")
 	requireStatus(t, err, 404)
 
 	// Moving the end date revives the same link: the expiry is never stored.
 	d.class().EndDate = dayPtr("2027-01-31")
-	if _, err := svc.View(context.Background(), token); err != nil {
+	if _, err := svc.View(context.Background(), token, ""); err != nil {
 		t.Fatalf("a later end date must reopen the link: %v", err)
 	}
 }
@@ -293,7 +293,7 @@ func TestViewAnswersEveryDeadTokenAlike(t *testing.T) {
 	}
 	var first *apperror.AppError
 	for _, name := range []string{"unknown", "malformed", "empty", "archived", "deleted"} {
-		_, err := svc.View(context.Background(), dead[name]())
+		_, err := svc.View(context.Background(), dead[name](), "")
 		appErr := appError(t, err, 404)
 		if first == nil {
 			first = appErr
@@ -308,7 +308,7 @@ func TestViewAnswersEveryDeadTokenAlike(t *testing.T) {
 func TestViewRejectsAMalformedTokenBeforeAnyLookup(t *testing.T) {
 	svc, d := newTestService()
 	for _, token := range []string{"", "short", strings.Repeat("a", 44), strings.Repeat("a", 42) + "="} {
-		_, err := svc.View(context.Background(), token)
+		_, err := svc.View(context.Background(), token, "")
 		requireStatus(t, err, 404)
 	}
 	if d.repo.tokenLookup != 0 {
@@ -316,45 +316,113 @@ func TestViewRejectsAMalformedTokenBeforeAnyLookup(t *testing.T) {
 	}
 }
 
-func TestViewChoosesTheWindowItself(t *testing.T) {
+func TestViewShowsOneMonthInsideTheClassBounds(t *testing.T) {
+	cases := []struct {
+		name             string
+		today            string
+		start            string
+		end              string
+		month            string
+		wantMonth        string
+		wantFrom, wantTo string
+		wantMin, wantMax string
+	}{
+		{
+			name: "no month on an open-ended class is the current month", today: "2026-12-19", start: "2026-09-07",
+			wantMonth: "2026-12", wantFrom: "2026-11-30", wantTo: "2027-01-03", wantMin: "2026-09", wantMax: "2027-06",
+		},
+		{
+			name: "the start month's grid begins before the class", today: "2026-12-19", start: "2026-09-07", month: "2026-09",
+			wantMonth: "2026-09", wantFrom: "2026-08-31", wantTo: "2026-10-04", wantMin: "2026-09", wantMax: "2027-06",
+		},
+		{
+			name: "a February that starts on a Monday is four whole weeks", today: "2026-12-19", start: "2026-09-07", month: "2027-02",
+			wantMonth: "2027-02", wantFrom: "2027-02-01", wantTo: "2027-02-28", wantMin: "2026-09", wantMax: "2027-06",
+		},
+		{
+			name: "a month before the start moves to the start month", today: "2026-12-19", start: "2026-09-07", month: "2026-01",
+			wantMonth: "2026-09", wantFrom: "2026-08-31", wantTo: "2026-10-04", wantMin: "2026-09", wantMax: "2027-06",
+		},
+		{
+			name: "a month past six ahead moves to the last month", today: "2026-12-19", start: "2026-09-07", month: "2030-01",
+			wantMonth: "2027-06", wantFrom: "2027-05-31", wantTo: "2027-07-04", wantMin: "2026-09", wantMax: "2027-06",
+		},
+		{
+			name: "an end date bounds the last month and cuts the grid", today: "2026-12-19", start: "2026-09-07", end: "2026-12-31",
+			month:     "2027-03",
+			wantMonth: "2026-12", wantFrom: "2026-11-30", wantTo: "2026-12-31", wantMin: "2026-09", wantMax: "2026-12",
+		},
+		{
+			name: "grace days after the end still show the final month", today: "2026-12-21", start: "2026-09-07", end: "2026-12-19",
+			wantMonth: "2026-12", wantFrom: "2026-11-30", wantTo: "2026-12-19", wantMin: "2026-09", wantMax: "2026-12",
+		},
+		{
+			name: "grace days into the next month fall back to the end month", today: "2027-01-02", start: "2026-09-07", end: "2026-12-31",
+			wantMonth: "2026-12", wantFrom: "2026-11-30", wantTo: "2026-12-31", wantMin: "2026-09", wantMax: "2026-12",
+		},
+		{
+			name: "an end date before the start collapses both bounds", today: "2026-12-19", start: "2027-01-05", end: "2026-12-18",
+			month:     "2026-12",
+			wantMonth: "2027-01", wantFrom: "2026-12-28", wantTo: "2026-12-18", wantMin: "2027-01", wantMax: "2027-01",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, d := newTestService()
+			d.class().StartDate = day(tc.start)
+			if tc.end != "" {
+				d.class().EndDate = dayPtr(tc.end)
+			}
+			issued, err := svc.Issue(context.Background(), d.owner(), d.classID)
+			if err != nil {
+				t.Fatalf("issue: %v", err)
+			}
+			d.today = day(tc.today)
+
+			got, err := svc.View(context.Background(), tokenOf(t, issued), tc.month)
+			if err != nil {
+				t.Fatalf("view: %v", err)
+			}
+			if got.Month != tc.wantMonth || got.MinMonth != tc.wantMin || got.MaxMonth != tc.wantMax {
+				t.Fatalf("month %s in %s..%s, want %s in %s..%s",
+					got.Month, got.MinMonth, got.MaxMonth, tc.wantMonth, tc.wantMin, tc.wantMax)
+			}
+			if got.Today != tc.today {
+				t.Fatalf("today %s, want %s", got.Today, tc.today)
+			}
+			if got.From != tc.wantFrom || got.To != tc.wantTo {
+				t.Fatalf("window %s..%s, want %s..%s", got.From, got.To, tc.wantFrom, tc.wantTo)
+			}
+			if !d.calendar.from.Equal(day(tc.wantFrom)) || !d.calendar.to.Equal(day(tc.wantTo)) {
+				t.Fatalf("calendar read %s..%s, want %s..%s", d.calendar.from, d.calendar.to, tc.wantFrom, tc.wantTo)
+			}
+		})
+	}
+}
+
+func TestViewIgnoresAMalformedMonth(t *testing.T) {
 	svc, d := newTestService()
 	issued, _ := svc.Issue(context.Background(), d.owner(), d.classID)
 	token := tokenOf(t, issued)
+	for _, month := range []string{"2026-13", "2026-00", "2026-1", "abc", "2026-12-01", " 2027-01", "２０２７-01"} {
+		got, err := svc.View(context.Background(), token, month)
+		if err != nil {
+			t.Fatalf("month %q: %v", month, err)
+		}
+		if got.Month != "2026-12" || got.From != "2026-11-30" {
+			t.Fatalf("month %q: want the current month 2026-12, got %s from %s", month, got.Month, got.From)
+		}
+	}
+}
 
-	// Saturday 2026-12-19 sits in the week of Monday the 14th.
-	got, err := svc.View(context.Background(), token)
-	if err != nil {
-		t.Fatalf("view: %v", err)
+func TestViewJudgesTheTokenBeforeTheMonth(t *testing.T) {
+	svc, d := newTestService()
+	for _, month := range []string{"", "2027-01", "2030-01", "nope"} {
+		_, err := svc.View(context.Background(), strings.Repeat("a", 43), month)
+		requireStatus(t, err, 404)
 	}
-	if got.From != "2026-12-14" || got.To != "2027-02-14" {
-		t.Fatalf("open-ended class: want 2026-12-14..2027-02-14, got %s..%s", got.From, got.To)
-	}
-	if !d.calendar.from.Equal(day("2026-12-14")) || !d.calendar.to.Equal(day("2027-02-14")) {
-		t.Fatalf("calendar read %s..%s", d.calendar.from, d.calendar.to)
-	}
-
-	d.class().EndDate = dayPtr("2026-12-31")
-	if got, _ = svc.View(context.Background(), token); got.To != "2026-12-31" {
-		t.Fatalf("the window must stop at the end date, got %s", got.To)
-	}
-
-	// A Sunday belongs to the week that started six days earlier.
-	d.class().EndDate = nil
-	d.today = day("2026-12-20")
-	if got, _ = svc.View(context.Background(), token); got.From != "2026-12-14" {
-		t.Fatalf("Sunday: want the week of 2026-12-14, got %s", got.From)
-	}
-	d.today = day("2026-12-21")
-	if got, _ = svc.View(context.Background(), token); got.From != "2026-12-21" {
-		t.Fatalf("Monday: want 2026-12-21, got %s", got.From)
-	}
-
-	// Ended before this week but still inside the grace days: the window
-	// moves back to the class's last week, so the final sessions are listed.
-	d.today = day("2026-12-21")
-	d.class().EndDate = dayPtr("2026-12-19")
-	if got, _ = svc.View(context.Background(), token); got.From != "2026-12-14" || got.To != "2026-12-19" {
-		t.Fatalf("ended class: want its last week 2026-12-14..2026-12-19, got %s..%s", got.From, got.To)
+	if d.calendar.calls != 0 {
+		t.Fatalf("a dead token reached the calendar %d times", d.calendar.calls)
 	}
 }
 
@@ -370,7 +438,7 @@ func TestViewMapsTheCalendar(t *testing.T) {
 			{Date: day("2026-12-19"), Status: sessions.StatusPlanned, OffSchedule: true},
 		},
 	}
-	got, err := svc.View(context.Background(), tokenOf(t, issued))
+	got, err := svc.View(context.Background(), tokenOf(t, issued), "")
 	if err != nil {
 		t.Fatalf("view: %v", err)
 	}

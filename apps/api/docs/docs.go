@@ -313,7 +313,7 @@ const docTemplate = `{
         },
         "/api/v1/schedule-links/view": {
             "post": {
-                "description": "No authentication: the token from the shared URL is the only credential. Returns the class's weekly timetable and its sessions from the start of the current week through nine weeks, with no teacher, student, attendance or tuition data. Every token that opens nothing (unknown, revoked, replaced, expired, archived class) gets the same 404.",
+                "description": "No authentication: the token from the shared URL is the only credential. Returns the class's weekly timetable and its sessions for one calendar month (the Monday-to-Sunday weeks covering it), chosen with ` + "`" + `month` + "`" + ` (YYYY-MM) inside the class's start and end months, or six months past the current one for a class with no end date; a missing or malformed month means the current one and an out-of-range month moves to the nearest bound. No teacher, student, attendance or tuition data. Every token that opens nothing (unknown, revoked, replaced, expired, archived class) gets the same 404.",
                 "consumes": [
                     "application/json"
                 ],
@@ -326,7 +326,7 @@ const docTemplate = `{
                 "summary": "View a class schedule through its public link",
                 "parameters": [
                     {
-                        "description": "token from the shared URL",
+                        "description": "token from the shared URL and an optional month",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -31640,7 +31640,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "from": {
-                    "description": "From and To bound the listed sessions (YYYY-MM-DD, inclusive).",
+                    "description": "From and To bound the listed sessions (YYYY-MM-DD, inclusive): the\nMonday-to-Sunday weeks covering Month, cut at the class's end date.",
+                    "type": "string"
+                },
+                "max_month": {
+                    "type": "string"
+                },
+                "min_month": {
+                    "type": "string"
+                },
+                "month": {
+                    "description": "Month is the month shown (YYYY-MM); MinMonth and MaxMonth are the\nfirst and last months the link pages to.",
                     "type": "string"
                 },
                 "room": {
@@ -31659,6 +31669,10 @@ const docTemplate = `{
                     }
                 },
                 "to": {
+                    "type": "string"
+                },
+                "today": {
+                    "description": "Today is the center's calendar date (YYYY-MM-DD, Vietnam time).",
                     "type": "string"
                 }
             }
@@ -31700,6 +31714,9 @@ const docTemplate = `{
         "schedulelinks.ViewRequest": {
             "type": "object",
             "properties": {
+                "month": {
+                    "type": "string"
+                },
                 "token": {
                     "type": "string"
                 }
