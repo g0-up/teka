@@ -145,6 +145,7 @@ Nội dung lớp chia thành 7 tab.
 ![Chi tiết lớp – tab Thông tin](images/class-detail.png)
 
 - **Lịch học hàng tuần:** các buổi trong tuần, giờ học và thời lượng.
+- **Chia sẻ lịch học:** chỉ chủ trung tâm thấy. Xem [Chia sẻ lịch học cho phụ huynh](#chia-sẻ-lịch-học-cho-phụ-huynh).
 - **Thông tin vận hành:** công tắc **Cần tuyển sinh**, thẻ và ghi chú. Bấm **Sửa thông tin vận hành** để thay đổi.
 - **Đội ngũ giảng dạy:**
   - Giáo viên của lớp.
@@ -196,6 +197,29 @@ Nội dung lớp chia thành 7 tab.
 
 - Hai tab này hiện bài tập và tài liệu của từng buổi, lấy từ chương trình mẫu mà lớp đang áp dụng.
 - Nếu lớp chưa áp dụng chương trình mẫu, hãy áp dụng ở tab **Thông tin** trước. Xem thêm [Kho học liệu](04-hoc-lieu.md#kho-học-liệu).
+
+### Chia sẻ lịch học cho phụ huynh
+
+Chủ trung tâm có thể tạo một link để phụ huynh xem lịch của lớp mà không cần tài khoản. Thẻ **Chia sẻ lịch học** nằm trong tab **Thông tin**, ngay dưới **Lịch học hàng tuần**; giáo viên và nhân sự khác không thấy thẻ này.
+
+1. Bấm **Tạo link**.
+2. Bấm **Sao chép** rồi gửi link cho phụ huynh, ví dụ qua nhóm Zalo của lớp.
+
+Phụ huynh mở link sẽ thấy:
+
+- tên trung tâm, tên lớp và phòng học;
+- lịch hằng tuần;
+- các buổi từ tuần này đến khoảng 9 tuần tới, kèm nhãn **Đã học**, **Nghỉ** hoặc **Học bù**.
+
+Trang không hiện tên giáo viên, danh sách học sinh, điểm danh, học phí hay lý do nghỉ. Khi bạn huỷ buổi hoặc thêm buổi học bù, phụ huynh tải lại trang là thấy.
+
+Lưu ý:
+
+- **Ai có link đều xem được.** Nếu link bị chuyển ra ngoài, bấm **Đổi link**: link cũ ngừng hoạt động ngay và bạn cần gửi link mới.
+- **Tắt chia sẻ** làm link ngừng hoạt động với mọi người.
+- Link tự hết hạn 3 ngày sau **ngày kết thúc** của lớp. Lớp chưa có ngày kết thúc thì link không hết hạn. Lớp đã lưu trữ thì link ngừng hoạt động ngay.
+- Trang hiện **tên trung tâm**. Trung tâm mới tạo thường mang tên của chính bạn; nếu không muốn tên mình xuất hiện, hãy đổi tên trung tâm trước khi gửi link.
+- Link hỏng, đã đổi hoặc hết hạn đều hiện cùng một thông báo: "Link không còn hiệu lực. Vui lòng liên hệ trung tâm."
 
 ### Sửa lớp
 

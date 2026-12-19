@@ -37,6 +37,7 @@ import (
 	"teka/apps/api/internal/features/notifications"
 	"teka/apps/api/internal/features/paths"
 	"teka/apps/api/internal/features/payments"
+	"teka/apps/api/internal/features/schedulelinks"
 	"teka/apps/api/internal/features/sessions"
 	"teka/apps/api/internal/features/statements"
 	"teka/apps/api/internal/features/students"
@@ -220,6 +221,16 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	classinvites.RegisterRoutes(v1, classinvites.NewHandler(classInvitesSvc), authChain...)
 	centersSvc.SetClassInviteCanceller(classInvitesSvc)
 
+	// schedulelinks lets the owner share one class's calendar through a link
+	// that needs no login. The owner routes sit behind the auth chain; the
+	// read sits outside it, where the token is the whole credential. It reads
+	// the calendar through sessionsSvc's projection, which never generates
+	// sessions, so an anonymous request cannot write.
+	scheduleLinksHandler := schedulelinks.NewHandler(schedulelinks.NewService(
+		schedulelinks.NewRepository(db), classesSvc, sessionsSvc, cfg.Statements.PublicBaseURL))
+	schedulelinks.RegisterRoutes(v1, scheduleLinksHandler, authChain...)
+	schedulelinks.RegisterPublicRoutes(v1, scheduleLinksHandler, scheduleViewLimits(cfg)...)
+
 	// library holds the center's program templates: versioned curricula whose
 	// published versions are immutable. It has no dependency on classes;
 	// classprogram (below) binds a class to one of its published versions
@@ -341,6 +352,29 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	invitations.RegisterPublicRoutes(v1, invitationsHandler,
 		middleware.RateLimit(middleware.JSONBodyKey("token"), 20, time.Minute),
 		middleware.RateLimit(middleware.JSONBodyKey("token"), 10, time.Minute))
+}
+
+// scheduleViewLimits is the limiter chain in front of the public schedule
+// read. Both limits are wide on purpose: a whole class opens the link within
+// minutes of the owner posting it, and families on one mobile carrier share
+// addresses. A 256-bit token cannot be guessed, so the per-token limit bounds
+// the load on one link, not guessing. Only a well-formed token gets a bucket:
+// a malformed one never reaches the database, and keying on it would let a
+// caller fill the limiter with keys of its own size. The per-IP limit follows
+// loginLimits' rule about trusted proxies.
+func scheduleViewLimits(cfg *config.Config) []gin.HandlerFunc {
+	bodyToken := middleware.JSONBodyKey("token")
+	tokenKey := func(c *gin.Context) string {
+		if token := bodyToken(c); schedulelinks.ValidShape(token) {
+			return token
+		}
+		return ""
+	}
+	limits := []gin.HandlerFunc{middleware.RateLimit(tokenKey, 120, time.Minute)}
+	if len(cfg.HTTP.TrustedProxies) > 0 {
+		limits = append([]gin.HandlerFunc{middleware.RateLimit(middleware.ClientIPKey(), 120, time.Minute)}, limits...)
+	}
+	return limits
 }
 
 // loginLimits is the limiter chain in front of POST /auth/login. Login is

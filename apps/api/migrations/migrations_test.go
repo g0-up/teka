@@ -4425,7 +4425,7 @@ func TestCenterTransferAccountRoundTrip(t *testing.T) {
 	require.ErrorContains(t, set(f.centerID, "970436", "0123456789", "Nguyễn\nHoa"), "chk_centers_transfer_account_holder")
 
 	require.NoError(t, set(f.centerID, "970436", "0123456789", "Nguyễn Thị Hoa"))
-	require.NoError(t, m.Migrate(48))
+	require.NoError(t, m.Migrate(49))
 	centerCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'centers'`)
 	for _, gone := range []string{"transfer_bank_bin", "transfer_account_number", "transfer_account_holder"} {
 		require.False(t, centerCols[gone], "down must drop %s", gone)

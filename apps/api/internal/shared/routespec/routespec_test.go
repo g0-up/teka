@@ -15,8 +15,10 @@ func mutating(method string) bool { return IsMutating(method) }
 // middleware's authenticated-actor gate always skips them regardless of
 // Source, and accept is audited instead through the invitations service's
 // own MemberJoined event. The draft tuition preview is a read that needs a
-// request body, and writes nothing.
+// request body, and writes nothing. The public schedule view is likewise a
+// read: it is a POST only so the link token travels in the body.
 var noSourceAllowlist = map[string]bool{
+	"POST /api/v1/schedule-links/view":     true,
 	"POST /api/v1/invitations/preview":     true,
 	"POST /api/v1/invitations/accept":      true,
 	"POST /api/v1/classes/tuition-preview": true,

@@ -14,10 +14,13 @@ type ClassWindow struct {
 }
 
 // ScheduleWindow is the slice of a class_schedules row the algorithm needs:
-// which weekday, at what time, effective for which date range.
+// which weekday, at what time and for how long, effective for which date
+// range. DurationMin plays no part in date expansion; it rides along so a
+// calendar reader gets it from the same row ScheduleFor picked.
 type ScheduleWindow struct {
 	Weekday       int16
 	StartTime     string
+	DurationMin   int16
 	EffectiveFrom time.Time
 	EffectiveTo   *time.Time
 }

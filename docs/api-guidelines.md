@@ -607,6 +607,12 @@ introduced the field wrapped legacy rows, so old clients keep line breaks.
   when `API_HTTP_TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For`
   may be believed; without it the client IP is the proxy's socket address and
   the limiter would put every caller in one bucket.
+- **Public schedule read**: `POST /schedule-links/view` takes a class's
+  share token in the body and needs no session. It is limited to 120 requests
+  per minute per token (`middleware.JSONBodyKey`), plus 120 per minute per IP
+  under the same trusted-proxy rule as login. Every dead or malformed token
+  gets one identical 404, and the response is an allow-list DTO whose key set
+  is pinned by tests; see the 2026-12-19 entry of [`adr.md`](../adr.md).
 - **Roles**: `teachers`, `parent`, `students` (mirroring the
   `user_accounts.role` CHECK constraint). V1 only issues teacher accounts;
   registration hard-codes the role server-side. `middleware.RequireRole`
