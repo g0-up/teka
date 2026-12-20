@@ -162,6 +162,18 @@ Khi nhận được tiền, bấm **Thu tiền** ở trang [Thu tiền](05-hoc-p
 
 Không ở trang **Gửi thông báo**; trang đó chỉ dành cho kỳ học phí theo tháng. Thông báo của đợt đi theo từng hoá đơn: mở hoá đơn từ tab **Học phí** của lớp hoặc từ trang **Thu tiền**, rồi phát hành và gửi. Xem [Kiểm tra thông báo đã tới phụ huynh chưa](08-hoc-phi-theo-dot.md#kiểm-tra-thông-báo-đã-tới-phụ-huynh-chưa).
 
+### Có gửi được một thông báo chung vào nhóm Zalo phụ huynh của lớp không?
+
+Có. Chủ trung tâm chọn nhóm Zalo cho lớp ở tab **Thông tin** của lớp, rồi bấm **Gửi vào nhóm Zalo** ở trang **Thu tiền**. Thông báo nhóm ghi hạn đóng và thông tin chuyển khoản cho cả hai cách thu, nhưng không có số tiền của từng học sinh. Xem [Thông báo học phí vào nhóm Zalo](09-thong-bao-nhom-zalo.md).
+
+### Vì sao học vụ hoặc giáo viên không thấy nút chọn nhóm Zalo hay nút gửi vào nhóm?
+
+Các thao tác này chỉ dành cho chủ trung tâm và không cấp được qua phân quyền, vì thông báo đi ra từ tài khoản Zalo của chủ trung tâm. Người khác chỉ thấy tên nhóm đang gắn với lớp. Xem [Ai làm được gì](09-thong-bao-nhom-zalo.md#ai-làm-được-gì).
+
+### Không thấy nhóm Zalo của lớp trong danh sách chọn nhóm.
+
+Danh sách chỉ có các nhóm mà tài khoản Zalo đang kết nối của bạn là thành viên. Hãy kiểm tra bạn đã kết nối đúng tài khoản ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên) và tài khoản đó đang ở trong nhóm. Nhóm đã gắn với lớp khác hoặc nhóm mã hoá đầu cuối vẫn hiện nhưng không chọn được. Xem [Bước 1: Chọn nhóm Zalo cho lớp](09-thong-bao-nhom-zalo.md#bước-1-chọn-nhóm-zalo-cho-lớp).
+
 ### Vì sao không có mục Hoá đơn trên thanh bên?
 
 Hoá đơn luôn gắn với một lớp và một đợt, nên được mở từ tab **Học phí** của lớp (liên kết **Mở hoá đơn**) hoặc từ trang **Thu tiền** (nút **Mở phiếu**). Xem [Học phí theo đợt](08-hoc-phi-theo-dot.md).

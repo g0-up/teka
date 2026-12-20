@@ -208,6 +208,7 @@ Hoá đơn đã phát hành không sửa trực tiếp các dòng cũ được n
   - số buổi, ngày bắt đầu, ngày dự kiến kết thúc và hạn nộp;
   - dải chấm tròn, mỗi chấm là một buổi: **Đã qua (theo lịch)**, **Sắp tới**, **Đã huỷ, không tính vào đợt**;
   - **Phải thu**, **Đã thu**, **Còn lại**. Phải thu chỉ tính hoá đơn đã phát hành, không tính hoá đơn nháp.
+  - nút **Gửi vào nhóm Zalo** (chỉ chủ trung tâm thấy): gửi một thông báo chung của đợt vào nhóm phụ huynh của lớp. Xem [Thông báo học phí vào nhóm Zalo](09-thong-bao-nhom-zalo.md#bước-4-gửi-thông-báo-vào-nhóm).
 - **Học sinh trong đợt:** mỗi học sinh một thẻ, gồm tổng tiền, số đã thu, số còn lại, hạn nộp và các nhãn trạng thái.
 
 | Nhãn | Ý nghĩa |

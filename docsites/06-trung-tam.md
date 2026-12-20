@@ -102,9 +102,11 @@ Bấm **Lưu** để lưu, **Huỷ** để đóng, hoặc **Xoá** để xóa c�
   - **Phân quyền**: cấp hoặc chặn quyền riêng cho người này.
   - **Xoá**: đưa người này ra khỏi trung tâm.
 - **Phân quyền vai trò:** lối tắt tới [trang phân quyền](#phân-quyền-vai-trò).
-- **Thông tin chuyển khoản:** ngân hàng, số tài khoản và chủ tài khoản nhận học phí, in ở cuối thông báo học phí của lớp thu theo đợt. Mỗi trung tâm có một tài khoản, chỉ chủ trung tâm sửa được. Xem [Thông tin chuyển khoản](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
+- **Thông tin chuyển khoản:** ngân hàng, số tài khoản và chủ tài khoản nhận học phí, in ở cuối thông báo học phí của lớp thu theo đợt và trong thông báo gửi vào nhóm Zalo của lớp. Mỗi trung tâm có một tài khoản, chỉ chủ trung tâm sửa được. Xem [Thông tin chuyển khoản](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
 - **Danh mục học phí:** hai danh sách **Khoản thu khác** và **Lý do hoàn tiền**, dùng khi lập hoá đơn đợt và khi hoàn tiền. Chỉ chủ trung tâm sửa được. Xem [Danh mục học phí](08-hoc-phi-theo-dot.md#danh-mục-học-phí).
 
   ![Thông tin chuyển khoản và Danh mục học phí](images/tuition-cycle-center.png)
+
+- **Mẫu tin nhóm Zalo:** mẫu thông báo học phí gửi vào nhóm Zalo của lớp, chia hai tab **Lớp thu theo đợt** và **Lớp tính theo buổi**, kèm ô hạn đóng học phí cho lớp tính theo buổi. Chỉ chủ trung tâm sửa được. Xem [Soạn mẫu tin](09-thong-bao-nhom-zalo.md#bước-2-soạn-mẫu-tin-ở-cài-đặt-trung-tâm).
 
 - **Mời giáo viên:** nhập số điện thoại giáo viên rồi bấm **Gửi lời mời**. Lời mời chưa được chấp nhận nằm trong mục **Lời mời đang chờ**.

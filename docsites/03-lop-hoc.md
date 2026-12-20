@@ -146,6 +146,7 @@ Nội dung lớp chia thành 7 tab.
 
 - **Lịch học hàng tuần:** các buổi trong tuần, giờ học và thời lượng.
 - **Chia sẻ lịch học:** chỉ chủ trung tâm thấy. Xem [Chia sẻ lịch học cho phụ huynh](#chia-sẻ-lịch-học-cho-phụ-huynh).
+- **Nhóm Zalo của lớp:** nhóm Zalo phụ huynh mà lớp gửi thông báo học phí vào. Chỉ chủ trung tâm thấy nút **Chọn nhóm**, **Đổi nhóm** và **Bỏ gắn**; người khác chỉ thấy tên nhóm. Xem [Thông báo học phí vào nhóm Zalo](09-thong-bao-nhom-zalo.md#bước-1-chọn-nhóm-zalo-cho-lớp).
 - **Thông tin vận hành:** công tắc **Cần tuyển sinh**, thẻ và ghi chú. Bấm **Sửa thông tin vận hành** để thay đổi.
 - **Đội ngũ giảng dạy:**
   - Giáo viên của lớp.
@@ -181,6 +182,7 @@ Nội dung lớp chia thành 7 tab.
 - Thẻ **Học phí của lớp** cho chọn **Cách thu**: **Theo buổi · thu sau** (cuối tháng chốt sổ theo số buổi đã điểm danh) hoặc **Theo đợt · thu trước** (thu trước cho một đợt nhiều buổi). Chỉ chủ trung tâm đổi được.
 - Với lớp thu theo đợt, dải **Luồng thu học phí** ở đầu tab cho biết lớp đang ở bước nào; bên dưới là thẻ **Đợt học phí** và danh sách học sinh kèm hoá đơn của đợt.
 - Hướng dẫn từng bước nằm ở trang [Học phí theo đợt](08-hoc-phi-theo-dot.md).
+- Thẻ **Mẫu tin nhóm Zalo** (chỉ chủ trung tâm thấy) để soạn mẫu thông báo riêng của lớp. Xem [Mẫu tin riêng của lớp](09-thong-bao-nhom-zalo.md#bước-3-không-bắt-buộc-mẫu-tin-riêng-của-lớp).
 
 #### Tab Chat
 

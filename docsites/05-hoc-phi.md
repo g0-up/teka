@@ -89,6 +89,8 @@ Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình 
 
 Trang **Thu tiền** gom mọi phiếu còn nợ của trung tâm vào bảng **Tất cả phiếu**: tìm theo tên hoặc số điện thoại, lọc theo kỳ, lớp, trạng thái và hạn nộp. Mỗi dòng có các nút **Nhắc nợ**, **Đã đóng đủ**, **Thu tiền**, **Mở phiếu** và **Lịch sử thu**.
 
+Ở chế độ xem **Theo lớp** của một tháng đã chốt, khung mỗi lớp có nút **Gửi vào nhóm Zalo** (chỉ chủ trung tâm thấy) để gửi một thông báo chung vào nhóm phụ huynh của lớp. Xem [Thông báo học phí vào nhóm Zalo](09-thong-bao-nhom-zalo.md#bước-4-gửi-thông-báo-vào-nhóm).
+
 Nếu trung tâm có lớp thu theo đợt, trang mở ở chế độ **Theo đợt** (xem [Học phí theo đợt](08-hoc-phi-theo-dot.md#bước-5-thu-tiền)). Bấm **Tất cả phiếu** ở góc phải tiêu đề để về bảng chung.
 
 ### Xem một kỳ theo tháng

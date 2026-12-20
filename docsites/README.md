@@ -23,6 +23,7 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 | Học liệu | Lộ trình học, Khóa học, Kho học liệu | [04-hoc-lieu.md](04-hoc-lieu.md) |
 | Học phí | Chốt sổ, Gửi thông báo, Thu tiền | [05-hoc-phi.md](05-hoc-phi.md) |
 | Học phí | Học phí theo đợt (thu trước): danh mục, cấu hình lớp, hoá đơn, thu tiền, thông báo | [08-hoc-phi-theo-dot.md](08-hoc-phi-theo-dot.md) |
+| Học phí | Thông báo học phí vào nhóm Zalo của lớp: chọn nhóm, mẫu tin, gửi | [09-thong-bao-nhom-zalo.md](09-thong-bao-nhom-zalo.md) |
 | Trung tâm | Duyệt giáo án, Nhật ký hoạt động, Công việc, Phân quyền vai trò, Cài đặt trung tâm | [06-trung-tam.md](06-trung-tam.md) |
 
 ## Bố cục chung
