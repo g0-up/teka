@@ -28,9 +28,12 @@ type Center struct {
 	// TransferInfoUpdatedAt is when the transfer account last changed, shown
 	// in every notice preview so a recent edit is visible before a send.
 	TransferInfoUpdatedAt *time.Time
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	DeletedAt             gorm.DeletedAt
+	// MonthlyDueDay is the day (1..28) of the following month by which a
+	// month's tuition is due, printed in class group notices; nil when unset.
+	MonthlyDueDay *int `gorm:"column:monthly_due_day"`
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     gorm.DeletedAt
 }
 
 // TableName pins the table name explicitly.

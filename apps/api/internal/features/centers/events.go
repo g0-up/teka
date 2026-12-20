@@ -71,6 +71,20 @@ type TransferInfoChanged struct {
 // EventName implements events.Event.
 func (TransferInfoChanged) EventName() string { return "centers.transfer_info_changed" }
 
+// MonthlyDueDayChanged records the owner changing the day of the following
+// month by which a month's tuition is due. Before and After are nil when the
+// day was or is unset.
+type MonthlyDueDayChanged struct {
+	OccurredAt time.Time
+	CenterID   uuid.UUID
+	ActorID    uuid.UUID
+	Before     *int
+	After      *int
+}
+
+// EventName implements events.Event.
+func (MonthlyDueDayChanged) EventName() string { return "centers.monthly_due_day_changed" }
+
 // MemberTasksHandedOver records a departing member's task board handover:
 // their assigned tasks are unassigned, and the tasks they created are
 // reassigned to SuccessorID (the center owner). Published after RemoveMember's

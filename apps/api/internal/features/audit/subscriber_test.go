@@ -16,6 +16,8 @@ import (
 	"teka/apps/api/internal/features/auth"
 	"teka/apps/api/internal/features/billing"
 	"teka/apps/api/internal/features/centers"
+	"teka/apps/api/internal/features/classgroups"
+	"teka/apps/api/internal/features/groupnotice"
 	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/middleware"
@@ -319,6 +321,202 @@ func TestTransferInfoChangedMapping(t *testing.T) {
 	}
 	if !row.OccurredAt.Equal(at) {
 		t.Errorf("occurred at = %v, want %v", row.OccurredAt, at)
+	}
+}
+
+// TestClassZaloGroupChangedMapping proves a bind and an unbind each become a
+// row on the class naming the group before and after, with no group id.
+func TestClassZaloGroupChangedMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	centerID := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	actorID := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	classID := uuid.MustParse("66666666-6666-6666-6666-666666666666")
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), classgroups.ClassZaloGroupChanged{
+		OccurredAt: at, CenterID: centerID, ClassID: classID, ActorID: actorID,
+		Action: classgroups.ActionBind, BeforeName: "Phụ huynh 6A cũ", AfterName: "Phụ huynh 6A",
+	})
+	s.Handle(context.Background(), classgroups.ClassZaloGroupChanged{
+		OccurredAt: at, CenterID: centerID, ClassID: classID, ActorID: actorID,
+		Action: classgroups.ActionUnbind, BeforeName: "Phụ huynh 6A",
+	})
+
+	for i, want := range []struct {
+		action string
+		meta   Metadata
+	}{
+		{"class.zalo_group.bind", Metadata{"before_group_name": "Phụ huynh 6A cũ", "after_group_name": "Phụ huynh 6A"}},
+		{"class.zalo_group.unbind", Metadata{"before_group_name": "Phụ huynh 6A", "after_group_name": ""}},
+	} {
+		row := repo.batch(i)[0]
+		if row.Action != want.action || row.EntityType != "class" || row.EntityID != classID.String() {
+			t.Errorf("row %d wrong: %+v", i, row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID {
+			t.Errorf("row %d center = %v, want %v", i, row.CenterID, centerID)
+		}
+		if row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("row %d actor = %v, want %v", i, row.ActorUserID, actorID)
+		}
+		if !reflect.DeepEqual(row.Metadata, want.meta) {
+			t.Errorf("row %d metadata = %#v, want %#v", i, row.Metadata, want.meta)
+		}
+		if !row.OccurredAt.Equal(at) {
+			t.Errorf("row %d occurred at = %v, want %v", i, row.OccurredAt, at)
+		}
+	}
+}
+
+// TestClassGroupNoticeSentMapping proves a send and a manual record each
+// become a row on the class with the outcome and no text or group name.
+func TestClassGroupNoticeSentMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	centerID := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	actorID := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	classID := uuid.MustParse("66666666-6666-6666-6666-666666666666")
+	periodID := uuid.MustParse("77777777-7777-7777-7777-777777777777")
+	sendID := uuid.MustParse("88888888-8888-8888-8888-888888888888")
+	manualID := uuid.MustParse("99999999-9999-9999-9999-999999999999")
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), groupnotice.ClassGroupNoticeSent{
+		OccurredAt: at, CenterID: centerID, ClassID: classID, PeriodID: periodID, ActorID: actorID,
+		RecordID: sendID, NoticeKey: "cycle:" + periodID.String(), Channel: groupnotice.ChannelZaloGroup,
+		Status: groupnotice.StatusFailed, ErrorCode: groupnotice.CodeGroupLocked,
+	})
+	s.Handle(context.Background(), groupnotice.ClassGroupNoticeSent{
+		OccurredAt: at, CenterID: centerID, ClassID: classID, PeriodID: periodID, ActorID: actorID,
+		RecordID: manualID, NoticeKey: "cycle:" + periodID.String(), Channel: groupnotice.ChannelZaloManual,
+		Status: groupnotice.StatusSent,
+	})
+
+	for i, want := range []struct {
+		action string
+		meta   Metadata
+	}{
+		{"class.group_notice.send", Metadata{
+			"record_id": sendID.String(), "period_id": periodID.String(), "notice_key": "cycle:" + periodID.String(),
+			"channel": "zalo_group", "status": "failed", "error_code": "GROUP_LOCKED",
+		}},
+		{"class.group_notice.record_manual", Metadata{
+			"record_id": manualID.String(), "period_id": periodID.String(), "notice_key": "cycle:" + periodID.String(),
+			"channel": "zalo_manual", "status": "sent", "error_code": "",
+		}},
+	} {
+		row := repo.batch(i)[0]
+		if row.Action != want.action || row.EntityType != "class" || row.EntityID != classID.String() {
+			t.Errorf("row %d wrong: %+v", i, row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID {
+			t.Errorf("row %d center = %v, want %v", i, row.CenterID, centerID)
+		}
+		if row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("row %d actor = %v, want %v", i, row.ActorUserID, actorID)
+		}
+		if !reflect.DeepEqual(row.Metadata, want.meta) {
+			t.Errorf("row %d metadata = %#v, want %#v", i, row.Metadata, want.meta)
+		}
+	}
+}
+
+// TestMonthlyDueDayChangedMapping proves a due-day change is recorded on the
+// center with the day before and after, an unset day as "".
+func TestMonthlyDueDayChangedMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	centerID := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	actorID := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	five, ten := 5, 10
+	s.Handle(context.Background(), centers.MonthlyDueDayChanged{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, After: &five,
+	})
+	s.Handle(context.Background(), centers.MonthlyDueDayChanged{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, Before: &five, After: &ten,
+	})
+	s.Handle(context.Background(), centers.MonthlyDueDayChanged{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID, Before: &ten,
+	})
+
+	for i, want := range []Metadata{
+		{"before_day": "", "after_day": "5"},
+		{"before_day": "5", "after_day": "10"},
+		{"before_day": "10", "after_day": ""},
+	} {
+		row := repo.batch(i)[0]
+		if row.Action != "center.monthly_due_day.update" || row.EntityType != "center" || row.EntityID != centerID.String() {
+			t.Errorf("row %d wrong: %+v", i, row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID {
+			t.Errorf("row %d center = %v, want %v", i, row.CenterID, centerID)
+		}
+		if row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("row %d actor = %v, want %v", i, row.ActorUserID, actorID)
+		}
+		if !reflect.DeepEqual(row.Metadata, want) {
+			t.Errorf("row %d metadata = %#v, want %#v", i, row.Metadata, want)
+		}
+		if !row.OccurredAt.Equal(at) {
+			t.Errorf("row %d occurred at = %v, want %v", i, row.OccurredAt, at)
+		}
+	}
+}
+
+// TestGroupNoticeTemplateChangedMapping proves a class template change is
+// recorded on the class and a center template change on the center, each
+// with the model and the full bodies before and after.
+func TestGroupNoticeTemplateChangedMapping(t *testing.T) {
+	repo := &fakeRepo{}
+	s := NewSubscriber(repo, testLogger(), 1, time.Hour)
+	defer s.Close()
+
+	centerID := uuid.MustParse("55555555-5555-5555-5555-555555555555")
+	actorID := uuid.MustParse("44444444-4444-4444-4444-444444444444")
+	classID := uuid.MustParse("66666666-6666-6666-6666-666666666666")
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	s.Handle(context.Background(), groupnotice.TemplateChanged{
+		OccurredAt: at, CenterID: centerID, ClassID: classID, ActorID: actorID,
+		Level: groupnotice.LevelClass, Model: groupnotice.ModelCycle, Action: groupnotice.ActionUpdate,
+		BeforeBody: "Cũ {ten_lop}", AfterBody: "Mới {ten_lop}",
+	})
+	s.Handle(context.Background(), groupnotice.TemplateChanged{
+		OccurredAt: at, CenterID: centerID, ActorID: actorID,
+		Level: groupnotice.LevelCenter, Model: groupnotice.ModelPerSession, Action: groupnotice.ActionReset,
+		BeforeBody: "Tháng {thang}",
+	})
+
+	for i, want := range []struct {
+		action, entityType, entityID string
+		meta                         Metadata
+	}{
+		{"class.group_notice_template.update", "class", classID.String(), Metadata{
+			"level": "class", "model": "cycle", "class_id": classID.String(),
+			"before_body": "Cũ {ten_lop}", "after_body": "Mới {ten_lop}",
+		}},
+		{"center.group_notice_template.reset", "center", centerID.String(), Metadata{
+			"level": "center", "model": "per_session", "before_body": "Tháng {thang}", "after_body": "",
+		}},
+	} {
+		row := repo.batch(i)[0]
+		if row.Action != want.action || row.EntityType != want.entityType || row.EntityID != want.entityID {
+			t.Errorf("row %d wrong: %+v", i, row)
+		}
+		if row.CenterID == nil || *row.CenterID != centerID {
+			t.Errorf("row %d center = %v, want %v", i, row.CenterID, centerID)
+		}
+		if row.ActorUserID == nil || *row.ActorUserID != actorID {
+			t.Errorf("row %d actor = %v, want %v", i, row.ActorUserID, actorID)
+		}
+		if !reflect.DeepEqual(row.Metadata, want.meta) {
+			t.Errorf("row %d metadata = %#v, want %#v", i, row.Metadata, want.meta)
+		}
 	}
 }
 

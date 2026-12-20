@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,33 +185,61 @@ func TestSendMessage_NullDataIsSuccessWithoutMsgID(t *testing.T) {
 	}
 }
 
+// innerErrorEnvelope builds a response whose outer envelope says success but
+// whose encrypted inner envelope carries a refusal code and a message that
+// quotes the request — the shape Zalo uses for many refusals.
+func innerErrorEnvelope(t *testing.T, code int, message string) string {
+	t.Helper()
+	key, err := base64.StdEncoding.DecodeString(testSecretKey)
+	if err != nil {
+		t.Fatalf("decode test key: %v", err)
+	}
+	inner, err := json.Marshal(map[string]any{"error_code": code, "error_message": message, "data": nil})
+	if err != nil {
+		t.Fatalf("marshal inner envelope: %v", err)
+	}
+	enc, err := EncodeAESCBC(key, string(inner), false)
+	if err != nil {
+		t.Fatalf("encrypt inner envelope: %v", err)
+	}
+	blob, err := json.Marshal(map[string]any{"error_code": 0, "data": enc})
+	if err != nil {
+		t.Fatalf("marshal outer envelope: %v", err)
+	}
+	return string(blob)
+}
+
+// assertInnerAPIError checks that an inner-envelope refusal surfaced as
+// *APIError with its code, and that Zalo's own message did not come along.
+func assertInnerAPIError(t *testing.T, err error, wantOp string, wantCode int, leaked string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("want an error for a non-zero inner error_code")
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("want *APIError, got %v", err)
+	}
+	if apiErr.Op != wantOp || apiErr.Code != wantCode {
+		t.Errorf("APIError = {%s %d}, want {%s %d}", apiErr.Op, apiErr.Code, wantOp, wantCode)
+	}
+	if strings.Contains(err.Error(), leaked) {
+		t.Errorf("error quotes Zalo's inner error_message: %v", err)
+	}
+}
+
 // The decrypted data blob is itself a Zalo envelope; an error code buried in
-// that inner layer must surface as an error too.
+// that inner layer must reach the caller as *APIError, so the service layer
+// acts on -3 there exactly as on an outer -3.
 func TestSendMessage_SurfacesInnerEnvelopeError(t *testing.T) {
+	const leaked = "not logged in: test-imei"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		key, err := base64.StdEncoding.DecodeString(testSecretKey)
-		if err != nil {
-			t.Errorf("decode test key: %v", err)
-			return
-		}
-		inner := `{"error_code":-3,"error_message":"not logged in","data":null}`
-		enc, err := EncodeAESCBC(key, inner, false)
-		if err != nil {
-			t.Errorf("encrypt inner envelope: %v", err)
-			return
-		}
-		blob, _ := json.Marshal(map[string]any{"error_code": 0, "data": enc})
-		_, _ = w.Write(blob)
+		_, _ = w.Write([]byte(innerErrorEnvelope(t, ErrCodeNotLoggedIn, leaked)))
 	}))
 	defer srv.Close()
 
 	_, err := SendMessage(context.Background(), sendSession(srv.URL), "uid", "hi")
-	if err == nil {
-		t.Fatal("want an error for a non-zero inner error_code")
-	}
-	if !strings.Contains(err.Error(), "-3") {
-		t.Errorf("error should name the inner code: %v", err)
-	}
+	assertInnerAPIError(t, err, "send", ErrCodeNotLoggedIn, leaked)
 }
 
 // A response whose encrypted data field arrives truncated must fail as an

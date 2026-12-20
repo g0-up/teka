@@ -198,6 +198,21 @@ type Repository interface {
 	// CycleWeekdays returns the weekdays (0 = Sunday) of classID's schedules
 	// in force at any point between from and to.
 	CycleWeekdays(ctx context.Context, a authctx.Anchor, classID uuid.UUID, from, to time.Time) ([]int, error)
+	// GroupNoticeCycleTerms reads a cycle's unit price and due date, and
+	// whether it holds a billed invoice. ErrPeriodNotFound when periodID is
+	// not a live class cycle of a's center.
+	GroupNoticeCycleTerms(ctx context.Context, a authctx.Anchor, periodID uuid.UUID) (groupNoticeCycleTerms, error)
+	// GroupNoticeMonth reads a teacher month as classID's group notice sees
+	// it: the class code, the period teacher's timezone, the center's
+	// transfer account, and whether a non-void invoice of the period has a
+	// line billed to an enrollment of the class. ErrPeriodNotFound when
+	// periodID is not a live teacher month of a's center or the class is not
+	// live there.
+	GroupNoticeMonth(ctx context.Context, a authctx.Anchor, periodID, classID uuid.UUID) (groupNoticeMonthRow, error)
+	// LatestGroupNoticePeriod returns classID's latest live cycle (cycle) or
+	// latest live month holding a non-void invoice line of the class, bound
+	// to sc's center. found is false when there is none.
+	LatestGroupNoticePeriod(ctx context.Context, sc authctx.Scope, classID uuid.UUID, cycle bool) (periodID uuid.UUID, found bool, err error)
 	// CycleInvoices returns the cycle's billed invoices with their tuition
 	// line, ordered by contact then student. filter narrows them to one
 	// contact and can admit one extra invoice whatever its status (the draft

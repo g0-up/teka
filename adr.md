@@ -1486,3 +1486,114 @@ tháng, nhưng server vẫn tự tính cửa sổ và giới hạn.
   của lớp vẫn nằm xa dưới ngưỡng.
 - Tháng chỉ nằm trong state của trang, không đưa vào URL: link gửi trong nhóm
   chat luôn mở tháng hiện tại.
+
+## 2026-12-20 — Thông báo học phí vào nhóm Zalo của lớp
+
+Không thay mục nào. Tin riêng cho từng phụ huynh (PRD R14) giữ nguyên; mục này
+thêm một tin cho cả lớp, gửi vào nhóm Zalo của lớp bằng chính phiên Zalo cá
+nhân của chủ trung tâm (PRD R17).
+
+**Bối cảnh.** Mỗi lớp thường đã có một nhóm Zalo phụ huynh, và chủ trung tâm
+vẫn tự soạn thông báo học phí đợt hoặc tháng rồi dán vào đó. Teka đã giữ phiên
+Zalo cá nhân của owner (giao thức không chính thức) để gửi tin riêng. Gửi vào
+nhóm cần thêm ba bề mặt (gắn nhóm, mẫu, gửi) trên một nhánh giao thức chưa ai
+ở đây chạy với Zalo thật.
+
+**Quyết định.**
+- Chọn nhóm từ danh sách nhóm của chính tài khoản Zalo của owner, không dán
+  link nhóm. Link không chứng minh tài khoản là thành viên. Lúc gắn, server
+  kiểm tài khoản còn trong nhóm và tự đọc tên nhóm từ Zalo; client không bao
+  giờ được tin về tên, uid hay tư cách thành viên. Uid của tài khoản lúc chọn
+  được lưu cùng nhóm, và lúc gửi phiên đang sống phải là đúng tài khoản đó:
+  owner liên kết lại bằng tài khoản khác thì phải chọn lại nhóm.
+- Danh sách nhóm lấy trực tiếp mỗi lần mở picker; không lưu, không ghi log,
+  không vào nhật ký, vì nó gồm cả các nhóm riêng tư của owner. Log chỉ ghi số
+  lượng. Chỉ nhóm đã gắn mới được lưu.
+- Mỗi lớp một nhóm; trong một trung tâm, mỗi nhóm một lớp
+  (`UNIQUE (center_id, group_id)`). Ràng buộc toàn hệ thống sẽ cho một trung
+  tâm biết nhóm đó đã được trung tâm khác gắn.
+- Bảng mới, không dùng `notifications`: `class_zalo_groups`,
+  `group_notice_templates`, `class_group_notices` và cột
+  `centers.monthly_due_day` (migration `000051`). `notifications.statement_id`
+  bắt buộc và tính theo từng người liên hệ, bộ đếm và resume của lượt gửi DM
+  đếm các dòng đó; thông báo nhóm là một tin cho cả lớp. Khoá thông báo là
+  `cycle:<period_id>` hoặc `month:YYYY-MM`, vì một lớp có thể có kỳ của hai
+  giáo viên trong cùng một tháng.
+- Dùng chung chỗ gửi với lượt DM. Một lần gửi nhóm giữ chỗ Zalo của owner,
+  đúng chỗ mà một lượt DM giữ, nên tài khoản không chen tin nhóm vào giữa chuỗi
+  tin riêng đã giãn nhịp, và không lượt DM nào bắt đầu giữa lúc gửi nhóm. Khi
+  bận, lỗi nói rõ đang vướng lượt DM (vài phút) hay một lần gửi nhóm (vài giây).
+- Nội dung không có biến theo từng gia đình: không biến nào đọc học sinh,
+  người liên hệ, số tiền hoá đơn, khoản thu hay công nợ, nên không mẫu nào đưa
+  được dữ liệu của một gia đình vào nhóm chung. Học phí chuẩn của đợt là số
+  của lớp, không của gia đình nào.
+- Giá trị chèn vào luôn thành một dòng: ký tự điều khiển và dấu xuống dòng
+  thành khoảng trắng, và chữ `@All` bị tách bằng một ký tự nối từ vô hình. Tên
+  lớp do nhân sự được giao sửa được, nên giá trị không được thêm dòng, che một
+  dòng mà mẫu bỏ đi, hay giả làm mention. Mention chỉ đến từ thân mẫu.
+- Mẫu ba cấp (lớp, rồi trung tâm, rồi mặc định), mỗi cấp một mẫu cho mỗi mô
+  hình học phí. Độ dài đo bằng đơn vị UTF-16 trên văn bản NFC, là đơn vị Zalo
+  dùng cho vị trí mention và cũng là `string.length` của trình soạn thảo. Giới
+  hạn 2000.
+- `@All` là mention thật. Trước khi gửi, server kiểm lại nhóm: nhóm không còn
+  hoặc tài khoản đã rời, nhóm mã hoá đầu cuối, nhóm chỉ cho trưởng và phó nhóm
+  nhắn, hay tài khoản không được `@All` theo quy tắc của client Zalo PC, đều bị
+  từ chối mà không gửi. Thông báo không bao giờ bị hạ thành chữ thường.
+- `failed` chỉ dành cho lần gửi chắc chắn không tới: bị từ chối ở bước kiểm
+  nhóm hay vì đổi tài khoản, lỗi trước khi request được ghi ra mạng
+  (`protocol.ErrNotSent`), mã chưa đăng nhập (-3, đồng thời làm hết hạn liên
+  kết), và các mã trong bảng `groupSendRejections` của
+  `apps/api/internal/features/zalo/errors.go`. Bảng đó cố ý để trống cho tới khi
+  test live chứng minh mã nào là từ chối, nên hiện mọi lỗi khác sau khi request
+  đã ghi ra là `unknown`. Lý do: Zalo có thể đã nhận tin, và gọi nó là `failed`
+  sẽ mời owner gửi lại để cả lớp nhận hai lần. Gửi lại sau `sent` hoặc `unknown`
+  phải xác nhận.
+- Mỗi lớp và mỗi thông báo chỉ có một dòng `sending` (unique index một phần).
+  Lúc khởi động, mọi dòng `sending` thành `unknown`: API chạy một instance,
+  nên dòng đó thuộc về process đã chết giữa lúc gửi. Trong lúc chạy, lần gửi kế
+  tiếp của cùng lớp và thông báo chuyển dòng `sending` cũ hơn khoảng 60 giây
+  thành `unknown`. Kết quả cuối được ghi tách khỏi request, để client bỏ đi
+  không làm mất nó.
+- Phiên Zalo phải sẵn: khôi phục phiên lâu hơn 5 giây thì từ chối và mời thử
+  lại, để bước kiểm nhóm và lệnh gửi nằm gọn trong timeout ghi 30 giây của
+  server.
+- Hạn đóng của lớp theo buổi lấy từ `centers.monthly_due_day` (ngày 1–28 của
+  tháng kế tiếp, chung cho trung tâm); chưa đặt thì thông báo bỏ dòng hạn.
+- Chỉ owner gắn, gỡ nhóm, sửa mẫu, xem trước và gửi (`owner_only` trong route
+  manifest; không thêm permission key). Ai đọc được lớp thì thấy tên nhóm.
+
+**Kiểm chứng giao thức — chưa chạy với Zalo thật.** Phản ứng của server khi
+một thành viên thường `@All` ngoài quy tắc của client (từ chối có mã, hạ thành
+chữ thường, hay nhận), quy tắc vai trò (trưởng và phó nhóm luôn được `@All`;
+thành viên thường chỉ trong nhóm thường, không phải Community, có `visibility`
+bằng 0 và tối đa 99 thành viên) và giới hạn 2000 đơn vị phía server đều được thiết kế từ nghiên cứu giao
+thức và unit test với server giả. Xác nhận chờ test live, chạy từ `apps/api`
+trên một tài khoản Zalo phụ, không bao giờ trên tài khoản đang liên kết ở
+production:
+`go test -tags zalolive -run TestLiveGroupProtocol ./internal/features/zalo/protocol/`.
+Kết quả quyết định: mã nào vào `groupSendRejections`; nếu server âm thầm hạ
+`@All` thành chữ thường thì dừng gửi tự động và quay lại người dùng; nếu giới
+hạn thật dưới 2000 thì hạ hằng số.
+
+**Hệ quả.**
+- Hành vi DM đổi. Mã lỗi trong envelope mã hoá bên trong giờ được trả ra như
+  `*APIError{Op, Code}`, giống mã ở envelope ngoài (trước đây là một lỗi chuỗi,
+  không ai đọc được mã); thông điệp lỗi bên trong bị bỏ. Vì vậy -3 ở envelope
+  trong giờ làm hết hạn liên kết, và lượt DM gặp nó kết thúc là `expired` thay
+  vì đếm thành lỗi gửi rồi dừng `interrupted` sau 3 lỗi liên tiếp. Danh sách
+  bạn và tra SĐT cũng vậy.
+- Khôi phục phiên chạy tách khỏi request, có hạn riêng. Một lần khôi phục bị cắt
+  vì hết hạn của chính nó, hoặc vì request bị huỷ, không còn làm hết hạn liên
+  kết của owner; các lỗi đăng nhập lại khác vẫn làm hết hạn như trước.
+- Nhật ký: gắn và gỡ nhóm giữ tên nhóm trước và sau, không có id nhóm; sửa và
+  bỏ mẫu giữ toàn bộ thân mẫu trước và sau; mỗi lần gửi (tự động hay ghi nhận
+  gửi tay) một dòng gồm khoá thông báo, kênh và kết quả, không có văn bản hay
+  nhóm. Nhật ký đọc được bởi owner và người được owner cấp `audit.read`; mẫu và
+  tên nhóm không chứa dữ liệu gia đình. Văn bản đã gửi nằm trong lịch sử gửi,
+  chỉ owner xem.
+- Thành viên tắt thông báo mention thì `@All` không tới họ.
+- Rủi ro còn lại: giao thức không chính thức, Zalo có thể đổi hoặc chặn bất cứ
+  lúc nào; rủi ro tài khoản bị khoá (PRD Q1) vẫn mở. Mỗi thông báo là một tin
+  cho mỗi lớp, do owner bấm, nên lưu lượng thấp.
+- `migrate down` của `000051` xoá lịch sử gửi, mẫu, nhóm đã gắn và ngày hạn
+  đóng. Quay lại thì restore bản backup trước migration.

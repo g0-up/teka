@@ -1298,6 +1298,18 @@ definitions:
     required:
     - role_id
     type: object
+  centers.MonthlyDueDayRequest:
+    properties:
+      day:
+        maximum: 28
+        minimum: 1
+        type: integer
+    type: object
+  centers.MonthlyDueDayResponse:
+    properties:
+      day:
+        type: integer
+    type: object
   centers.OverviewClassResponse:
     properties:
       avg_attendance:
@@ -1999,6 +2011,78 @@ definitions:
     - default_unit_price
     - model
     type: object
+  classgroups.BindRequest:
+    properties:
+      group_id:
+        maxLength: 50
+        type: string
+    required:
+    - group_id
+    type: object
+  classgroups.BoundClassRef:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  classgroups.CandidateGroup:
+    properties:
+      bound_class:
+        allOf:
+        - $ref: '#/definitions/classgroups.BoundClassRef'
+        description: BoundClass is the other class of this center holding the group.
+      community:
+        type: boolean
+      disabled_reason:
+        description: DisabledReason is "e2ee" for a group that cannot be bound.
+        enum:
+        - e2ee
+        type: string
+      e2ee:
+        type: boolean
+      group_id:
+        type: string
+      locked:
+        type: boolean
+      may_mention_all:
+        type: boolean
+      member_count:
+        type: integer
+      name:
+        type: string
+      role:
+        enum:
+        - owner
+        - deputy
+        - member
+        type: string
+    type: object
+  classgroups.CandidatesResponse:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/classgroups.CandidateGroup'
+        type: array
+    type: object
+  classgroups.GroupResponse:
+    properties:
+      group_id:
+        type: string
+      group_name:
+        type: string
+      picked_at:
+        type: string
+      state:
+        description: |-
+          State is ok, account_changed (the owner's linked Zalo account is not the
+          one the group was picked with) or not_linked. Owner only.
+        enum:
+        - ok
+        - account_changed
+        - not_linked
+        type: string
+    type: object
   classinvites.ConfirmResponse:
     properties:
       assigned_at:
@@ -2615,6 +2699,249 @@ definitions:
         items:
           $ref: '#/definitions/grading.ScoreResponse'
         type: array
+    type: object
+  groupnotice.CenterTemplatesResponse:
+    properties:
+      cycle:
+        $ref: '#/definitions/groupnotice.ModelTemplates'
+      max_units:
+        type: integer
+      monthly_due_day:
+        type: integer
+      per_session:
+        $ref: '#/definitions/groupnotice.ModelTemplates'
+    type: object
+  groupnotice.ClassTemplateResponse:
+    properties:
+      body:
+        type: string
+      catalog:
+        items:
+          $ref: '#/definitions/groupnotice.Variable'
+        type: array
+      class_id:
+        type: string
+      level:
+        enum:
+        - class
+        - center
+        - system
+        type: string
+      max_units:
+        type: integer
+      model:
+        enum:
+        - cycle
+        - per_session
+        type: string
+      stored:
+        $ref: '#/definitions/groupnotice.StoredTemplate'
+    type: object
+  groupnotice.DroppedLine:
+    properties:
+      line:
+        type: integer
+      variable:
+        type: string
+    type: object
+  groupnotice.ManualSendRequest:
+    properties:
+      period_id:
+        type: string
+    required:
+    - period_id
+    type: object
+  groupnotice.MentionView:
+    properties:
+      len:
+        type: integer
+      pos:
+        type: integer
+    type: object
+  groupnotice.ModelTemplates:
+    properties:
+      catalog:
+        items:
+          $ref: '#/definitions/groupnotice.Variable'
+        type: array
+      default:
+        type: string
+      model:
+        enum:
+        - cycle
+        - per_session
+        type: string
+      template:
+        $ref: '#/definitions/groupnotice.StoredTemplate'
+    type: object
+  groupnotice.NoticeHistory:
+    properties:
+      notice_key:
+        type: string
+      records:
+        items:
+          $ref: '#/definitions/groupnotice.NoticeRecord'
+        type: array
+    type: object
+  groupnotice.NoticeRecord:
+    properties:
+      channel:
+        enum:
+        - zalo_group
+        - zalo_manual
+        type: string
+      created_at:
+        type: string
+      error_code:
+        type: string
+      finished_at:
+        type: string
+      group_name:
+        type: string
+      id:
+        type: string
+      notice_key:
+        type: string
+      period_id:
+        type: string
+      rendered_text:
+        type: string
+      sent_by:
+        type: string
+      sent_by_name:
+        type: string
+      status:
+        enum:
+        - sending
+        - sent
+        - failed
+        - unknown
+        type: string
+    type: object
+  groupnotice.PreviewPeriod:
+    properties:
+      closed:
+        type: boolean
+      id:
+        type: string
+      issued:
+        type: boolean
+      kind:
+        enum:
+        - cycle
+        - month
+        type: string
+      label:
+        type: string
+    type: object
+  groupnotice.PreviewRequest:
+    properties:
+      body:
+        maxLength: 10000
+        type: string
+      period_id:
+        type: string
+    type: object
+  groupnotice.PreviewResponse:
+    properties:
+      dropped:
+        items:
+          $ref: '#/definitions/groupnotice.DroppedLine'
+        type: array
+      level:
+        enum:
+        - class
+        - center
+        - system
+        type: string
+      max_units:
+        type: integer
+      mentions:
+        items:
+          $ref: '#/definitions/groupnotice.MentionView'
+        type: array
+      model:
+        enum:
+        - cycle
+        - per_session
+        type: string
+      period:
+        $ref: '#/definitions/groupnotice.PreviewPeriod'
+      problems:
+        items:
+          $ref: '#/definitions/groupnotice.Problem'
+        type: array
+      text:
+        type: string
+      units:
+        type: integer
+    type: object
+  groupnotice.Problem:
+    properties:
+      code:
+        type: string
+      line:
+        type: integer
+      message:
+        type: string
+      variable:
+        type: string
+    type: object
+  groupnotice.SendErrorDetails:
+    properties:
+      max_units:
+        type: integer
+      previous_at:
+        description: |-
+          PreviousAt is when the last send finished, for ALREADY_SENT and
+          OUTCOME_UNKNOWN.
+        type: string
+      record_id:
+        description: RecordID is the row the attempt was recorded as, when one was.
+        type: string
+      rendered_text:
+        type: string
+      units:
+        description: Units and MaxUnits are the length and the limit, for NOTICE_TOO_LONG.
+        type: integer
+    type: object
+  groupnotice.SendRequest:
+    properties:
+      period_id:
+        type: string
+      resend:
+        type: boolean
+    required:
+    - period_id
+    type: object
+  groupnotice.StoredTemplate:
+    properties:
+      body:
+        type: string
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+    type: object
+  groupnotice.TemplateProblems:
+    properties:
+      problems:
+        items:
+          $ref: '#/definitions/groupnotice.Problem'
+        type: array
+    type: object
+  groupnotice.TemplateRequest:
+    properties:
+      body:
+        maxLength: 10000
+        type: string
+    type: object
+  groupnotice.Variable:
+    properties:
+      key:
+        type: string
+      label:
+        type: string
     type: object
   handoff.ReassignRequest:
     properties:
@@ -4693,6 +5020,731 @@ info:
   title: Teka API
   version: "1.0"
 paths:
+  /api/v1/centers/me/group-notice-templates:
+    get:
+      description: 'Both billing models: the center''s template (null when the system
+        default applies), the default and the variables the editor offers. max_units
+        is the length limit in UTF-16 code units ("ký tự"); monthly_due_day is the
+        day of the following month a month''s tuition is due, null when unset.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.CenterTemplatesResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get the center's group notice templates (owner-only)
+      tags:
+      - group-notice
+  /api/v1/centers/me/group-notice-templates/{model}:
+    delete:
+      description: Removes the center's template so the system default applies again.
+        Succeeds when there is none.
+      parameters:
+      - description: billing model
+        enum:
+        - cycle
+        - per_session
+        in: path
+        name: model
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.ModelTemplates'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: unknown model
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Reset the center's group notice template (owner-only)
+      tags:
+      - group-notice
+    put:
+      consumes:
+      - application/json
+      description: 'Applies to every class of that billing model without its own template.
+        The body is stored NFC-normalised. 422 TEMPLATE_INVALID lists every problem
+        in details.problems (line, code, variable): blank, too_long, unknown_variable,
+        other_model_variable, unclosed_brace, invalid_character.'
+      parameters:
+      - description: billing model
+        enum:
+        - cycle
+        - per_session
+        in: path
+        name: model
+        required: true
+        type: string
+      - description: template
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/groupnotice.TemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.ModelTemplates'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/groupnotice.TemplateProblems'
+                    type: object
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Save the center's group notice template (owner-only)
+      tags:
+      - group-notice
+  /api/v1/classes/{id}/group-notice-template:
+    delete:
+      description: Removes the class's own template for its current billing model,
+        so the center's template (or the system default) applies. Succeeds when there
+        is none.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.ClassTemplateResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Reset a class's group notice template (owner-only)
+      tags:
+      - group-notice
+    get:
+      description: 'The template for the class''s current billing model: its own (level
+        class), else the center''s (center), else the system default (system). stored
+        is the class''s own template, null when it has none.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.ClassTemplateResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get a class's group notice template (owner-only)
+      tags:
+      - group-notice
+    put:
+      consumes:
+      - application/json
+      description: Stored for the class's current billing model; a template kept for
+        the other model applies again if the class switches back. 422 TEMPLATE_INVALID
+        lists every problem in details.problems.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: template
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/groupnotice.TemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.ClassTemplateResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/groupnotice.TemplateProblems'
+                    type: object
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Save a class's group notice template (owner-only)
+      tags:
+      - group-notice
+  /api/v1/classes/{id}/group-notice/preview:
+    post:
+      consumes:
+      - application/json
+      description: 'Renders body, or the class''s template when body is absent, for
+        period_id, or the class''s latest cycle or month when absent. period is null
+        when the class has no period yet: the period variables are then empty and
+        their lines dropped. Template problems come back in problems (text is empty
+        when one stops the render); a notice over max_units adds a too_long problem.
+        404 when period_id is not a period of the class; 422 PERIOD_MODEL_MISMATCH
+        when it does not match the class''s billing model. Writes nothing.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: draft and period
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/groupnotice.PreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.PreviewResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Preview a class's group notice (owner-only)
+      tags:
+      - group-notice
+  /api/v1/classes/{id}/group-notices:
+    get:
+      description: Every send and manual record of the class's notice about period_id,
+        newest first, with the rendered text and the sender's name. Two teacher periods
+        of one month share a notice, so their sends are listed together. 404 when
+        period_id is missing, malformed, or not a period of the class.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: billing period id
+        in: query
+        name: period_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.NoticeHistory'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List the sends of a class's notice (owner-only)
+      tags:
+      - group-notice
+    post:
+      consumes:
+      - application/json
+      description: 'Renders the class''s notice for period_id and sends it, @All mention
+        included, through the owner''s linked Zalo account into the class''s bound
+        group. Checks in order: GROUP_NOT_BOUND (409); ZALO_NOT_LINKED / ZALO_LINK_EXPIRED
+        (409); ZALO_SLOW_TRY_AGAIN (503) when restoring the Zalo session was slow,
+        nothing recorded; 404 for a period not of the class, 422 PERIOD_MODEL_MISMATCH;
+        NOTHING_ISSUED / MONTH_NOT_CLOSED (409); SEND_IN_PROGRESS (409); ALREADY_SENT
+        / OUTCOME_UNKNOWN (409, details.previous_at) unless resend is true; NOTICE_TOO_LONG
+        (422, details.units and max_units); ZALO_BUSY_DM_RUN / ZALO_BUSY_GROUP (409).
+        A send that did not go out answers 409 with ZALO_ACCOUNT_CHANGED, GROUP_UNAVAILABLE,
+        GROUP_E2EE, GROUP_LOCKED, MENTION_NOT_ALLOWED, ZALO_LINK_EXPIRED, ZALO_NOT_LINKED
+        or ZALO_NOT_DELIVERED (recorded failed), or OUTCOME_UNKNOWN when Zalo may
+        have delivered it (recorded unknown); these carry details.record_id. Every
+        error from SEND_IN_PROGRESS on carries details.rendered_text for copying.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: period and resend confirmation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/groupnotice.SendRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.NoticeRecord'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/groupnotice.SendErrorDetails'
+                    type: object
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/groupnotice.SendErrorDetails'
+                    type: object
+              type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Send a class's notice into its Zalo group (owner-only)
+      tags:
+      - group-notice
+  /api/v1/classes/{id}/group-notices/manual:
+    post:
+      consumes:
+      - application/json
+      description: Renders the class's notice for period_id now and records it as
+        sent by hand (channel zalo_manual), which also answers a send left OUTCOME_UNKNOWN.
+        Sends nothing. GROUP_NOT_BOUND, NOTHING_ISSUED, MONTH_NOT_CLOSED (409), 404
+        and PERIOD_MODEL_MISMATCH (422) as for a send; SEND_IN_PROGRESS (409, details.rendered_text)
+        while a send of the notice runs. A notice over the length limit may still
+        be recorded.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: period
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/groupnotice.ManualSendRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/groupnotice.NoticeRecord'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  allOf:
+                  - $ref: '#/definitions/response.ErrorBody'
+                  - properties:
+                      details:
+                        $ref: '#/definitions/groupnotice.SendErrorDetails'
+                    type: object
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Record a manual send of a class's notice (owner-only)
+      tags:
+      - group-notice
   /api/v1/classes/{id}/schedule-link:
     delete:
       description: Owner only. The link stops working immediately. Succeeds when the
@@ -4856,6 +5908,300 @@ paths:
       summary: Create or rotate a class's public schedule link
       tags:
       - schedule-links
+  /api/v1/classes/{id}/zalo-group:
+    delete:
+      description: Owner only. Frees the group for another class. Succeeds when the
+        class has no group.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Unbind a class's Zalo group
+      tags:
+      - class-zalo-group
+    get:
+      description: 'Anyone who can read the class gets group_name and picked_at (both
+        null when no group is bound). The owner also gets group_id and state: ok,
+        account_changed (the owner''s linked Zalo account differs from the one the
+        group was picked with) or not_linked. Zalo is not contacted.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classgroups.GroupResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Get a class's Zalo group
+      tags:
+      - class-zalo-group
+    put:
+      consumes:
+      - application/json
+      description: 'Owner only. The owner''s Zalo account must be in the group now;
+        its name and the account''s uid are read from Zalo, never from the request.
+        409 GROUP_BOUND (details.bound_class) when another class of this center holds
+        the group: unbind it there first. 422 GROUP_NOT_FOUND when the account is
+        not in the group, GROUP_E2EE for an end-to-end encrypted group. Binding the
+        same group again refreshes its name. Rate limited.'
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: group to bind
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/classgroups.BindRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classgroups.GroupResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Bind a Zalo group to a class
+      tags:
+      - class-zalo-group
+  /api/v1/classes/{id}/zalo-group/candidates:
+    get:
+      description: Owner only. Fetched live from the owner's linked Zalo account and
+        never stored. bound_class names another class of this center holding the group;
+        disabled_reason is e2ee for a group that cannot be bound. 409 ZALO_NOT_LINKED
+        or ZALO_LINK_EXPIRED when the link is missing or dead; 503 ZALO_GROUP_LIST_TIMEOUT
+        when Zalo is too slow; 502 ZALO_UNAVAILABLE on another Zalo error. Rate limited.
+      parameters:
+      - description: class id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/classgroups.CandidatesResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "409":
+          description: Conflict
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "502":
+          description: Bad Gateway
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: List the owner's Zalo groups for a class
+      tags:
+      - class-zalo-group
   /api/v1/schedule-links/view:
     post:
       consumes:
@@ -7392,6 +8738,64 @@ paths:
       security:
       - BearerAuth: []
       summary: List the center's live members for pickers
+      tags:
+      - centers
+  /centers/me/monthly-due-day:
+    put:
+      consumes:
+      - application/json
+      description: day (1-28) is the day of the month after the billed month by which
+        its tuition is due; a class group notice of a month prints it as that date.
+        null clears it, and the due line leaves the notice.
+      parameters:
+      - description: monthly due day
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/centers.MonthlyDueDayRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                data:
+                  $ref: '#/definitions/centers.MonthlyDueDayResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "403":
+          description: not the owner
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+        "422":
+          description: day outside 1-28
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Envelope'
+            - properties:
+                error:
+                  $ref: '#/definitions/response.ErrorBody'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Set the monthly due day printed in class group notices (owner-only)
       tags:
       - centers
   /centers/me/permissions:

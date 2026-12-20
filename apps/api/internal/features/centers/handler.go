@@ -178,6 +178,39 @@ func (h *Handler) setTransferInfo(c *gin.Context) {
 	response.OK(c, http.StatusOK, resp)
 }
 
+// setMonthlyDueDay sets the day of the following month by which a month's
+// tuition is due; owner only and audited with its before and after value.
+//
+//	@Summary		Set the monthly due day printed in class group notices (owner-only)
+//	@Description	day (1-28) is the day of the month after the billed month by which its tuition is due; a class group notice of a month prints it as that date. null clears it, and the due line leaves the notice.
+//	@Tags			centers
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		MonthlyDueDayRequest	true	"monthly due day"
+//	@Success		200		{object}	response.Envelope{data=MonthlyDueDayResponse}
+//	@Failure		401		{object}	response.Envelope{error=response.ErrorBody}
+//	@Failure		403		{object}	response.Envelope{error=response.ErrorBody}	"not the owner"
+//	@Failure		422		{object}	response.Envelope{error=response.ErrorBody}	"day outside 1-28"
+//	@Security		BearerAuth
+//	@Router			/centers/me/monthly-due-day [put]
+func (h *Handler) setMonthlyDueDay(c *gin.Context) {
+	scope, ok := h.scope(c)
+	if !ok {
+		return
+	}
+	var req MonthlyDueDayRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Err(c, validation.BindError(err))
+		return
+	}
+	resp, err := h.svc.SetMonthlyDueDay(c.Request.Context(), scope, req)
+	if err != nil {
+		response.Err(c, err)
+		return
+	}
+	response.OK(c, http.StatusOK, resp)
+}
+
 // removeMember offboards a member: owner-only. Closes the membership,
 // disables the account, and revokes its refresh tokens — no new center is
 // created.

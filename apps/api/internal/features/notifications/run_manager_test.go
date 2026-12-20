@@ -2,9 +2,14 @@ package notifications
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,7 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"teka/apps/api/internal/features/zalo"
+	"teka/apps/api/internal/features/zalo/protocol"
 	"teka/apps/api/internal/shared/authctx"
+	"teka/apps/api/internal/shared/secrets"
 )
 
 type outcomeCall struct {
@@ -484,4 +491,261 @@ func TestCloseDoesNotHangOnAPendingReservation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close never returned after the pending reservation was released")
 	}
+}
+
+func TestReserveGroupSharesTheTeacherSlotAndNamesItsHolder(t *testing.T) {
+	t.Parallel()
+	m := newTestRunManager(t, &fakeRunStore{}, &fakeDM{}, time.Second, time.Second)
+	teacherID := uuid.New()
+
+	res, err := m.Reserve(teacherID, uuid.New())
+	require.NoError(t, err)
+	_, err = m.ReserveGroup(teacherID, uuid.New())
+	require.ErrorIs(t, err, ErrZaloBusyDMRun, "a reserved DM run holds the slot")
+	require.ErrorIs(t, err, ErrRunBusy)
+	res.Release()
+
+	release, err := m.ReserveGroup(teacherID, uuid.New())
+	require.NoError(t, err)
+	_, err = m.ReserveGroup(teacherID, uuid.New())
+	require.ErrorIs(t, err, ErrZaloBusyGroup, "a group send holds the slot")
+	require.ErrorIs(t, err, ErrRunBusy)
+	_, err = m.Reserve(teacherID, uuid.New())
+	require.ErrorIs(t, err, ErrRunBusy, "a DM run cannot start while a group send holds the slot")
+
+	other, err := m.ReserveGroup(uuid.New(), uuid.New())
+	require.NoError(t, err, "the slot is per teacher")
+	other()
+
+	release()
+	release() // releasing twice must be harmless
+	again, err := m.ReserveGroup(teacherID, uuid.New())
+	require.NoError(t, err, "a released group slot is free again")
+	again()
+}
+
+func TestReserveGroupNamesAStartedDMRunAsTheHolder(t *testing.T) {
+	t.Parallel()
+	store := &fakeRunStore{}
+	sending := make(chan struct{})
+	unblock := make(chan struct{})
+	dm := &fakeDM{send: func(int, string) (string, error) {
+		close(sending)
+		<-unblock
+		return "msg-1", nil
+	}}
+	m := newTestRunManager(t, store, dm, time.Second, time.Second)
+	teacherID := uuid.New()
+
+	require.NoError(t, m.Start(teacherID, uuid.New(), uuid.New(), testItems(1)))
+	<-sending
+	_, err := m.ReserveGroup(teacherID, uuid.New())
+	require.ErrorIs(t, err, ErrZaloBusyDMRun)
+	close(unblock)
+	waitForTerminalStatus(t, store)
+}
+
+func TestReserveGroupRefusesAfterCloseAndCloseWaitsForTheGroupSend(t *testing.T) {
+	t.Parallel()
+	m := newTestRunManager(t, &fakeRunStore{}, &fakeDM{}, time.Second, time.Second)
+
+	release, err := m.ReserveGroup(uuid.New(), uuid.New())
+	require.NoError(t, err)
+	closed := make(chan struct{})
+	go func() {
+		m.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while a group send still held the slot")
+	case <-time.After(50 * time.Millisecond):
+	}
+	release()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close never returned after the group send released its slot")
+	}
+
+	_, err = m.ReserveGroup(uuid.New(), uuid.New())
+	require.ErrorIs(t, err, ErrRunBusy, "a closed manager refuses every reservation")
+}
+
+// memZaloRepo is an in-memory zalo.Repository holding linked accounts, so a
+// run can be driven through the real zalo.Service and the real protocol send.
+type memZaloRepo struct {
+	mu       sync.Mutex
+	accounts map[uuid.UUID]zalo.Account
+}
+
+func (r *memZaloRepo) Upsert(_ context.Context, acc *zalo.Account) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.accounts == nil {
+		r.accounts = map[uuid.UUID]zalo.Account{}
+	}
+	r.accounts[acc.TeacherID] = *acc
+	return nil
+}
+
+func (r *memZaloRepo) GetByTeacher(_ context.Context, teacherID uuid.UUID) (*zalo.Account, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	acc, ok := r.accounts[teacherID]
+	if !ok {
+		return nil, zalo.ErrAccountNotFound
+	}
+	return &acc, nil
+}
+
+func (r *memZaloRepo) Delete(_ context.Context, teacherID uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.accounts[teacherID]; !ok {
+		return zalo.ErrAccountNotFound
+	}
+	delete(r.accounts, teacherID)
+	return nil
+}
+
+func (r *memZaloRepo) UpdateStatus(_ context.Context, teacherID uuid.UUID, status string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	acc, ok := r.accounts[teacherID]
+	if !ok {
+		return zalo.ErrAccountNotFound
+	}
+	acc.Status = status
+	r.accounts[teacherID] = acc
+	return nil
+}
+
+func (r *memZaloRepo) MarkVerified(_ context.Context, teacherID uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.accounts[teacherID]; !ok {
+		return zalo.ErrAccountNotFound
+	}
+	return nil
+}
+
+func (r *memZaloRepo) ListLinked(context.Context) ([]uuid.UUID, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var ids []uuid.UUID
+	for id, acc := range r.accounts {
+		if acc.Status == zalo.StatusLinked {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func (r *memZaloRepo) status(teacherID uuid.UUID) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.accounts[teacherID].Status
+}
+
+var zaloTestSessionKey = []byte("0123456789abcdef")
+
+// zaloRefusingServer stands in for Zalo's chat service: it accepts every send
+// at the HTTP layer and refuses it inside the encrypted envelope, which is
+// where Zalo reports a dead session on the DM endpoint.
+func zaloRefusingServer(t *testing.T, innerCode int) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	inner, err := json.Marshal(map[string]any{"error_code": innerCode, "error_message": "refused", "data": nil})
+	require.NoError(t, err)
+	enc, err := protocol.EncodeAESCBC(zaloTestSessionKey, string(inner), false)
+	require.NoError(t, err)
+	body, err := json.Marshal(map[string]any{"error_code": 0, "data": enc})
+	require.NoError(t, err)
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &hits
+}
+
+// newRealZaloSender links a teacher in an in-memory repository and returns the
+// real zalo.Service, whose restored sessions talk to chatURL.
+func newRealZaloSender(t *testing.T, chatURL string) (*zalo.Service, *memZaloRepo, uuid.UUID) {
+	t.Helper()
+	cipher, err := secrets.New([]byte("notifications-test-credential-key-0123"))
+	require.NoError(t, err)
+	sealed, err := cipher.Seal([]byte(`{}`))
+	require.NoError(t, err)
+
+	teacherID := uuid.New()
+	repo := &memZaloRepo{}
+	require.NoError(t, repo.Upsert(context.Background(), &zalo.Account{
+		TeacherID:            teacherID,
+		EncryptedCredentials: sealed,
+		Status:               zalo.StatusLinked,
+		ConsentVersion:       "v1",
+	}))
+
+	svc := zalo.NewService(repo, cipher, zalo.ServiceOptions{
+		Logger: slog.New(slog.DiscardHandler),
+		Relogin: func(_ context.Context, sess *protocol.Session, _ protocol.Credentials) error {
+			sess.UID = "zalo-uid"
+			sess.IMEI = "test-imei"
+			sess.SecretKey = base64.StdEncoding.EncodeToString(zaloTestSessionKey)
+			sess.LoginInfo = &protocol.LoginInfo{ZpwServiceMapV3: protocol.ZpwServiceMapV3{Chat: []string{chatURL}}}
+			return nil
+		},
+	})
+	t.Cleanup(svc.Close)
+	return svc, repo, teacherID
+}
+
+func TestRunOverTheRealZaloSendExpiresWhenTheInnerEnvelopeSaysNotLoggedIn(t *testing.T) {
+	t.Parallel()
+	srv, hits := zaloRefusingServer(t, protocol.ErrCodeNotLoggedIn)
+	svc, repo, teacherID := newRealZaloSender(t, srv.URL)
+
+	store := &fakeRunStore{}
+	m := NewRunManager(store, svc, slog.New(slog.DiscardHandler), time.Second, time.Second)
+	t.Cleanup(m.Close)
+	m.sleep = (&recordedSleep{}).hook
+
+	require.NoError(t, m.Start(teacherID, uuid.New(), uuid.New(), testItems(3)))
+	waitForTerminalStatus(t, store)
+
+	outcomes, failed, statuses := store.snapshot()
+	require.Equal(t, []string{RunStatusExpired}, statuses,
+		"a not-logged-in refusal inside the encrypted envelope is a dead session, not a per-row failure")
+	require.Empty(t, outcomes, "the refused send is swept with the rest, not recorded on its own")
+	require.Len(t, failed, 1, "every queued row is failed in one sweep")
+	require.Equal(t, int32(1), hits.Load(), "nothing is sent after the session died")
+	require.Equal(t, zalo.StatusExpired, repo.status(teacherID), "the link is marked expired for the profile page")
+}
+
+func TestRunOverTheRealZaloSendCountsOtherInnerRefusalsTowardTheBreaker(t *testing.T) {
+	t.Parallel()
+	const blocked = 216
+	srv, hits := zaloRefusingServer(t, blocked)
+	svc, repo, teacherID := newRealZaloSender(t, srv.URL)
+
+	store := &fakeRunStore{}
+	m := NewRunManager(store, svc, slog.New(slog.DiscardHandler), time.Second, time.Second)
+	t.Cleanup(m.Close)
+	m.sleep = (&recordedSleep{}).hook
+
+	require.NoError(t, m.Start(teacherID, uuid.New(), uuid.New(), testItems(5)))
+	waitForTerminalStatus(t, store)
+
+	outcomes, failed, statuses := store.snapshot()
+	require.Equal(t, []string{RunStatusInterrupted}, statuses, "other refusals trip the breaker, not the expiry")
+	require.Len(t, outcomes, runBreakerThreshold)
+	for _, o := range outcomes {
+		require.Equal(t, StatusFailed, o.status)
+	}
+	require.Empty(t, failed)
+	require.Equal(t, int32(runBreakerThreshold), hits.Load())
+	require.Equal(t, zalo.StatusLinked, repo.status(teacherID), "a refusal that is not a logout leaves the link alone")
 }

@@ -171,6 +171,12 @@ type Repository interface {
 	// its update time, and returns the previous account. ErrNotFound when the
 	// center is absent.
 	SetTransferAccount(ctx context.Context, centerID uuid.UUID, value *TransferAccount) (before *TransferAccount, updatedAt time.Time, err error)
+	// SetMonthlyDueDay stores the monthly due day (nil clears it) and
+	// returns the previous one. ErrNotFound when the center is absent.
+	SetMonthlyDueDay(ctx context.Context, centerID uuid.UUID, day *int) (before *int, err error)
+	// MonthlyDueDay reads the monthly due day, nil when unset. ErrNotFound
+	// when the center is absent.
+	MonthlyDueDay(ctx context.Context, centerID uuid.UUID) (*int, error)
 	CreateCenter(ctx context.Context, c *Center) error
 	// OpenMembership inserts the live stint, reopening a closed row from an
 	// earlier stint in the same center instead of duplicating the key. The
@@ -426,6 +432,44 @@ func (r *gormRepository) SetTransferAccount(ctx context.Context, centerID uuid.U
 		return nil, time.Time{}, ErrNotFound
 	}
 	return prev.TransferAccount(), out.TransferInfoUpdatedAt, nil
+}
+
+func (r *gormRepository) SetMonthlyDueDay(ctx context.Context, centerID uuid.UUID, day *int) (*int, error) {
+	db := database.FromContext(ctx, r.db)
+	// The row lock keeps the before value in the audit event exact when two
+	// owner sessions write concurrently.
+	var prev []struct{ MonthlyDueDay *int }
+	err := db.Raw(`SELECT monthly_due_day FROM centers WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, centerID).
+		Scan(&prev).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(prev) == 0 {
+		return nil, ErrNotFound
+	}
+	res := db.Exec(`UPDATE centers SET monthly_due_day = ?, updated_at = now() WHERE id = ? AND deleted_at IS NULL`,
+		day, centerID)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, ErrNotFound
+	}
+	return prev[0].MonthlyDueDay, nil
+}
+
+func (r *gormRepository) MonthlyDueDay(ctx context.Context, centerID uuid.UUID) (*int, error) {
+	var rows []struct{ MonthlyDueDay *int }
+	err := database.FromContext(ctx, r.db).
+		Raw(`SELECT monthly_due_day FROM centers WHERE id = ? AND deleted_at IS NULL`, centerID).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, ErrNotFound
+	}
+	return rows[0].MonthlyDueDay, nil
 }
 
 func (r *gormRepository) Rename(ctx context.Context, centerID uuid.UUID, name string) error {

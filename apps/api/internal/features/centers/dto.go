@@ -23,6 +23,25 @@ type CenterResponse struct {
 	TransferInfoUpdatedAt *time.Time               `json:"transfer_info_updated_at"`
 }
 
+// Bounds of the monthly due day, mirroring the centers.monthly_due_day check:
+// every month has a day 28.
+const (
+	MinMonthlyDueDay = 1
+	MaxMonthlyDueDay = 28
+)
+
+// MonthlyDueDayRequest is the payload for PUT /centers/me/monthly-due-day.
+// day is the day of the month after the billed month by which its tuition is
+// due; null clears it, and the due line leaves the group notice.
+type MonthlyDueDayRequest struct {
+	Day *int `json:"day" binding:"omitempty,min=1,max=28" minimum:"1" maximum:"28"`
+}
+
+// MonthlyDueDayResponse is the stored monthly due day; null when unset.
+type MonthlyDueDayResponse struct {
+	Day *int `json:"day"`
+}
+
 // MaxTransferAccountHolderLen caps the holder's name in characters,
 // mirroring chk_centers_transfer_account_holder.
 const MaxTransferAccountHolderLen = 80

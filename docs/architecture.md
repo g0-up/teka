@@ -74,6 +74,27 @@ consumer-defined interface (never the dependency's repository — see
 orchestrating feature after every feature it depends on (`classes` and
 `library` before `teaching`, `teaching` and `grading` before `classprogram`).
 
+The class Zalo group notice is split the same way:
+
+- **`classgroups`** owns the class-to-group link row and reaches Zalo only
+  through `zalo.Service`: `ListGroups` feeds the owner's picker (the list is
+  returned, never stored or logged), `GroupForBind` proves membership and
+  reads the group name at bind time, and `StoredUID` compares the stored link
+  without restoring a session.
+- **`groupnotice`** owns the templates, rendering, preview, send and send
+  records. It reads period facts through one statements entry point
+  ([`statements/group_notice_facts.go`](../apps/api/internal/features/statements/group_notice_facts.go)),
+  never statements' tables; the binding from `classgroups`; the schedule link
+  from `schedulelinks`; the monthly due day from `centers`. A send calls
+  `zalo.Service.EnsureSession`, then `SendGroup`, which posts as the owner.
+- **The Zalo slot is shared.** A group send holds the owner's slot through
+  `notifications.Service.ReserveZaloSlot` (backed by
+  `RunManager.ReserveGroup`), the same per-teacher slot a DM run holds, so
+  one account never posts into a group in the middle of a paced DM run. The
+  router hands `groupnotice` the same `notifications.Service` instance the DM
+  runs use; a second instance would have its own slots. Why: [adr.md](../adr.md),
+  entry "Thông báo học phí vào nhóm Zalo của lớp".
+
 ## Dependency injection (backend)
 
 Manual constructor injection, no framework. `internal/app.Container` holds the

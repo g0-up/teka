@@ -96,6 +96,17 @@ func TestFetchFriends_SurfacesZaloErrorCodeAsAPIError(t *testing.T) {
 	}
 }
 
+func TestFetchFriends_SurfacesInnerEnvelopeErrorAsAPIError(t *testing.T) {
+	const leaked = "not logged in: test-imei"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(innerErrorEnvelope(t, ErrCodeNotLoggedIn, leaked)))
+	}))
+	defer srv.Close()
+
+	_, err := FetchFriends(context.Background(), friendsSession(srv.URL))
+	assertInnerAPIError(t, err, "friends", ErrCodeNotLoggedIn, leaked)
+}
+
 // findUserSession builds a logged-in session whose friend service points at a
 // test server, which is all FindUser and SendFriendRequest read.
 func findUserSession(friendURL string) *Session {
@@ -196,6 +207,17 @@ func TestFindUser_SurfacesZaloErrorCodeAsAPIError(t *testing.T) {
 	if strings.Contains(err.Error(), "0901234567") {
 		t.Errorf("error quotes Zalo's server-controlled message: %v", err)
 	}
+}
+
+func TestFindUser_SurfacesInnerEnvelopeErrorAsAPIError(t *testing.T) {
+	const leaked = "not logged in: 0901234567"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(innerErrorEnvelope(t, ErrCodeNotLoggedIn, leaked)))
+	}))
+	defer srv.Close()
+
+	_, err := FindUser(context.Background(), findUserSession(srv.URL), []string{"0901234567"})
+	assertInnerAPIError(t, err, "lookup", ErrCodeNotLoggedIn, leaked)
 }
 
 // The lookup payload and query carry the IMEI and phone numbers; a transport

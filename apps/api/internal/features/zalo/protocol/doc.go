@@ -8,9 +8,18 @@
 // Scope: authentication — QR link (LoginQR) and cookie re-login
 // (LoginWithCredentials), plus the Session and Credentials values that carry
 // state between them; the friend list (FetchFriends); text DMs (SendMessage);
-// phone-to-account lookup (FindUser); and single friend requests
-// (SendFriendRequest). Groups, media, and the WebSocket listener are
-// deliberately absent.
+// phone-to-account lookup (FindUser); single friend requests
+// (SendFriendRequest); and the account's own groups — their ids
+// (FetchGroupIDs), batched info and the account's role in each
+// (FetchGroupInfo), and a text message with an optional @All mention
+// (SendGroupMessage). Group calls need the group service URLs, which only a
+// cookie login fetches. Group management, reading group messages, E2EE groups,
+// media, and the WebSocket listener are deliberately absent.
+//
+// Every refusal Zalo reports, in the outer envelope or in the encrypted inner
+// one, surfaces as *APIError carrying only the operation and the code. A group
+// send that fails before its request could reach Zalo wraps ErrNotSent; any
+// other send failure leaves the outcome unknown.
 //
 // The package is quarantined: it imports nothing from the rest of Teka, so it
 // can be deleted or swapped wholesale. Credentials produced here are full

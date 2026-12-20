@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"sync"
@@ -18,6 +19,14 @@ import (
 // teacher right now — either one is already sending, or the manager has been
 // closed for shutdown.
 var ErrRunBusy = errors.New("a notification run is already active")
+
+// The teacher's Zalo slot is shared by DM runs and single group sends, so a
+// refused group send names which kind of holder it lost to: a DM run takes
+// minutes, a group send seconds. Both wrap ErrRunBusy.
+var (
+	ErrZaloBusyDMRun = fmt.Errorf("%w: a direct-message run holds the Zalo slot", ErrRunBusy)
+	ErrZaloBusyGroup = fmt.Errorf("%w: a group send holds the Zalo slot", ErrRunBusy)
+)
 
 // Ledger-facing failure texts. Upstream error strings never reach the ledger:
 // Zalo writes them, they may quote the request that produced them, and the
@@ -108,7 +117,10 @@ type runJob struct {
 	// grant is the authority this run sends under; only a grant that probes
 	// pays the per-item permission re-check — an own-period family run has no
 	// permission to lose.
-	grant  RunGrant
+	grant RunGrant
+	// group marks a slot held by one group send instead of a DM run, so a
+	// refused group send can tell the owner how long the wait will be.
+	group  bool
 	cancel context.CancelFunc
 	done   chan struct{}
 }
@@ -221,6 +233,41 @@ func (m *RunManager) Reserve(teacherID, centerID uuid.UUID) (*RunReservation, er
 	m.mu.Unlock()
 
 	return &RunReservation{m: m, ctx: ctx, job: job}, nil
+}
+
+// ReserveGroup claims teacherID's Zalo slot for one group send, the same slot
+// a DM run holds, so the account never sends a group notice in the middle of
+// a paced DM run. release frees it and is safe to call more than once.
+// ErrZaloBusyDMRun or ErrZaloBusyGroup names the current holder; a manager
+// shutting down reports ErrZaloBusyGroup, since a retry in seconds is the
+// right advice for both.
+func (m *RunManager) ReserveGroup(teacherID, centerID uuid.UUID) (release func(), err error) {
+	// Close cancels and then waits on every held slot; a group send's own
+	// context is the request's, so the wait lasts until its final write.
+	_, cancel := context.WithCancel(m.baseCtx)
+	job := &runJob{
+		teacherID: teacherID,
+		centerID:  centerID,
+		group:     true,
+		cancel:    cancel,
+		done:      make(chan struct{}),
+	}
+
+	m.mu.Lock()
+	if holder := m.active[teacherID]; m.closed || holder != nil {
+		m.mu.Unlock()
+		cancel()
+		if holder != nil && !holder.group {
+			return nil, ErrZaloBusyDMRun
+		}
+		return nil, ErrZaloBusyGroup
+	}
+	m.active[teacherID] = job
+	m.mu.Unlock()
+
+	res := &RunReservation{m: m, job: job}
+	var once sync.Once
+	return func() { once.Do(res.Release) }, nil
 }
 
 // Start consumes the reservation and begins sending in the background.

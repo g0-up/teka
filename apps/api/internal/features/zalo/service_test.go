@@ -1209,3 +1209,517 @@ func TestLookupPhoneForAnUnlinkedTeacherReportsNotLinked(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotLinked)
 	require.False(t, ok)
 }
+
+func TestSessionRestoreCutShortByTheCallerKeepsTheLinkActive(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	blocking := func(ctx context.Context, _ *protocol.Session, _ protocol.Credentials) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	svc := newTestService(t, repo, ServiceOptions{Relogin: blocking})
+	svc.reloginTimeout = 20 * time.Millisecond
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := svc.sessionFor(ctx, teacherID)
+	require.Error(t, err)
+	require.True(t, errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded),
+		"a login that ran out of time says so instead of blaming the credentials: %v", err)
+	require.NotErrorIs(t, err, ErrLinkExpired)
+
+	_, _, statuses := repo.counts()
+	require.Empty(t, statuses, "the account must not be marked expired")
+	require.Equal(t, StatusLinked, repo.accounts[teacherID].Status)
+}
+
+func TestSessionRestoreIgnoresTheCallersCancellation(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	spy := &reloginSpy{}
+	svc := newTestService(t, repo, ServiceOptions{Relogin: func(ctx context.Context, sess *protocol.Session, cred protocol.Credentials) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return spy.relogin(ctx, sess, cred)
+	}})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	sess, err := svc.sessionFor(ctx, teacherID)
+	require.NoError(t, err, "a closed tab must not abort a login already under way")
+	require.Equal(t, "zalo-uid", sess.UID)
+}
+
+// groupFakes serves a fixed set of groups the way Zalo's two group calls do.
+type groupFakes struct {
+	mu        sync.Mutex
+	ids       []string
+	infos     map[string]protocol.GroupInfo
+	removed   []string
+	idsErr    error
+	infoErr   error
+	infoCalls [][]string
+}
+
+func (g *groupFakes) groupIDs(_ context.Context, _ *protocol.Session) ([]string, error) {
+	if g.idsErr != nil {
+		return nil, g.idsErr
+	}
+	return append([]string(nil), g.ids...), nil
+}
+
+func (g *groupFakes) groupInfo(_ context.Context, _ *protocol.Session, ids []string) (map[string]protocol.GroupInfo, []string, error) {
+	g.mu.Lock()
+	g.infoCalls = append(g.infoCalls, append([]string(nil), ids...))
+	g.mu.Unlock()
+	if g.infoErr != nil {
+		return nil, nil, g.infoErr
+	}
+	out := map[string]protocol.GroupInfo{}
+	for _, id := range ids {
+		if info, ok := g.infos[id]; ok {
+			out[id] = info
+		}
+	}
+	return out, g.removed, nil
+}
+
+func manyGroups(n int) *groupFakes {
+	g := &groupFakes{infos: map[string]protocol.GroupInfo{}}
+	for i := range n {
+		id := fmt.Sprintf("g%03d", i)
+		g.ids = append(g.ids, id)
+		g.infos[id] = protocol.GroupInfo{GroupID: id, Name: fmt.Sprintf("Nhóm %03d", n-i), TotalMember: 10}
+	}
+	return g
+}
+
+func TestListGroupsBatchesInfoCallsAndPacesBetweenThem(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := manyGroups(120)
+	paces := 0
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin:   (&reloginSpy{}).relogin,
+		GroupIDs:  g.groupIDs,
+		GroupInfo: g.groupInfo,
+		Pace:      func(context.Context) { paces++ },
+	})
+
+	groups, uid, err := svc.ListGroups(context.Background(), teacherID)
+	require.NoError(t, err)
+	require.Equal(t, "zalo-uid", uid)
+	require.Len(t, groups, 120)
+	require.Len(t, g.infoCalls, 3, "120 ids travel as 50+50+20")
+	require.Len(t, g.infoCalls[0], 50)
+	require.Len(t, g.infoCalls[2], 20)
+	require.Equal(t, 2, paces, "one pause between each pair of info calls")
+	require.Equal(t, "Nhóm 001", groups[0].Name, "groups come back sorted by name")
+}
+
+func TestListGroupsSummarizesRoleAndFlagsAndDropsRemovedGroups(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := &groupFakes{
+		ids: []string{"own", "deputy", "e2ee", "left"},
+		infos: map[string]protocol.GroupInfo{
+			"own":    {Name: "Lớp 6A", CreatorID: "zalo-uid", TotalMember: 30},
+			"deputy": {Name: "Cộng đồng", AdminIDs: []string{"zalo-uid"}, Type: protocol.GroupTypeCommunity, Setting: protocol.GroupSetting{LockSendMsg: 1}},
+			"e2ee":   {Name: "Bí mật", E2EE: 1, TotalMember: 200, Visibility: 1},
+			"left":   {Name: "Đã rời"},
+		},
+		removed: []string{"left"},
+	}
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin: (&reloginSpy{}).relogin, GroupIDs: g.groupIDs, GroupInfo: g.groupInfo,
+		Pace: func(context.Context) {},
+	})
+
+	groups, _, err := svc.ListGroups(context.Background(), teacherID)
+	require.NoError(t, err)
+	byID := map[string]GroupSummary{}
+	for _, gr := range groups {
+		byID[gr.ID] = gr
+	}
+	require.Len(t, byID, 3)
+	require.NotContains(t, byID, "left")
+	require.Equal(t, GroupSummary{ID: "own", Name: "Lớp 6A", MemberCount: 30, Role: GroupRoleOwner, MayMentionAll: true}, byID["own"])
+	require.Equal(t, GroupSummary{ID: "deputy", Name: "Cộng đồng", Role: GroupRoleDeputy, Community: true, Locked: true, MayMentionAll: true}, byID["deputy"])
+	require.Equal(t, GroupSummary{ID: "e2ee", Name: "Bí mật", MemberCount: 200, Role: GroupRoleMember, E2EE: true}, byID["e2ee"])
+}
+
+func TestListGroupsPastItsBudgetTimesOut(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := manyGroups(60)
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin:   (&reloginSpy{}).relogin,
+		GroupIDs:  g.groupIDs,
+		GroupInfo: g.groupInfo,
+		Pace: func(ctx context.Context) {
+			<-ctx.Done()
+		},
+	})
+	svc.groupListBudget = 30 * time.Millisecond
+
+	_, _, err := svc.ListGroups(context.Background(), teacherID)
+	require.ErrorIs(t, err, ErrGroupListTimeout)
+	_, _, statuses := repo.counts()
+	require.Empty(t, statuses, "a slow listing says nothing about the link")
+}
+
+func TestListGroupsSlowCallTimesOutOnItsOwnDeadline(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin: (&reloginSpy{}).relogin,
+		GroupIDs: func(ctx context.Context, _ *protocol.Session) ([]string, error) {
+			<-ctx.Done()
+			return nil, fmt.Errorf("zalo_personal: fetch group ids: %w", ctx.Err())
+		},
+	})
+	svc.groupCallTimeout = 20 * time.Millisecond
+
+	_, _, err := svc.ListGroups(context.Background(), teacherID)
+	require.ErrorIs(t, err, ErrGroupListTimeout)
+}
+
+func TestListGroupsWithoutAUIDAsksForANewLink(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := manyGroups(1)
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin: func(ctx context.Context, sess *protocol.Session, cred protocol.Credentials) error {
+			if err := (&reloginSpy{}).relogin(ctx, sess, cred); err != nil {
+				return err
+			}
+			sess.UID = ""
+			return nil
+		},
+		GroupIDs: g.groupIDs, GroupInfo: g.groupInfo,
+	})
+
+	_, _, err := svc.ListGroups(context.Background(), teacherID)
+	require.ErrorIs(t, err, ErrLinkExpired)
+	require.Empty(t, g.infoCalls, "nothing is listed without a uid to check sends against")
+}
+
+func TestListGroupsNotLoggedInExpiresTheLink(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		fakes *groupFakes
+	}{
+		{"ids", &groupFakes{idsErr: &protocol.APIError{Op: "group_ids", Code: protocol.ErrCodeNotLoggedIn}}},
+		{"info", &groupFakes{ids: []string{"g"}, infoErr: &protocol.APIError{Op: "group_info", Code: protocol.ErrCodeNotLoggedIn}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newFakeRepo()
+			teacherID := storeLinkedAccount(t, repo)
+			svc := newTestService(t, repo, ServiceOptions{
+				Relogin: (&reloginSpy{}).relogin, GroupIDs: tc.fakes.groupIDs, GroupInfo: tc.fakes.groupInfo,
+			})
+			_, _, err := svc.ListGroups(context.Background(), teacherID)
+			require.ErrorIs(t, err, ErrLinkExpired)
+			_, _, statuses := repo.counts()
+			require.Equal(t, []string{StatusExpired}, statuses)
+		})
+	}
+}
+
+func TestListGroupsWithoutALinkIsNotLinked(t *testing.T) {
+	t.Parallel()
+
+	svc := newTestService(t, newFakeRepo(), ServiceOptions{Relogin: (&reloginSpy{}).relogin})
+	_, _, err := svc.ListGroups(context.Background(), uuid.New())
+	require.ErrorIs(t, err, ErrNotLinked)
+}
+
+func TestGroupForBindResolvesOnlyTheRequestedGroup(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := manyGroups(80)
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin: (&reloginSpy{}).relogin, GroupIDs: g.groupIDs, GroupInfo: g.groupInfo,
+	})
+
+	group, uid, err := svc.GroupForBind(context.Background(), teacherID, "g042")
+	require.NoError(t, err)
+	require.Equal(t, "zalo-uid", uid)
+	require.Equal(t, "g042", group.ID)
+	require.Equal(t, g.infos["g042"].Name, group.Name)
+	require.Equal(t, [][]string{{"g042"}}, g.infoCalls, "binding never re-lists every group")
+}
+
+func TestGroupForBindRefusesAGroupTheAccountIsNotIn(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := manyGroups(3)
+	g.infos["elsewhere"] = protocol.GroupInfo{Name: "Không phải của tôi"}
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin: (&reloginSpy{}).relogin, GroupIDs: g.groupIDs, GroupInfo: g.groupInfo,
+	})
+
+	_, _, err := svc.GroupForBind(context.Background(), teacherID, "elsewhere")
+	require.ErrorIs(t, err, ErrGroupNotMember)
+	require.Empty(t, g.infoCalls, "a group outside the id list is never resolved")
+
+	g.removed = []string{"g001"}
+	_, _, err = svc.GroupForBind(context.Background(), teacherID, "g001")
+	require.ErrorIs(t, err, ErrGroupNotMember, "a group Zalo reports as left is not bindable")
+
+	_, _, err = svc.GroupForBind(context.Background(), teacherID, "")
+	require.ErrorIs(t, err, ErrGroupNotMember)
+}
+
+func TestStoredUIDReadsTheLinkWithoutContactingZalo(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	spy := &reloginSpy{}
+	svc := newTestService(t, repo, ServiceOptions{Relogin: spy.relogin})
+
+	_, err := svc.StoredUID(context.Background(), uuid.New())
+	require.ErrorIs(t, err, ErrNotLinked)
+
+	teacherID := storeLinkedAccount(t, repo)
+	uid, err := svc.StoredUID(context.Background(), teacherID)
+	require.NoError(t, err)
+	require.Empty(t, uid)
+
+	stored := "7001"
+	repo.accounts[teacherID].ZaloUID = &stored
+	uid, err = svc.StoredUID(context.Background(), teacherID)
+	require.NoError(t, err)
+	require.Equal(t, "7001", uid)
+	calls, _ := spy.snapshot()
+	require.Zero(t, calls)
+}
+
+// groupSendSpy records every group send and answers with err.
+type groupSendSpy struct {
+	mu       sync.Mutex
+	groups   []string
+	texts    []string
+	mentions [][]protocol.Mention
+	err      error
+	block    bool
+}
+
+func (g *groupSendSpy) send(ctx context.Context, _ *protocol.Session, groupID, text string, mentions []protocol.Mention) (string, error) {
+	g.mu.Lock()
+	g.groups = append(g.groups, groupID)
+	g.texts = append(g.texts, text)
+	g.mentions = append(g.mentions, mentions)
+	block, err := g.block, g.err
+	g.mu.Unlock()
+	if block {
+		<-ctx.Done()
+		return "", fmt.Errorf("zalo_personal: send group message: %w", ctx.Err())
+	}
+	if err != nil {
+		return "", err
+	}
+	return "msg-77", nil
+}
+
+func (g *groupSendSpy) calls() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.groups)
+}
+
+// groupSendService is a linked teacher whose session uid is "zalo-uid", in
+// one group "g" described by info.
+func groupSendService(t *testing.T, info protocol.GroupInfo) (*Service, *fakeRepo, uuid.UUID, *groupFakes, *groupSendSpy) {
+	t.Helper()
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	g := &groupFakes{ids: []string{"g"}, infos: map[string]protocol.GroupInfo{"g": info}}
+	spy := &groupSendSpy{}
+	svc := newTestService(t, repo, ServiceOptions{
+		Relogin: (&reloginSpy{}).relogin, GroupIDs: g.groupIDs, GroupInfo: g.groupInfo, SendGroup: spy.send,
+	})
+	return svc, repo, teacherID, g, spy
+}
+
+var allMention = []protocol.Mention{{Pos: 0, Len: 4, UID: "-1"}}
+
+func TestSendGroupSendsToTheGroupWithItsMentions(t *testing.T) {
+	t.Parallel()
+
+	svc, _, teacherID, g, spy := groupSendService(t, protocol.GroupInfo{CreatorID: "zalo-uid", TotalMember: 30})
+	msgID, err := svc.SendGroup(context.Background(), teacherID, "zalo-uid", "g", "@All học phí", allMention)
+	require.NoError(t, err)
+	require.Equal(t, "msg-77", msgID)
+	require.Equal(t, []string{"g"}, spy.groups)
+	require.Equal(t, []string{"@All học phí"}, spy.texts)
+	require.Equal(t, [][]protocol.Mention{allMention}, spy.mentions)
+	require.Equal(t, [][]string{{"g"}}, g.infoCalls, "the pre-flight checks only the bound group")
+}
+
+func TestSendGroupRefusesAnotherAccountWithoutSending(t *testing.T) {
+	t.Parallel()
+
+	svc, _, teacherID, g, spy := groupSendService(t, protocol.GroupInfo{CreatorID: "zalo-uid"})
+	for _, expected := range []string{"someone-else", ""} {
+		_, err := svc.SendGroup(context.Background(), teacherID, expected, "g", "text", nil)
+		require.ErrorIs(t, err, ErrAccountChanged)
+	}
+	require.Zero(t, spy.calls())
+	require.Empty(t, g.infoCalls)
+}
+
+func TestSendGroupPreflightRefusesWithoutSending(t *testing.T) {
+	t.Parallel()
+
+	member := "zalo-uid"
+	for _, tc := range []struct {
+		name     string
+		info     *protocol.GroupInfo
+		removed  bool
+		mentions []protocol.Mention
+		want     error
+	}{
+		{name: "unknown group", want: ErrGroupUnavailable},
+		{name: "removed", info: &protocol.GroupInfo{CreatorID: member}, removed: true, want: ErrGroupUnavailable},
+		{name: "e2ee", info: &protocol.GroupInfo{CreatorID: member, E2EE: 1}, want: ErrGroupE2EE},
+		{name: "locked for a member", info: &protocol.GroupInfo{CreatorID: "other", Setting: protocol.GroupSetting{LockSendMsg: 1}}, want: ErrGroupLocked},
+		{name: "mention not allowed", info: &protocol.GroupInfo{CreatorID: "other", TotalMember: 300}, mentions: allMention, want: ErrMentionNotAllowed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc, _, teacherID, g, spy := groupSendService(t, protocol.GroupInfo{})
+			delete(g.infos, "g")
+			if tc.info != nil {
+				g.infos["g"] = *tc.info
+			}
+			if tc.removed {
+				g.removed = []string{"g"}
+			}
+			_, err := svc.SendGroup(context.Background(), teacherID, member, "g", "text", tc.mentions)
+			require.ErrorIs(t, err, tc.want)
+			require.Zero(t, spy.calls(), "a refused group is never sent to")
+		})
+	}
+}
+
+func TestSendGroupPreflightAllowsTheDeputyOfALockedGroup(t *testing.T) {
+	t.Parallel()
+
+	svc, _, teacherID, _, spy := groupSendService(t, protocol.GroupInfo{
+		CreatorID: "other", AdminIDs: []string{"zalo-uid"}, TotalMember: 500,
+		Setting: protocol.GroupSetting{LockSendMsg: 1},
+	})
+	_, err := svc.SendGroup(context.Background(), teacherID, "zalo-uid", "g", "@All", allMention)
+	require.NoError(t, err)
+	require.Equal(t, 1, spy.calls())
+}
+
+func TestSendGroupPreflightFailureIsNotDelivered(t *testing.T) {
+	t.Parallel()
+
+	svc, repo, teacherID, g, spy := groupSendService(t, protocol.GroupInfo{CreatorID: "zalo-uid"})
+	g.infoErr = errors.New("connection reset")
+	_, err := svc.SendGroup(context.Background(), teacherID, "zalo-uid", "g", "text", nil)
+	require.ErrorIs(t, err, ErrNotDelivered)
+	require.Zero(t, spy.calls())
+
+	g.infoErr = &protocol.APIError{Op: "group_info", Code: protocol.ErrCodeNotLoggedIn}
+	_, err = svc.SendGroup(context.Background(), teacherID, "zalo-uid", "g", "text", nil)
+	require.ErrorIs(t, err, ErrLinkExpired)
+	_, _, statuses := repo.counts()
+	require.Equal(t, []string{StatusExpired}, statuses)
+}
+
+func TestSendGroupMapsFailuresByWhatIsProven(t *testing.T) {
+	t.Parallel()
+
+	const provenCode = -9001
+	for _, tc := range []struct {
+		name    string
+		err     error
+		want    error
+		expired bool
+	}{
+		{"not logged in, outer", &protocol.APIError{Op: "send_group", Code: protocol.ErrCodeNotLoggedIn}, ErrLinkExpired, true},
+		{"not logged in, wrapped", fmt.Errorf("zalo_personal: send: %w", &protocol.APIError{Op: "send_group.inner", Code: protocol.ErrCodeNotLoggedIn}), ErrLinkExpired, true},
+		{"proven rejection", &protocol.APIError{Op: "send_group", Code: provenCode}, ErrGroupLocked, false},
+		{"unproven code", &protocol.APIError{Op: "send_group", Code: 114}, ErrOutcomeUnknown, false},
+		{"never left", fmt.Errorf("dial: %w", protocol.ErrNotSent), ErrNotDelivered, false},
+		{"dropped after the write", errors.New("unexpected EOF"), ErrOutcomeUnknown, false},
+		{"unparsable answer", errors.New("zalo_personal: parse send group response"), ErrOutcomeUnknown, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc, repo, teacherID, _, spy := groupSendService(t, protocol.GroupInfo{CreatorID: "zalo-uid"})
+			svc.groupRejections = map[int]error{provenCode: ErrGroupLocked}
+			spy.err = tc.err
+			_, err := svc.SendGroup(context.Background(), teacherID, "zalo-uid", "g", "text", nil)
+			require.ErrorIs(t, err, tc.want)
+			_, _, statuses := repo.counts()
+			if tc.expired {
+				require.Equal(t, []string{StatusExpired}, statuses)
+			} else {
+				require.Empty(t, statuses)
+			}
+		})
+	}
+}
+
+func TestGroupSendRejectionsHoldsOnlyProvenCodes(t *testing.T) {
+	t.Parallel()
+
+	// No group send code has been observed against the live service yet. A
+	// code added here must come with that evidence; -3 never belongs here, it
+	// expires the link instead.
+	require.Empty(t, groupSendRejections)
+	_, listed := groupSendRejections[protocol.ErrCodeNotLoggedIn]
+	require.False(t, listed)
+}
+
+func TestSendGroupTimeoutAfterTheWriteIsUnknown(t *testing.T) {
+	t.Parallel()
+
+	svc, _, teacherID, _, spy := groupSendService(t, protocol.GroupInfo{CreatorID: "zalo-uid"})
+	svc.groupSendTimeout = 20 * time.Millisecond
+	spy.block = true
+	_, err := svc.SendGroup(context.Background(), teacherID, "zalo-uid", "g", "text", nil)
+	require.ErrorIs(t, err, ErrOutcomeUnknown)
+}
+
+func TestEnsureSessionReportsTheLink(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeRepo()
+	teacherID := storeLinkedAccount(t, repo)
+	spy := &reloginSpy{}
+	svc := newTestService(t, repo, ServiceOptions{Relogin: spy.relogin})
+	require.NoError(t, svc.EnsureSession(context.Background(), teacherID))
+	require.NoError(t, svc.EnsureSession(context.Background(), teacherID))
+	calls, _ := spy.snapshot()
+	require.Equal(t, 1, calls, "a warm session is reused")
+
+	require.ErrorIs(t, svc.EnsureSession(context.Background(), uuid.New()), ErrNotLinked)
+}

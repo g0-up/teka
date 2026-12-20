@@ -183,6 +183,29 @@ var Specs = []Spec{
 	classified("GET", "/api/v1/centers/me/transfer-info/banks", KindOwnerOnly, none()),
 	classified("PUT", "/api/v1/centers/me/transfer-info", KindOwnerOnly,
 		req("center.transfer_info.update", "center", "")),
+	// A class group notice speaks for the center to every family of a class:
+	// its templates, the due day it prints and its preview are the owner's
+	// alone. The preview writes nothing, so it is not audited.
+	classified("PUT", "/api/v1/centers/me/monthly-due-day", KindOwnerOnly,
+		req("center.monthly_due_day.update", "center", "")),
+	classified("GET", "/api/v1/centers/me/group-notice-templates", KindOwnerOnly, none()),
+	classified("PUT", "/api/v1/centers/me/group-notice-templates/:model", KindOwnerOnly,
+		req("center.group_notice_template.update", "center", "")),
+	classified("DELETE", "/api/v1/centers/me/group-notice-templates/:model", KindOwnerOnly,
+		req("center.group_notice_template.reset", "center", "")),
+	classified("GET", "/api/v1/classes/:id/group-notice-template", KindOwnerOnly, none()),
+	classified("PUT", "/api/v1/classes/:id/group-notice-template", KindOwnerOnly,
+		req("class.group_notice_template.update", "class", "id")),
+	classified("DELETE", "/api/v1/classes/:id/group-notice-template", KindOwnerOnly,
+		req("class.group_notice_template.reset", "class", "id")),
+	classified("POST", "/api/v1/classes/:id/group-notice/preview", KindOwnerOnly, none()),
+	// Sending the notice into the class's Zalo group, and recording a manual
+	// send, are SourceService: the sender publishes one event per send with
+	// its outcome, which the request row could not see. Their history writes
+	// nothing.
+	classified("GET", "/api/v1/classes/:id/group-notices", KindOwnerOnly, none()),
+	classified("POST", "/api/v1/classes/:id/group-notices", KindOwnerOnly, Audit{Source: SourceService}),
+	classified("POST", "/api/v1/classes/:id/group-notices/manual", KindOwnerOnly, Audit{Source: SourceService}),
 	classified("POST", "/api/v1/classes/:id/staff", KindOwnerOnly, req("class.staff.assign", "class", "id")),
 	classified("DELETE", "/api/v1/classes/:id/staff/:staffId", KindOwnerOnly,
 		req("class.staff.remove", "class_staff", "staffId")),
@@ -216,6 +239,14 @@ var Specs = []Spec{
 	classified("GET", "/api/v1/classes/:id/schedule-link", KindOwnerOnly, none()),
 	classified("POST", "/api/v1/classes/:id/schedule-link", KindOwnerOnly, req("class.schedule_link.issue", "class", "id")),
 	classified("DELETE", "/api/v1/classes/:id/schedule-link", KindOwnerOnly, req("class.schedule_link.revoke", "class", "id")),
+	// A class's Zalo group: its name is read by anyone who can read the
+	// class, decided in the service. Listing the owner's own groups, binding
+	// and unbinding act through the owner's Zalo account, so they are the
+	// owner's alone; the group list is never audited.
+	classified("GET", "/api/v1/classes/:id/zalo-group", KindService, none()),
+	classified("GET", "/api/v1/classes/:id/zalo-group/candidates", KindOwnerOnly, none()),
+	classified("PUT", "/api/v1/classes/:id/zalo-group", KindOwnerOnly, req("class.zalo_group.bind", "class", "id")),
+	classified("DELETE", "/api/v1/classes/:id/zalo-group", KindOwnerOnly, req("class.zalo_group.unbind", "class", "id")),
 	classified("POST", "/api/v1/classes/:id/invitations", KindOwnerOnly, req("class_invitation.send", "class", "id")),
 	classified("GET", "/api/v1/class-invitations", KindService, none()),
 	classified("POST", "/api/v1/class-invitations/:id/accept", KindService,

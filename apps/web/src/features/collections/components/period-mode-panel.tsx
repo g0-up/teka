@@ -129,7 +129,12 @@ export function PeriodModePanel({
           ) : rowsByClass.length === 0 ? (
             <HvStateBlock state="empty" title="Lớp này chưa có buổi học nào trong kỳ." />
           ) : (
-            <ClassCollectionGroup className={rowsByClass[0]!.class_name} rows={rowsByClass} />
+            <ClassCollectionGroup
+              classId={classId}
+              periodId={periodId}
+              className={rowsByClass[0]!.class_name}
+              rows={rowsByClass}
+            />
           )}
         </div>
       )}

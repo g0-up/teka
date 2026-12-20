@@ -428,3 +428,75 @@ func TestZaloHTTPLinkLifecycleAgainstARealDatabase(t *testing.T) {
 	code, _ = call(t, r, http.MethodDelete, "/api/v1/me/zalo", "", ownerToken)
 	require.Equal(t, http.StatusNoContent, code)
 }
+
+// innerNotLoggedInServer answers every request the way Zalo reports a dead
+// session on its encrypted endpoints: an outer success whose encrypted inner
+// envelope carries the not-logged-in code.
+func innerNotLoggedInServer(t *testing.T, key []byte) *httptest.Server {
+	t.Helper()
+	inner, err := json.Marshal(map[string]any{"error_code": protocol.ErrCodeNotLoggedIn, "error_message": "not logged in", "data": nil})
+	require.NoError(t, err)
+	enc, err := protocol.EncodeAESCBC(key, string(inner), false)
+	require.NoError(t, err)
+	body, err := json.Marshal(map[string]any{"error_code": 0, "data": enc})
+	require.NoError(t, err)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestInnerEnvelopeNotLoggedInExpiresTheStoredLink(t *testing.T) {
+	t.Parallel()
+	db := testutil.StartPostgres(t)
+	repo := zalo.NewRepository(db)
+	cipher, err := secrets.New(testCredKey)
+	require.NoError(t, err)
+
+	sessionKey := []byte("0123456789abcdef")
+	srv := innerNotLoggedInServer(t, sessionKey)
+	relogin := func(_ context.Context, sess *protocol.Session, _ protocol.Credentials) error {
+		sess.UID = "zalo-uid-1"
+		sess.IMEI = "integration-imei"
+		sess.SecretKey = base64.StdEncoding.EncodeToString(sessionKey)
+		sess.LoginInfo = &protocol.LoginInfo{ZpwServiceMapV3: protocol.ZpwServiceMapV3{
+			Chat:    []string{srv.URL},
+			Profile: []string{srv.URL},
+			Friend:  []string{srv.URL},
+		}}
+		return nil
+	}
+
+	calls := map[string]func(context.Context, *zalo.Service, uuid.UUID) error{
+		"list friends": func(ctx context.Context, svc *zalo.Service, teacherID uuid.UUID) error {
+			_, err := svc.ListFriends(ctx, teacherID)
+			return err
+		},
+		"send dm": func(ctx context.Context, svc *zalo.Service, teacherID uuid.UUID) error {
+			_, err := svc.SendDM(ctx, teacherID, "parent-uid", "Học phí tháng 9")
+			return err
+		},
+		"phone lookup": func(ctx context.Context, svc *zalo.Service, teacherID uuid.UUID) error {
+			_, _, err := svc.LookupPhone(ctx, teacherID, "0901234567")
+			return err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			_, teacher := testutil.Teacher(t, db)
+			require.NoError(t, repo.Upsert(ctx, account(t, teacher.ID, `{"imei":"integration-imei","userAgent":"ua"}`)))
+
+			svc := zalo.NewService(repo, cipher, zalo.ServiceOptions{Relogin: relogin})
+			t.Cleanup(svc.Close)
+
+			require.ErrorIs(t, call(ctx, svc, teacher.ID), zalo.ErrLinkExpired)
+
+			got, err := repo.GetByTeacher(ctx, teacher.ID)
+			require.NoError(t, err)
+			require.Equal(t, zalo.StatusExpired, got.Status, "the profile page must show the link as expired")
+		})
+	}
+}

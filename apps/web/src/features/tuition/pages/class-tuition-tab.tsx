@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { HvStateBlock } from "@/components/hv";
+import { ClassGroupNoticeTemplateCard } from "@/features/group-notice";
 
 import { CycleRosterCard, type CycleRosterStudent } from "../components/cycle-roster-card";
 import { CyclesCard } from "../components/cycles-card";
@@ -151,6 +152,8 @@ export function ClassTuitionTab({
           />
         </>
       ) : null}
+
+      {isOwner ? <ClassGroupNoticeTemplateCard classId={classId} model={tuition.model} /> : null}
 
       {isOwner ? (
         <>

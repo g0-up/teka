@@ -1,9 +1,14 @@
 import { HvCard, StatusPill } from "@/components/hv";
+import { useCenterContext } from "@/features/center";
+import { GroupNoticeSendAction } from "@/features/group-notice";
 import { formatMoney } from "@/lib/utils";
 
 import type { ClassCollectionRow } from "../schemas/collections-schemas";
 
 export interface ClassCollectionGroupProps {
+  classId: string;
+  /** The month these lines belong to; the group notice is sent for it. */
+  periodId: string;
   className: string;
   rows: ClassCollectionRow[];
 }
@@ -14,19 +19,28 @@ export interface ClassCollectionGroupProps {
  * underpaying, multi-class family still shows where the shortfall landed
  * even from a single-class view.
  */
-export function ClassCollectionGroup({ className, rows }: ClassCollectionGroupProps) {
+export function ClassCollectionGroup({
+  classId,
+  periodId,
+  className,
+  rows,
+}: ClassCollectionGroupProps) {
+  const { isOwner } = useCenterContext();
   const collected = rows.reduce((total, row) => total + row.invoice_paid_amount, 0);
   const due = rows.reduce((total, row) => total + row.invoice_total_due, 0);
 
   return (
     <HvCard variant="flat" padding="sm" className="flex flex-col gap-0 overflow-hidden p-0">
-      <div className="flex items-center justify-between bg-mint-50 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-mint-50 px-4 py-3">
         <p className="font-display text-[length:var(--text-sm)] font-bold text-mint-600">
           {className}
         </p>
-        <p className="text-[length:var(--text-xs)] text-ink-500">
-          {formatMoney(collected)} / {formatMoney(due)}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-[length:var(--text-xs)] text-ink-500">
+            {formatMoney(collected)} / {formatMoney(due)}
+          </p>
+          <GroupNoticeSendAction classId={classId} periodId={periodId} isOwner={isOwner} />
+        </div>
       </div>
       <div className="flex flex-col divide-y divide-line-100">
         {rows.map((row) => (

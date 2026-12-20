@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,19 @@ type FindUserFunc func(ctx context.Context, sess *protocol.Session, phones []str
 // SendFriendRequestFunc sends one friend request to one Zalo user.
 // protocol.SendFriendRequest is the production value.
 type SendFriendRequestFunc func(ctx context.Context, sess *protocol.Session, userID, message string) error
+
+// GroupIDsFunc lists the ids of every group the account belongs to.
+// protocol.FetchGroupIDs is the production value.
+type GroupIDsFunc func(ctx context.Context, sess *protocol.Session) ([]string, error)
+
+// GroupInfoFunc resolves up to protocol.MaxGroupInfoBatch group ids to their
+// info and reports the ids Zalo says the account left or lost.
+// protocol.FetchGroupInfo is the production value.
+type GroupInfoFunc func(ctx context.Context, sess *protocol.Session, groupIDs []string) (map[string]protocol.GroupInfo, []string, error)
+
+// SendGroupFunc posts one text message into a group and returns the message id
+// Zalo assigned. protocol.SendGroupMessage is the production value.
+type SendGroupFunc func(ctx context.Context, sess *protocol.Session, groupID, text string, mentions []protocol.Mention) (string, error)
 
 // PaceFunc waits between successive lookup chunks so a batch of lookups reads
 // like a person, not a scraper. The production value sleeps with jitter.
@@ -79,6 +93,9 @@ type ServiceOptions struct {
 	Friends           FriendsFunc
 	FindUser          FindUserFunc
 	SendFriendRequest SendFriendRequestFunc
+	GroupIDs          GroupIDsFunc
+	GroupInfo         GroupInfoFunc
+	SendGroup         SendGroupFunc
 	Pace              PaceFunc
 	Logger            *slog.Logger
 	Link              LinkOptions
@@ -97,8 +114,23 @@ type Service struct {
 	friends           FriendsFunc
 	findUser          FindUserFunc
 	sendFriendRequest SendFriendRequestFunc
+	groupIDs          GroupIDsFunc
+	groupInfo         GroupInfoFunc
+	sendGroup         SendGroupFunc
 	pace              PaceFunc
 	log               *slog.Logger
+
+	// Deadlines for group calls, fields rather than constants only so tests
+	// can shrink them.
+	reloginTimeout        time.Duration
+	groupCallTimeout      time.Duration
+	groupListBudget       time.Duration
+	groupPreflightTimeout time.Duration
+	groupSendTimeout      time.Duration
+
+	// groupRejections is groupSendRejections, held per service so tests can
+	// exercise the mapping of a proven code without one being proven yet.
+	groupRejections map[int]error
 
 	// The health probe is optional and owned here rather than by the caller, so
 	// that stopping the service stops everything it started.
@@ -131,21 +163,39 @@ func NewService(repo Repository, cipher *secrets.Cipher, opts ServiceOptions) *S
 	if opts.SendFriendRequest == nil {
 		opts.SendFriendRequest = protocol.SendFriendRequest
 	}
+	if opts.GroupIDs == nil {
+		opts.GroupIDs = protocol.FetchGroupIDs
+	}
+	if opts.GroupInfo == nil {
+		opts.GroupInfo = protocol.FetchGroupInfo
+	}
+	if opts.SendGroup == nil {
+		opts.SendGroup = protocol.SendGroupMessage
+	}
 	if opts.Pace == nil {
 		opts.Pace = defaultPace
 	}
 
 	svc := &Service{
-		repo:              repo,
-		cipher:            cipher,
-		cache:             NewSessionCache(),
-		relogin:           opts.Relogin,
-		send:              opts.Send,
-		friends:           opts.Friends,
-		findUser:          opts.FindUser,
-		sendFriendRequest: opts.SendFriendRequest,
-		pace:              opts.Pace,
-		log:               opts.Logger,
+		repo:                  repo,
+		cipher:                cipher,
+		cache:                 NewSessionCache(),
+		relogin:               opts.Relogin,
+		send:                  opts.Send,
+		friends:               opts.Friends,
+		findUser:              opts.FindUser,
+		sendFriendRequest:     opts.SendFriendRequest,
+		groupIDs:              opts.GroupIDs,
+		groupInfo:             opts.GroupInfo,
+		sendGroup:             opts.SendGroup,
+		pace:                  opts.Pace,
+		log:                   opts.Logger,
+		reloginTimeout:        reloginTimeout,
+		groupCallTimeout:      groupCallTimeout,
+		groupListBudget:       groupListBudget,
+		groupPreflightTimeout: groupPreflightTimeout,
+		groupSendTimeout:      groupSendTimeout,
+		groupRejections:       groupSendRejections,
 	}
 	svc.links = NewLinkManager(opts.Login, svc.persistLink, opts.Logger, opts.Link)
 	return svc
@@ -229,6 +279,10 @@ func (s *Service) Status(ctx context.Context, teacherID uuid.UUID) (AccountStatu
 	}
 	return status, nil
 }
+
+// reloginTimeout bounds a session restore, which runs detached from the
+// request that needed it.
+const reloginTimeout = 15 * time.Second
 
 // unlinkTimeout bounds the removal itself, which runs detached from the request.
 const unlinkTimeout = 10 * time.Second
@@ -576,10 +630,22 @@ func (s *Service) sessionFor(ctx context.Context, teacherID uuid.UUID) (*protoco
 		return nil, ErrLinkExpired
 	}
 
+	// The login runs detached from the caller: a browser that gives up mid-login
+	// must not cost the teacher their link. A login cut short by its own budget
+	// or by a cancelled context proves nothing about the credentials, so it
+	// leaves the account as it is. Any other relogin failure expires the
+	// account, a network error or a 5xx from Zalo included, not only Zalo
+	// refusing the stored credentials.
+	loginCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.reloginTimeout)
+	defer cancel()
 	sess := protocol.NewSession()
-	if err := s.relogin(ctx, sess, *cred); err != nil {
+	if err := s.relogin(loginCtx, sess, *cred); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			s.log.Warn("zalo: session restore timed out", "teacher_id", teacherID)
+			return nil, err
+		}
 		s.log.Warn("zalo: stored session was rejected", "teacher_id", teacherID, "error", err)
-		s.expire(ctx, teacherID)
+		s.expire(context.WithoutCancel(ctx), teacherID)
 		return nil, ErrLinkExpired
 	}
 
@@ -690,4 +756,319 @@ func (s *Service) persistLink(
 	}
 	s.cache.Put(teacherID, live)
 	return nil
+}
+
+// groupCallTimeout bounds each group call to Zalo on its own.
+const groupCallTimeout = 10 * time.Second
+
+// groupListBudget bounds a whole group listing, pacing included. It stays under
+// the server's 30s write timeout so a slow listing answers with a clear error
+// instead of a dropped connection.
+const groupListBudget = 25 * time.Second
+
+// Group roles as GroupSummary reports them.
+const (
+	GroupRoleOwner  = string(protocol.GroupRoleOwner)
+	GroupRoleDeputy = string(protocol.GroupRoleDeputy)
+	GroupRoleMember = string(protocol.GroupRoleMember)
+)
+
+// GroupSummary is one Zalo group as the account that listed it sees it. Role
+// and MayMentionAll are relative to that account and can change at any time;
+// they inform a picker, they authorize nothing.
+type GroupSummary struct {
+	ID          string
+	Name        string
+	MemberCount int
+	// Role is GroupRoleOwner, GroupRoleDeputy or GroupRoleMember.
+	Role          string
+	Community     bool
+	E2EE          bool
+	Locked        bool
+	MayMentionAll bool
+}
+
+func summarizeGroup(info protocol.GroupInfo, uid string) GroupSummary {
+	return GroupSummary{
+		ID:            info.GroupID,
+		Name:          info.Name,
+		MemberCount:   info.TotalMember,
+		Role:          string(info.RoleOf(uid)),
+		Community:     info.Type == protocol.GroupTypeCommunity,
+		E2EE:          info.E2EE == 1,
+		Locked:        info.Setting.LockSendMsg == 1,
+		MayMentionAll: info.MayMentionAll(uid),
+	}
+}
+
+// StoredUID returns the Zalo uid recorded when the teacher linked, without
+// restoring a session. It is "" when the login never reported one, and
+// ErrNotLinked when nothing is linked.
+func (s *Service) StoredUID(ctx context.Context, teacherID uuid.UUID) (string, error) {
+	acc, err := s.repo.GetByTeacher(ctx, teacherID)
+	if errors.Is(err, ErrAccountNotFound) {
+		return "", ErrNotLinked
+	}
+	if err != nil {
+		return "", err
+	}
+	if acc.ZaloUID == nil {
+		return "", nil
+	}
+	return *acc.ZaloUID, nil
+}
+
+// groupSession restores the teacher's session and returns it with the live
+// uid. A session without a uid cannot be checked against at send time, so it
+// is reported as a link that must be redone; the account itself stays as it
+// is, since direct messages do not need the uid.
+func (s *Service) groupSession(ctx context.Context, teacherID uuid.UUID) (*protocol.Session, error) {
+	sess, err := s.sessionFor(ctx, teacherID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.UID == "" {
+		s.log.Warn("zalo: restored session carries no uid", "teacher_id", teacherID)
+		return nil, ErrLinkExpired
+	}
+	return sess, nil
+}
+
+// groupCall runs one group call under its own deadline inside the budget and
+// translates the outcome: the caller's own cancellation is returned as is, a
+// deadline is ErrGroupListTimeout, Zalo's not-logged-in code expires the link,
+// and anything else passes through.
+func (s *Service) groupCall(ctx, budget context.Context, teacherID uuid.UUID, op string, call func(context.Context) error) error {
+	callCtx, cancel := context.WithTimeout(budget, s.groupCallTimeout)
+	defer cancel()
+	err := call(callCtx)
+	if err == nil {
+		return nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	if callCtx.Err() != nil {
+		s.log.Warn("zalo: group call timed out", "teacher_id", teacherID, "op", op)
+		return ErrGroupListTimeout
+	}
+	return s.expireIfLoggedOut(ctx, teacherID, op, err)
+}
+
+// fetchGroupIDs lists the ids of the account's groups as one group call.
+func (s *Service) fetchGroupIDs(ctx, budget context.Context, teacherID uuid.UUID, sess *protocol.Session) ([]string, error) {
+	var ids []string
+	err := s.groupCall(ctx, budget, teacherID, "group ids", func(c context.Context) error {
+		var err error
+		ids, err = s.groupIDs(c, sess)
+		return err
+	})
+	return ids, err
+}
+
+// fetchGroupInfo resolves one batch of group ids as one group call.
+func (s *Service) fetchGroupInfo(ctx, budget context.Context, teacherID uuid.UUID, sess *protocol.Session, groupIDs []string) (map[string]protocol.GroupInfo, []string, error) {
+	var infos map[string]protocol.GroupInfo
+	var removed []string
+	err := s.groupCall(ctx, budget, teacherID, "group info", func(c context.Context) error {
+		var err error
+		infos, removed, err = s.groupInfo(c, sess, groupIDs)
+		return err
+	})
+	return infos, removed, err
+}
+
+// ListGroups lists every group the teacher's Zalo account belongs to, sorted by
+// name, together with the account's live uid. Info is fetched in batches with
+// a pause between them; groups Zalo reports as left are dropped. Past the
+// overall budget the answer is ErrGroupListTimeout.
+//
+// Group names and ids are personal data of the teacher's circles: they are
+// returned, never logged — only counts are.
+func (s *Service) ListGroups(ctx context.Context, teacherID uuid.UUID) ([]GroupSummary, string, error) {
+	deadline := time.Now().Add(s.groupListBudget)
+	sess, err := s.groupSession(ctx, teacherID)
+	if err != nil {
+		return nil, "", err
+	}
+	budget, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+
+	ids, err := s.fetchGroupIDs(ctx, budget, teacherID, sess)
+	if err != nil {
+		return nil, "", err
+	}
+
+	groups := make([]GroupSummary, 0, len(ids))
+	batches := 0
+	for begin := 0; begin < len(ids); begin += protocol.MaxGroupInfoBatch {
+		if begin > 0 {
+			s.pace(budget)
+			if budget.Err() != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, "", ctxErr
+				}
+				return nil, "", ErrGroupListTimeout
+			}
+		}
+		batch := ids[begin:min(begin+protocol.MaxGroupInfoBatch, len(ids))]
+		infos, removed, err := s.fetchGroupInfo(ctx, budget, teacherID, sess, batch)
+		if err != nil {
+			return nil, "", err
+		}
+		batches++
+		for _, id := range batch {
+			info, ok := infos[id]
+			if !ok || slices.Contains(removed, id) {
+				continue
+			}
+			info.GroupID = id
+			groups = append(groups, summarizeGroup(info, sess.UID))
+		}
+	}
+	slices.SortStableFunc(groups, func(a, b GroupSummary) int { return strings.Compare(a.Name, b.Name) })
+
+	s.log.Info("zalo: listed groups",
+		"teacher_id", teacherID, "ids", len(ids), "batches", batches, "groups", len(groups))
+	return groups, sess.UID, nil
+}
+
+// GroupForBind proves the teacher's account is in the group and returns its
+// current info with the live uid. Membership comes from the account's own id
+// list; an info answer alone does not prove it. It never resolves any other
+// group. ErrGroupNotMember when the account is not
+// in the group or has left it.
+func (s *Service) GroupForBind(ctx context.Context, teacherID uuid.UUID, groupID string) (GroupSummary, string, error) {
+	if groupID == "" {
+		return GroupSummary{}, "", ErrGroupNotMember
+	}
+	deadline := time.Now().Add(s.groupListBudget)
+	sess, err := s.groupSession(ctx, teacherID)
+	if err != nil {
+		return GroupSummary{}, "", err
+	}
+	budget, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+
+	ids, err := s.fetchGroupIDs(ctx, budget, teacherID, sess)
+	if err != nil {
+		return GroupSummary{}, "", err
+	}
+	if !slices.Contains(ids, groupID) {
+		return GroupSummary{}, "", ErrGroupNotMember
+	}
+
+	infos, removed, err := s.fetchGroupInfo(ctx, budget, teacherID, sess, []string{groupID})
+	if err != nil {
+		return GroupSummary{}, "", err
+	}
+	info, ok := infos[groupID]
+	if !ok || slices.Contains(removed, groupID) {
+		return GroupSummary{}, "", ErrGroupNotMember
+	}
+	info.GroupID = groupID
+	return summarizeGroup(info, sess.UID), sess.UID, nil
+}
+
+// groupPreflightTimeout bounds the group check made just before a send.
+const groupPreflightTimeout = 5 * time.Second
+
+// groupSendTimeout bounds the group send call itself. With the warm session
+// and the pre-flight it stays under the server's 30s write timeout.
+const groupSendTimeout = 18 * time.Second
+
+// EnsureSession restores the teacher's Zalo session if none is cached, so a
+// caller can find out whether the link works, and how long a cold restore
+// takes, before it commits to anything. ErrNotLinked and ErrLinkExpired as
+// for any send; a restore that ran out of time returns its context error and
+// leaves the link as it is.
+func (s *Service) EnsureSession(ctx context.Context, teacherID uuid.UUID) error {
+	_, err := s.sessionFor(ctx, teacherID)
+	return err
+}
+
+// SendGroup posts text, with its mentions, to a Zalo group as the teacher and
+// returns the message id Zalo assigned. expectedUID is the account the group
+// was picked with: a session of any other account (or of none known) answers
+// ErrAccountChanged without sending.
+//
+// A pre-flight check of the group refuses, without sending, a group that is
+// gone or left (ErrGroupUnavailable), end-to-end encrypted (ErrGroupE2EE),
+// locked to its owner and deputies when the account is neither
+// (ErrGroupLocked), or one where the account may not mention @All while the
+// text does (ErrMentionNotAllowed). A pre-flight that cannot complete is
+// ErrNotDelivered.
+//
+// A send that fails is classified by what is proven about it: Zalo's
+// not-logged-in code expires the link (ErrLinkExpired), a code listed in
+// groupSendRejections answers its refusal, a request that never left is
+// ErrNotDelivered, and anything else is ErrOutcomeUnknown, because Zalo may
+// have delivered it. The group id, its name and the text are never logged.
+func (s *Service) SendGroup(ctx context.Context, teacherID uuid.UUID, expectedUID, groupID, text string, mentions []protocol.Mention) (string, error) {
+	sess, err := s.sessionFor(ctx, teacherID)
+	if err != nil {
+		return "", err
+	}
+	if sess.UID == "" || sess.UID != expectedUID {
+		s.log.Warn("zalo: group send refused, the linked account changed", "teacher_id", teacherID)
+		return "", ErrAccountChanged
+	}
+	if err := s.preflightGroupSend(ctx, teacherID, sess, groupID, len(mentions) > 0); err != nil {
+		return "", err
+	}
+
+	sendCtx, cancel := context.WithTimeout(ctx, s.groupSendTimeout)
+	defer cancel()
+	msgID, err := s.sendGroup(sendCtx, sess, groupID, text, mentions)
+	if err == nil {
+		return msgID, nil
+	}
+	return "", s.classifyGroupSendError(ctx, teacherID, err)
+}
+
+// preflightGroupSend checks the group as the account sees it right now.
+func (s *Service) preflightGroupSend(ctx context.Context, teacherID uuid.UUID, sess *protocol.Session, groupID string, mentions bool) error {
+	callCtx, cancel := context.WithTimeout(ctx, s.groupPreflightTimeout)
+	defer cancel()
+	infos, removed, err := s.groupInfo(callCtx, sess, []string{groupID})
+	if err != nil {
+		if expired := s.expireIfLoggedOut(context.WithoutCancel(ctx), teacherID, "group pre-flight", err); errors.Is(expired, ErrLinkExpired) {
+			return expired
+		}
+		s.log.Warn("zalo: group pre-flight failed", "teacher_id", teacherID, "error", err)
+		return fmt.Errorf("%w: pre-flight: %w", ErrNotDelivered, err)
+	}
+	info, ok := infos[groupID]
+	switch {
+	case !ok || slices.Contains(removed, groupID):
+		return ErrGroupUnavailable
+	case info.E2EE == 1:
+		return ErrGroupE2EE
+	case info.Setting.LockSendMsg == 1 && info.RoleOf(sess.UID) == protocol.GroupRoleMember:
+		return ErrGroupLocked
+	case mentions && !info.MayMentionAll(sess.UID):
+		return ErrMentionNotAllowed
+	}
+	return nil
+}
+
+// classifyGroupSendError maps a failed group send onto what is proven about
+// its outcome; see SendGroup.
+func (s *Service) classifyGroupSendError(ctx context.Context, teacherID uuid.UUID, err error) error {
+	var apiErr *protocol.APIError
+	if errors.As(err, &apiErr) {
+		if apiErr.Code == protocol.ErrCodeNotLoggedIn {
+			return s.expireIfLoggedOut(context.WithoutCancel(ctx), teacherID, "group send", err)
+		}
+		if refusal, proven := s.groupRejections[apiErr.Code]; proven {
+			s.log.Warn("zalo: group send rejected", "teacher_id", teacherID, "code", apiErr.Code)
+			return refusal
+		}
+	}
+	if errors.Is(err, protocol.ErrNotSent) {
+		s.log.Warn("zalo: group send never left", "teacher_id", teacherID, "error", err)
+		return fmt.Errorf("%w: %w", ErrNotDelivered, err)
+	}
+	s.log.Warn("zalo: group send outcome unknown", "teacher_id", teacherID, "error", err)
+	return fmt.Errorf("%w: %w", ErrOutcomeUnknown, err)
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { HvButton, HvCard, HvNotice } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
+import { GroupNoticeSendAction } from "@/features/group-notice";
 import { canWriteClass, useClass } from "@/features/roster";
 import { formatWeekdayDate, type CycleDetail } from "@/features/tuition";
 import { formatMoney } from "@/lib/utils";
@@ -58,20 +59,23 @@ export function CycleHeader({ detail, today }: CycleHeaderProps) {
           </h2>
           <p className="text-[length:var(--text-body-sm)] text-ink-500">{facts.join(" · ")}</p>
         </div>
-        {canReport && reportable && !cycle.frozen ? (
-          <HvButton
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-expanded={reporting}
-            onClick={() => {
-              setReporting((open) => !open);
-              setCancelledDate(null);
-            }}
-          >
-            Báo huỷ buổi
-          </HvButton>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <GroupNoticeSendAction classId={cycle.class_id} periodId={cycle.id} isOwner={isOwner} />
+          {canReport && reportable && !cycle.frozen ? (
+            <HvButton
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={reporting}
+              onClick={() => {
+                setReporting((open) => !open);
+                setCancelledDate(null);
+              }}
+            >
+              Báo huỷ buổi
+            </HvButton>
+          ) : null}
+        </div>
       </div>
       {!isOwner ? (
         <HvNotice tone="info">

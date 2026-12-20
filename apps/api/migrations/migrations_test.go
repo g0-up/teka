@@ -43,6 +43,7 @@ var domainTables = []string{
 	"template_lesson_exercises", "template_log_fields",
 	"class_programs", "class_messages",
 	"refunds",
+	"class_zalo_groups", "group_notice_templates", "class_group_notices",
 }
 
 // centerTables is every business table 000007 re-keyed to the center tenant.
@@ -4452,4 +4453,107 @@ func TestCenterTransferAccountRoundTrip(t *testing.T) {
 	require.NoError(t, m.Migrate(50), "re-applying after a down must succeed")
 	centerCols = nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'centers'`)
 	require.False(t, centerCols["transfer_info"], "up drops the old line")
+}
+
+// A class holds at most one Zalo group and a center binds a group to one
+// class only, while two centers may share it. Templates are unique per scope
+// and model, a class and key carry one send in flight, every row stays inside
+// its center, and the due day is 1–28. Down drops it all and re-applying works.
+func TestClassZaloGroupNoticeRoundTrip(t *testing.T) {
+	t.Parallel()
+	url := startBarePostgres(t)
+
+	m, err := database.NewMigrator(url)
+	require.NoError(t, err)
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Migrate(51))
+
+	db := openDB(t, url)
+	f := seedNotificationParents(t, db, "+84900005101")
+	other := seedNotificationParents(t, db, "+84900005102")
+	newClass := func(fx notificationFixture, name, code string) uuid.UUID {
+		id := uuid.New()
+		require.NoError(t, db.Exec(
+			`INSERT INTO classes (id, teacher_id, center_id, name, start_date, default_unit_price, code)
+			 VALUES (?, ?, ?, ?, '2026-08-01', 100000, ?)`,
+			id, fx.teacherID, fx.centerID, name, code).Error)
+		return id
+	}
+	classA := newClass(f, "Toán 6A", "TOAN6A")
+	classB := newClass(f, "Toán 6B", "TOAN6B")
+	classOther := newClass(other, "Văn 7", "VAN7")
+
+	bind := func(classID, centerID uuid.UUID, groupID string) error {
+		return db.Exec(`INSERT INTO class_zalo_groups (class_id, center_id, group_id, group_name, zalo_uid, picked_by)
+			VALUES (?, ?, ?, 'Nhóm phụ huynh', '7001', ?)`, classID, centerID, groupID, f.teacherID).Error
+	}
+	require.NoError(t, bind(classA, f.centerID, "g-1"))
+	require.ErrorContains(t, bind(classB, f.centerID, "g-1"), "uq_class_zalo_groups_center_group")
+	require.ErrorContains(t, bind(classA, f.centerID, "g-2"), "class_zalo_groups_pkey")
+	require.NoError(t, bind(classOther, other.centerID, "g-1"), "another center may bind the same group")
+	require.ErrorContains(t, bind(classB, other.centerID, "g-3"), "fk_class_zalo_groups_class_center")
+
+	template := func(centerID uuid.UUID, classID any, model, body string) error {
+		return db.Exec(`INSERT INTO group_notice_templates (id, center_id, class_id, model, body)
+			VALUES (?, ?, ?, ?, ?)`, uuid.New(), centerID, classID, model, body).Error
+	}
+	require.NoError(t, template(f.centerID, nil, "cycle", "Học phí {ky}"))
+	require.NoError(t, template(f.centerID, nil, "per_session", "Học phí tháng {thang}"))
+	require.ErrorContains(t, template(f.centerID, nil, "cycle", "x"), "uq_group_notice_templates_center_model")
+	require.NoError(t, template(f.centerID, classA, "cycle", "Lớp riêng"))
+	require.ErrorContains(t, template(f.centerID, classA, "cycle", "x"), "uq_group_notice_templates_class_model")
+	require.ErrorContains(t, template(f.centerID, nil, "monthly", "x"), "group_notice_templates_model_check")
+	require.ErrorContains(t, template(f.centerID, classB, "cycle", ""), "group_notice_templates_body_check")
+	require.ErrorContains(t, template(f.centerID, classB, "cycle", strings.Repeat("đ", 2001)), "group_notice_templates_body_check")
+	require.ErrorContains(t, template(other.centerID, classB, "cycle", "x"), "fk_group_notice_templates_class_center")
+
+	notice := func(classID, centerID, periodID uuid.UUID, key, status string, finished bool) error {
+		var finishedAt any
+		if finished {
+			finishedAt = time.Now()
+		}
+		return db.Exec(`INSERT INTO class_group_notices
+			(id, center_id, class_id, billing_period_id, notice_key, group_id, group_name, zalo_uid,
+			 channel, status, template_body, rendered_text, finished_at)
+			VALUES (?, ?, ?, ?, ?, 'g-1', 'Nhóm phụ huynh', '7001', 'zalo_group', ?, 'mẫu', 'tin', ?)`,
+			uuid.New(), centerID, classID, periodID, key, status, finishedAt).Error
+	}
+	cycleKey := "cycle:" + f.periodID.String()
+	require.NoError(t, notice(classA, f.centerID, f.periodID, cycleKey, "sending", false))
+	require.ErrorContains(t, notice(classA, f.centerID, f.periodID, cycleKey, "sending", false),
+		"uq_class_group_notices_one_sending")
+	require.NoError(t, notice(classA, f.centerID, f.periodID, cycleKey, "failed", true), "finished sends stack up as history")
+	require.NoError(t, notice(classA, f.centerID, f.periodID, "month:2026-08", "sending", false))
+	require.ErrorContains(t, notice(classB, f.centerID, f.periodID, "month:2026-13", "sent", true), "class_group_notices_notice_key_check")
+	require.ErrorContains(t, notice(classB, f.centerID, f.periodID, "cycle:abc", "sent", true), "class_group_notices_notice_key_check")
+	require.ErrorContains(t, notice(classB, f.centerID, f.periodID, "month:2026-08", "sent", false), "chk_class_group_notices_finished")
+	require.ErrorContains(t, notice(classB, f.centerID, f.periodID, "month:2026-08", "sending", true), "chk_class_group_notices_finished")
+	require.ErrorContains(t, notice(classB, f.centerID, f.periodID, "month:2026-08", "queued", true), "class_group_notices_status_check")
+	require.ErrorContains(t, notice(classB, f.centerID, other.periodID, "month:2026-08", "sent", true), "fk_class_group_notices_period_center")
+
+	dueDay := func(day any) error {
+		return db.Exec(`UPDATE centers SET monthly_due_day = ? WHERE id = ?`, day, f.centerID).Error
+	}
+	require.NoError(t, dueDay(1))
+	require.NoError(t, dueDay(28))
+	require.NoError(t, dueDay(nil))
+	require.ErrorContains(t, dueDay(0), "chk_centers_monthly_due_day")
+	require.ErrorContains(t, dueDay(29), "chk_centers_monthly_due_day")
+
+	require.NoError(t, db.Exec(`DELETE FROM classes WHERE id = ?`, classA).Error)
+	var n int64
+	require.NoError(t, db.Raw(`SELECT
+		(SELECT count(*) FROM class_zalo_groups WHERE class_id = ?) +
+		(SELECT count(*) FROM group_notice_templates WHERE class_id = ?) +
+		(SELECT count(*) FROM class_group_notices WHERE class_id = ?)`, classA, classA, classA).Scan(&n).Error)
+	require.Zero(t, n, "hard-deleting a class removes its group, template and send history")
+
+	require.NoError(t, m.Migrate(50))
+	tables := nameSet(t, db, `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'`)
+	for _, gone := range []string{"class_zalo_groups", "group_notice_templates", "class_group_notices"} {
+		require.Falsef(t, tables[gone], "down must drop %s", gone)
+	}
+	centerCols := nameSet(t, db, `SELECT column_name FROM information_schema.columns WHERE table_name = 'centers'`)
+	require.False(t, centerCols["monthly_due_day"], "down must drop centers.monthly_due_day")
+	require.NoError(t, m.Migrate(51), "re-applying after a down must succeed")
 }

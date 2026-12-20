@@ -65,7 +65,7 @@ Quy tắc của mô hình theo đợt:
 - Một trang "Thu tiền" cho toàn trung tâm: theo đợt, mọi hoá đơn còn nợ, hoặc theo kỳ tháng (theo phụ huynh / theo lớp).
 - Hoàn tiền khi cho học sinh nghỉ giữa đợt: chỉ owner, không giao cho vai trò khác. Mức gợi ý là số buổi chưa học; owner sửa được số tiền, bắt buộc chọn lý do trong danh mục.
 
-Các mô hình sau **chưa hỗ trợ**, và giáo viên dùng chúng tạm thời không phải khách hàng: học phí trọn gói không phụ thuộc số buổi; giá khác nhau theo từng học sinh trong cùng lớp; gói buổi riêng cho từng học sinh; thu trước theo tháng. Cũng chưa có: giảm giá theo phần trăm hoặc tự động; thêm một khoản cho cả lớp trong một thao tác; lịch nghỉ lễ; cổng thanh toán; gửi vào nhóm Zalo; doanh thu theo đợt trên trang Tổng quan.
+Các mô hình sau **chưa hỗ trợ**, và giáo viên dùng chúng tạm thời không phải khách hàng: học phí trọn gói không phụ thuộc số buổi; giá khác nhau theo từng học sinh trong cùng lớp; gói buổi riêng cho từng học sinh; thu trước theo tháng. Cũng chưa có: giảm giá theo phần trăm hoặc tự động; thêm một khoản cho cả lớp trong một thao tác; lịch nghỉ lễ; cổng thanh toán; doanh thu theo đợt trên trang Tổng quan.
 
 ## 5. User Stories
 
@@ -300,7 +300,8 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
   - các tin cách nhau ngẫu nhiên 3–8 giây, mỗi lượt tối đa 50 tin để tránh tài khoản bị Zalo khoá;
   - kiểm tra lại quyền trước mỗi tin;
   - dừng khi phiên Zalo hết hạn hoặc gặp 3 lỗi liên tiếp, và tiếp tục lại được sau;
-  - mỗi giáo viên chỉ chạy một lượt gửi tại một thời điểm.
+  - mỗi giáo viên chỉ chạy một lượt gửi tại một thời điểm, và lượt gửi này dùng chung chỗ với thông báo vào nhóm Zalo của lớp (R17): hai việc không chạy cùng lúc.
+- Thông báo vào nhóm Zalo của lớp (R17) là kênh thêm, không thay tin riêng: nội dung và cách gửi tin riêng cho từng phụ huynh giữ nguyên. Chỉ cách nhận ra phiên Zalo hết hạn thay đổi (xem ADR "Thông báo học phí vào nhóm Zalo của lớp").
 - ZNS và SMS có trong schema API nhưng chưa dùng được: ZNS báo chưa cấu hình, SMS chưa có bộ gửi.
 
 **R15. Thu tiền, điều chỉnh và công nợ** *(hiện thực R4, R7; trả lời Q5, Q8)*
@@ -319,6 +320,18 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
 - Bảng công việc Kanban: mặc định 3 cột, tối đa 8, đổi màu cột được. Lọc theo của tôi / quá hạn / hôm nay / chưa giao. Kéo thả thẻ và khôi phục thẻ đã xoá. Chỉ người tạo hoặc owner sửa được nội dung thẻ; người được giao chỉ chuyển cột.
 - Nhật ký hoạt động ghi đăng nhập/đăng xuất, thay đổi phân quyền, bàn giao và mọi request thay đổi dữ liệu. Lọc được theo người, hành động, đối tượng và khoảng ngày.
 - Tổng quan: cảnh báo buổi chưa điểm danh (hiện thực R2), số học sinh, điểm danh trong tháng, số phải thu và số đã thu (chỉ hiện khi kỳ đã chốt).
+
+**R17. Thông báo học phí vào nhóm Zalo của lớp** *(bổ sung R14)*
+
+Giao thức nhóm Zalo chưa được chạy thử với Zalo thật: xem ADR "Thông báo học phí vào nhóm Zalo của lớp".
+
+- Gắn nhóm: chủ trung tâm chọn một nhóm trong danh sách nhóm của chính tài khoản Zalo mình đã liên kết, không dán link nhóm. Mỗi lớp tối đa một nhóm; trong một trung tâm, mỗi nhóm chỉ gắn cho một lớp (muốn chuyển thì gỡ ở lớp cũ trước). Nhóm mã hoá đầu cuối không gắn được. Chỉ owner chọn, gắn và gỡ nhóm; nhân sự xem được lớp chỉ thấy tên nhóm.
+- Nội dung là thông báo cho cả lớp: không có tên học sinh, người liên hệ, số tiền phải nộp hay công nợ của gia đình nào. Giá trị chèn vào (như tên lớp) luôn bị ép thành một dòng và không thể thành `@All`.
+- Mẫu thông báo theo mô hình học phí (theo đợt, theo buổi), ở ba cấp: mẫu của lớp, không có thì mẫu của trung tâm, không có nữa thì mẫu mặc định. Mẫu là văn bản tự do, biến chèn từ danh sách có sẵn; biến sai bị báo khi lưu, dòng có biến không có giá trị bị bỏ khi gửi. Tối đa 2000 đơn vị UTF-16. Chỉ owner sửa mẫu và xem trước. Tin riêng cho từng phụ huynh (R14) vẫn dùng nội dung cố định.
+- Hạn đóng của lớp theo buổi: owner đặt một ngày (1–28) của tháng kế tiếp cho cả trung tâm. Chưa đặt thì thông báo bỏ dòng hạn.
+- Gửi: chỉ owner, qua Zalo của owner, cho đợt đã phát hành hoặc tháng đã chốt. `@All` là mention thật; nhóm không cho tài khoản `@All` thì bị từ chối kèm lỗi rõ, không bao giờ gửi thành chữ thường. Mỗi lớp và mỗi thông báo chỉ có một lần gửi đang chạy. Gửi lại sau khi đã gửi hoặc chưa rõ kết quả phải xác nhận.
+- Gửi tay: khi gửi tự động không được, owner chép đúng nội dung đó vào nhóm rồi ghi nhận đã gửi tay.
+- Mọi lần gửi được lưu với kết quả đã gửi, thất bại hoặc chưa rõ. "Chưa rõ" nghĩa là Zalo có thể đã nhận: owner xem lại nhóm trước khi gửi lại.
 
 **Chỗ code đang khác spec — cần quyết định**
 
@@ -380,7 +393,7 @@ Chu kỳ đánh giá phải tính theo **tháng**, không theo tuần: sản ph�
 
 | # | Câu hỏi | Ai trả lời |
 |---|---|---|
-| Q1 | Gửi tin nhắn hàng loạt qua Zalo bằng cơ chế nào? Zalo OA/ZNS có yêu cầu duyệt template, có chi phí theo tin, và có ràng buộc ngành nghề. Nếu không dùng được, phương án dự phòng là gì (sinh sẵn nội dung để giáo viên tự gửi, hay SMS)? Tôi chưa nắm chắc điều kiện ZNS hiện hành — cần kiểm chứng trực tiếp. **Code hiện tại:** gửi qua Zalo cá nhân của giáo viên bằng giao thức không chính thức, kèm kênh gửi tay; ZNS và SMS chưa dùng được (R14). Rủi ro tài khoản bị khoá vẫn còn mở. | Engineering |
+| Q1 | Gửi tin nhắn hàng loạt qua Zalo bằng cơ chế nào? Zalo OA/ZNS có yêu cầu duyệt template, có chi phí theo tin, và có ràng buộc ngành nghề. Nếu không dùng được, phương án dự phòng là gì (sinh sẵn nội dung để giáo viên tự gửi, hay SMS)? Tôi chưa nắm chắc điều kiện ZNS hiện hành — cần kiểm chứng trực tiếp. **Code hiện tại:** gửi qua Zalo cá nhân của giáo viên bằng giao thức không chính thức, kèm kênh gửi tay; ZNS và SMS chưa dùng được (R14). Thông báo vào nhóm lớp (R17) dùng chung phiên Zalo của owner và chung chỗ gửi với lượt gửi tin riêng, nên không làm tăng số tin gửi cùng lúc. Rủi ro tài khoản bị khoá vẫn còn mở. | Engineering |
 | Q2 | **Đã thu hẹp, chưa đóng.** Phạm vi dữ liệu đã giới hạn ở tên + ngày nhập học + lớp (xem R1). Việc này giảm rủi ro nhưng **không miễn trừ nghĩa vụ**: tên học sinh vẫn là dữ liệu cá nhân của trẻ em. Nghị định 13/2023 có quy định riêng về xử lý dữ liệu trẻ em, theo tôi nhớ là yêu cầu đồng ý của cả cha mẹ/người giám hộ và của chính trẻ từ đủ 7 tuổi trở lên — **tôi không chắc chắn về mốc tuổi và phạm vi áp dụng, phải đọc lại văn bản gốc.** Hai việc còn phải chốt: (a) xác định bạn là bên kiểm soát hay bên xử lý dữ liệu — nếu để giáo viên là bên kiểm soát và bạn là bên xử lý, phần lớn nghĩa vụ lấy đồng ý chuyển sang giáo viên, đổi lại bạn phải cung cấp công cụ để họ làm việc đó; (b) cơ chế thu thập đồng ý ở thời điểm nhập học. | Legal |
 | Q3 | Thông tư 19/2026 (ban hành 31/3/2026) sửa đổi những gì trong TT29/2024? Nếu quy định siết chặt thêm, thị trường có thể co lại — hoặc ngược lại, yêu cầu công khai minh bạch sẽ trở thành wedge bán hàng. Chưa đọc được toàn văn. | Stakeholder |
 | Q4 | Mô hình học phí "trả sau theo buổi thực học" chiếm bao nhiêu phần trăm thị trường thực tế? Nếu dưới 30%, quyết định ở Mục 4 sai. | Nghiên cứu thị trường |
