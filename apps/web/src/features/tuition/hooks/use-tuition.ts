@@ -6,6 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
+
 import {
   getClassTuitionPreview,
   previewDraftTuition,
@@ -17,7 +19,6 @@ import type {
   DraftTuitionPreviewInput,
   UpdateClassTuitionInput,
 } from "../schemas/tuition-schemas";
-import { useDebouncedValue } from "./use-debounced-value";
 
 export const tuitionKeys = {
   all: ["tuition"] as const,
