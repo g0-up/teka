@@ -42,6 +42,10 @@ Field lists live on the structs; link, don't copy.
 | `auth.login_succeeded` / `auth.login_failed` / `auth.logged_out` | [`features/auth/events.go`](../apps/api/internal/features/auth/events.go) | Session lifecycle, published by the auth service itself (the middleware skips `/auth/login`, `/auth/logout`, `/auth/refresh` to avoid double-logging; refresh is deliberately not audited) |
 | `invitations.member_joined` | [`features/invitations/events.go`](../apps/api/internal/features/invitations/events.go) | Public invitation accept — carries the center id the middleware cannot resolve for an unauthenticated caller |
 | `tasks.column_deleted` | [`features/tasks/events.go`](../apps/api/internal/features/tasks/events.go) | Column delete-with-move — carries `move_to` and the moved task count the request middleware cannot see (a query parameter it never inspects); a second, richer row alongside the request-log row for the same `DELETE`, distinguished by an empty `Method` |
+| `centers.monthly_due_day_changed` | [`features/centers/events.go`](../apps/api/internal/features/centers/events.go) | The owner sets or clears the monthly due day a per-session group notice prints — carries the day before and after, which the request row cannot see |
+| `classgroups.zalo_group_changed` | [`features/classgroups/events.go`](../apps/api/internal/features/classgroups/events.go) | The owner binds or unbinds a class's Zalo group — carries the group name before and after, never the group id. The owner's candidate group list is never published, logged or audited |
+| `groupnotice.template_changed` | [`features/groupnotice/events.go`](../apps/api/internal/features/groupnotice/events.go) | The owner saves or resets a center or class group notice template — carries the whole bodies before and after. A template holds no family data by construction, so the bodies are safe for every reader of the trail |
+| `groupnotice.sent` | [`features/groupnotice/events.go`](../apps/api/internal/features/groupnotice/events.go) | One send of a class's notice into its Zalo group, or the owner's record of a manual paste — carries the notice key, channel and outcome, never the rendered text, the group id or its name (the send record holds those). Its routes are service-sourced, so this is the *only* audit row for a send |
 | `centers.member_tasks_handed_over` | [`features/centers/events.go`](../apps/api/internal/features/centers/events.go) | Task handover on member removal — published from inside `RemoveMember`'s own transaction commit, not a direct board request, so it is the *only* audit row for this action |
 
 ## Audit capture pipeline
@@ -56,8 +60,10 @@ mutating request → RequestEvents middleware (v1 group, after the global stack)
 The subscriber ([`features/audit/subscriber.go`](../apps/api/internal/features/audit/subscriber.go))
 maps events to rows via the action map and flushes when the batch fills or the
 interval elapses. Delivery stays at-most-once end to end: a failed flush drops
-its batch with an error log. Owners read the trail through
-`GET /api/v1/audit-logs` (cursor-paginated, owner-only).
+its batch with an error log. The owner, and members the owner granted
+`audit.read` (through a role or individually), read the trail through
+`GET /api/v1/audit-logs` (cursor-paginated). No system role holds the key by
+default. Write an event's payload for that audience, not for the owner alone.
 
 ### Action map convention
 
