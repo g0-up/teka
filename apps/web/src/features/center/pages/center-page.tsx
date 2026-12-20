@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
+import { CenterGroupNoticeSection } from "@/features/group-notice";
 import { InviteSection } from "@/features/invitation";
 
 import { BillingCatalogSection } from "../components/billing-catalog-section";
@@ -140,6 +141,8 @@ export function CenterPage() {
         />
 
         <BillingCatalogSection />
+
+        <CenterGroupNoticeSection />
 
         <InviteSection />
       </div>

@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { useCenter } from "@/features/center";
+import { ClassZaloGroupCard } from "@/features/group-notice";
 import { ClassScheduleLinkCard } from "@/features/schedule-link";
 
 import { useClassStaff } from "../hooks/use-class-staff";
@@ -86,6 +87,8 @@ export function ClassInfoTab({
       {isOwner ? (
         <ClassScheduleLinkCard classId={klass.id} status={klass.status} endDate={klass.end_date} />
       ) : null}
+
+      <ClassZaloGroupCard classId={klass.id} isOwner={isOwner} />
 
       <ClassOpsCard klass={klass} canWrite={canWrite} />
 

@@ -813,6 +813,59 @@ export const handlers = [
   http.get(`${API_URL}/classes/:id/schedule-link`, () =>
     HttpResponse.json(ok({ url: null, created_at: null, expires_on: null, active: false })),
   ),
+  // Group notice defaults: no Zalo group bound, every template at the system
+  // default. The class info, tuition, center and collections pages read these;
+  // stateful handlers live in `@/features/group-notice/__tests__/group-notice-handlers.ts`.
+  http.get(`${API_URL}/classes/:id/zalo-group`, () =>
+    HttpResponse.json(ok({ group_name: null, picked_at: null, state: "ok" })),
+  ),
+  http.get(`${API_URL}/classes/:id/group-notice-template`, ({ params }) =>
+    HttpResponse.json(
+      ok({
+        class_id: params.id,
+        model: "per_session",
+        level: "system",
+        body: "@All Thông báo học phí {thang} lớp {ten_lop}",
+        stored: null,
+        max_units: 2000,
+        catalog: [{ key: "ten_lop", label: "Tên lớp" }],
+      }),
+    ),
+  ),
+  http.post(`${API_URL}/classes/:id/group-notice/preview`, () =>
+    HttpResponse.json(
+      ok({
+        text: "@All Thông báo học phí",
+        units: 21,
+        max_units: 2000,
+        mentions: [{ pos: 0, len: 4 }],
+        dropped: [],
+        problems: [],
+        model: "per_session",
+        period: null,
+      }),
+    ),
+  ),
+  http.get(`${API_URL}/centers/me/group-notice-templates`, () =>
+    HttpResponse.json(
+      ok({
+        max_units: 2000,
+        monthly_due_day: null,
+        cycle: {
+          model: "cycle",
+          template: null,
+          default: "@All Thông báo học phí {dot_so} lớp {ten_lop}",
+          catalog: [{ key: "ten_lop", label: "Tên lớp" }],
+        },
+        per_session: {
+          model: "per_session",
+          template: null,
+          default: "@All Thông báo học phí {thang} lớp {ten_lop}",
+          catalog: [{ key: "ten_lop", label: "Tên lớp" }],
+        },
+      }),
+    ),
+  ),
   // Teaching defaults: nothing saved yet. Stateful round-trip handlers live in
   // `@/features/teaching/__tests__/teaching-handlers.ts`; tests that write
   // register those with server.use().
