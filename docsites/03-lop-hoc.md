@@ -202,14 +202,27 @@ Nội dung lớp chia thành 7 tab.
 
 Chủ trung tâm có thể tạo một link để phụ huynh xem lịch của lớp mà không cần tài khoản. Thẻ **Chia sẻ lịch học** nằm trong tab **Thông tin**, ngay dưới **Lịch học hàng tuần**; giáo viên và nhân sự khác không thấy thẻ này.
 
-1. Bấm **Tạo link**.
+1. Mở lớp, vào tab **Thông tin** và bấm **Tạo link** trên thẻ **Chia sẻ lịch học**.
 2. Bấm **Sao chép** rồi gửi link cho phụ huynh, ví dụ qua nhóm Zalo của lớp.
+
+![Thẻ Chia sẻ lịch học sau khi tạo link](images/schedule-link-share.png)
 
 Phụ huynh mở link sẽ thấy:
 
 - tên trung tâm, tên lớp và phòng học;
-- lịch hằng tuần;
-- các buổi từ tuần này đến khoảng 9 tuần tới, kèm nhãn **Đã học**, **Nghỉ** hoặc **Học bù**.
+- **lịch tháng** của lớp, mỗi buổi tô màu theo chú thích **Có học**, **Học bù**, **Đã học** hoặc **Nghỉ** (buổi nghỉ bị gạch ngang);
+- các buổi của ngày đang chọn (giờ học và nhãn trạng thái); mặc định là hôm nay;
+- lịch hằng tuần.
+
+Trên máy tính, lịch tháng hiện giờ học ngay trong từng ô; ngày đang chọn và lịch hằng tuần nằm ở cột bên phải:
+
+![Trang lịch công khai trên máy tính – đang chọn buổi học bù](images/schedule-link-public.png)
+
+Trên điện thoại, mỗi ngày có buổi chỉ hiện một chấm màu; phụ huynh chạm vào ngày để xem giờ học bên dưới:
+
+![Trang lịch công khai trên điện thoại – đang chọn buổi nghỉ](images/schedule-link-public-phone.png)
+
+Link luôn mở ở tháng hiện tại. Phụ huynh bấm mũi tên **‹ ›** để xem tháng trước hoặc tháng sau, từ tháng khai giảng đến tháng kết thúc của lớp (lớp chưa có ngày kết thúc thì xem được đến 6 tháng tới). Khi đang ở tháng khác, nút **Hôm nay** hiện ra để quay về tháng hiện tại.
 
 Trang không hiện tên giáo viên, danh sách học sinh, điểm danh, học phí hay lý do nghỉ. Khi bạn huỷ buổi hoặc thêm buổi học bù, phụ huynh tải lại trang là thấy.
 
