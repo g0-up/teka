@@ -11,6 +11,7 @@ func RegisterRoutes(rg *gin.RouterGroup, h *Handler, auth ...gin.HandlerFunc) {
 	g.PATCH("/me", h.rename)
 	g.GET("/me/transfer-info/banks", h.transferBanks)
 	g.PUT("/me/transfer-info", h.setTransferInfo)
+	g.PUT("/me/monthly-due-day", h.setMonthlyDueDay)
 	g.DELETE("/me/members/:teacherId", h.removeMember)
 	g.GET("/me/permissions", h.permissions)
 	g.PUT("/me/roles/:roleId/permissions", h.replaceRolePermissions)

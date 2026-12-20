@@ -466,6 +466,52 @@ func (s *Service) SetTransferAccount(ctx context.Context, scope authctx.Scope, r
 	}, nil
 }
 
+// SetMonthlyDueDay sets the day of the following month by which a month's
+// tuition is due (nil clears it); owner only, like the transfer account it
+// sits next to in a notice. The change is published with its before and
+// after value for the audit trail.
+func (s *Service) SetMonthlyDueDay(ctx context.Context, scope authctx.Scope, req MonthlyDueDayRequest) (*MonthlyDueDayResponse, error) {
+	if !scope.IsOwner {
+		return nil, apperror.Forbidden("only the owner can change the monthly due day")
+	}
+	if req.Day != nil && (*req.Day < MinMonthlyDueDay || *req.Day > MaxMonthlyDueDay) {
+		return nil, apperror.Invalid("invalid monthly due day", map[string]string{"day": "must be between 1 and 28"})
+	}
+	var before *int
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		before, err = s.repo.SetMonthlyDueDay(ctx, scope.CenterID, req.Day)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil, apperror.NotFound("center")
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	s.publish(MonthlyDueDayChanged{
+		OccurredAt: time.Now(),
+		CenterID:   scope.CenterID,
+		ActorID:    scope.TeacherID,
+		Before:     before,
+		After:      req.Day,
+	})
+	return &MonthlyDueDayResponse{Day: req.Day}, nil
+}
+
+// MonthlyDueDay reads the center's monthly due day, nil when unset. It
+// carries no authorization: callers gate the request before asking.
+func (s *Service) MonthlyDueDay(ctx context.Context, centerID uuid.UUID) (*int, error) {
+	day, err := s.repo.MonthlyDueDay(ctx, centerID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, apperror.NotFound("center")
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return day, nil
+}
+
 // Directory lists the caller's center's live members for pickers (e.g. task
 // assignment) that must not see phone or email — takes members.list, an
 // opt-in key distinct from the owner-roster read in Me.

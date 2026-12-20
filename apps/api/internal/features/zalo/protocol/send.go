@@ -9,8 +9,9 @@ import (
 )
 
 // SendMessage sends a text DM to a Zalo user and returns the message id Zalo
-// assigned. Ported from goclaw's SendMessage, DM path only — the group branch,
-// typing events, and media uploads are deliberately not part of this port.
+// assigned. Ported from goclaw's SendMessage, DM path only; group messages go
+// through SendGroupMessage, and typing events and media uploads are
+// deliberately not part of this port.
 func SendMessage(ctx context.Context, sess *Session, toUID, text string) (string, error) {
 	if text == "" {
 		return "", fmt.Errorf("zalo_personal: message text cannot be empty")
@@ -61,7 +62,7 @@ func SendMessage(ctx context.Context, sess *Session, toUID, text string) (string
 		return "", nil
 	}
 
-	plain, err := decryptDataField(sess, *envelope.Data)
+	plain, err := decryptDataField(sess, "send", *envelope.Data)
 	if err != nil {
 		return "", fmt.Errorf("zalo_personal: decrypt send response: %w", err)
 	}

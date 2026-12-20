@@ -241,6 +241,18 @@ func (f *fakeRepository) CycleWeekdays(context.Context, authctx.Anchor, uuid.UUI
 	return nil, nil
 }
 
+func (f *fakeRepository) GroupNoticeCycleTerms(context.Context, authctx.Anchor, uuid.UUID) (groupNoticeCycleTerms, error) {
+	return groupNoticeCycleTerms{}, ErrPeriodNotFound
+}
+
+func (f *fakeRepository) GroupNoticeMonth(context.Context, authctx.Anchor, uuid.UUID, uuid.UUID) (groupNoticeMonthRow, error) {
+	return groupNoticeMonthRow{}, ErrPeriodNotFound
+}
+
+func (f *fakeRepository) LatestGroupNoticePeriod(context.Context, authctx.Scope, uuid.UUID, bool) (uuid.UUID, bool, error) {
+	return uuid.UUID{}, false, nil
+}
+
 func (f *fakeRepository) CycleInvoices(context.Context, authctx.Anchor, uuid.UUID, CycleInvoiceFilter) ([]CycleInvoiceRow, error) {
 	return nil, nil
 }

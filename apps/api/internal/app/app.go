@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"teka/apps/api/internal/config"
+	"teka/apps/api/internal/features/groupnotice"
 	"teka/apps/api/internal/features/zalo"
 	"teka/apps/api/internal/server"
 )
@@ -29,6 +30,11 @@ func RunServer(ctx context.Context) error {
 	// any found at boot belongs to a previous process that died mid-run — mark
 	// them interrupted (resumable) before requests can observe them.
 	if err := c.Notifications.ReconcileInterrupted(ctx); err != nil {
+		return err
+	}
+	// Likewise a class group notice still "sending": Zalo may or may not have
+	// received it, so it becomes unknown and the owner is asked to check.
+	if err := groupnotice.ReconcileAbandoned(ctx, groupnotice.NewSendRepository(c.DB), c.Log); err != nil {
 		return err
 	}
 

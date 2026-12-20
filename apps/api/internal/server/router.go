@@ -22,6 +22,7 @@ import (
 	"teka/apps/api/internal/features/centers"
 	"teka/apps/api/internal/features/classchat"
 	"teka/apps/api/internal/features/classes"
+	"teka/apps/api/internal/features/classgroups"
 	"teka/apps/api/internal/features/classinvites"
 	"teka/apps/api/internal/features/classprogram"
 	"teka/apps/api/internal/features/classstaff"
@@ -30,6 +31,7 @@ import (
 	"teka/apps/api/internal/features/courses"
 	"teka/apps/api/internal/features/enrollments"
 	"teka/apps/api/internal/features/grading"
+	"teka/apps/api/internal/features/groupnotice"
 	"teka/apps/api/internal/features/handoff"
 	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
@@ -226,10 +228,36 @@ func registerFeatures(v1 *gin.RouterGroup, cfg *config.Config, log *slog.Logger,
 	// read sits outside it, where the token is the whole credential. It reads
 	// the calendar through sessionsSvc's projection, which never generates
 	// sessions, so an anonymous request cannot write.
-	scheduleLinksHandler := schedulelinks.NewHandler(schedulelinks.NewService(
-		schedulelinks.NewRepository(db), classesSvc, sessionsSvc, cfg.Statements.PublicBaseURL))
+	scheduleLinksSvc := schedulelinks.NewService(
+		schedulelinks.NewRepository(db), classesSvc, sessionsSvc, cfg.Statements.PublicBaseURL)
+	scheduleLinksHandler := schedulelinks.NewHandler(scheduleLinksSvc)
 	schedulelinks.RegisterRoutes(v1, scheduleLinksHandler, authChain...)
 	schedulelinks.RegisterPublicRoutes(v1, scheduleLinksHandler, scheduleViewLimits(cfg)...)
+
+	// classgroups binds a class to one of the owner's Zalo groups. Listing
+	// and binding call Zalo as the owner, so each has its own per-teacher
+	// budget; the group list itself is never stored or logged.
+	classGroupsSvc := classgroups.NewService(classgroups.NewRepository(db), classesSvc, zaloSvc, bus)
+	classgroups.RegisterRoutes(v1,
+		classgroups.NewHandler(classGroupsSvc),
+		middleware.RateLimit(middleware.TeacherKey(), 10, time.Minute),
+		middleware.RateLimit(middleware.TeacherKey(), 10, time.Minute),
+		authChain...)
+
+	// groupnotice holds the owner's class group notice templates and renders
+	// them from the statements entry point, the class and its schedule link.
+	// Its sender sends the notice into the class's bound group through the
+	// owner's Zalo account, holding the same per-teacher Zalo slot as the
+	// direct-message runs of notificationsSvc, so the two never send at once.
+	groupNoticeSvc := groupnotice.NewService(
+		groupnotice.NewRepository(db), classesSvc, statementsSvc, scheduleLinksSvc, centersSvc, bus)
+	groupnotice.RegisterRoutes(v1, groupnotice.NewHandler(groupNoticeSvc), authChain...)
+	groupnotice.RegisterSendRoutes(v1,
+		groupnotice.NewSendHandler(groupnotice.NewSender(groupNoticeSvc, groupnotice.NewSendRepository(db),
+			classGroupsSvc, zaloSvc, notificationsSvc, log)),
+		middleware.RateLimit(middleware.TeacherKey(), 10, time.Minute),
+		middleware.RateLimit(middleware.TeacherKey(), 10, time.Minute),
+		authChain...)
 
 	// library holds the center's program templates: versioned curricula whose
 	// published versions are immutable. It has no dependency on classes;

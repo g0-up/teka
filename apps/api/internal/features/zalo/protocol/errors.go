@@ -1,6 +1,9 @@
 package protocol
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // ErrCodeNotLoggedIn is the inner error code Zalo answers with when a request
 // rides a session it no longer honours. It is the only code a caller acts on
@@ -22,4 +25,14 @@ type APIError struct {
 
 func (e *APIError) Error() string {
 	return fmt.Sprintf("zalo_personal: %s error code %d", e.Op, e.Code)
+}
+
+// ErrNotSent marks a failure that happened before the request could reach
+// Zalo: validation, building, encrypting or connecting. A caller may treat a
+// send that fails with it as certainly not delivered. Any other send failure
+// leaves the outcome unknown.
+var ErrNotSent = errors.New("zalo_personal: request not sent")
+
+func notSent(err error) error {
+	return fmt.Errorf("%w: %w", ErrNotSent, err)
 }

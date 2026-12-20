@@ -14,14 +14,15 @@ func mutating(method string) bool { return IsMutating(method) }
 // the public invitation routes never carry a session, so the request
 // middleware's authenticated-actor gate always skips them regardless of
 // Source, and accept is audited instead through the invitations service's
-// own MemberJoined event. The draft tuition preview is a read that needs a
-// request body, and writes nothing. The public schedule view is likewise a
+// own MemberJoined event. The draft tuition preview and the group notice
+// preview are reads that need a request body, and write nothing. The public schedule view is likewise a
 // read: it is a POST only so the link token travels in the body.
 var noSourceAllowlist = map[string]bool{
-	"POST /api/v1/schedule-links/view":     true,
-	"POST /api/v1/invitations/preview":     true,
-	"POST /api/v1/invitations/accept":      true,
-	"POST /api/v1/classes/tuition-preview": true,
+	"POST /api/v1/schedule-links/view":              true,
+	"POST /api/v1/invitations/preview":              true,
+	"POST /api/v1/invitations/accept":               true,
+	"POST /api/v1/classes/tuition-preview":          true,
+	"POST /api/v1/classes/:id/group-notice/preview": true,
 }
 
 // TestNoDuplicateRoute proves the manifest declares each (method, path) at
@@ -237,6 +238,7 @@ func TestKnownSkipSetsUnchanged(t *testing.T) {
 		{SourceService, []string{
 			"/api/v1/enrollments",
 			"/api/v1/enrollments/:id/refund", "/api/v1/refunds/:id/payout", "/api/v1/refunds/:id/cancel",
+			"/api/v1/classes/:id/group-notices", "/api/v1/classes/:id/group-notices/manual",
 		}},
 		{SourceAnonymous, []string{
 			"/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",

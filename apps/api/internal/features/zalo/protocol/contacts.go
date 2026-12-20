@@ -8,8 +8,8 @@ import (
 )
 
 // FetchFriends fetches the authenticated user's friend list from Zalo. Ported
-// from goclaw's FetchFriends; the group listing that sat beside it is not part
-// of this port.
+// from goclaw's FetchFriends; the group listing that sat beside it lives in
+// FetchGroupIDs and FetchGroupInfo.
 func FetchFriends(ctx context.Context, sess *Session) ([]FriendInfo, error) {
 	baseURL := ServiceURL(sess, "profile")
 	if baseURL == "" {
@@ -57,7 +57,7 @@ func FetchFriends(ctx context.Context, sess *Session) ([]FriendInfo, error) {
 		return nil, fmt.Errorf("zalo_personal: empty friends data")
 	}
 
-	plain, err := decryptDataField(sess, *envelope.Data)
+	plain, err := decryptDataField(sess, "friends", *envelope.Data)
 	if err != nil {
 		return nil, fmt.Errorf("zalo_personal: decrypt friends: %w", err)
 	}
@@ -125,7 +125,7 @@ func FindUser(ctx context.Context, sess *Session, phones []string) (map[string]F
 		return nil, fmt.Errorf("zalo_personal: empty lookup data")
 	}
 
-	plain, err := decryptDataField(sess, *envelope.Data)
+	plain, err := decryptDataField(sess, "lookup", *envelope.Data)
 	if err != nil {
 		return nil, fmt.Errorf("zalo_personal: decrypt lookup: %w", err)
 	}

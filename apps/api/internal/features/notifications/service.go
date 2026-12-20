@@ -1044,6 +1044,14 @@ func (s *Service) NoticePreview(ctx context.Context, sc authctx.Scope, invoiceID
 	return resp, nil
 }
 
+// ReserveZaloSlot claims the teacher's Zalo slot for one group send, the slot
+// DM runs hold, so the shared account never sends both at once. The caller
+// must call release on every path. ErrZaloBusyDMRun or ErrZaloBusyGroup names
+// what holds the slot; both wrap ErrRunBusy.
+func (s *Service) ReserveZaloSlot(teacherID, centerID uuid.UUID) (release func(), err error) {
+	return s.runs.ReserveGroup(teacherID, centerID)
+}
+
 // ReconcileInterrupted marks every run a previous process left in
 // RunStatusRunning as interrupted. Called once at boot, before requests are
 // served: a run can only be "running" while a goroutine in this process is

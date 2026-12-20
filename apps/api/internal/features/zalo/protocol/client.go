@@ -13,11 +13,13 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptrace"
 	"net/url"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -129,6 +131,25 @@ func doRequest(sess *Session, req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	return resp, nil
+}
+
+// doUnrepeatableRequest is doRequest for a request that must never be sent
+// twice by mistake. It watches the transport: a failure before the request was
+// written (dialing, TLS, a cancelled context) cannot have reached Zalo and
+// comes back wrapped in ErrNotSent. Once the transport has written the request,
+// even a failed write, Zalo may have acted on it, so every later failure is
+// returned unwrapped and the caller must treat the outcome as unknown.
+func doUnrepeatableRequest(sess *Session, req *http.Request) (*http.Response, error) {
+	var written atomic.Bool
+	trace := &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { written.Store(true) },
+	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	resp, err := doRequest(sess, req)
+	if err != nil && !written.Load() {
+		return nil, notSent(err)
+	}
+	return resp, err
 }
 
 // buildFormBody creates url-encoded form body from params.
@@ -338,8 +359,10 @@ func encryptPayload(sess *Session, payload map[string]any) (string, error) {
 // decryptDataField decrypts an encrypted base64 data string from a Zalo API
 // response. The decrypted payload is itself a Response envelope
 // {"error_code":0, "data":...}, so this unwraps the inner envelope and returns
-// the raw data field.
-func decryptDataField(sess *Session, data string) ([]byte, error) {
+// the raw data field. A non-zero inner code is an *APIError for op, exactly
+// like an outer one, so a caller acts on the code whichever layer carried it;
+// the inner error_message is dropped for the reason APIError gives.
+func decryptDataField(sess *Session, op, data string) ([]byte, error) {
 	key, err := base64.StdEncoding.DecodeString(sess.SecretKey)
 	if err != nil {
 		return nil, fmt.Errorf("zalo_personal: decode secret key: %w", err)
@@ -358,7 +381,7 @@ func decryptDataField(sess *Session, data string) ([]byte, error) {
 		return nil, fmt.Errorf("zalo_personal: unwrap inner response: %w", err)
 	}
 	if inner.ErrorCode != 0 {
-		return nil, fmt.Errorf("zalo_personal: inner error code %d: %s", inner.ErrorCode, inner.ErrorMessage)
+		return nil, &APIError{Op: op, Code: inner.ErrorCode}
 	}
 	return inner.Data, nil
 }

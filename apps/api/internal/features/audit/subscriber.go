@@ -14,7 +14,9 @@ import (
 	"teka/apps/api/internal/features/auth"
 	"teka/apps/api/internal/features/billing"
 	"teka/apps/api/internal/features/centers"
+	"teka/apps/api/internal/features/classgroups"
 	"teka/apps/api/internal/features/enrollments"
+	"teka/apps/api/internal/features/groupnotice"
 	"teka/apps/api/internal/features/imports"
 	"teka/apps/api/internal/features/invitations"
 	"teka/apps/api/internal/features/tasks"
@@ -61,6 +63,7 @@ const maxBatchSize = 4000
 const (
 	maxUserAgentLen = 512
 	maxPathLen      = 1024
+	maxGroupNameLen = 512
 )
 
 // clip truncates s to at most limit bytes, backing off to the previous rune
@@ -254,6 +257,70 @@ func (s *Subscriber) toRow(e events.Event) (Log, bool) {
 			EntityType:  "center",
 			EntityID:    ev.CenterID.String(),
 			Metadata:    transferAccountMetadata(ev.Before, ev.After),
+		}, true
+	case centers.MonthlyDueDayChanged:
+		// The request row cannot see the body; this row keeps the due day a
+		// month's group notice printed before and after ("" when unset).
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      "center.monthly_due_day.update",
+			EntityType:  "center",
+			EntityID:    ev.CenterID.String(),
+			Metadata: Metadata{
+				"before_day": optionalInt(ev.Before),
+				"after_day":  optionalInt(ev.After),
+			},
+		}, true
+	case groupnotice.TemplateChanged:
+		// The whole bodies are kept: they answer who changed what a class's
+		// notice says. The trail is a center-level record, read by the owner
+		// and by staff the owner granted audit reading; a body holds no
+		// family data by construction, only what the owner typed.
+		return groupNoticeTemplateRow(ev), true
+	case classgroups.ClassZaloGroupChanged:
+		// The request row cannot see the body; this row names the group the
+		// class was bound to before and after. Group ids stay out: the name is
+		// what the trail is read by. Readers are the owner and staff the owner
+		// granted audit reading; a group name holds no family data.
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      "class.zalo_group." + ev.Action,
+			EntityType:  "class",
+			EntityID:    ev.ClassID.String(),
+			Metadata: Metadata{
+				"before_group_name": clip(ev.BeforeName, maxGroupNameLen),
+				"after_group_name":  clip(ev.AfterName, maxGroupNameLen),
+			},
+		}, true
+	case groupnotice.ClassGroupNoticeSent:
+		// One row per send or manual record, carrying its outcome. The text
+		// and the group name stay out; the record id leads to them.
+		action := "class.group_notice.send"
+		if ev.Channel == groupnotice.ChannelZaloManual {
+			action = "class.group_notice.record_manual"
+		}
+		return Log{
+			ID:          id.New(),
+			OccurredAt:  ev.OccurredAt,
+			CenterID:    nilIfZero(ev.CenterID),
+			ActorUserID: nilIfZero(ev.ActorID),
+			Action:      action,
+			EntityType:  "class",
+			EntityID:    ev.ClassID.String(),
+			Metadata: Metadata{
+				"record_id":  ev.RecordID.String(),
+				"period_id":  ev.PeriodID.String(),
+				"notice_key": ev.NoticeKey,
+				"channel":    ev.Channel,
+				"status":     ev.Status,
+				"error_code": ev.ErrorCode,
+			},
 		}, true
 	case centers.MemberOverridesChanged:
 		return Log{
@@ -490,6 +557,40 @@ func joinInts(vs []int) string {
 		parts[i] = strconv.Itoa(v)
 	}
 	return strings.Join(parts, ",")
+}
+
+// optionalInt writes an optional number for metadata, "" when absent.
+func optionalInt(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+// groupNoticeTemplateRow records a template save or reset on the entity the
+// template belongs to: the class for a class template, else the center.
+func groupNoticeTemplateRow(ev groupnotice.TemplateChanged) Log {
+	entityType, entityID := "center", ev.CenterID
+	meta := Metadata{
+		"level":       ev.Level,
+		"model":       string(ev.Model),
+		"before_body": ev.BeforeBody,
+		"after_body":  ev.AfterBody,
+	}
+	if ev.Level == groupnotice.LevelClass {
+		entityType, entityID = "class", ev.ClassID
+		meta["class_id"] = ev.ClassID.String()
+	}
+	return Log{
+		ID:          id.New(),
+		OccurredAt:  ev.OccurredAt,
+		CenterID:    nilIfZero(ev.CenterID),
+		ActorUserID: nilIfZero(ev.ActorID),
+		Action:      entityType + ".group_notice_template." + ev.Action,
+		EntityType:  entityType,
+		EntityID:    entityID.String(),
+		Metadata:    meta,
+	}
 }
 
 // transferAccountMetadata flattens the account before and after a change
