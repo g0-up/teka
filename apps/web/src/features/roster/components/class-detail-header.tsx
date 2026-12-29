@@ -39,7 +39,7 @@ export function ClassDetailHeader({ klass, canWrite, onEdit }: ClassDetailHeader
   return (
     <HvPageHeader
       level="detail"
-      back={{ to: "/classes", label: "Quay lại danh mục lớp" }}
+      back={{ to: "/classes", label: "Quay lại danh sách lớp" }}
       title={klass.name}
       meta={
         <HvBadge variant={phaseVariant[klass.phase]} dot>

@@ -6,7 +6,7 @@ import { useCenterContext } from "../hooks/use-center-context";
 import { PermissionMatrix } from "../components/permission-matrix";
 
 /**
- * Owner-only "Phân quyền vai trò" page. The matrix read model is owner-only
+ * Owner-only "Phân quyền" page. The matrix read model is owner-only
  * server-side, so a non-owner deep-linking here redirects to the dashboard
  * before any request could 403 — same gate shape as the audit page.
  */
@@ -23,8 +23,8 @@ export function CenterPermissionsPage() {
   return (
     <div>
       <HvPageHeader
-        title="Phân quyền vai trò"
-        description='Quyền của mỗi vai trò áp dụng cho mọi thành viên giữ vai trò đó. Cấp hoặc chặn riêng từng người bằng nút "Phân quyền" ở danh sách giáo viên trong Cài đặt trung tâm.'
+        title="Phân quyền"
+        description='Quyền của mỗi vai trò áp dụng cho mọi thành viên giữ vai trò đó. Cấp hoặc chặn riêng từng người bằng nút "Phân quyền" ở danh sách giáo viên trong Nhân sự.'
       />
       <div className="mt-[18px]">
         <HvCard>

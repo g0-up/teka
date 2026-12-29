@@ -108,12 +108,12 @@ async function firstStudentPath(page: Page): Promise<string> {
 }
 
 async function firstContactPath(page: Page): Promise<string> {
-  await page.goto("/students?tab=contacts");
+  await page.goto("/contacts");
   return openFirstLink(
     page,
     'a[href^="/contacts/"]',
     /\/contacts\/[^/?]+$/,
-    "no contact in the list at /students?tab=contacts",
+    "no contact in the list at /contacts",
   );
 }
 
@@ -154,7 +154,7 @@ export const UX_ROUTES: readonly UxRoute[] = [
   { name: "home", path: "/", auth: "owner" },
   { name: "sessions", path: "/sessions", auth: "owner" },
   { name: "classbook", path: "/classbook", auth: "owner", narrow: true },
-  { name: "contacts", path: "/students?tab=contacts", auth: "owner", tabOf: "students" },
+  { name: "contacts", path: "/contacts", auth: "owner" },
   { name: "classes", path: "/classes", auth: "owner", narrow: true },
   { name: "class-invitations", path: "/class-invitations", auth: "owner" },
   { name: "paths", path: "/paths", auth: "owner" },
@@ -177,6 +177,8 @@ export const UX_ROUTES: readonly UxRoute[] = [
   { name: "students", path: "/students", auth: "owner" },
   { name: "student-detail", path: firstStudentPath, auth: "owner" },
   { name: "contact-detail", path: firstContactPath, auth: "owner" },
+  { name: "billing-catalog", path: "/billing-catalog", auth: "owner" },
+  { name: "billing-settings", path: "/billing-settings", auth: "owner" },
   { name: "center", path: "/center", auth: "owner" },
   { name: "center-permissions", path: "/center/permissions", auth: "owner" },
   { name: "audit", path: "/audit", auth: "owner" },

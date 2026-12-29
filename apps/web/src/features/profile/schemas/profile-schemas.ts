@@ -4,7 +4,7 @@ import { z } from "zod";
  * Only `full_name` persists — `PUT /me` carries full_name + timezone. Môn dạy
  * has no server column yet: it stays in the form so the Zalo-footer preview
  * updates live, but resets to empty on reload. The transfer account belongs to
- * the center and is edited in the center settings.
+ * the center and is edited on the Cấu hình học phí page.
  */
 export const profileFormSchema = z.object({
   full_name: z

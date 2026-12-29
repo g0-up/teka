@@ -82,7 +82,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   statements: "Sao kê",
   notifications: "Thông báo",
   tasks: "Công việc",
-  library: "Kho học liệu",
+  library: "Học liệu",
   courses: "Khóa học",
   paths: "Lộ trình học",
   class_messages: "Chat lớp",

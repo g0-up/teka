@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation } from "react-router";
+import { useState, type ReactNode } from "react";
 
 import { HvConfirmDialog, HvStateBlock, hvToast } from "@/components/hv";
 
@@ -7,9 +6,6 @@ import { useBillingCatalog, useDeleteCatalogItem } from "../hooks/use-billing-ca
 import type { CatalogItem, CatalogKind } from "../schemas/billing-catalog-schemas";
 import { CatalogCard } from "./catalog-card";
 import { CatalogItemDialog } from "./catalog-item-dialog";
-
-/** Fragment other pages link to (`/center#danh-muc-hoc-phi`). */
-const BILLING_CATALOG_ANCHOR = "danh-muc-hoc-phi";
 
 type EditorState = { kind: CatalogKind; item?: CatalogItem } | null;
 
@@ -29,9 +25,9 @@ const DELETE_COPY: Record<CatalogKind, { title: string; description: string; don
 };
 
 /**
- * "Danh mục học phí" on the center page, for the owner only (the page mounts
- * it in its owner branch, and the API refuses every write from anyone else):
- * the other charges a cycle invoice picks from, and the refund reasons that
+ * The two lists of the Danh mục thu page, for the owner only (the page mounts
+ * it behind its guard, and the API refuses every write from anyone else): the
+ * other charges a cycle invoice picks from, and the refund reasons that
  * allow a refund. History never depends on these lists — what was recorded
  * keeps its own name — so deleting an item only removes it from future picks.
  */
@@ -40,16 +36,6 @@ export function BillingCatalogSection() {
   const deleteMutation = useDeleteCatalogItem();
   const [editor, setEditor] = useState<EditorState>(null);
   const [deleteTarget, setDeleteTarget] = useState<CatalogItem | null>(null);
-  const sectionRef = useRef<HTMLElement>(null);
-  const { hash } = useLocation();
-
-  // The page renders after its own data loads, too late for the browser's
-  // native fragment scroll, so a link to the anchor is honored on mount.
-  useEffect(() => {
-    if (hash === `#${BILLING_CATALOG_ANCHOR}`) {
-      sectionRef.current?.scrollIntoView({ block: "start" });
-    }
-  }, [hash]);
 
   function confirmDelete(item: CatalogItem) {
     deleteMutation.mutate(item.id, {
@@ -65,13 +51,13 @@ export function BillingCatalogSection() {
 
   let body: ReactNode;
   if (isPending) {
-    body = <HvStateBlock state="loading" compact title="Đang tải danh mục học phí…" />;
+    body = <HvStateBlock state="loading" compact title="Đang tải danh mục thu…" />;
   } else if (isError) {
     body = (
       <HvStateBlock
         state="error"
         compact
-        title="Không tải được danh mục học phí"
+        title="Không tải được danh mục thu"
         description="Kiểm tra kết nối rồi thử lại."
         onRetry={() => void refetch()}
       />
@@ -106,21 +92,7 @@ export function BillingCatalogSection() {
   }
 
   return (
-    <section
-      ref={sectionRef}
-      id={BILLING_CATALOG_ANCHOR}
-      aria-labelledby={`${BILLING_CATALOG_ANCHOR}-title`}
-      className="scroll-mt-20"
-    >
-      <h2
-        id={`${BILLING_CATALOG_ANCHOR}-title`}
-        className="font-display text-[length:var(--text-md)] font-extrabold text-ink-900"
-      >
-        Danh mục học phí
-      </h2>
-      <p className="mt-1 mb-3 text-[length:var(--text-xs)] text-ink-500">
-        Danh sách dùng chung cho cả trung tâm khi lập hoá đơn đợt và khi hoàn tiền.
-      </p>
+    <>
       {body}
 
       {editor ? (
@@ -146,6 +118,6 @@ export function BillingCatalogSection() {
           onConfirm={() => confirmDelete(deleteTarget)}
         />
       ) : null}
-    </section>
+    </>
   );
 }

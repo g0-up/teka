@@ -249,7 +249,7 @@ describe("buildCatalogTabs", () => {
       "Sao kê",
       "Thông báo",
       "Công việc",
-      "Kho học liệu",
+      "Học liệu",
       "Khóa học",
       "Lộ trình học",
       "Chat lớp",

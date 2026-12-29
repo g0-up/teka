@@ -67,7 +67,11 @@ function captureClassListRequests() {
 
 function renderStudentsPage(route = "/students") {
   signInAs(testPrimaryTeacher);
-  return renderWithProviders(<StudentsPage />, { route, path: "/students" });
+  return renderWithProviders(<StudentsPage />, {
+    route,
+    path: "/students",
+    extraRoutes: [{ path: "/contacts", element: <p>Trang phụ huynh</p> }],
+  });
 }
 
 function pageTabs() {
@@ -164,11 +168,10 @@ describe("StudentsPage tabs", () => {
       "true",
     );
 
-    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Người liên hệ" }));
-    const contacts = await screen.findByRole("list", { name: "Danh sách người liên hệ" });
-    expect(await within(contacts).findByText("Phạm Văn Hùng")).toBeInTheDocument();
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: /^Chưa vào lớp/ }));
+    const table = await screen.findByRole("table");
+    expect(await within(table).findByRole("link", { name: "Trần Minh Khôi" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: CLASS_PICKER_NAME })).not.toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("moves between the page tabs with the arrow keys and labels the panel by the selected tab", async () => {
@@ -526,7 +529,7 @@ describe("StudentsPage class filters", () => {
     expect(urlParams(router).get("tab")).toBe("by-class");
     expect(urlParams(router).get("class_id")).toBe(classWithSchedule.id);
     // The page-level tabs are a separate tablist and never filter away.
-    expect(within(pageTabs()).getAllByRole("tab")).toHaveLength(4);
+    expect(within(pageTabs()).getAllByRole("tab")).toHaveLength(3);
   });
 
   it("filters the class picker by shift", async () => {
@@ -665,7 +668,7 @@ describe("StudentsPage class deep links", () => {
 });
 
 describe("StudentsPage permissions", () => {
-  it("gives the owner every write action and the contacts tab", async () => {
+  it("gives the owner every write action", async () => {
     renderStudentsPage("/students?tab=unenrolled");
 
     const table = await screen.findByRole("table");
@@ -682,7 +685,6 @@ describe("StudentsPage permissions", () => {
       "href",
       "/students/import",
     );
-    expect(within(pageTabs()).getByRole("tab", { name: "Người liên hệ" })).toBeInTheDocument();
     expect(
       screen.queryByText("Liên hệ chủ trung tâm để thêm hoặc sửa học sinh."),
     ).not.toBeInTheDocument();
@@ -711,14 +713,34 @@ describe("StudentsPage permissions", () => {
     ).toEqual(["Tất cả", "Theo lớp", "Chưa vào lớp (2)"]);
   });
 
-  it("hides the contacts tab from a member holding students.list without contacts.view_all", async () => {
-    asMember(["students.list"]);
+  it("offers the three student tabs, contacts not among them", async () => {
     renderStudentsPage();
 
     await within(await screen.findByRole("tablist", { name: "Khu vực" })).findByRole("tab", {
       name: "Tất cả (3)",
     });
-    expect(within(pageTabs()).queryByRole("tab", { name: "Người liên hệ" })).toBeNull();
+    expect(
+      within(pageTabs())
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent?.replace(/ \(\d+\)$/, "")),
+    ).toEqual(["Tất cả", "Theo lớp", "Chưa vào lớp"]);
+  });
+
+  it("sends an old ?tab=contacts link to the contacts page with its other params", async () => {
+    const { router } = renderStudentsPage(
+      "/students?tab=contacts&q=lan&month=2026-12&page=2&per_page=50",
+    );
+
+    expect(await screen.findByText("Trang phụ huynh")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/contacts");
+    expect(router.state.location.search).toBe("?q=lan&month=2026-12&page=2&per_page=50");
+  });
+
+  it("sends the old contacts link on even without students.list", async () => {
+    asMember(["contacts.view_all"]);
+    renderStudentsPage("/students?tab=contacts");
+
+    expect(await screen.findByText("Trang phụ huynh")).toBeInTheDocument();
   });
 
   it("falls back to the all tab when ?tab=contacts is opened without contacts.view_all", async () => {

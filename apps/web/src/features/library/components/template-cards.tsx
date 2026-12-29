@@ -144,7 +144,7 @@ export function TemplateCards({ canEdit }: { canEdit: boolean }) {
       ) : list.isError ? (
         <HvStateBlock
           state="error"
-          title="Không tải được kho học liệu"
+          title="Không tải được chương trình mẫu"
           onRetry={() => void list.refetch()}
         />
       ) : templates.length === 0 ? (

@@ -349,7 +349,7 @@ function TemplateFields({ form, open, course }: TemplateFieldsProps) {
             className="bg-cream-100 text-ink-500"
           />
           <FieldDescription id="course-dialog-template-hint" className={hintClassName}>
-            Cần quyền xem Kho học liệu để chọn chương trình mẫu.
+            Cần quyền xem Chương trình mẫu để chọn chương trình mẫu.
           </FieldDescription>
         </Field>
         <Field>

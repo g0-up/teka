@@ -349,7 +349,7 @@ describe("CourseDetailPage", () => {
     expect(within(dialog).getByLabelText("Chương trình mẫu")).toHaveValue("Toán 6 cơ bản");
     expect(within(dialog).getByLabelText("Phiên bản mặc định")).toHaveValue("v1 — Đã phát hành");
     expect(
-      within(dialog).getByText("Cần quyền xem Kho học liệu để chọn chương trình mẫu."),
+      within(dialog).getByText("Cần quyền xem Chương trình mẫu để chọn chương trình mẫu."),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Lưu thay đổi" }));
 
@@ -543,7 +543,7 @@ describe("CourseDetailPage", () => {
     await screen.findByRole("heading", { level: 1, name: "Văn 9 luyện thi" });
     expect(screen.queryByRole("combobox", { name: "Chương trình mẫu" })).not.toBeInTheDocument();
     expect(
-      screen.getByText("Cần quyền xem Kho học liệu để chọn chương trình mẫu."),
+      screen.getByText("Cần quyền xem Chương trình mẫu để chọn chương trình mẫu."),
     ).toBeInTheDocument();
   });
 

@@ -37,7 +37,7 @@ function PlaceholderNotice({ phones, committed }: { phones: string[]; committed:
         ))}
       </ul>
       <p className="mt-1 text-ink-500">
-        Mời các số này ở thẻ Mời giáo viên trong Cài đặt trung tâm để giáo viên đăng nhập.
+        Mời các số này ở thẻ Mời giáo viên trong Nhân sự để giáo viên đăng nhập.
       </p>
       <p className="mt-1 text-ink-500">
         Lớp của giáo viên chưa kích hoạt được tính học phí khi giáo viên nhận lời mời, hoặc khi chủ

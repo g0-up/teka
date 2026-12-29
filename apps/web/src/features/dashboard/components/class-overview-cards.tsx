@@ -126,9 +126,7 @@ export function ClassOverviewCards({ className }: { className?: string }) {
           state="empty"
           className="mt-3"
           title={
-            isOwner
-              ? 'Chưa có lớp nào — tạo lớp đầu tiên ở mục "Danh mục lớp".'
-              : "Chưa có lớp nào."
+            isOwner ? 'Chưa có lớp nào — tạo lớp đầu tiên ở mục "Lớp học".' : "Chưa có lớp nào."
           }
         />
       ) : (
