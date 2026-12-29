@@ -165,9 +165,6 @@ function ContactDetailContent() {
   // reports.send, the same gate the API applies.
   const { isOwner, has } = useCenterContext();
   const canMapZalo = has("reports.send");
-  // The contacts tab lives on the student list, which needs students.list on
-  // top of the contacts.view_all this page already holds.
-  const canOpenContactList = has("students.list");
 
   if (isPending) {
     return <HvStateBlock state="loading" title="Đang tải người liên hệ…" />;
@@ -195,10 +192,7 @@ function ContactDetailContent() {
     <div className="flex flex-col gap-4">
       <HvPageHeader
         level="detail"
-        back={{
-          to: canOpenContactList ? "/students?tab=contacts" : undefined,
-          label: "Quay lại trang học sinh",
-        }}
+        back={{ to: "/contacts", label: "Quay lại" }}
         title={contact.full_name}
         description={
           contact.phone ? (

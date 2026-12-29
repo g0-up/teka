@@ -39,7 +39,7 @@ export const collectionsKeys = {
   /**
    * Payment writes invalidate this prefix, which also covers roster's
    * month-wide family balances (`contactBalancesKeys.monthly`, kept under
-   * `["collections", "list", "monthly-balances", ...]`), so the contacts tab
+   * `["collections", "list", "monthly-balances", ...]`), so the Phụ huynh page
    * refreshes without collections importing roster's key factory.
    */
   lists: () => [...collectionsKeys.all, "list"] as const,

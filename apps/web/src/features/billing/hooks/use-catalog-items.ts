@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getChargeCatalog } from "../api/invoice-api";
 
 /**
- * Kept under the center page's `["billing-catalog", "list"]` prefix, so a
+ * Kept under the Danh mục thu page's `["billing-catalog", "list"]` prefix, so a
  * catalog edit there also refreshes the quick-add chips here.
  */
 export const chargeCatalogKey = ["billing-catalog", "list", "other_charge"] as const;

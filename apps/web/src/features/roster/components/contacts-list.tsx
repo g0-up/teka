@@ -18,7 +18,7 @@ function thisMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-interface ContactsTabProps {
+interface ContactsListProps {
   /** The page-level search, already debounced into `?q`; changing it returns to page 1. */
   query: string;
   /** Adding a contact — the owner's alone. */
@@ -30,13 +30,13 @@ interface ContactsTabProps {
 }
 
 /**
- * The students page's "Người liên hệ" tab: the center's contacts with phone
+ * The Phụ huynh page's list: the center's contacts with phone
  * and child count, plus — for billing.view_all — what each family still owes
  * on the invoices billed for the month picked in `?month=YYYY-MM`. That is
  * the month's own charges only: debt left over from earlier months stays on
  * those months, so the picker reads "Nợ phát sinh tháng".
  */
-export function ContactsTab({ query, canCreate, canSeeDebt, canMapZalo }: ContactsTabProps) {
+export function ContactsList({ query, canCreate, canSeeDebt, canMapZalo }: ContactsListProps) {
   // Detail pages return here with the list's filters intact.
   const backState = useBackState();
   const [searchParams, setSearchParams] = useSearchParams();

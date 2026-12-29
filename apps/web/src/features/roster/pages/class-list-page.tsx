@@ -84,7 +84,7 @@ export function ClassListPage() {
     <div className="flex flex-col gap-3">
       <HvPageHeader
         className="mb-1"
-        title="Danh mục lớp"
+        title="Lớp học"
         description="Theo dõi, tổ chức và quản lý các lớp học của trung tâm."
         actions={
           <>

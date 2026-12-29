@@ -19,7 +19,7 @@ export const contactsKeys = {
 };
 
 /**
- * Month-wide outstanding balance per family, shown on the contacts tab. The
+ * Month-wide outstanding balance per family, shown on the Phụ huynh page. The
  * value keeps the `["collections", "list", ...]` root it was created under:
  * collections' payment writes invalidate every query under that prefix, so a
  * recorded or reallocated payment still refreshes these figures without

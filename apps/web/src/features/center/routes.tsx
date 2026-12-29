@@ -10,21 +10,35 @@ import type { RouteHandle } from "@/components/shared/document-title";
 export const centerRoutes: RouteObject[] = [
   {
     path: "center",
-    handle: { title: "Cài đặt trung tâm" } satisfies RouteHandle,
+    handle: { title: "Nhân sự" } satisfies RouteHandle,
     lazy: async () => ({ Component: (await import("./pages/center-page")).CenterPage }),
   },
   {
     path: "center/permissions",
-    handle: { title: "Phân quyền vai trò" } satisfies RouteHandle,
+    handle: { title: "Phân quyền" } satisfies RouteHandle,
     lazy: async () => ({
       Component: (await import("./pages/center-permissions-page")).CenterPermissionsPage,
     }),
   },
   {
     path: "center/class-config",
-    handle: { title: "Cài đặt trung tâm" } satisfies RouteHandle,
+    handle: { title: "Nhân sự" } satisfies RouteHandle,
     lazy: async () => ({
       Component: (await import("./components/class-config-redirect")).ClassConfigRedirect,
+    }),
+  },
+  {
+    path: "billing-catalog",
+    handle: { title: "Danh mục thu" } satisfies RouteHandle,
+    lazy: async () => ({
+      Component: (await import("./pages/billing-catalog-page")).BillingCatalogPage,
+    }),
+  },
+  {
+    path: "billing-settings",
+    handle: { title: "Cấu hình học phí" } satisfies RouteHandle,
+    lazy: async () => ({
+      Component: (await import("./pages/billing-settings-page")).BillingSettingsPage,
     }),
   },
 ];

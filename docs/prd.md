@@ -60,7 +60,7 @@ Quy tắc của mô hình theo đợt:
 - Buổi thuộc chuỗi đợt không vào chốt tháng của giáo viên và không chặn chốt tháng. Khi lớp quay về tính theo buổi, chuỗi đợt bị đóng băng: buổi trong khoảng đã thu theo đợt không sửa được nữa, sai lệch thì sửa bằng điều chỉnh trên hoá đơn. Không chuyển được khi đợt cuối còn buổi chưa qua.
 - Mở nhầm: owner xoá được đợt mới nhất khi mọi hoá đơn của đợt còn là nháp, và bỏ được từng hoá đơn nháp.
 - Mọi hoá đơn (cả theo tháng) có thể thêm khoản thu khác (theo danh mục hoặc tên tự do, số lượng × đơn giá) và giảm giá (bắt buộc lý do). Tổng không xuống dưới 0, và sau khi phát hành không xuống dưới số đã thu. Hoá đơn đã trả đủ không nhận thêm khoản: thu ở hoá đơn đợt sau.
-- Thông báo theo đợt gửi theo từng phụ huynh, từng lớp, chỉ cho hoá đơn đã phát hành; kèm dòng chuyển khoản lấy từ tài khoản nhận học phí của trung tâm (ngân hàng, số tài khoản, chủ tài khoản). Mỗi trung tâm có một tài khoản, chỉ owner cấu hình trong Cài đặt trung tâm. Hoá đơn đợt chưa trả không hiện thành nợ cũ trên thông báo tháng.
+- Thông báo theo đợt gửi theo từng phụ huynh, từng lớp, chỉ cho hoá đơn đã phát hành; kèm dòng chuyển khoản lấy từ tài khoản nhận học phí của trung tâm (ngân hàng, số tài khoản, chủ tài khoản). Mỗi trung tâm có một tài khoản, chỉ owner cấu hình ở trang Cấu hình học phí. Hoá đơn đợt chưa trả không hiện thành nợ cũ trên thông báo tháng.
 - Tiền của đợt chỉ owner và người có `billing.view_all` xem được. Người khác vẫn thấy lịch đợt của lớp mình nhưng không thấy tiền.
 - Một trang "Thu tiền" cho toàn trung tâm: theo đợt, mọi hoá đơn còn nợ, hoặc theo kỳ tháng (theo phụ huynh / theo lớp).
 - Hoàn tiền khi cho học sinh nghỉ giữa đợt: chỉ owner, không giao cho vai trò khác. Mức gợi ý là số buổi chưa học; owner sửa được số tiền, bắt buộc chọn lý do trong danh mục.
@@ -259,7 +259,7 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
 
 **R11. Học sinh, phụ huynh và nhập Excel** *(mở rộng R1)*
 - Học sinh gồm họ tên, một ghi chú ngắn và đúng một phụ huynh. Xoá học sinh là **ẩn danh hoá**: kết thúc các ghi danh đang mở, đổi tên thành "Đã xoá", giữ lịch sử điểm danh.
-- Trang Học sinh hợp nhất có các tab Tất cả, Theo lớp, Chưa vào lớp và Người liên hệ. Ai không có quyền xem toàn trung tâm chỉ thấy học sinh mình tạo hoặc đang học lớp mình dạy.
+- Trang Học sinh có ba tab Tất cả, Theo lớp và Chưa vào lớp; Phụ huynh là trang riêng, chỉ mở với người có quyền xem mọi người liên hệ. Ai không có quyền xem toàn trung tâm chỉ thấy học sinh mình tạo hoặc đang học lớp mình dạy.
 - Phụ huynh: họ tên, SĐT (một giáo viên không có hai phụ huynh trùng SĐT) và liên kết Zalo. SĐT không bắt buộc: phụ huynh không có SĐT không bao giờ được gộp theo tên, mỗi người là một bản ghi riêng và nhận phiếu học phí riêng. Không xoá được phụ huynh còn con đang học.
 - Nhập Excel:
   - tải file mẫu gồm sheet `Lop` và `HocSinh`, chạy kiểm tra thử (mặc định), rồi mới nhập thật;
@@ -314,7 +314,7 @@ Các mục dưới đây được viết lại từ code (handler, service, migr
   - khi chốt, hoá đơn bằng 0 bị huỷ, các hoá đơn còn lại được phát hành và kỳ bị khoá.
 - Điều chỉnh tay cộng hoặc trừ tiền, bắt buộc ghi lý do (tối đa 500 ký tự).
 - Sửa điểm danh sau khi chốt: hoá đơn cũ giữ nguyên, phần chênh lệch chuyển sang kỳ đang mở kế tiếp (tạo kỳ mới nếu chưa có).
-- Trang "Thu tiền" chung cho toàn trung tâm (xem Mục 4). Khi xem một kỳ tháng, bảng thu tiền xem theo phụ huynh hoặc theo lớp, gồm tổng phải thu, đã thu, còn thiếu, số phụ huynh đã đóng / chưa đóng / đóng thiếu. Tab Người liên hệ có công nợ theo tháng.
+- Trang "Thu tiền" chung cho toàn trung tâm (xem Mục 4). Khi xem một kỳ tháng, bảng thu tiền xem theo phụ huynh hoặc theo lớp, gồm tổng phải thu, đã thu, còn thiếu, số phụ huynh đã đóng / chưa đóng / đóng thiếu. Trang Phụ huynh có công nợ theo tháng.
 
 **R16. Công việc, nhật ký, tổng quan**
 - Bảng công việc Kanban: mặc định 3 cột, tối đa 8, đổi màu cột được. Lọc theo của tôi / quá hạn / hôm nay / chưa giao. Kéo thả thẻ và khôi phục thẻ đã xoá. Chỉ người tạo hoặc owner sửa được nội dung thẻ; người được giao chỉ chuyển cột.

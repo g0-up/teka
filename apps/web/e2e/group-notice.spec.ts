@@ -165,7 +165,7 @@ test("owner's center cycle template rejects a bad variable, saves once fixed, an
 }) => {
   await setClassTuition(api, classId, "cycle", 8);
   await loginAsOwner(page);
-  await page.goto("/center");
+  await page.goto("/billing-settings");
 
   const section = page.getByRole("region", { name: "Mẫu tin nhóm Zalo", exact: true });
   const cycleEditor = section.getByLabel("Mẫu tin cho lớp thu theo đợt");
@@ -206,7 +206,7 @@ test("owner sets the monthly due day and the per-session preview shows the due l
   page,
 }) => {
   await loginAsOwner(page);
-  await page.goto("/center");
+  await page.goto("/billing-settings");
 
   const section = page.getByRole("region", { name: "Mẫu tin nhóm Zalo", exact: true });
   await section.getByRole("tab", { name: "Lớp tính theo buổi" }).click();

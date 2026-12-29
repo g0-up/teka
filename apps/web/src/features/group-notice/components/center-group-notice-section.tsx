@@ -34,7 +34,7 @@ const TAB_ID = "group-notice-model";
 const TAB_OPTIONS = tuitionModels.map((model) => ({ value: model, label: MODEL_LABELS[model] }));
 
 /**
- * "Mẫu tin nhóm Zalo" on the center page: the template every class of a
+ * "Mẫu tin nhóm Zalo" on the Cấu hình học phí page: the template every class of a
  * billing model uses unless it has its own, and the per-session due day.
  * Render it for the owner only; the API refuses everyone else.
  */

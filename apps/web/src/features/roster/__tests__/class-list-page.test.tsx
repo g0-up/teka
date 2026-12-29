@@ -90,7 +90,7 @@ describe("ClassListPage", () => {
 
   it("renders the header, then the table with schedule, tags, phase and dates", async () => {
     renderPage();
-    expect(screen.getByRole("heading", { level: 1, name: "Danh mục lớp" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Lớp học" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tải lại" })).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Tìm lớp học" })).toHaveAttribute(
       "placeholder",
@@ -484,10 +484,10 @@ describe("RecruitingRedirect", () => {
     const { router } = renderWithProviders(<RecruitingRedirect />, {
       route: "/classes/recruiting?q=a&weekday=2&shift=morning&phase=x",
       path: "/classes/recruiting",
-      extraRoutes: [{ path: "/classes", element: <p>Danh mục lớp</p> }],
+      extraRoutes: [{ path: "/classes", element: <p>Trang lớp học</p> }],
     });
 
-    expect(await screen.findByText("Danh mục lớp")).toBeInTheDocument();
+    expect(await screen.findByText("Trang lớp học")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/classes");
     const search = new URLSearchParams(router.state.location.search);
     expect(search.get("view")).toBe("recruiting");

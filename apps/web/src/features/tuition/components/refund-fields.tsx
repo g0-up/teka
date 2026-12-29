@@ -26,6 +26,8 @@ export interface RefundFieldsProps {
   reasons: RefundReason[];
   /** True while the reasons load: the select waits instead of saying the list is empty. */
   reasonsLoading?: boolean;
+  /** The catalog page is the owner's: anyone else reads the hint without a link. */
+  canManageCatalog: boolean;
   value: RefundFieldsValue;
   onChange: (next: RefundFieldsValue) => void;
   errors?: RefundFieldErrors;
@@ -46,6 +48,7 @@ export function RefundFields({
   preview,
   reasons,
   reasonsLoading = false,
+  canManageCatalog,
   value,
   onChange,
   errors = {},
@@ -78,9 +81,13 @@ export function RefundFields({
         {!reasonsLoading && reasons.length === 0 ? (
           <FieldDescription className={hintClassName}>
             Trung tâm chưa có lý do hoàn nào.{" "}
-            <Link to="/center#danh-muc-hoc-phi" className="font-bold text-mint-600 underline">
-              Thêm lý do trong danh mục
-            </Link>
+            {canManageCatalog ? (
+              <Link to="/billing-catalog" className="font-bold text-mint-600 underline">
+                Thêm lý do trong danh mục
+              </Link>
+            ) : (
+              "Thêm lý do trong danh mục"
+            )}
             . Lý do ngoài danh sách thì không hoàn.
           </FieldDescription>
         ) : null}

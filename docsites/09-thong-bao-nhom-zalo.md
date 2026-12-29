@@ -9,7 +9,7 @@ Thông báo nhóm **không** chứa thông tin riêng của học sinh: không c
 - [Ai làm được gì](#ai-làm-được-gì)
 - [Trước khi bắt đầu](#trước-khi-bắt-đầu)
 - [Bước 1: Chọn nhóm Zalo cho lớp](#bước-1-chọn-nhóm-zalo-cho-lớp)
-- [Bước 2: Soạn mẫu tin ở Cài đặt trung tâm](#bước-2-soạn-mẫu-tin-ở-cài-đặt-trung-tâm)
+- [Bước 2: Soạn mẫu tin ở Cấu hình học phí](#bước-2-soạn-mẫu-tin-ở-cấu-hình-học-phí)
 - [Bước 3 (không bắt buộc): Mẫu tin riêng của lớp](#bước-3-không-bắt-buộc-mẫu-tin-riêng-của-lớp)
 - [Bước 4: Gửi thông báo vào nhóm](#bước-4-gửi-thông-báo-vào-nhóm)
 - [Khi gửi không thành công](#khi-gửi-không-thành-công)
@@ -25,7 +25,7 @@ Thông báo nhóm **không** chứa thông tin riêng của học sinh: không c
 | Gửi thông báo vào nhóm, ghi nhận "Đã gửi tay" | Có | Không |
 | Xem lớp đang gắn nhóm nào | Có | Chỉ thấy tên nhóm và thời điểm gắn |
 
-Quyền này cố định cho chủ trung tâm, không cấp được cho vai trò khác ở [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò). Lý do: thông báo đi ra từ chính tài khoản Zalo của chủ trung tâm, nên chỉ chủ trung tâm được quyết định gửi vào nhóm nào.
+Quyền này cố định cho chủ trung tâm, không cấp được cho vai trò khác ở [Phân quyền](06-trung-tam.md#phân-quyền). Lý do: thông báo đi ra từ chính tài khoản Zalo của chủ trung tâm, nên chỉ chủ trung tâm được quyết định gửi vào nhóm nào.
 
 ## Trước khi bắt đầu
 
@@ -35,12 +35,12 @@ Kiểm tra đủ các điều sau, nếu không bạn sẽ không chọn đượ
 2. **Tài khoản Zalo đó đang ở trong nhóm phụ huynh của lớp.** Teka chỉ liệt kê những nhóm mà tài khoản Zalo đang kết nối là thành viên.
 3. **Nên là trưởng nhóm hoặc phó nhóm.** Thành viên thường không gắn được @All. Nếu nhóm bật chế độ "chỉ trưởng/phó nhóm được gửi tin" thì thành viên thường không gửi được gì.
 4. **Nhóm không bật mã hoá đầu cuối.** Teka chưa gửi được vào nhóm mã hoá đầu cuối.
-5. **Đã có thông tin chuyển khoản** ở [Cài đặt trung tâm](06-trung-tam.md#cài-đặt-trung-tâm). Nếu chưa có, dòng chuyển khoản trong thông báo sẽ bị bỏ.
+5. **Đã có thông tin chuyển khoản** ở [Cấu hình học phí](05-hoc-phi.md#cấu-hình-học-phí). Nếu chưa có, dòng chuyển khoản trong thông báo sẽ bị bỏ.
 6. (Không bắt buộc) **Đã tạo link lịch học** của lớp ở [Chia sẻ lịch học cho phụ huynh](03-lop-hoc.md#chia-sẻ-lịch-học-cho-phụ-huynh). Nếu chưa có link, dòng lịch học trong thông báo sẽ bị bỏ.
 
 ## Bước 1: Chọn nhóm Zalo cho lớp
 
-1. Vào **Lớp học → Danh mục lớp**, bấm vào lớp cần gắn nhóm.
+1. Vào **Đào tạo → Lớp học**, bấm vào lớp cần gắn nhóm.
 2. Ở tab **Thông tin**, tìm thẻ **Nhóm Zalo của lớp**. Lớp chưa gắn nhóm sẽ ghi "Chưa gắn nhóm Zalo".
 
    Nếu thẻ báo "Bạn chưa liên kết tài khoản Zalo", bấm **Kết nối Zalo** để mở trang Hồ sơ và quét mã. Khi phiên Zalo đã hết hạn, thẻ ghi "Liên kết Zalo đã hết hạn" kèm liên kết **Quét lại mã**. Nút chọn nhóm chỉ hiện sau khi kết nối xong.
@@ -73,11 +73,11 @@ Teka lấy tên nhóm từ Zalo ở thời điểm bạn bấm **Chọn**, đồ
 
 Làm lại bước này cho từng lớp. Mỗi lớp gắn một nhóm, mỗi nhóm gắn một lớp.
 
-## Bước 2: Soạn mẫu tin ở Cài đặt trung tâm
+## Bước 2: Soạn mẫu tin ở Cấu hình học phí
 
 Mẫu tin quyết định nội dung thông báo. Teka có sẵn mẫu mặc định cho từng cách thu học phí, nên bạn có thể bỏ qua bước này và gửi ngay. Hãy sửa mẫu khi muốn đổi lời văn cho hợp trung tâm.
 
-1. Vào **Trung tâm → Cài đặt trung tâm**, cuộn tới phần **Mẫu tin nhóm Zalo**.
+1. Vào **Tài chính → Cấu hình học phí**, cuộn tới phần **Mẫu tin nhóm Zalo**.
 2. Chọn tab theo cách thu học phí của lớp:
    - **Lớp thu theo đợt**: dùng cho lớp [thu trước theo đợt](08-hoc-phi-theo-dot.md).
    - **Lớp tính theo buổi**: dùng cho lớp tính theo buổi, thu sau khi [chốt sổ tháng](05-hoc-phi.md#chốt-sổ).
@@ -203,7 +203,7 @@ Muốn chuyển một nhóm từ lớp A sang lớp B: bỏ gắn ở lớp A tr
 | Nhóm chỉ cho trưởng nhóm và phó nhóm gửi tin | Nhóm khoá gửi tin, bạn là thành viên thường | Nhờ trưởng nhóm cho làm phó nhóm, hoặc gửi tay |
 | Nhóm Zalo được mã hoá đầu cuối | Teka chưa hỗ trợ nhóm mã hoá đầu cuối | Gửi tay, hoặc dùng nhóm khác |
 | Thông báo dài hơn mức Zalo nhận | Thông báo sau khi thay biến dài quá 2000 ký tự | Rút gọn mẫu, hoặc sao chép và chia ra gửi tay |
-| Mẫu tin đang có lỗi | Mẫu của lớp hoặc trung tâm chưa hợp lệ | Sửa mẫu ở [Bước 2](#bước-2-soạn-mẫu-tin-ở-cài-đặt-trung-tâm) hoặc [Bước 3](#bước-3-không-bắt-buộc-mẫu-tin-riêng-của-lớp) |
+| Mẫu tin đang có lỗi | Mẫu của lớp hoặc trung tâm chưa hợp lệ | Sửa mẫu ở [Bước 2](#bước-2-soạn-mẫu-tin-ở-cấu-hình-học-phí) hoặc [Bước 3](#bước-3-không-bắt-buộc-mẫu-tin-riêng-của-lớp) |
 | Đợt này chưa phát hành hoá đơn nào | Đợt chưa có hoá đơn đã phát hành | [Phát hành hoá đơn](08-hoc-phi-theo-dot.md#bước-4-soạn-và-phát-hành-hoá-đơn) rồi gửi |
 | Tháng này chưa chốt | Kỳ tháng chưa chốt sổ | [Chốt sổ](05-hoc-phi.md#chốt-sổ) rồi gửi |
 | Kỳ thu này không khớp cách tính học phí hiện tại của lớp | Lớp đã đổi cách thu sau kỳ này | Gửi từ đúng chỗ theo cách thu hiện tại của lớp, hoặc gửi tay |

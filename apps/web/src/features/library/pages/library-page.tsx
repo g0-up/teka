@@ -1,12 +1,6 @@
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 
-import {
-  HvPageHeader,
-  HvSegmented,
-  HvStateBlock,
-  HvTabPanel,
-  type HvSegmentedOption,
-} from "@/components/hv";
+import { HvPageHeader, HvStateBlock } from "@/components/hv";
 import { useCenterContext } from "@/features/center";
 
 import { ExercisesBank } from "../components/exercises-bank";
@@ -15,29 +9,31 @@ import { TemplateCards } from "../components/template-cards";
 
 export type LibraryTab = "templates" | "materials" | "exercises";
 
-const tabOptions: HvSegmentedOption<LibraryTab>[] = [
-  { value: "templates", label: "Chương trình mẫu" },
-  { value: "materials", label: "Ngân hàng nội dung" },
-  { value: "exercises", label: "Ngân hàng bài tập" },
-];
-
-const TAB_ID_BASE = "library";
-
-const TAB_PATH: Record<LibraryTab, string> = {
-  templates: "/library",
-  materials: "/library/materials",
-  exercises: "/library/exercises",
+const TAB_META: Record<LibraryTab, { path: string; title: string; description: string }> = {
+  templates: {
+    path: "/library",
+    title: "Chương trình mẫu",
+    description:
+      "Khung buổi học dùng lại cho nhiều lớp. Mỗi chương trình chỉ tham chiếu tới hai ngân hàng, không giữ bản sao.",
+  },
+  materials: {
+    path: "/library/materials",
+    title: "Ngân hàng nội dung",
+    description: "Video, tài liệu và liên kết của trung tâm, sẵn để gắn vào buổi học mẫu.",
+  },
+  exercises: {
+    path: "/library/exercises",
+    title: "Ngân hàng bài tập",
+    description: "Bài tập có mã, kỹ năng và cấp độ, sẵn để gắn vào buổi học mẫu.",
+  },
 };
 
 /**
  * `/library` · `/library/materials` · `/library/exercises` — the center's
- * program-template hub plus the two shared banks it only ever references
- * (never copies). Each tab is its own route so the sidebar's Kho học liệu
- * group can deep-link straight into one, and so `useNavActive`'s
- * longest-prefix match lights exactly one nav entry per tab.
+ * program templates plus the two shared banks they only ever reference (never
+ * copy). Each catalog is its own route with its own nav entry, titled after it.
  */
 export function LibraryPage({ tab }: { tab: LibraryTab }) {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { has, isResolved } = useCenterContext();
   const canEdit = has("library.edit");
@@ -48,42 +44,29 @@ export function LibraryPage({ tab }: { tab: LibraryTab }) {
   if (tab === "templates") {
     const legacyTab = searchParams.get("tab");
     if (legacyTab !== null) {
-      const target =
-        legacyTab === "materials" || legacyTab === "exercises" ? TAB_PATH[legacyTab] : "/library";
+      const target: LibraryTab =
+        legacyTab === "materials" || legacyTab === "exercises" ? legacyTab : "templates";
       const rest = new URLSearchParams(searchParams);
       rest.delete("tab");
-      const query = rest.toString();
-      return <Navigate to={query ? `${target}?${query}` : target} replace />;
+      return <Navigate to={{ pathname: TAB_META[target].path, search: rest.toString() }} replace />;
     }
   }
 
+  const { title, description } = TAB_META[tab];
+
   return (
     <div className="flex flex-col gap-4">
-      <HvPageHeader
-        title="Kho học liệu"
-        description="Ba cấp: ngân hàng nội dung, ngân hàng bài tập và chương trình mẫu. Chương trình mẫu chỉ tham chiếu tới hai ngân hàng — không giữ bản sao."
-      />
+      <HvPageHeader title={title} description={description} />
 
-      <HvSegmented
-        variant="tabs"
-        idBase={TAB_ID_BASE}
-        aria-label="Các mục của kho học liệu"
-        options={tabOptions}
-        value={tab}
-        onValueChange={(next) => void navigate(TAB_PATH[next])}
-      />
-
-      <HvTabPanel idBase={TAB_ID_BASE} value={tab}>
-        {!isResolved ? (
-          <HvStateBlock state="loading" title="Đang tải kho học liệu" />
-        ) : tab === "templates" ? (
-          <TemplateCards canEdit={canEdit} />
-        ) : tab === "materials" ? (
-          <MaterialsBank canEdit={canEdit} />
-        ) : (
-          <ExercisesBank canEdit={canEdit} />
-        )}
-      </HvTabPanel>
+      {!isResolved ? (
+        <HvStateBlock state="loading" title="Đang tải học liệu…" />
+      ) : tab === "templates" ? (
+        <TemplateCards canEdit={canEdit} />
+      ) : tab === "materials" ? (
+        <MaterialsBank canEdit={canEdit} />
+      ) : (
+        <ExercisesBank canEdit={canEdit} />
+      )}
     </div>
   );
 }

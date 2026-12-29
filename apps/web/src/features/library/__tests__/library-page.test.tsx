@@ -91,46 +91,16 @@ describe("LibraryPage routing", () => {
   });
 });
 
-describe("LibraryPage tabs", () => {
-  it("offers all three tabs and marks the current one selected", async () => {
-    renderPage();
-    await screen.findByRole("article", { name: "Toán 6 cơ bản" });
+describe("LibraryPage headings", () => {
+  it.each([
+    ["/library", "Chương trình mẫu"],
+    ["/library/materials", "Ngân hàng nội dung"],
+    ["/library/exercises", "Ngân hàng bài tập"],
+  ])("titles %s after its own menu entry, with no tab strip", async (route, title) => {
+    renderPage(route);
 
-    expect(screen.getByRole("tab", { name: "Chương trình mẫu" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    for (const name of ["Ngân hàng nội dung", "Ngân hàng bài tập"]) {
-      expect(screen.getByRole("tab", { name })).toBeEnabled();
-    }
-  });
-
-  it("navigates to the materials route when its tab is clicked", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole("article", { name: "Toán 6 cơ bản" });
-
-    await user.click(screen.getByRole("tab", { name: "Ngân hàng nội dung" }));
-
-    expect(await screen.findByRole("row", { name: /Slide số tự nhiên/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Ngân hàng nội dung" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-  });
-
-  it("navigates to the exercises route when its tab is clicked", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await screen.findByRole("article", { name: "Toán 6 cơ bản" });
-
-    await user.click(screen.getByRole("tab", { name: "Ngân hàng bài tập" }));
-
-    expect(await screen.findByRole("row", { name: /Bài 1: Tập hợp/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Ngân hàng bài tập" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 });
 
@@ -139,7 +109,7 @@ describe("LibraryPage templates tab", () => {
     renderPage();
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Kho học liệu" }),
+      await screen.findByRole("heading", { level: 1, name: "Chương trình mẫu" }),
     ).toBeInTheDocument();
     const toan = await screen.findByRole("article", { name: "Toán 6 cơ bản" });
     expect(within(toan).getByText("Toán · Lớp 6")).toBeInTheDocument();

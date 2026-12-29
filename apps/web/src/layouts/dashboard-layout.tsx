@@ -1,16 +1,21 @@
 import {
   BookMarkedIcon,
   BookOpenIcon,
-  Building2Icon,
   ClipboardCheckIcon,
+  ContactRoundIcon,
   EllipsisIcon,
+  FolderOpenIcon,
   GraduationCapIcon,
   HistoryIcon,
+  IdCardIcon,
   KanbanIcon,
-  LibraryBigIcon,
+  LayoutTemplateIcon,
+  ListChecksIcon,
   MailPlusIcon,
   RouteIcon,
   ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  TagsIcon,
   type LucideProps,
 } from "lucide-react";
 import { createContext, useContext, useState, type ComponentType } from "react";
@@ -43,9 +48,16 @@ interface NavEntry {
   /**
    * Effective permission key gating the entry — the same key the route's API
    * enforces, so a narrowed role never sees an entry that only 403s. Unset
-   * means visible to every member (e.g. Tổng quan, Cài đặt trung tâm).
+   * means visible to every member (e.g. Tổng quan, Lời mời nhận lớp).
    */
   perm?: string;
+  /**
+   * Shown to the center owner alone, for pages whose API is owner-only and
+   * has no permission key. The page still guards its own route.
+   */
+  ownerOnly?: boolean;
+  /** Keeps a direct tab in the phone's bottom bar; every other entry goes to the Thêm sheet. */
+  primaryTab?: boolean;
   /**
    * Route families beyond `to` that still light the entry up — e.g. the
    * per-period send page opened from the period list the entry links to.
@@ -54,28 +66,38 @@ interface NavEntry {
   /**
    * A route family the entry owns for the breadcrumb only (never the nav
    * highlight): a past period's page under a period-scoped entry, even before
-   * the current period resolves and `to` is still null, or a detail page
-   * opened from the entry, like a contact under Học sinh.
+   * the current period resolves and `to` is still null.
    */
   family?: string;
 }
 
 interface NavGroup {
-  /** Null for the ungrouped leading entries (Tổng quan). */
+  /** Null for the ungrouped leading entries (Tổng quan, Công việc). */
   header: string | null;
   entries: NavEntry[];
 }
 
+interface Nav {
+  /** The groups this viewer sees; a group with no visible entry is dropped. */
+  groups: NavGroup[];
+  /**
+   * Route bases of every declared entry without a bottom tab, whether or not
+   * this viewer sees it: a page opened by link must still light the Thêm tab.
+   */
+  overflowBases: string[];
+}
+
 /**
- * The prototype sidebar's grouped nav: Tổng quan ungrouped, then Dạy học /
- * Lớp học / Học liệu / Học phí / Trung tâm sections. Entries carrying a
- * `perm` render only after `/centers/me` resolves with that key in the
- * caller's effective set — rendering optimistically would flash entries a
- * narrowed role then loses. The period-scoped Chốt sổ builds its link once
- * `useCurrentPeriod` resolves rather than routing through a redirect page,
- * since no `/billing/current`-style route exists.
+ * The one declaration of the nav, rendered by the sidebar, the icon rail, the
+ * bottom bar and the Thêm sheet: Tổng quan and Công việc ungrouped, then Dạy
+ * học / Đào tạo / Tài chính / Học liệu / Quản trị. Entries carrying a `perm`
+ * or `ownerOnly` render only after `/centers/me` resolves in their favor —
+ * rendering optimistically would flash entries a narrowed role then loses.
+ * The period-scoped Chốt sổ builds its link once `useCurrentPeriod` resolves
+ * rather than routing through a redirect page, since no
+ * `/billing/current`-style route exists.
  */
-function useNavGroups(): NavGroup[] {
+function useNav(): Nav {
   const { data: period } = useCurrentPeriod();
   const { data: pendingSessionsResponse } = usePendingSessions();
   const { isOwner, isResolved, has } = useCenterContext();
@@ -83,8 +105,14 @@ function useNavGroups(): NavGroup[] {
   const periodId = period?.id ?? null;
   const hasPending = (pendingSessionsResponse?.total ?? 0) > 0;
 
-  const groups: NavGroup[] = [
-    { header: null, entries: [{ label: "Tổng quan", to: "/", Icon: HvHomeIcon }] },
+  const declared: NavGroup[] = [
+    {
+      header: null,
+      entries: [
+        { label: "Tổng quan", to: "/", Icon: HvHomeIcon, primaryTab: true },
+        { label: "Công việc", to: "/tasks", Icon: KanbanIcon, perm: "tasks.list" },
+      ],
+    },
     {
       header: "Dạy học",
       entries: [
@@ -94,44 +122,41 @@ function useNavGroups(): NavGroup[] {
           Icon: HvCheckIcon,
           pending: hasPending,
           perm: "sessions.list",
+          primaryTab: true,
         },
         { label: "Sổ lớp", to: "/classbook", Icon: BookOpenIcon, perm: "teaching.read" },
+        {
+          label: "Duyệt giáo án",
+          to: "/lesson-plans",
+          Icon: ClipboardCheckIcon,
+          pending: pendingPlanCount > 0,
+          perm: "teaching.review_queue",
+        },
       ],
     },
     {
-      header: "Lớp học",
+      header: "Đào tạo",
       entries: [
-        // One page for every student, the per-class roster and — for
-        // contacts.view_all — the contacts; the page gates its own actions.
         {
           label: "Học sinh",
           to: "/students",
-          family: "/contacts",
           Icon: HvUsersIcon,
           perm: "students.list",
         },
         {
-          label: "Danh mục lớp",
-          to: "/classes",
-          Icon: BookMarkedIcon,
-          perm: "classes.list",
+          label: "Phụ huynh",
+          to: "/contacts",
+          Icon: ContactRoundIcon,
+          perm: "contacts.view_all",
         },
+        { label: "Lớp học", to: "/classes", Icon: BookMarkedIcon, perm: "classes.list" },
         // No perm: every member can receive an invitation, and the API
         // already scopes the list to the caller's own rows.
         { label: "Lời mời nhận lớp", to: "/class-invitations", Icon: MailPlusIcon },
       ],
     },
     {
-      header: "Học liệu",
-      entries: [
-        { label: "Lộ trình học", to: "/paths", Icon: RouteIcon, perm: "paths.read" },
-        { label: "Khóa học", to: "/courses", Icon: GraduationCapIcon, perm: "courses.read" },
-        // The hub links on to the content and exercise banks, so they share its entry.
-        { label: "Kho học liệu", to: "/library", Icon: LibraryBigIcon, perm: "library.read" },
-      ],
-    },
-    {
-      header: "Học phí",
+      header: "Tài chính",
       entries: [
         {
           label: "Chốt sổ",
@@ -152,85 +177,81 @@ function useNavGroups(): NavGroup[] {
         },
         // The center-wide collections page needs no period: it lists every
         // invoice with money left, and a month is one of its filters.
-        { label: "Thu tiền", to: "/collections", Icon: HvWalletIcon, perm: "billing.read" },
+        {
+          label: "Thu tiền",
+          to: "/collections",
+          Icon: HvWalletIcon,
+          perm: "billing.read",
+          primaryTab: true,
+        },
+        { label: "Danh mục thu", to: "/billing-catalog", Icon: TagsIcon, ownerOnly: true },
+        {
+          label: "Cấu hình học phí",
+          to: "/billing-settings",
+          Icon: SlidersHorizontalIcon,
+          ownerOnly: true,
+        },
       ],
     },
     {
-      header: "Trung tâm",
+      header: "Học liệu",
       entries: [
+        { label: "Lộ trình học", to: "/paths", Icon: RouteIcon, perm: "paths.read" },
+        { label: "Khóa học", to: "/courses", Icon: GraduationCapIcon, perm: "courses.read" },
         {
-          label: "Duyệt giáo án",
-          to: "/lesson-plans",
-          Icon: ClipboardCheckIcon,
-          pending: pendingPlanCount > 0,
-          perm: "teaching.review_queue",
+          label: "Chương trình mẫu",
+          to: "/library",
+          Icon: LayoutTemplateIcon,
+          perm: "library.read",
+        },
+        {
+          label: "Ngân hàng nội dung",
+          to: "/library/materials",
+          Icon: FolderOpenIcon,
+          perm: "library.read",
+        },
+        {
+          label: "Ngân hàng bài tập",
+          to: "/library/exercises",
+          Icon: ListChecksIcon,
+          perm: "library.read",
+        },
+      ],
+    },
+    {
+      header: "Quản trị",
+      entries: [
+        { label: "Nhân sự", to: "/center", Icon: IdCardIcon, ownerOnly: true },
+        {
+          label: "Phân quyền",
+          to: "/center/permissions",
+          Icon: ShieldCheckIcon,
+          ownerOnly: true,
         },
         { label: "Nhật ký hoạt động", to: "/audit", Icon: HistoryIcon, perm: "audit.read" },
-        { label: "Công việc", to: "/tasks", Icon: KanbanIcon, perm: "tasks.list" },
-        // Owner-only: the role-permission read model itself is owner-only.
-        ...(isResolved && isOwner
-          ? [{ label: "Phân quyền vai trò", to: "/center/permissions", Icon: ShieldCheckIcon }]
-          : []),
-        { label: "Cài đặt trung tâm", to: "/center", Icon: Building2Icon },
       ],
     },
   ];
 
-  // A group whose every entry is filtered away renders no bare header.
-  return groups
-    .map((group) => ({
-      ...group,
-      entries: group.entries.filter((entry) => !entry.perm || (isResolved && has(entry.perm))),
-    }))
-    .filter((group) => group.entries.length > 0);
+  const isVisible = ({ perm, ownerOnly }: NavEntry) =>
+    (!ownerOnly || (isResolved && isOwner)) && (!perm || (isResolved && has(perm)));
+
+  return {
+    groups: filterEntries(declared, isVisible),
+    overflowBases: declared
+      .flatMap((group) => group.entries)
+      .filter((entry) => !entry.primaryTab)
+      .flatMap(({ to, family, activePrefixes = [] }) => [to, family, ...activePrefixes])
+      .filter((base) => base != null),
+  };
 }
 
-/**
- * Bottom-bar split (<md only; the sidebar and rail render every entry, in
- * groups): daily actions keep a direct tab, while Sổ lớp, the Lớp học and
- * Học liệu entries, the billing-cycle entries (Chốt sổ, Gửi thông báo), and
- * the whole Trung tâm group live behind the Thêm sheet so the bar stays
- * uncrowded at 360px.
- */
-const OVERFLOW_LABELS = new Set([
-  "Sổ lớp",
-  "Học sinh",
-  "Danh mục lớp",
-  "Lời mời nhận lớp",
-  "Lộ trình học",
-  "Khóa học",
-  "Kho học liệu",
-  "Chốt sổ",
-  "Gửi thông báo",
-  "Duyệt giáo án",
-  "Nhật ký hoạt động",
-  "Công việc",
-  "Phân quyền vai trò",
-  "Cài đặt trung tâm",
-]);
-
-/**
- * Route families reachable only through the Thêm sheet. Static prefixes, not
- * the entries' `to` values, because the period-scoped links are `null` until
- * the current period resolves — the tab must still light up on their routes.
- */
-const OVERFLOW_PATH_PREFIXES = [
-  "/classbook",
-  "/classes",
-  "/class-invitations",
-  "/library",
-  "/courses",
-  "/paths",
-  "/billing",
-  "/notifications",
-  "/contacts",
-  "/reports",
-  "/lesson-plans",
-  "/students",
-  "/audit",
-  "/tasks",
-  "/center",
-];
+/** Keeps the matching entries; a group left empty renders no bare header. */
+function filterEntries(groups: NavGroup[], keep: (entry: NavEntry) => boolean): NavGroup[] {
+  return groups
+    .map((group) => ({ ...group, entries: group.entries.filter(keep) }))
+    .filter((group) => group.entries.length > 0);
+}
 
 /**
  * Every concrete (non-null) nav destination, so a parent entry can tell when
@@ -302,21 +323,29 @@ function PendingDot() {
   return <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-coral-400" />;
 }
 
+interface SidebarNavItemProps extends NavEntry {
+  /** 32px rows for the lg sidebar, which is driven by a pointer; the touch sheet keeps 40px. */
+  dense?: boolean;
+  onNavigate?: () => void;
+}
+
 function SidebarNavItem({
   to,
   label,
   Icon,
   pending,
   activePrefixes,
+  dense,
   onNavigate,
-}: NavEntry & { onNavigate?: () => void }) {
+}: SidebarNavItemProps) {
   const active = useNavActive(to, activePrefixes);
+  const rowClassName = cn(
+    "flex items-center gap-3 rounded-[14px] px-3 text-[14px]",
+    dense ? "h-8" : "py-[10px]",
+  );
   if (!to) {
     return (
-      <span
-        aria-disabled="true"
-        className="flex cursor-not-allowed items-center gap-3 rounded-[14px] px-3 py-[10px] text-[14px] text-ink-300"
-      >
+      <span aria-disabled="true" className={cn(rowClassName, "cursor-not-allowed text-ink-300")}>
         <Icon className="size-5" />
         <span className="font-display font-bold">{label}</span>
       </span>
@@ -328,7 +357,8 @@ function SidebarNavItem({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-3 rounded-[14px] px-3 py-[10px] text-[14px] transition-colors",
+        rowClassName,
+        "relative transition-colors",
         active ? "bg-mint-50 text-mint-600" : "text-ink-500 hover:bg-cream-100",
       )}
     >
@@ -338,6 +368,40 @@ function SidebarNavItem({
       </span>
       <span className="font-display font-bold">{label}</span>
     </Link>
+  );
+}
+
+/** One labelled group of rows, shared by the lg sidebar and the Thêm sheet. */
+function NavSection({
+  group,
+  dense,
+  onNavigate,
+}: {
+  group: NavGroup;
+  dense?: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <div
+      role={group.header ? "group" : undefined}
+      aria-label={group.header ?? undefined}
+      className={cn("flex flex-col", dense ? "gap-0.5" : "gap-1")}
+    >
+      {group.header ? (
+        <p
+          aria-hidden
+          className={cn(
+            "px-3 pb-1 text-[11px] font-extrabold uppercase tracking-[0.8px] text-ink-500",
+            dense ? "pt-3" : "pt-3.5",
+          )}
+        >
+          {group.header}
+        </p>
+      ) : null}
+      {group.entries.map((entry) => (
+        <SidebarNavItem key={entry.label} {...entry} dense={dense} onNavigate={onNavigate} />
+      ))}
+    </div>
   );
 }
 
@@ -403,17 +467,14 @@ function BottomTabItem({ to, label, Icon, pending, activePrefixes }: NavEntry) {
 }
 
 /**
- * Fifth bottom-bar slot: opens a sheet listing the overflow entries, reusing
- * `SidebarNavItem` so icons, labels, pending dots, and disabled handling stay
- * identical to the sidebar. The tab itself lights up whenever the current
- * route belongs to one of the sheet's destinations.
+ * Last bottom-bar slot: opens a sheet listing every entry without a tab of its
+ * own, under the sidebar's group headers. The tab itself lights up whenever
+ * the current route falls under one of `bases`.
  */
-function MoreTab({ entries }: { entries: NavEntry[] }) {
+function MoreTab({ groups, bases }: { groups: NavGroup[]; bases: readonly string[] }) {
   const [open, setOpen] = useState(false);
-  const location = useLocation();
-  const active = OVERFLOW_PATH_PREFIXES.some(
-    (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`),
-  );
+  const { pathname } = useLocation();
+  const active = bases.some((base) => covers(pathname, base));
 
   return (
     <>
@@ -430,8 +491,12 @@ function MoreTab({ entries }: { entries: NavEntry[] }) {
       </button>
       <HvModal open={open} onOpenChange={setOpen} title="Thêm">
         <div className="flex flex-col gap-1">
-          {entries.map((entry) => (
-            <SidebarNavItem key={entry.label} {...entry} onNavigate={() => setOpen(false)} />
+          {groups.map((group) => (
+            <NavSection
+              key={group.header ?? "top"}
+              group={group}
+              onNavigate={() => setOpen(false)}
+            />
           ))}
         </div>
       </HvModal>
@@ -474,10 +539,10 @@ function CenterCard() {
 
 /** Authenticated app shell: full sidebar at lg+, icon rail at md–lg, bottom tab bar under md. */
 export function DashboardLayout() {
-  const groups = useNavGroups();
+  const { groups, overflowBases } = useNav();
   const entries = groups.flatMap((group) => group.entries);
-  const primaryTabs = entries.filter((entry) => !OVERFLOW_LABELS.has(entry.label));
-  const overflowEntries = entries.filter((entry) => OVERFLOW_LABELS.has(entry.label));
+  const primaryTabs = entries.filter((entry) => entry.primaryTab);
+  const overflowGroups = filterEntries(groups, (entry) => !entry.primaryTab);
   const navPaths = entries.map((entry) => entry.to).filter((to): to is string => to !== null);
   const crumb = useCrumb(groups, navPaths);
 
@@ -499,26 +564,9 @@ export function DashboardLayout() {
           <CenterCard />
           {/* min-h-0 + overflow so short viewports scroll the nav instead of
             clipping its last entries. */}
-          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
+          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
             {groups.map((group) => (
-              <div
-                key={group.header ?? "top"}
-                role={group.header ? "group" : undefined}
-                aria-label={group.header ?? undefined}
-                className="flex flex-col gap-1"
-              >
-                {group.header ? (
-                  <p
-                    aria-hidden
-                    className="px-3 pb-1 pt-3.5 text-[11px] font-extrabold uppercase tracking-[0.8px] text-ink-500"
-                  >
-                    {group.header}
-                  </p>
-                ) : null}
-                {group.entries.map((entry) => (
-                  <SidebarNavItem key={entry.label} {...entry} />
-                ))}
-              </div>
+              <NavSection key={group.header ?? "top"} group={group} dense />
             ))}
           </nav>
         </aside>
@@ -565,7 +613,7 @@ export function DashboardLayout() {
           {primaryTabs.map((entry) => (
             <BottomTabItem key={entry.label} {...entry} />
           ))}
-          <MoreTab entries={overflowEntries} />
+          <MoreTab groups={overflowGroups} bases={overflowBases} />
         </nav>
       </div>
     </NavPathsContext.Provider>

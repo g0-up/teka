@@ -79,13 +79,13 @@ test.afterEach(async ({ request }) => {
   expect(failures, "cleanup left rows behind").toEqual([]);
 });
 
-test("owner filters the class list, opens a class and creates one from Danh mục lớp", async ({
+test("owner filters the class list, opens a class and creates one from Lớp học", async ({
   page,
 }) => {
   await loginAsOwner(page);
 
   await page.goto("/classes");
-  await expect(page.getByRole("heading", { name: "Danh mục lớp" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lớp học", exact: true })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: CLASS_NAME });
   await expect(row).toBeVisible();
 

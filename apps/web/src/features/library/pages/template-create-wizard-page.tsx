@@ -99,7 +99,7 @@ export function TemplateCreateWizardPage() {
             to="/library"
             className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
           >
-            Về kho học liệu
+            Về chương trình mẫu
           </Link>
         }
       />
@@ -141,7 +141,7 @@ export function TemplateCreateWizardPage() {
   return (
     <div className="flex flex-col gap-4">
       <HvPageHeader
-        back={{ to: "/library", label: "Quay lại kho học liệu" }}
+        back={{ to: "/library", label: "Quay lại chương trình mẫu" }}
         title="Tạo chương trình mẫu"
       />
 

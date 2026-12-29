@@ -8,7 +8,7 @@ import { API_URL, fail, listMeta, ok } from "@/test/msw/handlers";
 import { server } from "@/test/msw/server";
 import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils";
 
-import { StudentsPage } from "../pages/students-page";
+import { ContactsPage } from "../pages/contacts-page";
 import {
   contactSingleChild,
   contactTwoChildren,
@@ -46,9 +46,13 @@ function mockBalances(outstandingByContact: Record<string, number>) {
   return months;
 }
 
-function renderContactsTab(route = "/students?tab=contacts") {
+function renderContactsPage(route = "/contacts") {
   signInAs(testPrimaryTeacher);
-  return renderWithProviders(<StudentsPage />, { route, path: "/students" });
+  return renderWithProviders(<ContactsPage />, {
+    route,
+    path: "/contacts",
+    extraRoutes: [{ path: "/students", element: <p>Trang học sinh</p> }],
+  });
 }
 
 /** Pushes contacts "Phụ huynh 02" … up to `total` contacts in all. */
@@ -101,11 +105,11 @@ afterEach(() => {
   server.events.removeAllListeners("request:start");
 });
 
-describe("StudentsPage contacts tab", () => {
+describe("ContactsPage", () => {
   it("lists contacts without debt or write actions for contacts.view_all alone", async () => {
-    asMember(["students.list", "contacts.view_all"]);
+    asMember(["contacts.view_all"]);
     const months = mockBalances({ [contactTwoChildren.id]: 450_000 });
-    renderContactsTab();
+    renderContactsPage();
 
     const row = await contactRow(contactTwoChildren.full_name);
     expect(within(row).getByText("2 học sinh")).toBeInTheDocument();
@@ -122,9 +126,9 @@ describe("StudentsPage contacts tab", () => {
   });
 
   it("shows each family's outstanding for the month and refetches when the month changes", async () => {
-    asMember(["students.list", "contacts.view_all", "billing.view_all"]);
+    asMember(["contacts.view_all", "billing.view_all"]);
     const months = mockBalances({ [contactTwoChildren.id]: 450_000 });
-    renderContactsTab("/students?tab=contacts&month=2026-01");
+    renderContactsPage("/contacts?month=2026-01");
 
     const owing = await contactRow(contactTwoChildren.full_name);
     expect(await within(owing).findByText("450.000 ₫")).toBeInTheDocument();
@@ -141,15 +145,15 @@ describe("StudentsPage contacts tab", () => {
   });
 
   it("keeps adding contacts for the owner only", async () => {
-    renderContactsTab();
+    renderContactsPage();
 
     expect(await screen.findByRole("button", { name: "Thêm người liên hệ" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Tự động ghép Zalo" })).toBeInTheDocument();
   });
 
   it("offers Zalo auto-matching to a member holding reports.send", async () => {
-    asMember(["students.list", "contacts.view_all", "reports.send"]);
-    renderContactsTab();
+    asMember(["contacts.view_all", "reports.send"]);
+    renderContactsPage();
 
     await contactRow(contactSingleChild.full_name);
     expect(await screen.findByRole("button", { name: "Tự động ghép Zalo" })).toBeInTheDocument();
@@ -157,7 +161,7 @@ describe("StudentsPage contacts tab", () => {
   });
 
   it("searches contacts by phone through the page search", async () => {
-    renderContactsTab();
+    renderContactsPage();
 
     await contactRow(contactSingleChild.full_name);
     await userEvent.type(
@@ -172,12 +176,29 @@ describe("StudentsPage contacts tab", () => {
   });
 });
 
-describe("StudentsPage contacts tab paging", () => {
+describe("ContactsPage access", () => {
+  it("titles the page after its menu entry", async () => {
+    renderContactsPage();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Phụ huynh" })).toBeInTheDocument();
+  });
+
+  it("sends a member without contacts.view_all to the students, asking for no contact", async () => {
+    asMember(["students.list"]);
+    const seen = captureContactListRequests();
+    renderContactsPage("/contacts?q=lan");
+
+    expect(await screen.findByText("Trang học sinh")).toBeInTheDocument();
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("ContactsPage paging", () => {
   it("pages the contacts 20 at a time without touching the debt month", async () => {
     seedContacts(25);
     const user = userEvent.setup();
     const seen = captureContactListRequests();
-    const { router } = renderContactsTab("/students?tab=contacts&month=2026-01");
+    const { router } = renderContactsPage("/contacts?month=2026-01");
 
     expect(await screen.findByText("Hiển thị 1–20 / 25")).toBeInTheDocument();
     expect(contactItemCount()).toBe(20);
@@ -196,7 +217,7 @@ describe("StudentsPage contacts tab paging", () => {
     seedContacts(25);
     const user = userEvent.setup();
     const seen = captureContactListRequests();
-    const { router } = renderContactsTab("/students?tab=contacts&page=2");
+    const { router } = renderContactsPage("/contacts?page=2");
 
     expect(await screen.findByText("Hiển thị 21–25 / 25")).toBeInTheDocument();
     await user.type(
@@ -211,7 +232,7 @@ describe("StudentsPage contacts tab paging", () => {
   });
 });
 
-describe("StudentsPage contacts tab load states", () => {
+describe("ContactsPage load states", () => {
   it("shows a loading state while the contacts load", async () => {
     server.use(
       http.get(`${API_URL}/contacts`, async () => {
@@ -219,14 +240,14 @@ describe("StudentsPage contacts tab load states", () => {
         return HttpResponse.json(ok([], listMeta(0)));
       }),
     );
-    renderContactsTab();
+    renderContactsPage();
 
     expect(await screen.findByText("Đang tải người liên hệ…")).toBeInTheDocument();
   });
 
   it("shows the empty state when no contact matches", async () => {
     server.use(http.get(`${API_URL}/contacts`, () => HttpResponse.json(ok([], listMeta(0)))));
-    renderContactsTab();
+    renderContactsPage();
 
     expect(await screen.findByText("Không tìm thấy người liên hệ.")).toBeInTheDocument();
   });
@@ -242,7 +263,7 @@ describe("StudentsPage contacts tab load states", () => {
       }),
     );
     const user = userEvent.setup();
-    renderContactsTab();
+    renderContactsPage();
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Không tải được danh sách người liên hệ");

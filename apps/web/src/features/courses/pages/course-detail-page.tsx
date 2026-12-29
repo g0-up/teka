@@ -838,7 +838,7 @@ function SetupView({
         ) : null}
         {canEdit && !has("library.read") ? (
           <p className="mt-2 text-[length:var(--text-2xs)] text-ink-500">
-            Cần quyền xem Kho học liệu để chọn chương trình mẫu.
+            Cần quyền xem Chương trình mẫu để chọn chương trình mẫu.
           </p>
         ) : null}
         {canEdit && course.default_template_version_id ? (
@@ -1146,7 +1146,10 @@ function TemplateTab({ course, onSetup }: { course: Course; onSetup: () => void 
 
       <HvTabPanel idBase={SUB_TAB_ID_BASE} value={sub}>
         {!versionId ? (
-          <HvStateBlock state="empty" title="Cần quyền xem Kho học liệu để xem chương trình mẫu." />
+          <HvStateBlock
+            state="empty"
+            title="Cần quyền xem Chương trình mẫu để xem chương trình mẫu."
+          />
         ) : sub === "lessons" ? (
           lessons.isPending ? (
             <HvStateBlock state="loading" title="Đang tải buổi học" />

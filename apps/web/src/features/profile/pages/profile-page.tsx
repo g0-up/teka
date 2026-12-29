@@ -24,7 +24,7 @@ const DATA_PROMISES = [
  * "Hồ sơ giáo viên" (prototype `isProfile` screen). Only "Tên hiển thị"
  * persists (PUT /me); môn dạy has no server column yet, so it renders empty,
  * feeds the live Zalo-footer preview, and resets on reload. The transfer
- * account is the center's, set in the center settings.
+ * account is the center's, set on the Cấu hình học phí page.
  * The .xlsx export is later scope — its control matches the prototype but only
  * announces that via toast.
  */

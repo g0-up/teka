@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 
 import {
@@ -29,7 +29,6 @@ import { AnonymizeStudentDialog } from "../components/anonymize-student-dialog";
 import { ClassFilterBar } from "../components/class-filter-bar";
 import { ClassPickerSelect } from "../components/class-picker-select";
 import { EnrollExistingStudentDialog } from "../components/enroll-existing-student-dialog";
-import { ContactsTab } from "../components/contacts-tab";
 import { EnrollStudentDialog } from "../components/enroll-student-dialog";
 import { RosterTable } from "../components/roster-table";
 import { StudentDialog } from "../components/student-dialog";
@@ -37,6 +36,7 @@ import { useClass, useClassesList } from "../hooks/use-classes";
 import { useClassPickerFilters } from "../hooks/use-class-picker-filters";
 import { useEnrollmentsList } from "../hooks/use-enrollments";
 import { useStudentsList } from "../hooks/use-students";
+import { useUrlSearchQuery } from "../hooks/use-url-search-query";
 import { canWriteClass } from "../lib/class-permissions";
 import { currentMonth } from "../lib/current-month";
 import type { Enrollment, Student } from "../schemas/roster-schemas";
@@ -45,7 +45,6 @@ const PAGE_TABS = [
   { id: "all", label: "Tất cả" },
   { id: "by-class", label: "Theo lớp" },
   { id: "unenrolled", label: "Chưa vào lớp" },
-  { id: "contacts", label: "Người liên hệ" },
 ] as const;
 
 type PageTabId = (typeof PAGE_TABS)[number]["id"];
@@ -57,16 +56,12 @@ const TAB_ID_BASE = "students-area";
  * A valid `?tab=` wins; old tab ids and pre-tab `?class_id=` deep links
  * (dashboard cards, class settings, old bookmarks) keep their meaning: the
  * retired classes/students tabs open "Theo lớp", `class_id=none` the
- * unenrolled list, a real class id "Theo lớp", and a bare URL "Tất cả". The
- * contacts tab falls back to "Tất cả" for a viewer who may not see it.
+ * unenrolled list, a real class id "Theo lớp", and a bare URL "Tất cả".
  */
-function resolveTab(params: URLSearchParams, canSeeContacts: boolean): PageTabId {
+function resolveTab(params: URLSearchParams): PageTabId {
   const tabParam = params.get("tab");
   if (tabParam === "classes" || tabParam === "students") {
     return "by-class";
-  }
-  if (tabParam === "contacts") {
-    return canSeeContacts ? "contacts" : "all";
   }
   const known = PAGE_TABS.find((tab) => tab.id === tabParam);
   if (known) {
@@ -87,12 +82,22 @@ function resolveTab(params: URLSearchParams, canSeeContacts: boolean): PageTabId
  * guard is a shell around the content component so the roster queries never
  * mount for a viewer without it — an early return between hooks would still
  * let them subscribe and fire before <Navigate> takes effect.
+ *
+ * The contacts used to be a tab here: `?tab=contacts` links go to their own
+ * page with the search, month and page they carried. A viewer who may not list
+ * contacts stays, on "Tất cả".
  */
 export function StudentsPage() {
   const { has, isResolved, isError } = useCenterContext();
+  const [searchParams] = useSearchParams();
 
   if (!isResolved && !isError) {
     return null;
+  }
+  if (searchParams.get("tab") === "contacts" && has("contacts.view_all")) {
+    const rest = new URLSearchParams(searchParams);
+    rest.delete("tab");
+    return <Navigate to={{ pathname: "/contacts", search: rest.toString() }} replace />;
   }
   if (!has("students.list")) {
     return <Navigate to="/" replace />;
@@ -101,10 +106,9 @@ export function StudentsPage() {
 }
 
 /**
- * "Học sinh": every student of the center, the per-class roster (class picker),
- * the unenrolled list, and — for contacts.view_all — the contacts with the
- * month's outstanding balance. The API scopes what each viewer reads; this
- * page only hides the actions the API would refuse.
+ * "Học sinh": every student of the center, the per-class roster (class picker)
+ * and the unenrolled list. The API scopes what each viewer reads; this page
+ * only hides the actions the API would refuse.
  */
 function StudentsPageContent() {
   const { isOwner, has } = useCenterContext();
@@ -113,24 +117,19 @@ function StudentsPageContent() {
   // enrolls students.
   const canManageStudents = isOwner;
   const canSeeContacts = has("contacts.view_all");
-  const canSeeDebt = has("billing.view_all");
   const canImport = has("imports.run");
-  const canMapZalo = has("reports.send");
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = resolveTab(searchParams, canSeeContacts);
+  const activeTab = resolveTab(searchParams);
   const isByClassTab = activeTab === "by-class";
   const isUnenrolledTab = activeTab === "unenrolled";
-  const isContactsTab = activeTab === "contacts";
   const rawClassId = searchParams.get("class_id") ?? "";
   // The legacy `none` sentinel (see resolveTab) is a tab marker, not a class
   // selection.
   const activeClassId = rawClassId === "none" ? "" : rawClassId;
-  const urlQuery = searchParams.get("q") ?? "";
-  const [query, setQuery] = useState(urlQuery);
-  // One page position for the whole area: the students table and the contacts
-  // list never show together, and every tab, class or search change returns
-  // to page 1.
+  const { query, setQuery, urlQuery } = useUrlSearchQuery();
+  // One page position for every tab: a tab, class or search change returns to
+  // page 1.
   const { page, perPage, setPage, setPerPage } = usePageParams();
   const [studentDialogOpen, setStudentDialogOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | undefined>(undefined);
@@ -140,33 +139,6 @@ function StudentsPageContent() {
   const [enrollFromWizard, setEnrollFromWizard] = useState(false);
   /** The picker flow: enroll an existing student into the selected class. */
   const [enrollExistingOpen, setEnrollExistingOpen] = useState(false);
-
-  useEffect(() => {
-    // Arm the timer only while the input and the URL actually disagree.
-    // `setSearchParams` gets a new identity on every URL change, so without
-    // this guard the effect re-arms a write after each navigation — and a
-    // timer that fires across someone else's URL write (enrolling switches
-    // `class_id`) reverts it: react-router's functional updater receives the
-    // params memoized at the setter's render, not the live URL.
-    if (query === urlQuery) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      setSearchParams(
-        (prev) => {
-          const next = withFirstPage(new URLSearchParams(prev));
-          if (query) {
-            next.set("q", query);
-          } else {
-            next.delete("q");
-          }
-          return next;
-        },
-        { replace: true },
-      );
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query, urlQuery, setSearchParams]);
 
   // Only the by-class tab needs classes. The first page of active classes
   // supplies the default class; the class filters narrow only the picker,
@@ -214,17 +186,15 @@ function StudentsPageContent() {
       per_page: perPage,
     },
     {
-      // The contacts tab lists no students; the by-class tab waits for a
-      // class so it never flashes the unscoped list.
-      enabled: !isContactsTab && (!isByClassTab || Boolean(selectedClassId)),
+      // The by-class tab waits for a class so it never flashes the unscoped list.
+      enabled: !isByClassTab || Boolean(selectedClassId),
       // A tab or class switch must never show the previous list's rows.
       keepOnlyWithinList: true,
     },
   );
   const students = studentsPage?.items ?? [];
   const studentsTotal = studentsPage?.meta.total;
-  // The contacts tab clamps its own list against the shared `page`.
-  useClampPage(isContactsTab ? undefined : studentsPage?.meta, setPage);
+  useClampPage(studentsPage?.meta, setPage);
 
   // BUỔI T{m} counts the selected class's scheduled (non-cancelled) sessions
   // month-to-date — the roster screen's workload view; attendance detail
@@ -289,9 +259,9 @@ function StudentsPageContent() {
   }
 
   function setTab(tab: PageTabId, extra?: { class_id?: string }) {
-    // Functional updater for the same reason as the search debounce above:
-    // this also runs from dialog callbacks whose render (and captured
-    // params) may be several URL writes old. `class_id` and `q` are left in
+    // Functional updater for the same reason as the debounce in
+    // `useUrlSearchQuery`: this also runs from dialog callbacks whose render
+    // (and captured params) may be several URL writes old. `class_id` and `q` are left in
     // place when switching tabs, like the class filters, so returning to the
     // by-class tab restores the previous selection and filters. The page
     // always returns to 1: the old number belongs to another list.
@@ -308,11 +278,7 @@ function StudentsPageContent() {
     );
   }
 
-  // Built from the permission-filtered list: a viewer without
-  // contacts.view_all never gets the "Người liên hệ" tab.
-  const tabOptions = PAGE_TABS.filter((tab) => tab.id !== "contacts" || canSeeContacts).map(
-    (tab) => ({ value: tab.id, label: tabLabel(tab) }),
-  );
+  const tabOptions = PAGE_TABS.map((tab) => ({ value: tab.id, label: tabLabel(tab) }));
 
   function tabLabel(tab: (typeof PAGE_TABS)[number]): string {
     // Only the open tab carries a count — the total of the query it already
@@ -399,72 +365,59 @@ function StudentsPageContent() {
           ) : null}
           <Input
             type="search"
-            aria-label={isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"}
-            placeholder={
-              isContactsTab ? "Tìm theo tên hoặc số điện thoại" : "Tìm theo tên học sinh"
-            }
+            aria-label="Tìm theo tên học sinh"
+            placeholder="Tìm theo tên học sinh"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className="min-h-11 min-w-0 px-3.5 text-[length:var(--text-xs)]"
           />
         </HvCard>
 
-        {isContactsTab ? (
-          <ContactsTab
-            query={urlQuery}
-            canCreate={isOwner}
-            canSeeDebt={canSeeDebt}
-            canMapZalo={canMapZalo}
+        {isPending && (!isByClassTab || selectedClassId) ? (
+          <HvStateBlock state="loading" title="Đang tải danh sách học sinh…" />
+        ) : null}
+        {!isPending && isError ? (
+          <HvStateBlock
+            state="error"
+            title="Không tải được danh sách học sinh"
+            description="Kiểm tra kết nối rồi thử lại."
+            onRetry={() => void refetch()}
           />
-        ) : (
-          <>
-            {isPending && (!isByClassTab || selectedClassId) ? (
-              <HvStateBlock state="loading" title="Đang tải danh sách học sinh…" />
-            ) : null}
-            {!isPending && isError ? (
-              <HvStateBlock
-                state="error"
-                title="Không tải được danh sách học sinh"
-                description="Kiểm tra kết nối rồi thử lại."
-                onRetry={() => void refetch()}
-              />
-            ) : null}
-            {!isPending && !isError && students.length === 0 ? (
-              <HvStateBlock state="empty" title="Không có học sinh nào." />
-            ) : null}
+        ) : null}
+        {!isPending && !isError && students.length === 0 ? (
+          <HvStateBlock state="empty" title="Không có học sinh nào." />
+        ) : null}
 
-            {students.length > 0 ? (
-              <RosterTable
-                variant={isUnenrolledTab ? "unenrolled" : isByClassTab ? "students" : "all"}
-                students={students}
-                monthNumber={monthNumber}
-                enrollmentStartLabel={enrollmentStartLabel}
-                monthSessionCount={monthSessionCount}
-                canManage={canManageStudents}
-                canOpenContact={canSeeContacts}
-                onEnroll={(student) => {
-                  setEnrollFromWizard(false);
-                  setEnrolling(student);
-                }}
-                onEdit={(student) => {
-                  setEditingStudent(student);
-                  setStudentDialogOpen(true);
-                }}
-                onAnonymize={setAnonymizing}
-              />
-            ) : null}
+        {students.length > 0 ? (
+          <RosterTable
+            variant={isUnenrolledTab ? "unenrolled" : isByClassTab ? "students" : "all"}
+            students={students}
+            monthNumber={monthNumber}
+            enrollmentStartLabel={enrollmentStartLabel}
+            monthSessionCount={monthSessionCount}
+            canManage={canManageStudents}
+            canOpenContact={canSeeContacts}
+            onEnroll={(student) => {
+              setEnrollFromWizard(false);
+              setEnrolling(student);
+            }}
+            onEdit={(student) => {
+              setEditingStudent(student);
+              setStudentDialogOpen(true);
+            }}
+            onAnonymize={setAnonymizing}
+          />
+        ) : null}
 
-            {studentsPage ? (
-              <HvPagination
-                meta={studentsPage.meta}
-                label="học sinh"
-                onPageChange={setPage}
-                onPerPageChange={setPerPage}
-                className="px-0"
-              />
-            ) : null}
-          </>
-        )}
+        {studentsPage ? (
+          <HvPagination
+            meta={studentsPage.meta}
+            label="học sinh"
+            onPageChange={setPage}
+            onPerPageChange={setPerPage}
+            className="px-0"
+          />
+        ) : null}
       </HvTabPanel>
 
       {canManageStudents && selectedClass ? (

@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
@@ -53,6 +53,213 @@ function asMember(permissions: string[]) {
   );
 }
 
+/** The lg sidebar's nav, the first "Main" landmark in the document. */
+function sidebar() {
+  return screen.getAllByRole("navigation", { name: "Main" })[0]!;
+}
+
+type Menu = [header: string | null, labels: (string | null)[]][];
+
+/** Each group's header (null for the leading ungrouped one) with its entry labels, in order. */
+function readMenu(root: HTMLElement): Menu {
+  const labels = (section: Element) =>
+    [...section.querySelectorAll("a, [aria-disabled]")].map((entry) => entry.textContent);
+  const groups: Menu = within(root)
+    .getAllByRole("group")
+    .map((group) => [group.getAttribute("aria-label"), labels(group)]);
+  const grouped = new Set(groups.flatMap(([, entries]) => entries));
+  return [[null, labels(root).filter((label) => !grouped.has(label))], ...groups];
+}
+
+const OWNER_MENU: Menu = [
+  [null, ["Tổng quan", "Công việc"]],
+  ["Dạy học", ["Điểm danh", "Sổ lớp", "Duyệt giáo án"]],
+  ["Đào tạo", ["Học sinh", "Phụ huynh", "Lớp học", "Lời mời nhận lớp"]],
+  ["Tài chính", ["Chốt sổ", "Gửi thông báo", "Thu tiền", "Danh mục thu", "Cấu hình học phí"]],
+  [
+    "Học liệu",
+    ["Lộ trình học", "Khóa học", "Chương trình mẫu", "Ngân hàng nội dung", "Ngân hàng bài tập"],
+  ],
+  ["Quản trị", ["Nhân sự", "Phân quyền", "Nhật ký hoạt động"]],
+];
+
+/** What a teacher account holds before the owner grants or narrows anything. */
+const DEFAULT_MEMBER_KEYS = [
+  "tasks.list",
+  "sessions.list",
+  "teaching.read",
+  "students.list",
+  "classes.list",
+  "billing.read",
+  "paths.read",
+  "courses.read",
+  "library.read",
+];
+
+const DEFAULT_MEMBER_MENU: Menu = [
+  [null, ["Tổng quan", "Công việc"]],
+  ["Dạy học", ["Điểm danh", "Sổ lớp"]],
+  ["Đào tạo", ["Học sinh", "Lớp học", "Lời mời nhận lớp"]],
+  ["Tài chính", ["Chốt sổ", "Thu tiền"]],
+  OWNER_MENU[4]!,
+];
+
+describe("menu per viewer", () => {
+  it("gives the owner every entry, grouped and in order", async () => {
+    renderLayout();
+    await within(sidebar()).findByRole("link", { name: "Nhân sự" });
+
+    expect(readMenu(sidebar())).toEqual(OWNER_MENU);
+  });
+
+  it("keeps the owner's entries and the review queue from a default member", async () => {
+    asMember(DEFAULT_MEMBER_KEYS);
+    renderLayout();
+    await within(sidebar()).findByRole("link", { name: "Lớp học" });
+
+    expect(readMenu(sidebar())).toEqual(DEFAULT_MEMBER_MENU);
+  });
+
+  it("adds Gửi thông báo and Phụ huynh for a member granted reports.send", async () => {
+    // The API expands the grant to the reads the send flow needs.
+    asMember([
+      ...DEFAULT_MEMBER_KEYS,
+      "reports.send",
+      "contacts.view_all",
+      "billing.view_all",
+      "statements.view_all",
+      "notifications.view_all",
+    ]);
+    renderLayout();
+    await within(sidebar()).findByRole("link", { name: "Phụ huynh" });
+
+    const menu = readMenu(sidebar());
+    expect(menu[2]).toEqual(["Đào tạo", ["Học sinh", "Phụ huynh", "Lớp học", "Lời mời nhận lớp"]]);
+    expect(menu[3]).toEqual(["Tài chính", ["Chốt sổ", "Gửi thông báo", "Thu tiền"]]);
+    expect(menu.map(([header]) => header)).toEqual(DEFAULT_MEMBER_MENU.map(([header]) => header));
+  });
+
+  it("shows no gated entry before the viewer's permissions resolve", () => {
+    server.use(http.get(`${API_URL}/centers/me`, () => delay("infinite")));
+    renderLayout();
+
+    expect(readMenu(sidebar())).toEqual([
+      [null, ["Tổng quan"]],
+      ["Đào tạo", ["Lời mời nhận lớp"]],
+    ]);
+  });
+
+  it("lists every entry without a bottom tab under its group in the Thêm sheet", async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    await within(sidebar()).findByRole("link", { name: "Nhân sự" });
+    const { moreTab } = await findBottomNav();
+
+    await user.click(moreTab);
+    const sheet = await screen.findByRole("dialog");
+    const primary = ["Tổng quan", "Điểm danh", "Thu tiền"];
+    expect(readMenu(sheet)).toEqual(
+      OWNER_MENU.map(([header, labels]) => [
+        header,
+        labels.filter((label) => !primary.includes(label ?? "")),
+      ]),
+    );
+    for (const header of ["Dạy học", "Đào tạo", "Tài chính", "Học liệu", "Quản trị"]) {
+      expect(within(sheet).getByText(header)).toBeInTheDocument();
+    }
+  });
+});
+
+describe("active entry", () => {
+  it.each([
+    ["/contacts", "Phụ huynh"],
+    ["/contacts/c1", "Phụ huynh"],
+    ["/library", "Chương trình mẫu"],
+    ["/library/materials", "Ngân hàng nội dung"],
+    ["/library/exercises", "Ngân hàng bài tập"],
+    ["/library/templates/new", "Chương trình mẫu"],
+    ["/library/templates/t1", "Chương trình mẫu"],
+    ["/library/templates/t1/lessons/l1", "Chương trình mẫu"],
+    ["/billing-catalog", "Danh mục thu"],
+    ["/billing-settings", "Cấu hình học phí"],
+    ["/center", "Nhân sự"],
+    ["/center/permissions", "Phân quyền"],
+  ])("lights exactly one entry on %s: %s", async (route, label) => {
+    renderLayout(route);
+    await within(sidebar()).findByRole("link", { name: label });
+
+    const lit = within(sidebar())
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+      .map((link) => link.textContent);
+    expect(lit).toEqual([label]);
+  });
+
+  it("lights only Chốt sổ on the current period's page", async () => {
+    const { router } = renderLayout();
+    const link = await within(sidebar()).findByRole("link", { name: "Chốt sổ" });
+    await act(async () => {
+      await router.navigate(link.getAttribute("href") ?? "");
+    });
+
+    expect(within(sidebar()).getByRole("link", { name: "Chốt sổ" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    for (const name of ["Danh mục thu", "Cấu hình học phí"]) {
+      expect(within(sidebar()).getByRole("link", { name })).not.toHaveAttribute("aria-current");
+    }
+  });
+});
+
+describe("Thêm tab state", () => {
+  it("is lit on a period's page while the period is still unknown", async () => {
+    server.use(
+      http.post(`${API_URL}/billing-periods`, () =>
+        HttpResponse.json(fail("INTERNAL_ERROR", "boom"), { status: 500 }),
+      ),
+    );
+    renderLayout("/billing/p1");
+    const { moreTab } = await findBottomNav();
+    expect(moreTab).toHaveClass("text-mint-600");
+  });
+
+  it.each([
+    "/notifications/p1",
+    "/students/import",
+    "/tasks",
+    "/library/exercises",
+    "/billing-catalog",
+    "/billing-settings",
+    "/audit",
+  ])("is lit on %s", async (route) => {
+    renderLayout(route);
+    const { moreTab } = await findBottomNav();
+    expect(moreTab).toHaveClass("text-mint-600");
+  });
+
+  it.each(["/contacts/c1", "/center"])(
+    "is lit on %s for a member who does not see its entry",
+    async (route) => {
+      asMember(DEFAULT_MEMBER_KEYS);
+      renderLayout(route);
+      await findCenterCardRole("Giáo viên");
+      const { moreTab } = await findBottomNav();
+      expect(moreTab).toHaveClass("text-mint-600");
+    },
+  );
+
+  it.each(["/", "/sessions", "/collections", "/profile", "/invoices/i1"])(
+    "is not lit on %s",
+    async (route) => {
+      renderLayout(route);
+      await findCenterCardRole("Chủ trung tâm");
+      const { moreTab } = await findBottomNav();
+      expect(moreTab).not.toHaveClass("text-mint-600");
+    },
+  );
+});
+
 describe("Học sinh nav entry", () => {
   it("links to /students from the sidebar and the icon rail", async () => {
     renderLayout();
@@ -64,33 +271,6 @@ describe("Học sinh nav entry", () => {
     for (const link of links) {
       expect(link).toHaveAttribute("href", "/students");
     }
-  });
-
-  it("leads the Lớp học group", async () => {
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    const group = await within(sidebarNav).findByRole("group", { name: "Lớp học" });
-
-    await within(group).findByRole("link", { name: "Học sinh" });
-    expect(within(group).getAllByRole("link")[0]).toHaveTextContent("Học sinh");
-  });
-
-  it("replaces the retired contacts, import and student-admin entries everywhere", async () => {
-    const user = userEvent.setup();
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    await within(sidebarNav).findByRole("link", { name: "Duyệt giáo án" });
-
-    const { moreTab } = await findBottomNav();
-    await user.click(moreTab);
-    const sheet = await screen.findByRole("dialog");
-    await within(sheet).findByRole("link", { name: "Học sinh" });
-
-    for (const label of ["Phụ huynh", "Nhập từ Excel", "Quản trị học sinh"]) {
-      expect(within(sidebarNav).queryByText(label)).not.toBeInTheDocument();
-      expect(within(sheet).queryByText(label)).not.toBeInTheDocument();
-    }
-    expect(within(sidebarNav).queryByText("Giảng dạy")).not.toBeInTheDocument();
   });
 
   it("shows the entry to a member holding students.list", async () => {
@@ -114,53 +294,22 @@ describe("Học sinh nav entry", () => {
   });
 
   it("drops the header of a group whose every entry is filtered away", async () => {
-    // Every Học liệu and Học phí entry is gated on a key this member lacks.
+    // Every Học liệu, Tài chính and Quản trị entry is gated on a key this member lacks.
     asMember(["sessions.list"]);
     renderLayout();
     const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
 
     await within(sidebarNav).findByRole("link", { name: "Điểm danh" });
     expect(within(sidebarNav).getByRole("group", { name: "Dạy học" })).toBeInTheDocument();
-    // Lời mời nhận lớp is ungated, so Lớp học stays.
-    expect(within(sidebarNav).getByRole("group", { name: "Lớp học" })).toBeInTheDocument();
+    // Lời mời nhận lớp is ungated, so Đào tạo stays.
+    expect(within(sidebarNav).getByRole("group", { name: "Đào tạo" })).toBeInTheDocument();
     expect(within(sidebarNav).queryByRole("group", { name: "Học liệu" })).not.toBeInTheDocument();
-    expect(within(sidebarNav).queryByRole("group", { name: "Học phí" })).not.toBeInTheDocument();
+    expect(within(sidebarNav).queryByRole("group", { name: "Tài chính" })).not.toBeInTheDocument();
+    expect(within(sidebarNav).queryByRole("group", { name: "Quản trị" })).not.toBeInTheDocument();
   });
 });
 
-describe("grouped sidebar", () => {
-  it("renders each prototype section as a group owning its entries", async () => {
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    // Duyệt giáo án is owner-gated behind /centers/me — the slowest entry to appear.
-    await within(sidebarNav).findByRole("link", { name: "Duyệt giáo án" });
-
-    const expected: Record<string, string[]> = {
-      "Dạy học": ["Điểm danh", "Sổ lớp"],
-      "Học phí": ["Chốt sổ", "Gửi thông báo", "Thu tiền"],
-      "Trung tâm": [
-        "Duyệt giáo án",
-        "Nhật ký hoạt động",
-        "Công việc",
-        "Phân quyền vai trò",
-        "Cài đặt trung tâm",
-      ],
-    };
-    for (const [header, labels] of Object.entries(expected)) {
-      const group = within(sidebarNav).getByRole("group", { name: header });
-      // Every entry (live link or disabled span) sits inside its own group.
-      for (const label of labels) {
-        expect(within(group).getByText(label)).toBeInTheDocument();
-      }
-    }
-    // The center entry is the renamed settings link.
-    expect(within(sidebarNav).getByRole("link", { name: "Cài đặt trung tâm" })).toHaveAttribute(
-      "href",
-      "/center",
-    );
-    expect(within(sidebarNav).queryByRole("link", { name: "Trung tâm" })).not.toBeInTheDocument();
-  });
-
+describe("center card", () => {
   it("shows the center card with name, prefix-stripped initial, and owner role", async () => {
     renderLayout();
     // Default /centers/me handler is owner-shaped for Trung Tâm Bình Minh.
@@ -203,10 +352,7 @@ describe("bottom tab bar", () => {
     );
     const students = await within(sheet).findByRole("link", { name: "Học sinh" });
     expect(students).toHaveAttribute("href", "/students");
-    expect(within(sheet).getByRole("link", { name: "Cài đặt trung tâm" })).toHaveAttribute(
-      "href",
-      "/center",
-    );
+    expect(within(sheet).getByRole("link", { name: "Nhân sự" })).toHaveAttribute("href", "/center");
 
     await user.click(students);
     await waitFor(() => expect(router.state.location.pathname).toBe("/students"));
@@ -219,19 +365,6 @@ describe("bottom tab bar", () => {
 
     const studentsLink = await within(sidebarNav).findByRole("link", { name: "Học sinh" });
     expect(studentsLink).toHaveAttribute("aria-current", "page");
-  });
-
-  it("keeps only Phân quyền vai trò active on /center/permissions, not Cài đặt trung tâm", async () => {
-    renderLayout("/center/permissions");
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-
-    const permissionsLink = await within(sidebarNav).findByRole("link", {
-      name: "Phân quyền vai trò",
-    });
-    const centerLink = within(sidebarNav).getByRole("link", { name: "Cài đặt trung tâm" });
-    // /center/permissions is a subpath of /center; only the deeper entry lights up.
-    expect(permissionsLink).toHaveAttribute("aria-current", "page");
-    expect(centerLink).not.toHaveAttribute("aria-current");
   });
 
   it("keeps the parent entry active on a student detail route", async () => {
@@ -271,10 +404,6 @@ describe("bottom tab bar", () => {
       "href",
       "/lesson-plans",
     );
-    // The retired duplicates are gone from the sheet too.
-    for (const label of ["Hồ sơ học sinh", "Lớp cần tuyển sinh", "Cấu hình lớp học"]) {
-      expect(within(sheet).queryByText(label)).not.toBeInTheDocument();
-    }
     // The owner-only roster entry lives here too, never on the primary tabs.
     expect(await within(sheet).findByRole("link", { name: "Học sinh" })).toHaveAttribute(
       "href",
@@ -319,24 +448,6 @@ describe("bottom tab bar", () => {
 });
 
 describe("teaching v2 nav", () => {
-  it("orders Dạy học per the prototype and links the new entries", async () => {
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    await within(sidebarNav).findByRole("link", { name: "Sổ lớp" });
-
-    const group = within(sidebarNav).getByRole("group", { name: "Dạy học" });
-    const labels = within(group)
-      .getAllByRole("link")
-      .map((link) => link.textContent);
-    expect(labels).toEqual(["Điểm danh", "Sổ lớp"]);
-    expect(within(group).getByRole("link", { name: "Sổ lớp" })).toHaveAttribute(
-      "href",
-      "/classbook",
-    );
-    // Student records live on the students page; the duplicate entry is gone.
-    expect(within(sidebarNav).queryByText("Hồ sơ học sinh")).not.toBeInTheDocument();
-  });
-
   it("shows Sổ lớp to a member holding teaching.read", async () => {
     asMember(["teaching.read"]);
     renderLayout();
@@ -355,36 +466,16 @@ describe("teaching v2 nav", () => {
     expect(within(sidebarNav).queryByText("Sổ lớp")).not.toBeInTheDocument();
   });
 
-  it("shows Duyệt giáo án to owners before Cài đặt trung tâm", async () => {
+  it("shows Phân quyền to owners linking /center/permissions", async () => {
     renderLayout();
     const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    const link = await within(sidebarNav).findByRole("link", { name: "Duyệt giáo án" });
-    expect(link).toHaveAttribute("href", "/lesson-plans");
-
-    const group = within(sidebarNav).getByRole("group", { name: "Trung tâm" });
-    const labels = within(group)
-      .getAllByRole("link")
-      .map((l) => l.textContent);
-    expect(labels).toEqual([
-      "Duyệt giáo án",
-      "Nhật ký hoạt động",
-      "Công việc",
-      "Phân quyền vai trò",
-      "Cài đặt trung tâm",
-    ]);
-    // Score sets are applied from the program template; the owner-only entry is gone.
-    expect(screen.queryByText("Cấu hình lớp học")).not.toBeInTheDocument();
+    expect(await within(sidebarNav).findByRole("link", { name: "Phân quyền" })).toHaveAttribute(
+      "href",
+      "/center/permissions",
+    );
   });
 
-  it("shows Phân quyền vai trò to owners linking /center/permissions", async () => {
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    expect(
-      await within(sidebarNav).findByRole("link", { name: "Phân quyền vai trò" }),
-    ).toHaveAttribute("href", "/center/permissions");
-  });
-
-  it("hides Phân quyền vai trò from non-owner members", async () => {
+  it("hides Phân quyền from non-owner members", async () => {
     server.use(
       http.get(`${API_URL}/centers/me`, () =>
         HttpResponse.json(ok({ center_name: "Trung Tâm Bình Minh" })),
@@ -392,7 +483,7 @@ describe("teaching v2 nav", () => {
     );
     renderLayout();
     await findCenterCardRole("Giáo viên");
-    expect(screen.queryByRole("link", { name: "Phân quyền vai trò" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Phân quyền" })).not.toBeInTheDocument();
   });
 
   it("shows Nhật ký hoạt động to owners linking /audit", async () => {
@@ -511,7 +602,7 @@ describe("teaching v2 nav", () => {
     expect(within(sidebarNav).queryByText("Gửi thông báo")).not.toBeInTheDocument();
     // Ungated entries stay for every member.
     expect(within(sidebarNav).getByRole("link", { name: "Tổng quan" })).toBeInTheDocument();
-    expect(within(sidebarNav).getByRole("link", { name: "Cài đặt trung tâm" })).toBeInTheDocument();
+    expect(within(sidebarNav).getByRole("link", { name: "Lời mời nhận lớp" })).toBeInTheDocument();
   });
 
   it("hides Duyệt giáo án from non-owner members and never fetches their queue", async () => {
@@ -543,7 +634,7 @@ describe("teaching v2 nav", () => {
     const links = within(sidebarNav).getAllByRole("link", { name: "Gửi thông báo" });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/reports");
-    const group = within(sidebarNav).getByRole("group", { name: "Học phí" });
+    const group = within(sidebarNav).getByRole("group", { name: "Tài chính" });
     expect(within(group).getByRole("link", { name: "Gửi thông báo" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Gửi báo cáo" })).not.toBeInTheDocument();
 
@@ -605,29 +696,7 @@ describe("teaching v2 nav", () => {
   });
 });
 
-describe("Lớp học nav group", () => {
-  it("shows Danh mục lớp to owners in its own group after Dạy học", async () => {
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    const group = await within(sidebarNav).findByRole("group", { name: "Lớp học" });
-
-    // Permission-gated entries appear once /centers/me resolves.
-    expect(await within(group).findByRole("link", { name: "Danh mục lớp" })).toHaveAttribute(
-      "href",
-      "/classes",
-    );
-    const teaching = within(sidebarNav).getByRole("group", { name: "Dạy học" });
-    expect(teaching.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("has no Lớp cần tuyển sinh entry; the catalog owns the recruiting view", async () => {
-    renderLayout("/classes");
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    const group = await within(sidebarNav).findByRole("group", { name: "Lớp học" });
-    await within(group).findByRole("link", { name: "Danh mục lớp" });
-    expect(within(sidebarNav).queryByText("Lớp cần tuyển sinh")).not.toBeInTheDocument();
-  });
-
+describe("Lớp học nav entry", () => {
   it("shows the entry to a member holding classes.list", async () => {
     server.use(
       http.get(`${API_URL}/centers/me`, () =>
@@ -638,7 +707,7 @@ describe("Lớp học nav group", () => {
     );
     renderLayout();
     const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    expect(await within(sidebarNav).findByRole("link", { name: "Danh mục lớp" })).toHaveAttribute(
+    expect(await within(sidebarNav).findByRole("link", { name: "Lớp học" })).toHaveAttribute(
       "href",
       "/classes",
     );
@@ -654,7 +723,7 @@ describe("Lớp học nav group", () => {
     );
     renderLayout();
     await findCenterCardRole("Giáo viên");
-    expect(screen.queryByText("Danh mục lớp")).not.toBeInTheDocument();
+    expect(screen.queryByText("Lớp học")).not.toBeInTheDocument();
   });
 
   it("lists the entry inside the Thêm sheet and marks Thêm active on a class route", async () => {
@@ -665,7 +734,7 @@ describe("Lớp học nav group", () => {
 
     await user.click(moreTab);
     const sheet = await screen.findByRole("dialog");
-    expect(await within(sheet).findByRole("link", { name: "Danh mục lớp" })).toHaveAttribute(
+    expect(await within(sheet).findByRole("link", { name: "Lớp học" })).toHaveAttribute(
       "href",
       "/classes",
     );
@@ -673,31 +742,6 @@ describe("Lớp học nav group", () => {
 });
 
 describe("Học liệu nav group", () => {
-  it("shows its own group after Lớp học with the prototype's entries in order", async () => {
-    renderLayout();
-    const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    const teaching = await within(sidebarNav).findByRole("group", { name: "Lớp học" });
-    // Its entries are all gated, so the header waits for /centers/me.
-    const group = await within(sidebarNav).findByRole("group", { name: "Học liệu" });
-    expect(teaching.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    await within(group).findByRole("link", { name: "Kho học liệu" });
-    const links = within(group).getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Lộ trình học", "/paths"],
-      ["Khóa học", "/courses"],
-      ["Kho học liệu", "/library"],
-    ]);
-    // Lớp học keeps the students page and the class entries.
-    expect(
-      within(teaching)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual(["Học sinh", "Danh mục lớp", "Lời mời nhận lớp"]);
-    expect(screen.queryByText("Danh mục khóa học")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ngân hàng nội dung")).not.toBeInTheDocument();
-  });
-
   it("gates each entry on its own read key", async () => {
     server.use(
       http.get(`${API_URL}/centers/me`, () =>
@@ -721,25 +765,17 @@ describe("Học liệu nav group", () => {
 
     await user.click(moreTab);
     const sheet = await screen.findByRole("dialog");
-    expect(await within(sheet).findByRole("link", { name: "Kho học liệu" })).toHaveAttribute(
+    expect(await within(sheet).findByRole("link", { name: "Chương trình mẫu" })).toHaveAttribute(
       "href",
       "/library",
     );
     for (const [name, href] of [
       ["Lộ trình học", "/paths"],
       ["Khóa học", "/courses"],
+      ["Ngân hàng nội dung", "/library/materials"],
+      ["Ngân hàng bài tập", "/library/exercises"],
     ]) {
       expect(within(sheet).getByRole("link", { name })).toHaveAttribute("href", href);
-    }
-  });
-
-  it("keeps Kho học liệu active on the content bank and template routes", async () => {
-    for (const route of ["/library/materials", "/library/templates/1"]) {
-      const { unmount } = renderLayout(route);
-      const sidebarNav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-      const hub = await within(sidebarNav).findByRole("link", { name: "Kho học liệu" });
-      expect(hub).toHaveAttribute("aria-current", "page");
-      unmount();
     }
   });
 
@@ -796,22 +832,30 @@ describe("top bar breadcrumb", () => {
     expect(within(crumb).getByText("Tổng quan")).toHaveAttribute("aria-current", "page");
   });
 
-  it("names the group and the entry the nav highlights", async () => {
-    renderLayout("/students/s1");
+  it.each([
+    ["/tasks", "Công việc"],
+    ["/students/s1", "Đào tạo / Học sinh"],
+    ["/contacts", "Đào tạo / Phụ huynh"],
+    ["/contacts/c1", "Đào tạo / Phụ huynh"],
+    ["/classes", "Đào tạo / Lớp học"],
+    ["/billing/some-earlier-period", "Tài chính / Chốt sổ"],
+    ["/billing-catalog", "Tài chính / Danh mục thu"],
+    ["/billing-settings", "Tài chính / Cấu hình học phí"],
+    ["/library/exercises", "Học liệu / Ngân hàng bài tập"],
+    ["/center", "Quản trị / Nhân sự"],
+    ["/center/permissions", "Quản trị / Phân quyền"],
+  ])("reads %s as %s", async (route, expected) => {
+    renderLayout(route);
+    await within(sidebar()).findByRole("link", { name: "Nhân sự" });
     const crumb = await findCrumb();
-    expect(crumb).toHaveTextContent(/^Lớp học\s*\/\s*Học sinh$/);
+    expect(crumb.textContent?.replace(/\s*\/\s*/, " / ")).toBe(expected);
   });
 
-  it("names a past period's page by its entry family", async () => {
-    renderLayout("/billing/some-earlier-period");
-    const crumb = await findCrumb();
-    expect(crumb).toHaveTextContent(/^Học phí\s*\/\s*Chốt sổ$/);
-  });
-
-  it("names a contact's page under Học sinh, which opens it", async () => {
-    renderLayout("/contacts/c1");
-    const crumb = await findCrumb();
-    expect(crumb).toHaveTextContent(/^Lớp học\s*\/\s*Học sinh$/);
+  it("shows a member no breadcrumb on /center, which has no entry for them", async () => {
+    asMember(DEFAULT_MEMBER_KEYS);
+    renderLayout("/center");
+    await findCenterCardRole("Giáo viên");
+    expect(screen.queryByRole("navigation", { name: "Vị trí hiện tại" })).not.toBeInTheDocument();
   });
 
   it("puts the profile page under Tài khoản", async () => {

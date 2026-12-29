@@ -300,37 +300,54 @@ build without it renders a readable startup error, not a working app.
 
 ## Navigation
 
-Sidebar groups and entries are declared in one place,
-[`layouts/dashboard-layout.tsx`](../apps/web/src/layouts/dashboard-layout.tsx)
-(an unlabeled group holding only "Tổng quan", then the headed groups Dạy học,
-Lớp học, Học liệu, Học phí, Trung tâm). Entries are filtered by the
-caller's permission keys and a group whose every entry is filtered away is
-dropped with its header. "Lớp học" opens with "Học sinh" (`/students`), the
-one page for students and contacts: its tabs "Tất cả", "Theo lớp" and "Chưa vào
-lớp" need `students.list`, "Người liên hệ" needs `contacts.view_all`, and the old
-`/contacts` path redirects to its contacts tab. "Kho học liệu" in the Học liệu
-group opens `/library`, one page whose tabs are child routes
-(`/library/materials`, `/library/exercises`) so each tab is linkable; the
-legacy `/library?tab=` query redirects to the matching child route. An entry's
-optional `activePrefixes` keeps it highlighted on routes outside its own `to`
-— "Gửi thông báo" (`/reports`) stays lit on `/notifications/:periodId`. Retired
-paths redirect instead of 404ing: `/classes/recruiting` to the class list's
-recruiting filter, `/records` to the students page (a `class_id` opens its
-by-class tab), and `/center/class-config` to the center settings. Below
-`md` the sidebar collapses into a bottom bar plus a "Thêm" overflow sheet, so
-every entry needs a second, independent registration: its exact `label` in
-`OVERFLOW_LABELS` and its route's prefix in `OVERFLOW_PATH_PREFIXES`. The
-path-prefix list exists separately from the entries' own `to` values because
-a period-scoped link (e.g. "Chốt sổ") is `null` until the current period
-resolves, yet its tab must still highlight while a matching route is open.
-Missing either registration breaks only the mobile view, not desktop, so it
-is easy to miss without deliberately checking both sets when adding an entry.
+Entries are declared once, in `useNav()` in
+[`layouts/dashboard-layout.tsx`](../apps/web/src/layouts/dashboard-layout.tsx),
+and rendered by the lg sidebar, the md icon rail and the mobile bottom bar:
+
+| Group | Entries |
+|---|---|
+| (no header) | Tổng quan, Công việc |
+| Dạy học | Điểm danh, Sổ lớp, Duyệt giáo án |
+| Đào tạo | Học sinh, Phụ huynh, Lớp học, Lời mời nhận lớp |
+| Tài chính | Chốt sổ, Gửi thông báo, Thu tiền, Danh mục thu, Cấu hình học phí |
+| Học liệu | Lộ trình học, Khóa học, Chương trình mẫu, Ngân hàng nội dung, Ngân hàng bài tập |
+| Quản trị | Nhân sự, Phân quyền, Nhật ký hoạt động |
+
+A catalog gets its own entry in the group that uses it; a record that only
+exists under a parent (a class's sessions, a student's enrollments) stays on
+the parent's detail page. This replaces the unified students page and the
+single library entry decided on 2026-09-29: catalogs were hard to find inside
+large pages.
+
+- **Visibility.** `perm` (a permission key) and `ownerOnly` on the entry are
+  applied in one filter, and only after `GET /centers/me` resolves. A group
+  whose every entry is filtered away is dropped with its header. A gated page
+  still guards its own route (see [Permission gating](#permission-gating)).
+- **Active entry.** The most specific `to` wins, so `/library/materials` lights
+  "Ngân hàng nội dung" and not "Chương trình mẫu" (`/library`), while
+  `/library/templates/:id` lights the latter. `activePrefixes` keeps an entry
+  lit outside its own `to`: "Gửi thông báo" (`/reports`) on
+  `/notifications/:periodId`.
+- **Mobile.** Below `md`, entries flagged `primaryTab` are bottom tabs and the
+  rest sit in the "Thêm" sheet under the same group headers; a new entry needs
+  no second registration. "Thêm" lights up on the routes of every declared
+  non-primary entry, including those the viewer does not see, so a page opened
+  by link still shows where it lives.
+- **Row height.** Sidebar rows are 32px, a pointer-only exception to the 44px
+  hit area; the "Thêm" sheet, a touch surface, keeps its taller rows.
+
+Moved and retired paths redirect instead of 404ing: `/students?tab=contacts` to
+the Phụ huynh page at `/contacts` (needs `contacts.view_all`),
+`/center#danh-muc-hoc-phi` to `/billing-catalog`, `/library?tab=` to the
+matching library page, `/classes/recruiting` to the class list's recruiting
+filter, `/records` to the students page (a `class_id` opens its by-class tab),
+and `/center/class-config` to `/center`.
 
 The sticky top bar
 ([`layouts/dashboard-topbar.tsx`](../apps/web/src/layouts/dashboard-topbar.tsx))
 derives its breadcrumb from the same entries: the entry the nav highlights,
-then a period-scoped entry whose optional `family` (e.g. `/billing`) covers
-the route, so a past period's page still reads "Học phí / Chốt sổ"; `/profile`
+then an entry whose optional `family` covers the route, so a past period's page
+still reads "Tài chính / Chốt sổ"; `/profile`
 reads "Tài khoản / Hồ sơ giáo viên", and any other route shows none. The top
 bar is also the only home for the current-period chip (a link into Chốt sổ
 only with `billing.read`) and the account menu holding "Hồ sơ giáo viên" and
@@ -371,7 +388,8 @@ browser history and shared screens.
 
 **Targets and scrolling.** Interactive targets are at least 24×24px and
 44×44px where the layout allows (a small checkbox gets a `<label>` filling its
-cell, as in the permission matrix). A horizontally scrolling area is a
+cell, as in the permission matrix). The 32px desktop sidebar rows are the one
+standing exception to the 44px size (see Navigation). A horizontally scrolling area is a
 labeled, focusable region (`HvTableScroll`), and the page itself never
 scrolls sideways at 320px.
 

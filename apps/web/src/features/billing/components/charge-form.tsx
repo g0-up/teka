@@ -19,8 +19,8 @@ import {
 } from "../schemas/billing-schemas";
 import { noteClassName } from "./invoice-lines";
 
-/** The center page's catalog section. */
-export const CATALOG_SETTINGS_HREF = "/center#danh-muc-hoc-phi";
+/** The owner's Danh mục thu page. */
+const CATALOG_SETTINGS_HREF = "/billing-catalog";
 
 interface Draft {
   item: CatalogItem | null;

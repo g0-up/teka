@@ -113,7 +113,7 @@ export function TemplateDetailPage() {
               to="/library"
               className="font-display text-[length:var(--text-xs)] font-bold text-mint-600 hover:underline"
             >
-              Về kho học liệu
+              Về chương trình mẫu
             </Link>
           </div>
         }
@@ -173,7 +173,7 @@ function TemplateWorkspace({ template, versions }: TemplateWorkspaceProps) {
     <div className="flex flex-col gap-4">
       <HvPageHeader
         level="detail"
-        back={{ to: "/library", label: "Quay lại kho học liệu" }}
+        back={{ to: "/library", label: "Quay lại chương trình mẫu" }}
         title={template.name}
         meta={
           selected ? (

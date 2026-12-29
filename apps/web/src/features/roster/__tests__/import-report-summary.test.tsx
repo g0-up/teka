@@ -50,7 +50,7 @@ describe("ImportReportSummary", () => {
     expect(screen.getByText("Đã tạo 1 giáo viên chưa kích hoạt")).toBeInTheDocument();
     expect(screen.getByText("0900000101")).toBeInTheDocument();
     expect(
-      screen.getByText(/mời các số này ở thẻ mời giáo viên trong cài đặt trung tâm/i),
+      screen.getByText(/mời các số này ở thẻ mời giáo viên trong nhân sự/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/mở kỳ học phí tháng này/i)).toBeInTheDocument();
   });

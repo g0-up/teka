@@ -75,7 +75,7 @@ describe("ClassDetailPage", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Toán 6A" })).toBeInTheDocument();
     expect(screen.getByText("Mã lớp: TOAN6A")).toBeInTheDocument();
     expect(screen.getByText("Đang học")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Quay lại danh mục lớp" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Quay lại danh sách lớp" })).toHaveAttribute(
       "href",
       "/classes",
     );

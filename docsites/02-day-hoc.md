@@ -2,10 +2,11 @@
 
 [← Mục lục](README.md)
 
-Nhóm **Dạy học** gồm hai trang dùng hằng ngày:
+Nhóm **Dạy học** gồm ba trang:
 
 - [Điểm danh](#điểm-danh)
 - [Sổ lớp](#sổ-lớp)
+- [Duyệt giáo án](#duyệt-giáo-án): chỉ hiện với người có quyền duyệt
 
 ## Điểm danh
 
@@ -79,7 +80,23 @@ Nhóm **Dạy học** gồm hai trang dùng hằng ngày:
 **Thẻ Giáo án buổi tới**
 - Hiện trạng thái nộp giáo án của buổi tới.
 - Giáo viên bấm **Soạn giáo án trực tiếp** để soạn ngay, hoặc **đính kèm file Word/PDF**.
-- Giáo án đã nộp sẽ chờ duyệt ở trang [Duyệt giáo án](06-trung-tam.md#duyệt-giáo-án).
+- Giáo án đã nộp sẽ chờ duyệt ở trang [Duyệt giáo án](#duyệt-giáo-án).
 
 **Biểu đồ Sĩ số theo tháng**
 - Biểu đồ cột cho thấy sĩ số qua từng tháng và tỷ lệ học sinh học tiếp sang tháng sau.
+
+## Duyệt giáo án
+
+Đường dẫn: `/lesson-plans`.
+
+![Duyệt giáo án](images/lesson-plans.png)
+
+- Bảng bên trái liệt kê từng lớp, gồm giáo viên, giáo án của buổi tới và trạng thái (ví dụ **Chưa nộp**).
+- Bấm một lớp để xem giáo án ở khung bên phải.
+- **Với giáo án đang chờ duyệt:**
+  - Nếu cần, ghi góp ý vào ô **Nhận xét của chủ trung tâm**.
+  - Bấm **Duyệt giáo án** để duyệt.
+  - Bấm **Yêu cầu sửa** để trả giáo án về cho giáo viên. Nút này chỉ bật khi bạn đã ghi nhận xét, để giáo viên biết cần sửa gì.
+- Nếu giáo viên chưa nộp, bấm **Nhắc giáo viên nộp qua Zalo**.
+- Giáo viên nộp giáo án ở [Sổ lớp → Chương trình & giáo án](#chế-độ-chương-trình--giáo-án).
+- Lớp chưa áp dụng chương trình học sẽ hiện "Chưa có chương trình học".

@@ -1,17 +1,14 @@
 import { ChevronRightIcon, PencilIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 
 import { HvBadge, HvButton, HvCard, HvPageHeader, HvStateBlock } from "@/components/hv";
-import { CenterGroupNoticeSection } from "@/features/group-notice";
 import { InviteSection } from "@/features/invitation";
 
-import { BillingCatalogSection } from "../components/billing-catalog-section";
 import { MemberList } from "../components/member-list";
 import { MemberPermissionsDialog } from "../components/member-permissions-dialog";
 import { RemoveMemberDialog } from "../components/remove-member-dialog";
 import { RenameCenterDialog } from "../components/rename-center-dialog";
-import { TransferInfoSection } from "../components/transfer-info-section";
 import { useCenter } from "../hooks/use-center";
 import type { CenterMember } from "../schemas/center-schemas";
 
@@ -20,7 +17,7 @@ function CenterPageLayout({ children }: { children: ReactNode }) {
   return (
     <div>
       <HvPageHeader
-        title="Trung tâm"
+        title="Nhân sự"
         description="Giáo viên trong cùng trung tâm chia sẻ dữ liệu lớp học và học phí."
       />
       <div className="mt-[18px]">{children}</div>
@@ -29,13 +26,24 @@ function CenterPageLayout({ children }: { children: ReactNode }) {
 }
 
 /**
- * "Trung tâm" settings page. `GET /centers/me` is role-shaped: an owner gets
- * the full center plus roster and can rename, invite, disable members, and
- * keep the billing catalogs; a non-owner member gets only the center's name
- * (and never fetches the catalogs) — accounts join exclusively through an
- * owner-issued invite, so there is no join or self-leave path.
+ * "Nhân sự": the center's name, members and invitations. `GET /centers/me` is
+ * role-shaped: an owner gets the full center plus roster and can rename,
+ * invite and disable members; a non-owner member gets only the center's name —
+ * accounts join exclusively through an owner-issued invite, so there is no
+ * join or self-leave path.
+ *
+ * The billing catalog used to be a section here; links to its anchor go to the
+ * page it became.
  */
 export function CenterPage() {
+  const { hash } = useLocation();
+  if (hash === "#danh-muc-hoc-phi") {
+    return <Navigate to="/billing-catalog" replace />;
+  }
+  return <CenterPageContent />;
+}
+
+function CenterPageContent() {
   const { data, isPending, isError, refetch } = useCenter();
   const [renameOpen, setRenameOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<CenterMember | null>(null);
@@ -119,12 +127,12 @@ export function CenterPage() {
         <HvCard interactive className="p-0">
           <Link
             to="/center/permissions"
-            aria-label="Phân quyền vai trò"
+            aria-label="Phân quyền"
             className="flex items-center gap-3 rounded-[inherit] p-[var(--pad-card)] focus-visible:outline-none focus-visible:ring-4"
           >
             <div className="min-w-0 flex-1">
               <p className="font-display text-[length:var(--text-md)] font-bold text-ink-900">
-                Phân quyền vai trò
+                Phân quyền
               </p>
               <p className="mt-1 text-[length:var(--text-xs)] text-ink-500">
                 Quyền của mỗi vai trò áp dụng cho mọi thành viên giữ vai trò đó. Cấp hoặc chặn riêng
@@ -134,15 +142,6 @@ export function CenterPage() {
             <ChevronRightIcon aria-hidden className="size-5 shrink-0 text-ink-400" />
           </Link>
         </HvCard>
-
-        <TransferInfoSection
-          account={center.transfer_account}
-          updatedAt={center.transfer_info_updated_at}
-        />
-
-        <BillingCatalogSection />
-
-        <CenterGroupNoticeSection />
 
         <InviteSection />
       </div>

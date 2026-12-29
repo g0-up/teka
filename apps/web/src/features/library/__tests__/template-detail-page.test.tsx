@@ -104,7 +104,7 @@ describe("TemplateDetailPage header and version picker", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Mã: TOAN6")).toBeInTheDocument();
     expect(screen.getByText("Toán · Lớp 6")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Quay lại kho học liệu" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Quay lại chương trình mẫu" })).toHaveAttribute(
       "href",
       "/library",
     );

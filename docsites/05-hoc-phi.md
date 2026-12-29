@@ -1,14 +1,19 @@
-# Học phí
+# Tài chính
 
 [← Mục lục](README.md)
 
-Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình gồm ba bước, ứng với ba trang trong nhóm **Học phí**:
+Học phí được xử lý theo kỳ, mỗi tháng là một kỳ. Quy trình gồm ba bước, ứng với ba trang đầu của nhóm **Tài chính**:
 
 1. **[Chốt sổ](#chốt-sổ):** đối soát số buổi và học phí của từng học sinh, rồi chốt kỳ và tạo phiếu thu.
 2. **[Gửi thông báo](#gửi-thông-báo):** gửi thông báo học phí và nhắc nợ cho phụ huynh qua Zalo.
 3. **[Thu tiền](#thu-tiền):** ghi nhận các khoản phụ huynh đã đóng.
 
 > Trang này mô tả cách thu **theo buổi · thu sau**: cuối tháng chốt sổ theo số buổi đã điểm danh. Lớp thu trước theo từng đợt nhiều buổi đi theo quy trình khác, xem [Học phí theo đợt](08-hoc-phi-theo-dot.md). Cách thu được chọn riêng cho từng lớp ở tab **Học phí** của lớp.
+
+Nhóm còn hai trang thiết lập, chỉ hiện với chủ trung tâm:
+
+- **[Danh mục thu](#danh-mục-thu):** các khoản thu khác và lý do hoàn tiền.
+- **[Cấu hình học phí](#cấu-hình-học-phí):** tài khoản nhận chuyển khoản và mẫu tin nhóm Zalo.
 
 ## Chốt sổ
 
@@ -99,7 +104,7 @@ Nếu trung tâm có lớp thu theo đợt, trang mở ở chế độ **Theo đ
 
 ![Thu tiền theo phụ huynh](images/collections.png)
 
-**Thẻ tóm tắt** ghi **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ. Các số này chỉ tính phiếu của kỳ đang chọn; nợ còn lại của kỳ trước nằm ở kỳ trước. Ô **Nợ phát sinh tháng** ở tab Người liên hệ (trang Học sinh) cũng theo nghĩa này.
+**Thẻ tóm tắt** ghi **Phải thu**, **Đã thu** và **Còn lại** của kỳ, kèm thanh tiến độ. Các số này chỉ tính phiếu của kỳ đang chọn; nợ còn lại của kỳ trước nằm ở kỳ trước. Ô **Nợ phát sinh tháng** ở trang [Phụ huynh](03-lop-hoc.md#phụ-huynh) cũng theo nghĩa này.
 
 **Hai cách xem**
 - **Theo phụ huynh:** mỗi thẻ là một phụ huynh, ghi số con, số điện thoại, trạng thái và ba số Phải thu, Đã thu, Còn lại.
@@ -129,3 +134,25 @@ Nút **Nhắc nợ** bên cạnh tạo tin nhắc cho riêng phụ huynh đó.
 - Khoản đã ghi mà trừ nhầm phiếu: mở **Lịch sử thu** của phiếu rồi bấm **Phân bổ lại**. Khoản ghi sai hẳn thì bấm **Đảo bút toán** và ghi lý do; Teka không xoá khoản thu.
 
 Teka không gửi mã QR hay trang thanh toán cho phụ huynh. Với kỳ theo tháng, phụ huynh chuyển khoản theo thông tin tài khoản mà trung tâm tự gửi, rồi bạn ghi nhận khoản thu như trên.
+
+## Danh mục thu
+
+Đường dẫn: `/billing-catalog`. Mục này chỉ hiện với chủ trung tâm.
+
+![Danh mục thu](images/billing-catalog.png)
+
+Trang có hai danh sách dùng chung cho cả trung tâm:
+
+- **Khoản thu khác:** các khoản ngoài học phí như giáo trình, đồng phục, để chọn nhanh khi lập hoá đơn đợt.
+- **Lý do hoàn tiền:** các lý do cho phép hoàn học phí khi học sinh nghỉ giữa đợt.
+
+Cách thêm, sửa và xoá từng mục nằm ở [Học phí theo đợt → Danh mục thu](08-hoc-phi-theo-dot.md#danh-mục-thu).
+
+## Cấu hình học phí
+
+Đường dẫn: `/billing-settings`. Mục này chỉ hiện với chủ trung tâm.
+
+![Cấu hình học phí](images/billing-settings.png)
+
+- **Thông tin chuyển khoản:** ngân hàng, số tài khoản và chủ tài khoản nhận học phí, in ở cuối thông báo học phí của lớp thu theo đợt và trong thông báo gửi vào nhóm Zalo của lớp. Mỗi trung tâm có một tài khoản. Xem [Thông tin chuyển khoản](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
+- **Mẫu tin nhóm Zalo:** mẫu thông báo học phí gửi vào nhóm Zalo của lớp, chia hai tab **Lớp thu theo đợt** và **Lớp tính theo buổi**, kèm ô hạn đóng học phí cho lớp tính theo buổi. Xem [Soạn mẫu tin](09-thong-bao-nhom-zalo.md#bước-2-soạn-mẫu-tin-ở-cấu-hình-học-phí).

@@ -87,7 +87,7 @@ test.afterEach(async ({ browser }) => {
 test("owner builds a template through the hub, its lessons, groups, grading and version lifecycle", async ({
   page,
 }) => {
-  // This journey walks the whole v5 hub end to end — hub tabs, template
+  // This journey walks the whole library end to end — the three catalogs, template
   // lessons, tree view, exercise groups, score sets, log fields, and the
   // publish/draft lifecycle — so it needs more than the suite's default
   // per-test budget.
@@ -95,19 +95,17 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await loginAsOwner(page);
 
-  // The hub has three tabs: template catalog, content bank, exercise bank.
+  // The three catalogs are three pages, each with its own sidebar entry.
   await page.goto("/library");
-  await expect(page.getByRole("heading", { name: "Kho học liệu" })).toBeVisible();
-  const hubTabs = page.getByRole("tablist", { name: "Các mục của kho học liệu" });
-  await expect(hubTabs.getByRole("tab", { name: "Chương trình mẫu" })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await expect(page.getByRole("heading", { name: "Chương trình mẫu", exact: true })).toBeVisible();
+  const sidebar = page.getByRole("navigation", { name: "Main" }).first();
+  await expect(sidebar.getByRole("link", { name: "Chương trình mẫu" })).toHaveAttribute(
+    "aria-current",
+    "page",
   );
-  await expect(hubTabs.getByRole("tab", { name: "Ngân hàng nội dung" })).toBeVisible();
-  await expect(hubTabs.getByRole("tab", { name: "Ngân hàng bài tập" })).toBeVisible();
 
   // Catalog one material, active by default.
-  await hubTabs.getByRole("tab", { name: "Ngân hàng nội dung" }).click();
+  await sidebar.getByRole("link", { name: "Ngân hàng nội dung" }).click();
   await expect(page).toHaveURL(/\/library\/materials$/);
   await page.getByRole("button", { name: "Thêm học liệu" }).click();
   const materialDialog = page.getByRole("dialog", { name: "Thêm học liệu" });
@@ -118,7 +116,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
 
   // Catalog one exercise without a code: the server auto-generates a BT- code,
   // and its copy button both shows and copies that code.
-  await hubTabs.getByRole("tab", { name: "Ngân hàng bài tập" }).click();
+  await sidebar.getByRole("link", { name: "Ngân hàng bài tập" }).click();
   await expect(page).toHaveURL(/\/library\/exercises$/);
   await page.getByRole("button", { name: "Soạn bài tập", exact: true }).click();
   const exerciseDialog = page.getByRole("dialog", { name: "Tạo bài tập" });
@@ -137,7 +135,7 @@ test("owner builds a template through the hub, its lessons, groups, grading and 
   expect(clipboardText).toBe(generatedCode);
 
   // Create the template that the rest of the journey builds on.
-  await hubTabs.getByRole("tab", { name: "Chương trình mẫu" }).click();
+  await sidebar.getByRole("link", { name: "Chương trình mẫu" }).click();
   await expect(page).toHaveURL(/\/library$/);
   await page.getByRole("button", { name: "Chương trình mẫu", exact: true }).click();
   const templateDialog = page.getByRole("dialog", { name: "Tạo chương trình mẫu" });

@@ -25,7 +25,6 @@ import {
   makeCenterPermissions,
   makeMember,
   makeMemberPermissions,
-  mockBillingCatalog,
   mockCenterMe,
   mockCenterPermissions,
 } from "./center-handlers";
@@ -57,8 +56,6 @@ function ownerSelf() {
 
 beforeEach(() => {
   mockViewport(1024);
-  // The owner's center page always mounts the billing catalog section.
-  mockBillingCatalog();
 });
 
 afterEach(() => {

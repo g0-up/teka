@@ -9,12 +9,9 @@ import type { RouteHandle } from "@/components/shared/document-title";
  */
 export const rosterRoutes: RouteObject[] = [
   {
-    // The contact list lives in the students page's contacts tab now.
     path: "contacts",
-    handle: { title: "Người liên hệ" } satisfies RouteHandle,
-    lazy: async () => ({
-      Component: (await import("./components/contacts-redirect")).ContactsRedirect,
-    }),
+    handle: { title: "Phụ huynh" } satisfies RouteHandle,
+    lazy: async () => ({ Component: (await import("./pages/contacts-page")).ContactsPage }),
   },
   {
     path: "contacts/:id",
@@ -46,7 +43,7 @@ export const rosterRoutes: RouteObject[] = [
   },
   {
     path: "classes",
-    handle: { title: "Danh mục lớp" } satisfies RouteHandle,
+    handle: { title: "Lớp học" } satisfies RouteHandle,
     lazy: async () => ({ Component: (await import("./pages/class-list-page")).ClassListPage }),
   },
   {
@@ -54,7 +51,7 @@ export const rosterRoutes: RouteObject[] = [
     // recruiting list lives in the catalog's "Cần tuyển sinh" chip now; the
     // title matches the catalog so it does not flicker through the redirect.
     path: "classes/recruiting",
-    handle: { title: "Danh mục lớp" } satisfies RouteHandle,
+    handle: { title: "Lớp học" } satisfies RouteHandle,
     lazy: async () => ({
       Component: (await import("./components/recruiting-redirect")).RecruitingRedirect,
     }),

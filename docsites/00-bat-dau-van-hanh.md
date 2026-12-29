@@ -58,7 +58,7 @@ Kết nối Zalo cần cho ba việc: gửi thông báo học phí và nhắc n�
 > **Lưu ý về hồ sơ**
 > - **Số điện thoại (Zalo)** là số đăng nhập của bạn và không sửa được ở đây.
 > - Ô **Môn dạy** chưa được lưu trên máy chủ (tính năng đang phát triển).
-> - Tài khoản nhận học phí là của trung tâm: chủ trung tâm nhập ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản), không nhập trong hồ sơ.
+> - Tài khoản nhận học phí là của trung tâm: chủ trung tâm nhập ở [Cấu hình học phí](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản), không nhập trong hồ sơ.
 > - Phiên Zalo có thể hết hạn. Khi thẻ báo "Phiên Zalo đã hết hạn", quay lại đây và bấm **Quét lại mã**.
 
 ## Bước 3: Đặt tên trung tâm
@@ -67,12 +67,12 @@ Tên trung tâm hiện ở thẻ trung tâm trên thanh bên trái, trong menu t
 
 ![Hộp thoại đổi tên trung tâm](images/ob-center-rename.png)
 
-1. Trên thanh bên trái, nhóm **Trung tâm**, bấm **Cài đặt trung tâm**.
+1. Trên thanh bên trái, nhóm **Quản trị**, bấm **Nhân sự**.
 2. Ở thẻ đầu trang, bấm **Đổi tên**.
 3. Ô **Tên trung tâm**: xóa tên cũ và nhập tên chính thức, ví dụ "Trung tâm Anh ngữ Ánh Dương".
 4. Bấm **Lưu**.
 
-Xem thêm về trang này ở [Cài đặt trung tâm](06-trung-tam.md#cài-đặt-trung-tâm).
+Xem thêm về trang này ở [Nhân sự](06-trung-tam.md#nhân-sự).
 
 ## Bước 4: Mời đội ngũ
 
@@ -82,7 +82,7 @@ Thành viên chỉ vào được trung tâm qua lời mời của chủ trung t�
 
 ![Ô mời giáo viên](images/ob-invite-form.png)
 
-1. Vẫn ở trang **Cài đặt trung tâm**, kéo xuống thẻ **Mời giáo viên**.
+1. Vẫn ở trang **Nhân sự**, kéo xuống thẻ **Mời giáo viên**.
 2. Ô **Số điện thoại**: nhập đúng số mà người đó sẽ dùng để đăng nhập, ví dụ `0912345678`.
 3. Bấm **Gửi lời mời**.
 4. Hộp thoại **Đã tạo lời mời** hiện ra:
@@ -124,7 +124,7 @@ Thành viên mới mặc định giữ vai trò **Giáo viên**. Trung tâm có 
 
 ![Hộp thoại phân quyền một thành viên](images/ob-member-permissions.png)
 
-1. Ở trang **Cài đặt trung tâm**, thẻ **Giáo viên trong trung tâm**, bấm **Phân quyền** cạnh tên người đó.
+1. Ở trang **Nhân sự**, thẻ **Giáo viên trong trung tâm**, bấm **Phân quyền** cạnh tên người đó.
 2. Ô **Vai trò**: chọn **Giáo viên**, **Học vụ** hoặc **Trợ giảng**. Thay đổi được áp dụng ngay.
 3. Nếu cần, chỉnh riêng từng quyền ở danh sách bên dưới. Mỗi quyền có ba lựa chọn:
    - **Theo vai trò**: dùng quyền mặc định của vai trò (nhãn **Từ vai trò** hoặc **Không có**);
@@ -134,13 +134,13 @@ Thành viên mới mặc định giữ vai trò **Giáo viên**. Trung tâm có 
 
 ### 5.2. Rà quyền của từng vai trò
 
-![Trang phân quyền vai trò](images/permissions.png)
+![Trang Phân quyền](images/permissions.png)
 
-1. Trên thanh bên trái, bấm **Phân quyền vai trò**.
+1. Trên thanh bên trái, nhóm **Quản trị**, bấm **Phân quyền**.
 2. Mở từng tab vai trò, tích hoặc bỏ tích từng quyền. Cân nhắc kỹ những quyền có nhãn **Rủi ro cao**, ví dụ "Xem mọi lớp học".
 3. Bấm **Lưu** của vai trò vừa sửa.
 
-> Nguyên tắc an toàn: cấp quyền theo vai trò trước, chỉ cấp riêng cho từng người khi thật cần. Người không có quyền sẽ không thấy mục menu tương ứng. Xem chi tiết ở [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò).
+> Nguyên tắc an toàn: cấp quyền theo vai trò trước, chỉ cấp riêng cho từng người khi thật cần. Người không có quyền sẽ không thấy mục menu tương ứng. Xem chi tiết ở [Phân quyền](06-trung-tam.md#phân-quyền).
 
 ## Bước 6: Chuẩn bị khóa học và học liệu (tùy chọn)
 
@@ -148,7 +148,7 @@ Bạn có thể bỏ qua bước này và tạo lớp ngay. Nên làm bước n�
 
 ![Danh sách khóa học](images/courses.png)
 
-1. **[Kho học liệu](04-hoc-lieu.md#kho-học-liệu):** đưa tài liệu vào Ngân hàng nội dung và bài tập vào Ngân hàng bài tập. Sau đó soạn **Chương trình mẫu** và bấm **Kích hoạt** để phát hành phiên bản.
+1. **[Chương trình mẫu](04-hoc-lieu.md#chương-trình-mẫu):** đưa tài liệu vào [Ngân hàng nội dung](04-hoc-lieu.md#ngân-hàng-nội-dung) và bài tập vào [Ngân hàng bài tập](04-hoc-lieu.md#ngân-hàng-bài-tập). Sau đó soạn **Chương trình mẫu** và bấm **Kích hoạt** để phát hành phiên bản.
 2. **[Khóa học](04-hoc-lieu.md#khóa-học):** tạo khóa, đặt **giá mỗi buổi học** và gắn phiên bản chương trình mẫu. Lớp gắn khóa này sẽ lấy giá mặc định từ khóa.
 3. **[Lộ trình học](04-hoc-lieu.md#lộ-trình-học):** nếu trung tâm có nhiều cấp độ, xếp các khóa vào từng chặng.
 
@@ -175,11 +175,11 @@ Nhập lại cùng một file không tạo bản ghi trùng. Xem chi tiết ở 
 
 ![Hộp thoại tạo lớp mới](images/ob-class-create.png)
 
-1. Trên thanh bên trái, bấm **Danh mục lớp**, rồi bấm **+ Lớp học** ở góc trên.
+1. Trên thanh bên trái, nhóm **Đào tạo**, bấm **Lớp học**, rồi bấm **+ Lớp học** ở góc trên.
 2. Ô **Tên lớp** (bắt buộc): ví dụ "Tiếng Anh 3A".
 3. Ô **Khóa học**: chọn khóa nếu đã làm bước 6, hoặc để **Không gắn khóa học**.
 4. **Lịch học trong tuần** (bắt buộc): chọn giờ ở **Khung giờ 1**, rồi bấm các thứ có học (ví dụ **T2** và **T4**). Lớp học nhiều khung giờ khác nhau thì bấm **+ Thêm khung giờ khác**.
-5. Ô **Đơn giá / buổi (đ)**: nhập học phí mỗi buổi, ví dụ `150000`.
+5. Ô **Học phí mỗi buổi (₫)**: nhập học phí mỗi buổi, ví dụ `150000`.
 6. Ô **Khai giảng**: chọn ngày học đầu tiên. Chỉnh **Thời lượng (phút)** nếu buổi học không phải 90 phút. Ô **Ngày kết thúc** để trống nếu chưa biết.
 7. Bấm **Tạo lớp**.
 8. Mở lớp vừa tạo, vào tab **Buổi học** và kiểm tra các buổi **Sắp diễn ra** đã được sinh theo lịch.
@@ -219,7 +219,7 @@ Bỏ qua bước này nếu đã nhập đủ bằng Excel ở Cách A. Thứ t�
 
 ![Hộp thoại thêm người liên hệ](images/ob-contact-create.png)
 
-1. Trên thanh bên trái, bấm **Học sinh**, rồi chọn tab **Người liên hệ**.
+1. Trên thanh bên trái, nhóm **Đào tạo**, bấm **Phụ huynh**.
 2. Bấm **Thêm người liên hệ**.
 3. Ô **Họ và tên**: ví dụ "Mẹ bé An".
 4. Ô **Số điện thoại**: số Zalo của phụ huynh. Thông báo học phí được gửi tới số này.
@@ -229,7 +229,7 @@ Bỏ qua bước này nếu đã nhập đủ bằng Excel ở Cách A. Thứ t�
 
 ![Hộp thoại thêm học sinh](images/ob-student-create.png)
 
-1. Bấm **+ Thêm học sinh** ở góc trên.
+1. Trên thanh bên trái, bấm **Học sinh**, rồi bấm **+ Thêm học sinh** ở góc trên.
 2. Ô **Họ và tên**: nhập họ tên học sinh.
 3. Ô **Ghi chú phân biệt**: chỉ điền khi có hai em trùng tên, ví dụ "An lớp 9A".
 4. **Người liên hệ**: gõ tên hoặc số điện thoại phụ huynh vào ô tìm kiếm, rồi chọn trong danh sách.
@@ -239,23 +239,23 @@ Bỏ qua bước này nếu đã nhập đủ bằng Excel ở Cách A. Thứ t�
 
 ![Hộp thoại ghi danh](images/ob-enroll.png)
 
-1. Ở trang **Học sinh**, chọn tab **Theo lớp** và bấm vào tên lớp ở hàng **Chọn lớp**.
+1. Ở trang **Học sinh**, chọn tab **Theo lớp** rồi chọn lớp trong ô chọn lớp.
 2. Bấm **+ Ghi danh học sinh**. Hộp thoại **Ghi danh vào** (tên lớp) hiện ra.
 3. Ô **Học sinh**: gõ ít nhất 2 ký tự của tên rồi chọn học sinh.
 4. Ô **Ngày bắt đầu**: ngày học sinh bắt đầu học lớp này.
-5. Ô **Đơn giá / buổi**: Teka tự lấy từ lớp. Giá này được lưu riêng cho lượt ghi danh.
+5. Ô **Học phí / buổi**: Teka tự lấy từ lớp. Giá này được lưu riêng cho lượt ghi danh.
 6. Bấm **Ghi danh vào lớp**.
 
 Học sinh chỉ bắt đầu bị tính tiền từ buổi có mặt đầu tiên. Kỳ học phí đã chốt không bị thay đổi.
 
 ### 8.4. Ghép Zalo và kiểm tra
 
-1. Ở tab **Người liên hệ**, bấm **Tự động ghép Zalo** để Teka nối phụ huynh với tài khoản Zalo theo số điện thoại. Bước này cần đã kết nối Zalo ở bước 2.
-2. Mở tab **Chưa vào lớp** để chắc không còn học sinh nào chưa được xếp lớp.
+1. Ở trang **Phụ huynh**, bấm **Tự động ghép Zalo** để Teka nối phụ huynh với tài khoản Zalo theo số điện thoại. Bước này cần đã kết nối Zalo ở bước 2.
+2. Ở trang **Học sinh**, mở tab **Chưa vào lớp** để chắc không còn học sinh nào chưa được xếp lớp.
 
 ![Danh sách người liên hệ](images/students-contacts.png)
 
-Xem chi tiết ở [Học sinh](03-lop-hoc.md#học-sinh).
+Xem chi tiết ở [Học sinh](03-lop-hoc.md#học-sinh) và [Phụ huynh](03-lop-hoc.md#phụ-huynh).
 
 ## Bước 9: Rà soát trước khai giảng
 
@@ -280,8 +280,8 @@ Trước buổi học đầu tiên, kiểm tra nhanh danh sách sau:
 | Chủ trung tâm | Mở **Tổng quan**, xem băng đỏ buổi chưa điểm danh và nhắc giáo viên | [Tổng quan](01-tong-quan.md) |
 | Giáo viên | Điểm danh ngay sau mỗi buổi: chỉ cần đánh dấu học sinh muộn hoặc vắng, rồi bấm **XÁC NHẬN** | [Điểm danh](02-day-hoc.md#điểm-danh) |
 | Giáo viên | Chấm điểm, ghi nhận xét, nộp giáo án buổi tới | [Sổ lớp](02-day-hoc.md#sổ-lớp) |
-| Chủ trung tâm | Duyệt giáo án hoặc yêu cầu sửa | [Duyệt giáo án](06-trung-tam.md#duyệt-giáo-án) |
-| Cả đội | Giao và theo dõi công việc | [Công việc](06-trung-tam.md#công-việc) |
+| Chủ trung tâm | Duyệt giáo án hoặc yêu cầu sửa | [Duyệt giáo án](02-day-hoc.md#duyệt-giáo-án) |
+| Cả đội | Giao và theo dõi công việc | [Công việc](01-tong-quan.md#công-việc) |
 
 ![Màn hình điểm danh](images/attendance.png)
 
@@ -289,7 +289,7 @@ Trước buổi học đầu tiên, kiểm tra nhanh danh sách sau:
 
 ## Việc cuối tháng
 
-Mỗi tháng là một kỳ học phí. Đầu tháng sau, làm ba bước theo thứ tự (xem [Học phí](05-hoc-phi.md)). Lớp thu trước theo đợt không qua ba bước này; xem [Học phí theo đợt](08-hoc-phi-theo-dot.md).
+Mỗi tháng là một kỳ học phí. Đầu tháng sau, làm ba bước theo thứ tự (xem [Tài chính](05-hoc-phi.md)). Lớp thu trước theo đợt không qua ba bước này; xem [Học phí theo đợt](08-hoc-phi-theo-dot.md).
 
 1. **[Chốt sổ](05-hoc-phi.md#chốt-sổ):** điểm danh nốt các buổi còn thiếu, đối soát bảng học phí, sửa thủ công nếu cần, rồi bấm **Chốt kỳ & tạo phiếu thu**.
 

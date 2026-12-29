@@ -244,6 +244,7 @@ export function EndEnrollmentDialog({
               reasons={reasons.data ?? []}
               reasonsLoading={reasons.isPending}
               reasonsError={reasons.isError}
+              canManageCatalog={isOwner}
               value={refund}
               onChange={(next) => {
                 setRefund(next);
@@ -315,6 +316,7 @@ interface RefundSectionProps {
   reasons: Parameters<typeof RefundFields>[0]["reasons"];
   reasonsLoading: boolean;
   reasonsError: boolean;
+  canManageCatalog: boolean;
   value: RefundFieldsValue;
   onChange: (next: RefundFieldsValue) => void;
   errors: RefundFieldErrors;
@@ -328,6 +330,7 @@ function RefundSection({
   reasons,
   reasonsLoading,
   reasonsError,
+  canManageCatalog,
   value,
   onChange,
   errors,
@@ -363,6 +366,7 @@ function RefundSection({
         preview={shown}
         reasons={reasons}
         reasonsLoading={reasonsLoading}
+        canManageCatalog={canManageCatalog}
         value={value}
         onChange={onChange}
         errors={errors}

@@ -27,7 +27,7 @@ Không đổi được trong hồ sơ. **Số điện thoại (Zalo)** trên tra
 
 ### Nhập tài khoản nhận học phí ở đâu?
 
-Tài khoản nhận học phí là của trung tâm, mỗi trung tâm một tài khoản. Chủ trung tâm nhập ngân hàng, số tài khoản và chủ tài khoản ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản). Trang Hồ sơ giáo viên không còn phần này.
+Tài khoản nhận học phí là của trung tâm, mỗi trung tâm một tài khoản. Chủ trung tâm nhập ngân hàng, số tài khoản và chủ tài khoản ở [Cấu hình học phí](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản). Trang Hồ sơ giáo viên không còn phần này.
 
 ### Sửa tên hiển thị có làm đổi các tin nhắn đã gửi không?
 
@@ -53,19 +53,19 @@ Liên kết mời có hạn ngắn (mặc định 3 ngày) và chỉ dùng đư�
 
 ### Thành viên không thấy một mục trên menu.
 
-Vai trò của họ chưa có quyền xem mục đó. Kiểm tra ở [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò), hoặc cấp riêng qua nút **Phân quyền** cạnh tên họ trong [Cài đặt trung tâm](06-trung-tam.md#cài-đặt-trung-tâm).
+Vai trò của họ chưa có quyền xem mục đó. Kiểm tra ở [Phân quyền](06-trung-tam.md#phân-quyền), hoặc cấp riêng qua nút **Phân quyền** cạnh tên họ trong [Nhân sự](06-trung-tam.md#nhân-sự).
 
 ### Tôi đã cấp quyền cho vai trò nhưng một người vẫn không dùng được.
 
 Có thể người đó đang bị **Chặn riêng** quyền này. Chặn riêng luôn thắng, kể cả khi vai trò có quyền. Mở **Phân quyền** cạnh tên họ và chuyển quyền đó về **Theo vai trò**. Xem [Bước 5](00-bat-dau-van-hanh.md#51-đổi-vai-trò-cho-một-người).
 
-### Vì sao giáo viên không thấy trang Phân quyền vai trò?
+### Vì sao giáo viên không thấy trang Phân quyền?
 
-Trang này chỉ hiện với chủ trung tâm. Xem [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò).
+Trang này chỉ hiện với chủ trung tâm. Xem [Phân quyền](06-trung-tam.md#phân-quyền).
 
 ### Một thành viên nghỉ việc thì làm thế nào?
 
-Bàn giao các lớp của họ cho người khác trước, sau đó bấm **Xoá** cạnh tên họ trong [Cài đặt trung tâm](06-trung-tam.md#cài-đặt-trung-tâm). Xem cách bàn giao ở [Giao lớp cho giáo viên](00-bat-dau-van-hanh.md#giao-lớp-cho-giáo-viên).
+Bàn giao các lớp của họ cho người khác trước, sau đó bấm **Xoá** cạnh tên họ trong [Nhân sự](06-trung-tam.md#nhân-sự). Xem cách bàn giao ở [Giao lớp cho giáo viên](00-bat-dau-van-hanh.md#giao-lớp-cho-giáo-viên).
 
 ### Bàn giao lớp có làm mất buổi đã dạy hay học phí đã chốt không?
 
@@ -87,7 +87,7 @@ Không. Thay đổi trong **Sửa lớp** được áp dụng ngay, nhưng lịc
 
 ### Tab Bài tập và Tài liệu của lớp trống.
 
-Lớp chưa áp dụng chương trình mẫu. Áp dụng chương trình ở tab **Thông tin** của lớp. Xem [Kho học liệu](04-hoc-lieu.md#kho-học-liệu).
+Lớp chưa áp dụng chương trình mẫu. Áp dụng chương trình ở tab **Thông tin** của lớp. Xem [Chương trình mẫu](04-hoc-lieu.md#chương-trình-mẫu).
 
 ### Hai học sinh trùng tên thì phân biệt thế nào?
 
@@ -115,7 +115,7 @@ Một trung tâm khác đã nhập số này và tạo giáo viên chưa kích h
 
 ### Phụ huynh không có số điện thoại thì nhập thế nào?
 
-Để trống cột **SĐT phụ huynh**, vẫn ghi **Họ tên phụ huynh**. Mỗi dòng để trống số là một phụ huynh riêng, kể cả khi trùng tên. Muốn anh chị em chung một phụ huynh, bấm **Sửa** ở từng em và chọn cùng một **Người liên hệ**. Thêm số sau ở tab **Người liên hệ** để nhắn tin cho phụ huynh.
+Để trống cột **SĐT phụ huynh**, vẫn ghi **Họ tên phụ huynh**. Mỗi dòng để trống số là một phụ huynh riêng, kể cả khi trùng tên. Muốn anh chị em chung một phụ huynh, bấm **Sửa** ở từng em và chọn cùng một **Người liên hệ**. Thêm số sau ở trang [Phụ huynh](03-lop-hoc.md#phụ-huynh) để nhắn tin cho phụ huynh.
 
 ## Điểm danh và sổ lớp
 
@@ -137,7 +137,7 @@ Teka hỏi bạn chọn **Lưu và đóng** hoặc bỏ các ô vừa sửa. Ch�
 
 ### Nút Yêu cầu sửa giáo án bị mờ.
 
-Nút này chỉ bật khi bạn đã ghi nhận xét vào ô **Nhận xét của chủ trung tâm**, để giáo viên biết cần sửa gì. Xem [Duyệt giáo án](06-trung-tam.md#duyệt-giáo-án).
+Nút này chỉ bật khi bạn đã ghi nhận xét vào ô **Nhận xét của chủ trung tâm**, để giáo viên biết cần sửa gì. Xem [Duyệt giáo án](02-day-hoc.md#duyệt-giáo-án).
 
 ## Học phí và Zalo
 
@@ -154,7 +154,7 @@ Từ buổi có mặt đầu tiên. Kỳ học phí đã chốt không bị thay
 Mã QR thì không. Số tài khoản tùy cách thu của lớp:
 
 - **Lớp thu theo buổi (thông báo theo tháng):** tin nhắn chỉ ghi số tiền. Trung tâm tự gửi thông tin chuyển khoản cho phụ huynh.
-- **Lớp thu theo đợt:** thông báo và tin nhắc nợ in dòng chuyển khoản mà chủ trung tâm nhập ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản), kèm nội dung chuyển khoản gợi ý.
+- **Lớp thu theo đợt:** thông báo và tin nhắc nợ in dòng chuyển khoản mà chủ trung tâm nhập ở [Cấu hình học phí](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản), kèm nội dung chuyển khoản gợi ý.
 
 Khi nhận được tiền, bấm **Thu tiền** ở trang [Thu tiền](05-hoc-phi.md#thu-tiền) để ghi nhận.
 
@@ -188,7 +188,7 @@ Bấm **Gửi tiếp** để gửi nốt các tin còn lại. Nếu phiên Zalo 
 
 ### Tự động ghép Zalo không ghép được phụ huynh.
 
-Chức năng này cần đã kết nối Zalo ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên) và ghép theo số điện thoại. Kiểm tra số điện thoại của người liên hệ là số Zalo của phụ huynh. Xem [Tab Người liên hệ](03-lop-hoc.md#tab-người-liên-hệ).
+Chức năng này cần đã kết nối Zalo ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên) và ghép theo số điện thoại. Kiểm tra số điện thoại của người liên hệ là số Zalo của phụ huynh. Xem [Phụ huynh](03-lop-hoc.md#phụ-huynh).
 
 ### Một khoản tiền đóng cho nhiều học sinh hoặc nhiều lớp thì ghi thế nào?
 

@@ -6,7 +6,15 @@ Nhóm **Học liệu** tổ chức nội dung giảng dạy theo ba tầng, từ
 
 1. **Lộ trình học:** một chuỗi chặng, ví dụ Starters → Movers → KET → PET.
 2. **Khóa học:** nằm trong từng chặng. Mỗi khóa gắn một phiên bản chương trình mẫu.
-3. **Kho học liệu:** gồm chương trình mẫu, ngân hàng nội dung và ngân hàng bài tập để dựng nên khóa học.
+3. **Chương trình mẫu:** khung buổi học để dựng nên khóa học, lấy nội dung từ **Ngân hàng nội dung** và **Ngân hàng bài tập**.
+
+Nhóm gồm năm trang:
+
+- [Lộ trình học](#lộ-trình-học)
+- [Khóa học](#khóa-học)
+- [Chương trình mẫu](#chương-trình-mẫu)
+- [Ngân hàng nội dung](#ngân-hàng-nội-dung)
+- [Ngân hàng bài tập](#ngân-hàng-bài-tập)
 
 ## Lộ trình học
 
@@ -34,7 +42,7 @@ Bấm **Quản lý chặng ▾** để mở rộng lộ trình ngay tại chỗ.
 
 ![Chi tiết lộ trình](images/path-detail.png)
 
-Bấm tên lộ trình để mở trang chi tiết. Trang hiện mã, trạng thái, mô tả và danh sách **Các giai đoạn**.
+Trang chi tiết có địa chỉ riêng cho từng lộ trình; bảng **Lộ trình học** hiện chưa có liên kết mở trang này. Trang hiện mã, trạng thái, mô tả và danh sách **Các giai đoạn**.
 
 - Với mỗi giai đoạn:
   - chọn khóa học trong ô **Thêm khóa học...**;
@@ -80,13 +88,11 @@ Bấm tên lộ trình để mở trang chi tiết. Trang hiện mã, trạng th
   - Template Nhật ký buổi học
   - Gói học phí
 
-## Kho học liệu
+## Chương trình mẫu
 
-Đường dẫn: `/library`. Kho có ba tầng: ngân hàng nội dung, ngân hàng bài tập và chương trình mẫu. Chương trình mẫu chỉ tham chiếu tới hai ngân hàng chứ không giữ bản sao, nên khi sửa nội dung gốc, mọi chương trình dùng nó đều thấy thay đổi.
+Đường dẫn: `/library`. Chương trình mẫu chỉ tham chiếu tới [Ngân hàng nội dung](#ngân-hàng-nội-dung) và [Ngân hàng bài tập](#ngân-hàng-bài-tập) chứ không giữ bản sao, nên khi sửa nội dung gốc, mọi chương trình dùng nó đều thấy thay đổi.
 
-### Tab Chương trình mẫu
-
-![Kho học liệu – Chương trình mẫu](images/library.png)
+![Chương trình mẫu](images/library.png)
 
 - Mỗi thẻ là một chương trình mẫu, gồm:
   - tên, môn và cấp độ;
@@ -116,17 +122,21 @@ Bấm tên lộ trình để mở trang chi tiết. Trang hiện mã, trạng th
 
 **Nút ở góc phải trên:** **Sửa** (đổi tên chương trình) và **Xoá chương trình**.
 
-### Tab Ngân hàng nội dung
+## Ngân hàng nội dung
 
-![Kho học liệu – Ngân hàng nội dung](images/library-materials.png)
+Đường dẫn: `/library/materials`.
+
+![Ngân hàng nội dung](images/library-materials.png)
 
 - Nơi lưu tài liệu giảng dạy dùng lại được, như file, slide và đường dẫn.
 - Lọc theo **Tất cả**, **Hoạt động**, **Ngừng**, hoặc tìm theo tên.
 - **Thêm học liệu**: tạo học liệu mới.
 
-### Tab Ngân hàng bài tập
+## Ngân hàng bài tập
 
-![Kho học liệu – Ngân hàng bài tập](images/library-exercises.png)
+Đường dẫn: `/library/exercises`.
+
+![Ngân hàng bài tập](images/library-exercises.png)
 
 - Nơi lưu bài tập dùng lại được.
 - Tìm theo tên hoặc mã bài tập, lọc theo trạng thái.

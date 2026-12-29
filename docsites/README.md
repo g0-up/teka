@@ -8,7 +8,7 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 
 > **Gặp vướng mắc?** Xem [Câu hỏi thường gặp](07-cau-hoi-thuong-gap.md).
 
-> **Lưu ý về ảnh minh họa:** Ảnh được chụp từ một tài khoản chủ trung tâm đang hoạt động. Tên người, số điện thoại, số tiền và địa chỉ IP trong ảnh đã được làm mờ có chủ đích. Màn hình của bạn sẽ hiển thị dữ liệu thật.
+> **Lưu ý về ảnh minh họa:** Ảnh được chụp từ một trung tâm mẫu. Tên người, số điện thoại, số tài khoản và số tiền trong ảnh là dữ liệu mẫu, không phải của người thật. Màn hình của bạn sẽ hiển thị dữ liệu của trung tâm bạn.
 
 ## Mục lục
 
@@ -17,14 +17,14 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 | — | Hướng dẫn khởi đầu cho chủ trung tâm mới | [00-bat-dau-van-hanh.md](00-bat-dau-van-hanh.md) |
 | — | Đăng nhập, Quên mật khẩu, Hồ sơ giáo viên | Trang này |
 | — | Câu hỏi thường gặp và xử lý sự cố | [07-cau-hoi-thuong-gap.md](07-cau-hoi-thuong-gap.md) |
-| Tổng quan | Tổng quan | [01-tong-quan.md](01-tong-quan.md) |
-| Dạy học | Điểm danh, Sổ lớp | [02-day-hoc.md](02-day-hoc.md) |
-| Lớp học | Học sinh, Danh mục lớp, Lời mời nhận lớp | [03-lop-hoc.md](03-lop-hoc.md) |
-| Học liệu | Lộ trình học, Khóa học, Kho học liệu | [04-hoc-lieu.md](04-hoc-lieu.md) |
-| Học phí | Chốt sổ, Gửi thông báo, Thu tiền | [05-hoc-phi.md](05-hoc-phi.md) |
-| Học phí | Học phí theo đợt (thu trước): danh mục, cấu hình lớp, hoá đơn, thu tiền, thông báo | [08-hoc-phi-theo-dot.md](08-hoc-phi-theo-dot.md) |
-| Học phí | Thông báo học phí vào nhóm Zalo của lớp: chọn nhóm, mẫu tin, gửi | [09-thong-bao-nhom-zalo.md](09-thong-bao-nhom-zalo.md) |
-| Trung tâm | Duyệt giáo án, Nhật ký hoạt động, Công việc, Phân quyền vai trò, Cài đặt trung tâm | [06-trung-tam.md](06-trung-tam.md) |
+| (không thuộc nhóm) | Tổng quan, Công việc | [01-tong-quan.md](01-tong-quan.md) |
+| Dạy học | Điểm danh, Sổ lớp, Duyệt giáo án | [02-day-hoc.md](02-day-hoc.md) |
+| Đào tạo | Học sinh, Phụ huynh, Lớp học, Lời mời nhận lớp | [03-lop-hoc.md](03-lop-hoc.md) |
+| Tài chính | Chốt sổ, Gửi thông báo, Thu tiền, Danh mục thu, Cấu hình học phí | [05-hoc-phi.md](05-hoc-phi.md) |
+| Tài chính | Học phí theo đợt (thu trước): danh mục, cấu hình lớp, hoá đơn, thu tiền, thông báo | [08-hoc-phi-theo-dot.md](08-hoc-phi-theo-dot.md) |
+| Tài chính | Thông báo học phí vào nhóm Zalo của lớp: chọn nhóm, mẫu tin, gửi | [09-thong-bao-nhom-zalo.md](09-thong-bao-nhom-zalo.md) |
+| Học liệu | Lộ trình học, Khóa học, Chương trình mẫu, Ngân hàng nội dung, Ngân hàng bài tập | [04-hoc-lieu.md](04-hoc-lieu.md) |
+| Quản trị | Nhân sự, Phân quyền, Nhật ký hoạt động | [06-trung-tam.md](06-trung-tam.md) |
 
 ## Bố cục chung
 
@@ -32,11 +32,11 @@ Teka là ứng dụng web quản lý lớp học dành cho giáo viên và trung
 
 - **Thanh bên trái:** chứa logo, thẻ trung tâm (tên trung tâm và vai trò của bạn, ví dụ "Chủ trung tâm") và menu chia theo nhóm.
 - **Thanh trên cùng:** luôn nằm ở đầu trang khi bạn cuộn.
-  - Bên trái là vị trí hiện tại dạng "Nhóm / Mục", ví dụ "Lớp học / Học sinh". Trên điện thoại, chỗ này là logo Teka.
+  - Bên trái là vị trí hiện tại dạng "Nhóm / Mục", ví dụ "Đào tạo / Học sinh". Trên điện thoại, chỗ này là logo Teka.
   - Bên phải là **chip kỳ hiện tại**, ví dụ "Tháng 12/2026 · Đang mở". Nếu vai trò của bạn được xem học phí, bấm chip để mở trang **Chốt sổ** của kỳ đó.
   - Ngoài cùng bên phải là **nút tài khoản** (chữ cái đầu, tên và vai trò). Bấm vào để mở menu tài khoản. Menu ghi tên, số điện thoại, vai trò và tên trung tâm, kèm hai mục **Hồ sơ giáo viên** và **Đăng xuất**.
 - **Vùng nội dung bên phải:** gồm tiêu đề trang và một dòng mô tả ngắn. Các nút thao tác chính (ví dụ "+ Thêm học sinh") nằm ở góc phải phía trên.
-- **Menu theo quyền:** menu chỉ hiện những mục mà vai trò của bạn được phép xem. Giáo viên, học vụ hay trợ giảng có thể thấy ít mục hơn chủ trung tâm (xem [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò)).
+- **Menu theo quyền:** menu chỉ hiện những mục mà vai trò của bạn được phép xem. Giáo viên, học vụ hay trợ giảng có thể thấy ít mục hơn chủ trung tâm (xem [Phân quyền](06-trung-tam.md#phân-quyền)).
 
 ## Đăng nhập
 
@@ -78,7 +78,7 @@ Tên hiển thị trong hồ sơ xuất hiện ở chân tin nhắn học phí g
 - Bấm **Ngắt kết nối** để gỡ liên kết.
 
 **Tài khoản nhận học phí**
-- Tài khoản nhận học phí là của trung tâm, không nằm trong hồ sơ giáo viên. Chủ trung tâm nhập ngân hàng, số tài khoản và chủ tài khoản ở [Cài đặt trung tâm](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
+- Tài khoản nhận học phí là của trung tâm, không nằm trong hồ sơ giáo viên. Chủ trung tâm nhập ngân hàng, số tài khoản và chủ tài khoản ở [Cấu hình học phí](08-hoc-phi-theo-dot.md#thông-tin-chuyển-khoản).
 - Thông báo học phí theo tháng chưa kèm số tài khoản, nên trung tâm tự gửi thông tin chuyển khoản cho phụ huynh. Riêng lớp thu theo đợt, thông báo in dòng chuyển khoản từ tài khoản này.
 
 **Dữ liệu của bạn**

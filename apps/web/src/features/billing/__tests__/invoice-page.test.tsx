@@ -102,7 +102,7 @@ describe("InvoicePage — owner, draft cycle invoice", () => {
     const quickAdd = await screen.findByRole("group", { name: "Thêm nhanh từ danh mục" });
     expect(within(quickAdd).getByRole("link", { name: "Quản lý danh mục" })).toHaveAttribute(
       "href",
-      "/center#danh-muc-hoc-phi",
+      "/billing-catalog",
     );
     await user.click(await within(quickAdd).findByRole("button", { name: /Giáo trình/ }));
     const catalogForm = screen.getByRole("form", { name: "Thêm Giáo trình" });

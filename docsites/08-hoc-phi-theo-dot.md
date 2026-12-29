@@ -14,7 +14,7 @@ Teka có hai cách thu học phí, chọn riêng cho từng lớp:
 Trang này hướng dẫn cách thu **theo đợt**, đi lần lượt từ lúc chuẩn bị danh mục tới lúc kiểm tra thông báo đã tới phụ huynh. Ví dụ xuyên suốt là lớp "Tiếng Anh 6 - Tối 2-4-6", học thứ Hai, Tư, Sáu, mỗi đợt 12 buổi, 150.000 ₫ một buổi.
 
 - [Ai làm được gì](#ai-làm-được-gì)
-- [Bước 1: Chuẩn bị ở Cài đặt trung tâm](#bước-1-chuẩn-bị-ở-cài-đặt-trung-tâm)
+- [Bước 1: Chuẩn bị ở nhóm Tài chính](#bước-1-chuẩn-bị-ở-nhóm-tài-chính)
 - [Bước 2: Cấu hình lớp thu theo đợt](#bước-2-cấu-hình-lớp-thu-theo-đợt)
 - [Bước 3: Mở đợt](#bước-3-mở-đợt)
 - [Bước 4: Soạn và phát hành hoá đơn](#bước-4-soạn-và-phát-hành-hoá-đơn)
@@ -26,21 +26,21 @@ Trang này hướng dẫn cách thu **theo đợt**, đi lần lượt từ lúc
 
 ## Ai làm được gì
 
-- **Chủ trung tâm** làm toàn bộ phần thiết lập: sửa thông tin chuyển khoản và danh mục học phí, chọn cách thu của lớp, mở và xoá đợt, phát hành hoá đơn, đổi hạn nộp, hoàn học phí.
-- **Số tiền của đợt** (thẻ đợt, hoá đơn, chế độ xem **Theo đợt** ở trang Thu tiền) chỉ hiện với chủ trung tâm và người được cấp quyền **Xem mọi dữ liệu học phí** ở [Phân quyền vai trò](06-trung-tam.md#phân-quyền-vai-trò).
+- **Chủ trung tâm** làm toàn bộ phần thiết lập: sửa thông tin chuyển khoản và danh mục thu, chọn cách thu của lớp, mở và xoá đợt, phát hành hoá đơn, đổi hạn nộp, hoàn học phí.
+- **Số tiền của đợt** (thẻ đợt, hoá đơn, chế độ xem **Theo đợt** ở trang Thu tiền) chỉ hiện với chủ trung tâm và người được cấp quyền **Xem mọi dữ liệu học phí** ở [Phân quyền](06-trung-tam.md#phân-quyền).
 - Giáo viên vẫn điểm danh như thường lệ. Điểm danh không ảnh hưởng tới học phí của lớp thu theo đợt.
 
 Teka không có mục "Hoá đơn" trên thanh bên. Hoá đơn của đợt được mở từ hai nơi: tab **Học phí** của lớp (liên kết **Mở hoá đơn**) và trang **Thu tiền** (nút **Mở phiếu**).
 
-## Bước 1: Chuẩn bị ở Cài đặt trung tâm
+## Bước 1: Chuẩn bị ở nhóm Tài chính
 
-Đường dẫn: `/center`. Trên thanh bên, mở nhóm **Trung tâm** → **Cài đặt trung tâm**, rồi kéo xuống dưới danh sách giáo viên.
-
-![Thông tin chuyển khoản và Danh mục học phí](images/tuition-cycle-center.png)
-
-Phần này làm một lần cho cả trung tâm. Có thể bỏ qua và quay lại sau, nhưng nên làm trước để tin nhắn gửi phụ huynh đầy đủ ngay từ đợt đầu.
+Phần này gồm hai trang trong nhóm **Tài chính** trên thanh bên: **Cấu hình học phí** và **Danh mục thu**. Chỉ cần làm một lần cho cả trung tâm. Có thể bỏ qua và quay lại sau, nhưng nên làm trước để tin nhắn gửi phụ huynh đầy đủ ngay từ đợt đầu.
 
 ### Thông tin chuyển khoản
+
+Đường dẫn: `/billing-settings`. Trên thanh bên, mở nhóm **Tài chính** → **Cấu hình học phí**.
+
+![Thông tin chuyển khoản ở trang Cấu hình học phí](images/billing-settings.png)
 
 Dòng này được in ở cuối thông báo học phí theo đợt và tin nhắc nợ của đợt, kèm nội dung chuyển khoản do Teka tự ghép từ tên học sinh, mã lớp và số đợt.
 
@@ -58,9 +58,13 @@ Muốn bỏ dòng này, mở lại thẻ và bấm **Xoá thông tin chuyển kh
 
 > Dòng chuyển khoản hiện chỉ có trong tin của lớp thu theo đợt. Thông báo học phí theo tháng (trang [Gửi thông báo](05-hoc-phi.md#gửi-thông-báo)) chưa kèm dòng này.
 
-### Danh mục học phí
+### Danh mục thu
 
-Mục **Danh mục học phí** gồm hai danh sách dùng chung cho cả trung tâm.
+Đường dẫn: `/billing-catalog`. Trên thanh bên, mở nhóm **Tài chính** → **Danh mục thu**.
+
+![Khoản thu khác và Lý do hoàn tiền ở trang Danh mục thu](images/billing-catalog.png)
+
+Trang gồm hai danh sách dùng chung cho cả trung tâm.
 
 **Khoản thu khác** là các khoản ngoài học phí như giáo trình, vở, đồng phục. Khoản nào có trong danh sách sẽ hiện thành nút chọn nhanh khi soạn hoá đơn.
 
@@ -82,7 +86,7 @@ Mục **Danh mục học phí** gồm hai danh sách dùng chung cho cả trung 
 
 ## Bước 2: Cấu hình lớp thu theo đợt
 
-Trên thanh bên, mở nhóm **Lớp học** → **Danh mục lớp**, bấm vào lớp cần thu theo đợt, rồi chọn tab **Học phí**.
+Trên thanh bên, mở nhóm **Đào tạo** → **Lớp học**, bấm vào lớp cần thu theo đợt, rồi chọn tab **Học phí**.
 
 ![Tab Học phí của lớp](images/tuition-cycle-class-config.png)
 
@@ -99,7 +103,7 @@ Trên thanh bên, mở nhóm **Lớp học** → **Danh mục lớp**, bấm và
 
 Sau khi lưu, Teka báo "Bước tiếp: mở Đợt 1" kèm nút **Mở Đợt 1**.
 
-> Lớp cần có lịch học trước. Teka dựa vào lịch để xếp các buổi của đợt và tính ngày kết thúc. Xem cách đặt lịch ở [Danh mục lớp](03-lop-hoc.md#danh-mục-lớp).
+> Lớp cần có lịch học trước. Teka dựa vào lịch để xếp các buổi của đợt và tính ngày kết thúc. Xem cách đặt lịch ở [Lớp học](03-lop-hoc.md#lớp-học).
 
 ## Bước 3: Mở đợt
 
@@ -140,7 +144,7 @@ Bấm **Mở hoá đơn** trên dòng của học sinh (hoặc **Soạn hoá đ�
 - **Khoản thu:** dòng học phí của đợt đã có sẵn. Muốn thêm khoản khác:
   - Bấm nút chọn nhanh lấy từ danh mục, ví dụ **+ Giáo trình · 250.000 ₫**. Số lượng và số tiền sửa được trước khi bấm **Thêm**; phiếu ghi rõ khoản nào lấy từ danh mục và khoản nào đã sửa giá.
   - Bấm **+ Khoản khác…** để nhập một khoản không có trong danh mục, gồm **Tên khoản**, **Số lượng** và **Số tiền (₫)**.
-  - Liên kết **Quản lý danh mục** dẫn về [Danh mục học phí](#danh-mục-học-phí).
+  - Liên kết **Quản lý danh mục** dẫn về [Danh mục thu](#danh-mục-thu).
 - **Khoản giảm:** bấm **+ Thêm khoản giảm**, nhập **Số tiền giảm (₫)** và **Lý do giảm** (bắt buộc), rồi bấm **Thêm khoản giảm**. Teka chỉ giảm theo số tiền cố định, không theo phần trăm, và tổng sau giảm không được âm.
 - Bấm **Bỏ** trên một dòng để gỡ khoản vừa thêm.
 - **Tổng cần đóng** cập nhật theo các dòng.
@@ -197,7 +201,7 @@ Hoá đơn đã phát hành không sửa trực tiếp các dòng cũ được n
 
 ## Bước 5: Thu tiền
 
-Đường dẫn: `/collections`. Trên thanh bên, mở nhóm **Học phí** → **Thu tiền**. Khi trung tâm có đợt đang thu, góc phải tiêu đề có nút chuyển giữa hai chế độ xem: **Theo đợt** và **Tất cả phiếu**.
+Đường dẫn: `/collections`. Trên thanh bên, mở nhóm **Tài chính** → **Thu tiền**. Khi trung tâm có đợt đang thu, góc phải tiêu đề có nút chuyển giữa hai chế độ xem: **Theo đợt** và **Tất cả phiếu**.
 
 ### Xem theo đợt
 
@@ -318,9 +322,9 @@ Teka ghi danh và tạo luôn một hoá đơn nháp cho phần còn lại của
 
 ### Học sinh nghỉ giữa đợt và hoàn học phí
 
-Việc này chỉ chủ trung tâm làm được, và cần có ít nhất một [Lý do hoàn tiền](#danh-mục-học-phí) trong danh mục.
+Việc này chỉ chủ trung tâm làm được, và cần có ít nhất một [Lý do hoàn tiền](#danh-mục-thu) trong danh mục.
 
-1. Trên thanh bên, mở **Lớp học** → **Học sinh**, tìm và mở học sinh.
+1. Trên thanh bên, mở **Đào tạo** → **Học sinh**, tìm và mở học sinh.
 2. Trên dòng của lớp em đang học, bấm **Kết thúc ghi danh**.
 
    ![Kết thúc ghi danh và hoàn học phí](images/tuition-cycle-refund-dialog.png)

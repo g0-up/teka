@@ -27,9 +27,10 @@ test("roster flow: contact, two students, a class, enroll both, end one", async 
   await login(page);
 
   // 1. Create the contact (phone owner — PRD R1: phone lives on the contact).
-  // The old contacts page now redirects to the students page's contacts tab.
-  await page.goto("/contacts");
-  await expect(page).toHaveURL(/\/students\?tab=contacts$/);
+  // A link saved while the contacts were a students-page tab lands on their own page.
+  await page.goto("/students?tab=contacts");
+  await expect(page).toHaveURL(/\/contacts$/);
+  await expect(page.getByRole("heading", { name: "Phụ huynh", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Thêm người liên hệ" }).click();
   const contactDialog = page.getByRole("dialog");
   await contactDialog.getByLabel("Họ và tên").fill(contactName);
@@ -51,7 +52,7 @@ test("roster flow: contact, two students, a class, enroll both, end one", async 
   await expect(page.getByText(studentTwoName)).toBeVisible();
 
   // 3. Create a class with one weekly slot (`ClassDialog` create mode) from
-  // Danh mục lớp; the new class shows up as a row in the class list.
+  // the Lớp học page; the new class shows up as a row in the class list.
   await page.goto("/classes");
   await page.getByRole("button", { name: "Lớp học", exact: true }).click();
   await page.getByLabel("Tên lớp").fill(className);

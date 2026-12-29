@@ -10,6 +10,7 @@ import { renderWithProviders, signInAs, testPrimaryTeacher } from "@/test/utils"
 
 import { ClassStudentsTab } from "../components/class-students-tab";
 import { ContactDetailPage } from "../pages/contact-detail-page";
+import { ContactsPage } from "../pages/contacts-page";
 import { StudentDetailPage } from "../pages/student-detail-page";
 import { StudentsPage } from "../pages/students-page";
 import {
@@ -106,12 +107,12 @@ describe("StudentDetailPage back link", () => {
 });
 
 describe("ContactDetailPage back link", () => {
-  it("returns to the filtered contacts tab it was opened from", async () => {
-    const listUrl = "/students?tab=contacts&q=H%C3%B9ng";
+  it("returns to the filtered contacts page it was opened from", async () => {
+    const listUrl = "/contacts?q=H%C3%B9ng";
     const user = userEvent.setup();
-    renderWithProviders(<StudentsPage />, {
+    renderWithProviders(<ContactsPage />, {
       route: listUrl,
-      path: "/students",
+      path: "/contacts",
       extraRoutes: [contactRoute],
     });
 
@@ -121,13 +122,28 @@ describe("ContactDetailPage back link", () => {
     );
 
     await screen.findByRole("heading", { level: 1, name: contactTwoChildren.full_name });
-    expect(screen.getByRole("link", { name: "Quay lại trang học sinh" })).toHaveAttribute(
-      "href",
-      listUrl,
-    );
+    expect(screen.getByRole("link", { name: "Quay lại" })).toHaveAttribute("href", listUrl);
   });
 
-  it("defaults to the contacts tab for a viewer who may open it", async () => {
+  it("returns to the filtered student list when a contact is opened from there", async () => {
+    const listUrl = `/students?tab=by-class&class_id=${classWithSchedule.id}`;
+    const user = userEvent.setup();
+    renderWithProviders(<StudentsPage />, {
+      route: listUrl,
+      path: "/students",
+      extraRoutes: [contactRoute],
+    });
+
+    const [contactLink] = await screen.findAllByRole("link", {
+      name: contactTwoChildren.full_name,
+    });
+    await user.click(contactLink!);
+
+    await screen.findByRole("heading", { level: 1, name: contactTwoChildren.full_name });
+    expect(screen.getByRole("link", { name: "Quay lại" })).toHaveAttribute("href", listUrl);
+  });
+
+  it("defaults to the contacts page", async () => {
     asMember(["students.list", "contacts.view_all"]);
     renderWithProviders(<ContactDetailPage />, {
       route: `/contacts/${contactTwoChildren.id}`,
@@ -135,13 +151,10 @@ describe("ContactDetailPage back link", () => {
     });
 
     await screen.findByRole("heading", { level: 1, name: contactTwoChildren.full_name });
-    expect(screen.getByRole("link", { name: "Quay lại trang học sinh" })).toHaveAttribute(
-      "href",
-      "/students?tab=contacts",
-    );
+    expect(screen.getByRole("link", { name: "Quay lại" })).toHaveAttribute("href", "/contacts");
   });
 
-  it("shows no back link to a viewer without students.list who opens the URL directly", async () => {
+  it("keeps the back link for a viewer without students.list, who may still list contacts", async () => {
     asMember(["contacts.view_all"]);
     renderWithProviders(<ContactDetailPage />, {
       route: `/contacts/${contactTwoChildren.id}`,
@@ -149,10 +162,10 @@ describe("ContactDetailPage back link", () => {
     });
 
     await screen.findByRole("heading", { level: 1, name: contactTwoChildren.full_name });
-    expect(screen.queryByRole("link", { name: "Quay lại trang học sinh" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quay lại" })).toHaveAttribute("href", "/contacts");
   });
 
-  it("falls back to the contacts tab when state.from points off-site", async () => {
+  it("falls back to the contacts page when state.from points off-site", async () => {
     const { router } = renderWithProviders(<div>start</div>, {
       route: "/",
       path: "/",
@@ -165,9 +178,6 @@ describe("ContactDetailPage back link", () => {
     );
 
     await screen.findByRole("heading", { level: 1, name: contactTwoChildren.full_name });
-    expect(screen.getByRole("link", { name: "Quay lại trang học sinh" })).toHaveAttribute(
-      "href",
-      "/students?tab=contacts",
-    );
+    expect(screen.getByRole("link", { name: "Quay lại" })).toHaveAttribute("href", "/contacts");
   });
 });
