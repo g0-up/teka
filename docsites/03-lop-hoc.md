@@ -1,11 +1,12 @@
-# Lớp học
+# Đào tạo
 
 [← Mục lục](README.md)
 
-Nhóm **Lớp học** quản lý hồ sơ học sinh, người liên hệ (phụ huynh) và danh mục lớp của trung tâm. Nhóm gồm ba trang:
+Nhóm **Đào tạo** quản lý hồ sơ học sinh, phụ huynh và các lớp của trung tâm. Nhóm gồm bốn trang:
 
 - [Học sinh](#học-sinh)
-- [Danh mục lớp](#danh-mục-lớp)
+- [Phụ huynh](#phụ-huynh)
+- [Lớp học](#lớp-học)
 - [Lời mời nhận lớp](#lời-mời-nhận-lớp)
 
 ## Học sinh
@@ -45,22 +46,6 @@ Các nút ở góc phải phía trên:
 
 Liệt kê học sinh đã có hồ sơ nhưng chưa được ghi danh vào lớp nào. Dùng tab này để kiểm tra và xếp lớp cho các em.
 
-### Tab "Người liên hệ"
-
-![Danh sách người liên hệ](images/students-contacts.png)
-
-Mỗi thẻ là một người liên hệ (thường là phụ huynh), gồm:
-
-- tên và số điện thoại;
-- tài khoản Zalo đã ghép (chip màu xanh);
-- số học sinh mà người này phụ trách;
-- **Còn nợ** của các khoản phát sinh trong tháng đang chọn ở ô **Nợ phát sinh tháng**. Số này chỉ gồm học phí của chính tháng đó; nợ còn lại từ các tháng trước nằm ở tháng của nó, không cộng dồn vào đây (xem [Học phí](05-hoc-phi.md)).
-
-Các thao tác:
-
-- **Thêm người liên hệ**: tạo người liên hệ mới.
-- **Tự động ghép Zalo**: ghép người liên hệ với tài khoản Zalo theo số điện thoại. Chức năng này cần kết nối Zalo trước ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên).
-
 ### Chi tiết học sinh
 
 ![Chi tiết học sinh](images/student-detail.png)
@@ -71,14 +56,6 @@ Bấm vào tên học sinh để mở trang chi tiết.
 - **Mục Ghi danh:** liệt kê các lớp học sinh đang học, kèm ngày vào lớp và học phí.
   - **Ghi danh vào lớp**: thêm học sinh vào một lớp khác.
   - **Kết thúc ghi danh**: cho học sinh rời một lớp.
-
-### Chi tiết người liên hệ
-
-![Chi tiết người liên hệ](images/contact-detail.png)
-
-- **Phần đầu:** tên và số điện thoại, nút **Sửa**.
-- **Thẻ Zalo:** trạng thái phiên Zalo. Nếu phiên hết hạn, bấm **Quét lại mã**.
-- **Mục Học sinh:** các học sinh do người này phụ trách, kèm lớp của từng em. Bấm **Thêm học sinh** để gắn thêm.
 
 ### Nhập từ file Excel
 
@@ -105,18 +82,44 @@ Bạn có thể tạo hàng loạt lớp, lịch học, phụ huynh, học sinh 
 
 **Cột SĐT phụ huynh**
 - Có thể để trống, nhưng cột **Họ tên phụ huynh** vẫn bắt buộc. Mỗi dòng để trống số tạo một phụ huynh riêng, kể cả khi trùng tên, nên anh chị em có phiếu học phí riêng.
-- Muốn anh chị em chung một phụ huynh, bấm **Sửa** ở từng em và chọn cùng một **Người liên hệ**. Thêm số điện thoại cho người liên hệ đó ở tab **Người liên hệ** để nhắn tin.
+- Muốn anh chị em chung một phụ huynh, bấm **Sửa** ở từng em và chọn cùng một **Người liên hệ**. Thêm số điện thoại cho người liên hệ đó ở trang [Phụ huynh](#phụ-huynh) để nhắn tin.
 - Một số điện thoại chỉ ứng với một tên phụ huynh. Hai dòng cùng số mà khác tên phụ huynh thì Teka báo lỗi ở dòng sau.
 
 **Học phí của giáo viên chưa kích hoạt**
 
 Giáo viên chưa kích hoạt chưa đăng nhập được, nên chưa tự mở kỳ học phí. Trong lúc chờ, chủ trung tâm mở lớp của giáo viên đó và bấm **Mở kỳ học phí tháng này** ở đầu trang chi tiết lớp. Teka mở kỳ của tháng hiện tại cho giáo viên đó và chuyển sang trang [Chốt sổ](05-hoc-phi.md#chốt-sổ). Sau khi giáo viên nhận lời mời, kỳ này vẫn thuộc về họ.
 
-## Danh mục lớp
+## Phụ huynh
+
+Đường dẫn: `/contacts`. Mục này hiện với chủ trung tâm và người có quyền xem mọi người liên hệ. Trên màn hình, mỗi phụ huynh được gọi là một **người liên hệ**.
+
+![Danh sách người liên hệ](images/students-contacts.png)
+
+Mỗi thẻ là một người liên hệ (thường là bố hoặc mẹ), gồm:
+
+- tên và số điện thoại;
+- tài khoản Zalo đã ghép (chip màu xanh);
+- số học sinh mà người này phụ trách;
+- **Còn nợ** của các khoản phát sinh trong tháng đang chọn ở ô **Nợ phát sinh tháng**. Số này chỉ gồm học phí của chính tháng đó; nợ còn lại từ các tháng trước nằm ở tháng của nó, không cộng dồn vào đây (xem [Học phí](05-hoc-phi.md)).
+
+Các thao tác:
+
+- **Thêm người liên hệ**: tạo người liên hệ mới.
+- **Tự động ghép Zalo**: ghép người liên hệ với tài khoản Zalo theo số điện thoại. Chức năng này cần kết nối Zalo trước ở trang [Hồ sơ](README.md#hồ-sơ-giáo-viên).
+
+### Chi tiết người liên hệ
+
+![Chi tiết người liên hệ](images/contact-detail.png)
+
+- **Phần đầu:** tên và số điện thoại, nút **Sửa**.
+- **Thẻ Zalo:** trạng thái phiên Zalo. Nếu phiên hết hạn, bấm **Quét lại mã**.
+- **Mục Học sinh:** các học sinh do người này phụ trách, kèm lớp của từng em. Bấm **Thêm học sinh** để gắn thêm.
+
+## Lớp học
 
 Đường dẫn: `/classes`. Trang này dùng để theo dõi, tổ chức và quản lý mọi lớp học của trung tâm.
 
-![Danh mục lớp](images/classes.png)
+![Danh sách lớp học](images/classes.png)
 
 **Bộ lọc**
 - Theo ngày học (**Tất cả các ngày**), theo ca (**Tất cả ca**) và ô tìm theo tên hoặc mã lớp.
@@ -198,7 +201,7 @@ Nội dung lớp chia thành 7 tab.
 ![Chi tiết lớp – tab Tài liệu](images/class-documents.png)
 
 - Hai tab này hiện bài tập và tài liệu của từng buổi, lấy từ chương trình mẫu mà lớp đang áp dụng.
-- Nếu lớp chưa áp dụng chương trình mẫu, hãy áp dụng ở tab **Thông tin** trước. Xem thêm [Kho học liệu](04-hoc-lieu.md#kho-học-liệu).
+- Nếu lớp chưa áp dụng chương trình mẫu, hãy áp dụng ở tab **Thông tin** trước. Xem thêm [Chương trình mẫu](04-hoc-lieu.md#chương-trình-mẫu).
 
 ### Chia sẻ lịch học cho phụ huynh
 
